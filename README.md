@@ -1,72 +1,242 @@
+<div align="center">
+
+<img src="apps/web/public/logo.png" alt="VH Team Fighters" width="120" />
+
 # VH Team Fighters
 
-Site + CMS para a equipa de kickboxing **VH Team Fighters**.
+**Site institucional e CMS para a equipa de kickboxing VH Team Fighters.**
+
+[![CI](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml)
+![Node](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-9-F69220?logo=pnpm&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?logo=postgresql&logoColor=white)
+
+</div>
+
+---
+
+## Índice
+
+- [Sobre o projeto](#sobre-o-projeto)
+- [Funcionalidades](#funcionalidades)
+- [Stack](#stack)
+- [Arquitetura](#arquitetura)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Começar](#começar)
+- [Scripts](#scripts)
+- [Testes e qualidade](#testes-e-qualidade)
+- [Segurança e RGPD](#segurança-e-rgpd)
+- [Deploy](#deploy)
+- [Documentação](#documentação)
+- [Autor](#autor)
+
+---
+
+## Sobre o projeto
+
+O **VH Team Fighters** é uma plataforma web completa para um clube de kickboxing. Tem duas partes:
+
+- **Site público**: apresenta a equipa, os horários, os eventos e as notícias, e recebe inscrições de novos atletas.
+- **Backoffice (admin)**: a equipa gere todo o conteúdo do site sem tocar em código.
+
+O projeto está organizado como **monorepo** (pnpm workspaces + Turborepo). Frontend, API e camada de dados estão separados e partilham tipos entre si.
+
+## Funcionalidades
+
+### Site público
+
+| Página | Descrição |
+| --- | --- |
+| `/` | Página inicial editável pelo admin |
+| `/lutadores` | Perfis dos atletas |
+| `/coaches` | Equipa técnica |
+| `/horarios` | Horário semanal de treinos |
+| `/eventos` | Lista e detalhe de eventos e competições |
+| `/noticias` | Blog e notícias com página de detalhe por *slug* |
+| `/galeria` | Galeria de fotografias |
+| `/contactos` | Contactos e formulário de inscrição |
+| `/privacidade` | Política de privacidade (RGPD) |
+
+### Backoffice (`/admin`)
+
+- Gestão de **página inicial, pessoas (lutadores e coaches), horários, eventos, notícias e galeria**
+- Gestão de **inscrições**, com estados e notificação por email
+- Configuração de **contactos**
+- **Upload de media** para armazenamento S3-compatível (URLs pré-assinados)
+- **Segurança da conta**: autenticação com password e **passkeys** (WebAuthn), com troca de password obrigatória no primeiro login
+- **Perfis de acesso**: `ADMIN`, `EDITOR` e `NONE` (sem acesso ao backoffice)
 
 ## Stack
 
-- Next.js 15 (site + admin)
-- NestJS (API, Better Auth, BullMQ)
-- PostgreSQL + Prisma
-- Redis + BullMQ (emails de inscrição)
-- S3 / Garage local (media)
-- Docker / Coolify
-- Sentry (opcional via DSN)
+| Camada | Tecnologia |
+| --- | --- |
+| Frontend | [Next.js 15](https://nextjs.org/) (App Router), React 19, Tailwind CSS 4, lucide-react |
+| API | [NestJS 11](https://nestjs.com/), class-validator, Helmet |
+| Autenticação | [Better Auth](https://www.better-auth.com/) + passkeys |
+| Base de dados | PostgreSQL + [Prisma 6](https://www.prisma.io/) |
+| Filas e cache | Redis + [BullMQ](https://docs.bullmq.io/) (emails de inscrição, rate limiting) |
+| Media | S3-compatível: Garage (local) / Cloudflare R2 (produção) |
+| Email | Nodemailer (SMTP), com Mailpit em desenvolvimento |
+| Observabilidade | Sentry (opcional, ativado via DSN) |
+| Infraestrutura | Docker, Docker Compose, Coolify |
+| CI | GitHub Actions |
 
-## Arranque local
+## Arquitetura
+
+```text
+                    ┌────────────────────────────┐
+  Browser  ───────▶ │  Reverse proxy (domínio)   │
+                    └─────────────┬──────────────┘
+                     /            │           /api
+                     ▼            │            ▼
+            ┌──────────────┐      │    ┌──────────────┐
+            │  apps/web    │──────┘──▶ │  apps/api    │  (rede interna)
+            │  Next.js     │  proxy    │  NestJS      │
+            │  :3000       │  /api     │  :3001       │
+            └──────────────┘           └──────┬───────┘
+                                              │
+                    ┌─────────────────┬───────┴────────┬──────────────┐
+                    ▼                 ▼                ▼              ▼
+               PostgreSQL           Redis           S3 / R2         SMTP
+               (Prisma)           (BullMQ)          (media)        (emails)
+```
+
+- O browser comunica sempre com o **mesmo domínio**. O Next.js encaminha `/api` para a API NestJS, o que mantém os cookies de sessão *same-site*.
+- A API **nunca é exposta diretamente** à Internet.
+
+## Estrutura do repositório
+
+```text
+vh-team-fighters/
+├── apps/
+│   ├── web/              # Next.js: site público + backoffice
+│   └── api/              # NestJS: API REST, auth, filas, media
+├── packages/
+│   ├── database/         # Prisma: schema, migrações e seed
+│   └── shared/           # Tipos e utilitários partilhados
+├── docker/               # Entrypoints, config Garage e notas Coolify
+├── docs/
+│   └── RUNBOOK.md        # Operação, backups e procedimentos
+├── scripts/              # env-sync e smoke-check
+├── docker-compose.yml    # Serviços locais (Postgres, Redis, Garage, Mailpit)
+├── turbo.json
+└── pnpm-workspace.yaml
+```
+
+## Começar
+
+### Pré-requisitos
+
+- [Node.js 22](https://nodejs.org/)
+- [pnpm 9](https://pnpm.io/) (`corepack enable`)
+- [Docker](https://www.docker.com/) + Docker Compose
+
+### Instalação
 
 ```bash
+# 1. Clonar o repositório
+git clone https://github.com/PedroPinho17/vh-team-fighters.git
+cd vh-team-fighters
+
+# 2. Instalar dependências
 pnpm install
+
+# 3. Configurar variáveis de ambiente
 cp .env.example .env
-# Preencher ADMIN_PASSWORD (≥12 chars), ENROLLMENT_NOTIFY_TO (email real do cliente), BETTER_AUTH_SECRET
+# Preencher pelo menos: ADMIN_EMAIL, ADMIN_PASSWORD (≥ 12 caracteres),
+# BETTER_AUTH_SECRET (≥ 32 caracteres) e ENROLLMENT_NOTIFY_TO
+
+# 4. Levantar serviços locais (Postgres, Redis, Garage S3, Mailpit)
 pnpm docker:up
+
+# 5. Preparar a base de dados
 pnpm db:migrate
 pnpm db:seed
+
+# 6. Arrancar em modo de desenvolvimento
 pnpm dev
 ```
 
-Portas locais (só `127.0.0.1`): Postgres `5435` · Redis `6382` · Garage S3 `3900` / web `3902` · Mailpit `8025`
+> **Nota:** não existem credenciais por omissão no repositório. O utilizador admin é criado pelo seed com os valores de `ADMIN_EMAIL` e `ADMIN_PASSWORD` definidos no teu `.env`.
 
-O `docker:up` activa o perfil `local` (Garage + Mailpit). Em produção o object storage é externo (S3/R2).
+### Endereços locais
 
-Auth: o browser fala com `/api` na mesma origem (`:3000`); o Next faz proxy para a Nest (`:3001`).
+| Serviço | URL |
+| --- | --- |
+| Site | http://localhost:3000 |
+| Backoffice | http://localhost:3000/admin/login |
+| API (health / ready) | http://localhost:3001/api/health · `/api/ready` |
+| Mailpit (emails) | http://localhost:8025 |
+| Garage S3 (API / web) | `:3900` / `:3902` |
+| PostgreSQL | `127.0.0.1:5435` |
+| Redis | `127.0.0.1:6382` |
 
-- Site: http://localhost:3000
-- Admin: http://localhost:3000/admin/login
-- Privacidade: http://localhost:3000/privacidade
-- API health / ready: http://localhost:3001/api/health · `/api/ready`
+Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
 
-Smoke (API a correr): `pnpm smoke`  
-Testes API: `pnpm --filter @vh/api test`
+## Scripts
 
-### Credenciais seed
+| Comando | Descrição |
+| --- | --- |
+| `pnpm dev` | Arranca web + API em modo de desenvolvimento |
+| `pnpm build` | Build de produção de todos os pacotes |
+| `pnpm lint` | Lint de todo o monorepo |
+| `pnpm typecheck` | Verificação de tipos (API + web) |
+| `pnpm test` | Testes da API |
+| `pnpm smoke` | Smoke test contra a API em execução |
+| `pnpm docker:up` / `docker:down` | Liga ou desliga os serviços locais |
+| `pnpm db:migrate` | Cria e aplica migrações (desenvolvimento) |
+| `pnpm db:deploy` | Aplica migrações (produção) |
+| `pnpm db:seed` | Popula a base de dados |
+| `pnpm db:studio` | Abre o Prisma Studio |
 
-Definidas só no teu `.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`). **Não há password por omissão no repositório.**
+## Testes e qualidade
 
-## Segurança (resumo)
+O pipeline de CI (`.github/workflows/ci.yml`) corre em cada *push* e *pull request* para `main`:
 
-- Registo público desactivado; papel por omissão `NONE`
-- Helmet, limites de body, rate limit (Redis + `req.ip`) + honeypot nas inscrições
-- `mustChangePassword` obriga troca no primeiro login (`/admin/change-password`)
-- Validação de env em produção (auth, SMTP, S3, notify)
-- RGPD: consentimento, `/privacidade`, export/erase no admin
+| Job | O que valida |
+| --- | --- |
+| `audit` | Análise de vulnerabilidades nas dependências (Trivy, HIGH/CRITICAL) |
+| `test` | Migrações + seed, typecheck, lint, testes da API, build e teste de backup/restore |
+| `docker` | Build das imagens Docker da API e da web |
+| `compose-smoke` | Levanta a stack completa e testa API, upload de media e site |
 
-Operação: [docs/RUNBOOK.md](docs/RUNBOOK.md) · CI: `.github/workflows/ci.yml`  
-Ruleset do `main`: Enforcement **Active** + checks `audit` / `test` / `docker` / `compose-smoke` obrigatórios.
+O ramo `main` está protegido: só aceita alterações com todos os *checks* aprovados.
 
-## Coolify
+## Segurança e RGPD
 
-1. Deploy Postgres, Redis e S3/R2 (ou Garage) — **sem** credenciais por omissão em produção.
-2. Deploy `apps/api` (`apps/api/Dockerfile`, porta 3001) — **não publicar 3001** na Internet; só o proxy.
-3. Deploy `apps/web` (`apps/web/Dockerfile`, porta 3000).
-4. Proxy: `/` → web, `/api` → api (mesmo domínio para cookies).
-5. Env a partir de `.env.example` com segredos reais (`ENROLLMENT_NOTIFY_TO` = email confirmado com o cliente).
+- Registo público **desativado**. Novas contas têm o papel `NONE` por omissão.
+- **Helmet**, limites de tamanho de *body* e validação de DTOs.
+- **Rate limiting** com Redis e **honeypot** no formulário de inscrições.
+- **Passkeys** (WebAuthn) e troca obrigatória de password no primeiro login.
+- Validação das variáveis de ambiente obrigatórias em produção (auth, SMTP, S3, notificações).
+- **RGPD**: consentimento explícito, página de privacidade, e exportação e eliminação de dados pessoais a partir do backoffice.
 
-## Estrutura
+## Deploy
 
-```
-apps/web          # Next.js
-apps/api          # NestJS
-packages/database # Prisma
-packages/shared   # tipos partilhados
-docs/RUNBOOK.md   # operação e backups
-```
+A aplicação está preparada para deploy com **Docker** em [Coolify](https://coolify.io/) (ou qualquer plataforma de containers):
+
+1. Provisionar **PostgreSQL**, **Redis** e storage **S3/R2**, sempre com credenciais fortes.
+2. Deploy de `apps/api` (`apps/api/Dockerfile`, porta `3001`), **apenas na rede interna**.
+3. Deploy de `apps/web` (`apps/web/Dockerfile`, porta `3000`).
+4. Configurar o *reverse proxy* no mesmo domínio:
+   - `/` → web
+   - `/api` → api
+5. Definir as variáveis de ambiente a partir de `.env.example`, com segredos reais.
+
+Os detalhes estão em [`docker/COOLIFY.md`](docker/COOLIFY.md).
+
+## Documentação
+
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): operação, backups e resolução de problemas
+- [`docker/COOLIFY.md`](docker/COOLIFY.md): guia de deploy
+- [`.env.example`](.env.example): referência de todas as variáveis de ambiente
+
+## Autor
+
+**Pedro Pinho**: [@PedroPinho17](https://github.com/PedroPinho17)
+
+---
+
+<sub>© Pedro Pinho. Todos os direitos reservados.</sub>
