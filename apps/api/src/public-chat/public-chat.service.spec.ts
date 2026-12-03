@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpException, HttpStatus, ServiceUnavailableException } from "@nestjs/common";
+import { INCR_WITH_TTL_LUA } from "../common/rate-limit";
 import {
   PUBLIC_CHAT_DAILY_CAP,
   PUBLIC_CHAT_RATE_LIMITED,
@@ -13,6 +14,7 @@ describe("PublicChatService", () => {
     chatCompletion: vi.fn(),
   };
   const redisClient = {
+    eval: vi.fn(),
     incr: vi.fn(),
     pexpire: vi.fn(),
   };
@@ -37,8 +39,7 @@ describe("PublicChatService", () => {
     vi.clearAllMocks();
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "300";
     delete process.env.LLM_MODEL_PUBLIC;
-    redisClient.incr.mockResolvedValue(1);
-    redisClient.pexpire.mockResolvedValue(1);
+    redisClient.eval.mockResolvedValue(1);
     llm.isConfigured.mockReturnValue(true);
     llm.chatCompletion.mockResolvedValue({
       choices: [{ message: { content: "Temos Muay Thai e Boxe." } }],
@@ -65,11 +66,14 @@ describe("PublicChatService", () => {
     expect(system).toMatch(/Muay Thai/);
   });
 
-  it("returns 503 without mentioning env var names when LLM is missing", async () => {
+  it("returns 503 before burning rate/daily counters when LLM is missing", async () => {
     llm.isConfigured.mockReturnValue(false);
     await expect(
       service.chat({ message: "Olá clube" }, "1.2.3.4"),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(redisClient.eval).not.toHaveBeenCalled();
+    expect(llm.chatCompletion).not.toHaveBeenCalled();
 
     try {
       await service.chat({ message: "Olá clube" }, "1.2.3.4");
@@ -81,25 +85,31 @@ describe("PublicChatService", () => {
     }
   });
 
-  it("enforces per-IP rate limit with 429 pt-PT message", async () => {
-    // Force IP limiter to deny by stubbing allow via many redis incr > limit
-    redisClient.incr.mockResolvedValue(11);
+  it("enforces per-IP rate limit with 429 pt-PT message via atomic eval", async () => {
+    redisClient.eval.mockResolvedValue(11);
     await expect(
       service.chat({ message: "Onde fica o ginásio?" }, "9.9.9.9"),
     ).rejects.toMatchObject({
       status: HttpStatus.TOO_MANY_REQUESTS,
       message: PUBLIC_CHAT_RATE_LIMITED,
     });
+    expect(redisClient.eval).toHaveBeenCalledWith(
+      INCR_WITH_TTL_LUA,
+      1,
+      "rl:public-chat:9.9.9.9",
+      String(10 * 60 * 1000),
+    );
+    expect(redisClient.incr).not.toHaveBeenCalled();
     expect(llm.chatCompletion).not.toHaveBeenCalled();
   });
 
-  it("enforces global daily cap with 429 pt-PT message", async () => {
+  it("enforces global daily cap with 429 pt-PT message via atomic eval", async () => {
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "2";
     service = new PublicChatService(llm as never, redis as never, context as never);
     service.onModuleInit();
 
-    // First call: IP ok (count 1), daily count 1
-    redisClient.incr
+    const day = new Date().toISOString().slice(0, 10);
+    redisClient.eval
       .mockResolvedValueOnce(1) // IP
       .mockResolvedValueOnce(3); // daily over limit 2
 
@@ -109,6 +119,13 @@ describe("PublicChatService", () => {
       status: HttpStatus.TOO_MANY_REQUESTS,
       message: PUBLIC_CHAT_DAILY_CAP,
     });
+    expect(redisClient.eval).toHaveBeenNthCalledWith(
+      2,
+      INCR_WITH_TTL_LUA,
+      1,
+      `public-chat:daily:${day}`,
+      String(48 * 60 * 60 * 1000),
+    );
     expect(llm.chatCompletion).not.toHaveBeenCalled();
   });
 

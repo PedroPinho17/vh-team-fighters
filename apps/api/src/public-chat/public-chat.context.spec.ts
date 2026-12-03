@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PlanKind } from "@vh/database";
+import {
+  publicChatContextCacheKey,
+  publicChatFlagFingerprint,
+} from "../common/cache-keys";
 import { PublicChatContextService } from "./public-chat.context";
 
 function repoMock(methods: Record<string, unknown> = {}) {
@@ -149,7 +153,43 @@ describe("PublicChatContextService", () => {
     expect(associationPosts.find).not.toHaveBeenCalled();
   });
 
-  it("returns Redis-cached context without hitting repositories", async () => {
+  it("scopes Redis cache keys by active public flags (no cross-flag leakage)", async () => {
+    const allOnKey = publicChatContextCacheKey({
+      association: true,
+      sponsors: true,
+      faq: true,
+      payments: true,
+    });
+    expect(allOnKey).toBe("public-chat:context:1111");
+    expect(publicChatFlagFingerprint({
+      association: false,
+      sponsors: true,
+      faq: false,
+      payments: true,
+    })).toBe("0101");
+
+    await service.getContext();
+    expect(redis.getJson).toHaveBeenCalledWith(allOnKey);
+    expect(redis.setJson).toHaveBeenCalledWith(allOnKey, expect.any(Object), 60);
+
+    vi.clearAllMocks();
+    redis.getJson.mockResolvedValue(null);
+    modules.isEnabled.mockImplementation(async (key: string) => key === "payments");
+
+    const paymentsOnlyKey = publicChatContextCacheKey({
+      association: false,
+      sponsors: false,
+      faq: false,
+      payments: true,
+    });
+    expect(paymentsOnlyKey).toBe("public-chat:context:0001");
+    await service.getContext();
+    expect(redis.getJson).toHaveBeenCalledWith(paymentsOnlyKey);
+    expect(redis.setJson).toHaveBeenCalledWith(paymentsOnlyKey, expect.any(Object), 60);
+    expect(redis.getJson).not.toHaveBeenCalledWith(allOnKey);
+  });
+
+  it("returns Redis-cached context for the same flag fingerprint without hitting repositories", async () => {
     const cached = {
       club: { clubName: "Cached" },
       contact: null,
@@ -165,5 +205,6 @@ describe("PublicChatContextService", () => {
     const ctx = await service.getContext();
     expect(ctx).toEqual(cached);
     expect(settings.find).not.toHaveBeenCalled();
+    expect(redis.getJson).toHaveBeenCalledWith("public-chat:context:1111");
   });
 });

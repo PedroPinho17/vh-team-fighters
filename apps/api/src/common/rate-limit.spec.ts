@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { SlidingWindowRateLimiter, clientIp, RedisRateLimiter } from "./rate-limit";
+import {
+  INCR_WITH_TTL_LUA,
+  SlidingWindowRateLimiter,
+  clientIp,
+  RedisRateLimiter,
+  redisIncrWithTtl,
+} from "./rate-limit";
 
 describe("clientIp", () => {
   it("uses req.ip and ignores spoofed X-Forwarded-For", () => {
@@ -26,6 +32,20 @@ describe("SlidingWindowRateLimiter", () => {
   });
 });
 
+describe("redisIncrWithTtl / atomic Lua", () => {
+  it("evals INCR_WITH_TTL_LUA with key + TTL and returns the count", async () => {
+    const redis = {
+      eval: vi.fn().mockResolvedValue(3),
+    };
+    await expect(redisIncrWithTtl(redis as never, "rl:x:1.1.1.1", 60_000)).resolves.toBe(3);
+    expect(redis.eval).toHaveBeenCalledWith(INCR_WITH_TTL_LUA, 1, "rl:x:1.1.1.1", "60000");
+    expect(INCR_WITH_TTL_LUA).toMatch(/INCR/);
+    expect(INCR_WITH_TTL_LUA).toMatch(/PTTL/);
+    expect(INCR_WITH_TTL_LUA).toMatch(/PEXPIRE/);
+    expect(INCR_WITH_TTL_LUA).toMatch(/count == 1 or ttl < 0/);
+  });
+});
+
 describe("RedisRateLimiter", () => {
   it("falls back to memory when redis is null", async () => {
     const limiter = new RedisRateLimiter(null, 1, 60_000, "t");
@@ -33,20 +53,22 @@ describe("RedisRateLimiter", () => {
     expect(await limiter.allow("ip")).toBe(false);
   });
 
-  it("uses redis incr and sets expiry on first hit", async () => {
+  it("uses atomic eval instead of separate incr/pexpire", async () => {
     const redis = {
-      incr: vi.fn().mockResolvedValue(1),
-      pexpire: vi.fn().mockResolvedValue(1),
+      eval: vi.fn().mockResolvedValue(1),
+      incr: vi.fn(),
+      pexpire: vi.fn(),
     };
     const limiter = new RedisRateLimiter(redis as never, 2, 60_000, "enroll");
     expect(await limiter.allow("1.2.3.4")).toBe(true);
-    expect(redis.incr).toHaveBeenCalledWith("enroll:1.2.3.4");
-    expect(redis.pexpire).toHaveBeenCalledWith("enroll:1.2.3.4", 60_000);
+    expect(redis.eval).toHaveBeenCalledWith(INCR_WITH_TTL_LUA, 1, "enroll:1.2.3.4", "60000");
+    expect(redis.incr).not.toHaveBeenCalled();
+    expect(redis.pexpire).not.toHaveBeenCalled();
   });
 
   it("falls back to memory when redis throws", async () => {
     const redis = {
-      incr: vi.fn().mockRejectedValue(new Error("redis down")),
+      eval: vi.fn().mockRejectedValue(new Error("redis down")),
     };
     const limiter = new RedisRateLimiter(redis as never, 1, 60_000, "t");
     expect(await limiter.allow("ip")).toBe(true);

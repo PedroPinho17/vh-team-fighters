@@ -1,4 +1,4 @@
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
@@ -16,6 +16,7 @@ export class PublicChatHistoryTurnDto {
   })
   role!: "user" | "assistant";
 
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString()
   @MinLength(1)
   @MaxLength(500, { message: "Cada mensagem do histórico não pode exceder 500 caracteres." })
@@ -23,6 +24,7 @@ export class PublicChatHistoryTurnDto {
 }
 
 export class PublicChatDto {
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString()
   @MinLength(2, { message: "A mensagem deve ter pelo menos 2 caracteres." })
   @MaxLength(400, { message: "A mensagem não pode exceder 400 caracteres." })

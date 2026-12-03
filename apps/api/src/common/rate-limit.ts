@@ -36,6 +36,29 @@ export function clientIp(req: {
   return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
+/**
+ * Atomic INCR + ensure PEXPIRE so a counter key can never stick without a TTL.
+ * Sets expiry when count == 1 or when PTTL < 0 (missing / no expiry).
+ */
+export const INCR_WITH_TTL_LUA = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('PTTL', KEYS[1])
+if count == 1 or ttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return count
+`;
+
+/** Run {@link INCR_WITH_TTL_LUA}; returns the post-increment count. */
+export async function redisIncrWithTtl(
+  redis: Redis,
+  key: string,
+  ttlMs: number,
+): Promise<number> {
+  const result = await redis.eval(INCR_WITH_TTL_LUA, 1, key, String(ttlMs));
+  return Number(result);
+}
+
 /** Redis fixed-window counter; falls back to memory limiter on error. */
 export class RedisRateLimiter {
   private readonly memory: SlidingWindowRateLimiter;
@@ -53,10 +76,7 @@ export class RedisRateLimiter {
     if (!this.redis) return this.memory.allow(key);
     const redisKey = `${this.prefix}:${key}`;
     try {
-      const count = await this.redis.incr(redisKey);
-      if (count === 1) {
-        await this.redis.pexpire(redisKey, this.windowMs);
-      }
+      const count = await redisIncrWithTtl(this.redis, redisKey, this.windowMs);
       return count <= this.limit;
     } catch {
       return this.memory.allow(key);

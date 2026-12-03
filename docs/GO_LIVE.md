@@ -12,7 +12,7 @@ Copiar de `.env.example` e preencher **no servidor** (nunca commitar `.env`).
 | Postgres | `DATABASE_URL` **ou** `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` |
 | Redis | `REDIS_URL` (ou host/porta alinhados com o compose) |
 | Better Auth | `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL` (= URL pública do site), `WEBAUTHN_RP_ID` (= domínio) |
-| Media R2 (público) | `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_PUBLIC_URL`, `S3_CORS_ORIGINS` (origens HTTPS; sem `*`) |
+| Media R2 (público) | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PUBLIC_URL`, `S3_CORS_ORIGINS` (origens HTTPS; sem `*`) |
 | Backup R2 (privado) | `BACKUP_S3_BUCKET` (≠ `S3_BUCKET`), `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, opcional `BACKUP_S3_REGION=auto`, `BACKUP_AGE_RECIPIENT` |
 | Email (Resend SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ENROLLMENT_NOTIFY_TO` (email real do clube) |
 | Groq / LLM (€0 Free Tier) | `LLM_API_KEY`, `LLM_MODEL_ADMIN` (ex. `openai/gpt-oss-120b`), `LLM_MODEL_PUBLIC` (ex. `openai/gpt-oss-20b`), `PUBLIC_CHAT_DAILY_LIMIT` (omissão `300`) |

@@ -8,7 +8,11 @@ import {
 } from "@nestjs/common";
 import { LlmService } from "../llm/llm.service";
 import { RedisService } from "../redis/redis.service";
-import { RedisRateLimiter, SlidingWindowRateLimiter } from "../common/rate-limit";
+import {
+  RedisRateLimiter,
+  SlidingWindowRateLimiter,
+  redisIncrWithTtl,
+} from "../common/rate-limit";
 import { PublicChatContextService } from "./public-chat.context";
 import type { PublicChatDto } from "./public-chat.dto";
 
@@ -59,15 +63,16 @@ export class PublicChatService implements OnModuleInit {
   }
 
   async chat(dto: PublicChatDto, ip: string): Promise<{ reply: string }> {
+    // Fail closed on missing LLM before consuming IP / daily budget.
+    if (!this.llm.isConfigured()) {
+      throw new ServiceUnavailableException(PUBLIC_CHAT_UNAVAILABLE);
+    }
+
     if (!(await this.ipLimiter.allow(ip))) {
       throw new HttpException(PUBLIC_CHAT_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
     }
     if (!(await this.allowDaily())) {
       throw new HttpException(PUBLIC_CHAT_DAILY_CAP, HttpStatus.TOO_MANY_REQUESTS);
-    }
-
-    if (!this.llm.isConfigured()) {
-      throw new ServiceUnavailableException(PUBLIC_CHAT_UNAVAILABLE);
     }
 
     const message = dto.message.trim();
@@ -126,10 +131,7 @@ export class PublicChatService implements OnModuleInit {
     const redis = this.redis.client;
     if (!redis) return this.dailyMemory.allow("global");
     try {
-      const count = await redis.incr(key);
-      if (count === 1) {
-        await redis.pexpire(key, DAILY_TTL_MS);
-      }
+      const count = await redisIncrWithTtl(redis, key, DAILY_TTL_MS);
       return count <= limit;
     } catch {
       return this.dailyMemory.allow("global");

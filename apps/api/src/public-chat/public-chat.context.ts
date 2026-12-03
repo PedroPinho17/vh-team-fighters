@@ -13,10 +13,10 @@ import {
   Sponsor,
   TrainingSlot,
 } from "@vh/database";
+import { publicChatContextCacheKey } from "../common/cache-keys";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 
-const CACHE_KEY = "public-chat:context";
 const CACHE_TTL_SEC = 60;
 
 const PAGE_KEYS = ["sobre", "contactos", "associacao", "patrocinadores"] as const;
@@ -60,19 +60,25 @@ export class PublicChatContextService {
   ) {}
 
   async getContext(): Promise<PublicChatContext> {
-    try {
-      const cached = await this.redis.getJson<PublicChatContext>(CACHE_KEY);
-      if (cached) return cached;
-    } catch {
-      // fall through to DB
-    }
-
     const [associationOn, sponsorsOn, faqOn, paymentsOn] = await Promise.all([
       this.modules.isEnabled("association"),
       this.modules.isEnabled("sponsors"),
       this.modules.isEnabled("faq"),
       this.modules.isEnabled("payments"),
     ]);
+    const cacheKey = publicChatContextCacheKey({
+      association: associationOn,
+      sponsors: sponsorsOn,
+      faq: faqOn,
+      payments: paymentsOn,
+    });
+
+    try {
+      const cached = await this.redis.getJson<PublicChatContext>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // fall through to DB
+    }
 
     const settings = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
     const clubRow = settings[0] ?? null;
@@ -220,7 +226,7 @@ export class PublicChatContextService {
     };
 
     try {
-      await this.redis.setJson(CACHE_KEY, context, CACHE_TTL_SEC);
+      await this.redis.setJson(cacheKey, context, CACHE_TTL_SEC);
     } catch {
       // ignore cache write failures
     }
