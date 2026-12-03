@@ -1,0 +1,106 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { Charge, Member, Plan, PlanKind } from "@vh/database";
+import { ModulesService } from "../modules/modules.service";
+import { stripUndefined } from "../common/strip-undefined";
+import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
+import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
+
+@Injectable()
+export class PlansService {
+  constructor(
+    @InjectRepository(Plan) private readonly plans: Repository<Plan>,
+    @InjectRepository(Charge) private readonly charges: Repository<Charge>,
+    @InjectRepository(Member) private readonly members: Repository<Member>,
+    @Inject(ModulesService) private readonly modules: ModulesService,
+  ) {}
+
+  listPublic() {
+    return this.plans.find({
+      where: { active: true, isPublic: true, kind: PlanKind.TRAINING },
+      order: { sortOrder: "ASC", name: "ASC" },
+      select: [
+        "id",
+        "name",
+        "description",
+        "billingCycle",
+        "amountCents",
+        "dueDay",
+        "sortOrder",
+      ],
+    });
+  }
+
+  async listAdmin(filters: { kind?: PlanKind; active?: boolean }) {
+    await assertBillingEnabled(this.modules);
+    if (filters.kind) await assertKindModule(this.modules, filters.kind);
+    const where: { kind?: PlanKind; active?: boolean } = {};
+    if (filters.kind) where.kind = filters.kind;
+    if (filters.active !== undefined) where.active = filters.active;
+    return this.plans.find({
+      where,
+      order: { sortOrder: "ASC", name: "ASC" },
+    });
+  }
+
+  async create(dto: UpsertPlanDto) {
+    await assertKindModule(this.modules, dto.kind);
+    this.assertPublicRules(dto.kind, dto.isPublic);
+    const saved = await this.plans.save(
+      this.plans.create({
+        ...dto,
+        dueDay: dto.dueDay ?? 8,
+        isPublic: dto.kind === PlanKind.MEMBERSHIP ? false : Boolean(dto.isPublic),
+        active: dto.active ?? true,
+        sortOrder: dto.sortOrder ?? 0,
+        description: dto.description ?? null,
+      }),
+    );
+    return saved;
+  }
+
+  async patch(id: string, dto: PatchPlanDto) {
+    const existing = await this.plans.findOneBy({ id });
+    if (!existing) throw new NotFoundException("Plano não encontrado");
+    await assertKindModule(this.modules, existing.kind);
+    const data = stripUndefined(dto);
+    if (data.isPublic !== undefined) {
+      this.assertPublicRules(existing.kind, data.isPublic);
+      if (existing.kind === PlanKind.MEMBERSHIP) data.isPublic = false;
+    }
+    return this.plans.save(Object.assign(existing, data));
+  }
+
+  async remove(id: string) {
+    const existing = await this.plans.findOneBy({ id });
+    if (!existing) throw new NotFoundException("Plano não encontrado");
+    await assertKindModule(this.modules, existing.kind);
+
+    const [chargeCount, memberTraining, memberMembership] = await Promise.all([
+      this.charges.count({ where: { planId: id } }),
+      this.members.count({ where: { trainingPlanId: id } }),
+      this.members.count({ where: { membershipPlanId: id } }),
+    ]);
+    if (chargeCount > 0 || memberTraining > 0 || memberMembership > 0) {
+      existing.active = false;
+      existing.isPublic = false;
+      return this.plans.save(existing);
+    }
+    await this.plans.remove(existing);
+    return { ok: true };
+  }
+
+  private assertPublicRules(kind: PlanKind, isPublic?: boolean) {
+    if (kind === PlanKind.MEMBERSHIP && isPublic) {
+      throw new BadRequestException(
+        "Planos de sócio (MEMBERSHIP) não podem ser públicos.",
+      );
+    }
+  }
+}

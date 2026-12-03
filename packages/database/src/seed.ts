@@ -24,6 +24,7 @@ import { Modality } from "./entities/modality.entity";
 import { ModuleFlag } from "./entities/module-flag.entity";
 import { PageContent } from "./entities/page-content.entity";
 import { Person } from "./entities/person.entity";
+import { Plan } from "./entities/plan.entity";
 import { Post } from "./entities/post.entity";
 import { SiteHome } from "./entities/site-home.entity";
 import { SiteSettings } from "./entities/site-settings.entity";
@@ -31,8 +32,10 @@ import { TrainingSlot } from "./entities/training-slot.entity";
 import { User } from "./entities/user.entity";
 import {
   AssociationPostCategory,
+  BillingCycle,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
+  PlanKind,
   PersonRole,
   UserRole,
   WeekDay,
@@ -78,6 +81,7 @@ async function main() {
   const modalities = ds.getRepository(Modality);
   const faqItems = ds.getRepository(FaqItem);
   const associationPosts = ds.getRepository(AssociationPost);
+  const plans = ds.getRepository(Plan);
 
   try {
     const passwordHash = await hashPassword(password);
@@ -434,6 +438,44 @@ async function main() {
           whatsappReservationEnabled: false,
           published: true,
           order: 3,
+        }),
+      ]);
+    }
+
+    if ((await plans.count()) === 0) {
+      await plans.save([
+        plans.create({
+          name: "Mensalidade Adulto",
+          description: "Treinos regulares de boxe / kickboxing para adultos.",
+          kind: PlanKind.TRAINING,
+          billingCycle: BillingCycle.MONTHLY,
+          amountCents: 3500,
+          dueDay: 8,
+          isPublic: true,
+          active: true,
+          sortOrder: 1,
+        }),
+        plans.create({
+          name: "Mensalidade Jovem",
+          description: "Treinos para jovens / iniciantes.",
+          kind: PlanKind.TRAINING,
+          billingCycle: BillingCycle.MONTHLY,
+          amountCents: 2500,
+          dueDay: 8,
+          isPublic: true,
+          active: true,
+          sortOrder: 2,
+        }),
+        plans.create({
+          name: "Quota Sócio Anual",
+          description: "Quota anual de sócio da associação (uso interno).",
+          kind: PlanKind.MEMBERSHIP,
+          billingCycle: BillingCycle.ANNUAL,
+          amountCents: 1200,
+          dueDay: 8,
+          isPublic: false,
+          active: true,
+          sortOrder: 10,
         }),
       ]);
     }

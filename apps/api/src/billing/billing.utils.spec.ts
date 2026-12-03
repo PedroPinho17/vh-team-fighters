@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { BadRequestException } from "@nestjs/common";
+import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
+import {
+  assertPeriodMatchesCycle,
+  buildCsv,
+  chargeStatusFromPaid,
+  csvSafeCell,
+  dueDateFromPeriod,
+  formatEurosCsv,
+  isChargeOverdue,
+  moduleKeyForKind,
+  parsePeriod,
+  remainingCents,
+  todayUtcDateString,
+} from "./billing.utils";
+import { escapeLike, parseBool, parsePagination } from "./pagination";
+
+describe("billing.utils", () => {
+  it("todayUtcDateString formats as YYYY-MM-DD in UTC", () => {
+    expect(todayUtcDateString(new Date("2026-03-09T23:59:59Z"))).toBe("2026-03-09");
+  });
+
+  describe("isChargeOverdue", () => {
+    it("is overdue only for unpaid charges past the due date", () => {
+      expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-01", "2026-03-02")).toBe(true);
+      expect(isChargeOverdue(ChargeStatus.PARTIAL, "2026-03-01", "2026-03-02")).toBe(true);
+      expect(isChargeOverdue(ChargeStatus.PAID, "2026-03-01", "2026-03-02")).toBe(false);
+      expect(isChargeOverdue(ChargeStatus.WAIVED, "2026-03-01", "2026-03-02")).toBe(false);
+    });
+
+    it("is not overdue on the due date itself or before", () => {
+      expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-02", "2026-03-02")).toBe(false);
+      expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-03", "2026-03-02")).toBe(false);
+    });
+  });
+
+  it("remainingCents never goes negative", () => {
+    expect(remainingCents(3000, 1000)).toBe(2000);
+    expect(remainingCents(3000, 3000)).toBe(0);
+    expect(remainingCents(3000, 4000)).toBe(0);
+  });
+
+  it("chargeStatusFromPaid maps paid totals to a status", () => {
+    expect(chargeStatusFromPaid(3000, 0)).toBe(ChargeStatus.PENDING);
+    expect(chargeStatusFromPaid(3000, 1)).toBe(ChargeStatus.PARTIAL);
+    expect(chargeStatusFromPaid(3000, 3000)).toBe(ChargeStatus.PAID);
+  });
+
+  describe("parsePeriod", () => {
+    it("classifies monthly and annual periods", () => {
+      expect(parsePeriod("2026-03")).toMatchObject({
+        cycle: BillingCycle.MONTHLY,
+        year: 2026,
+        month: 3,
+      });
+      expect(parsePeriod("2026")).toMatchObject({
+        cycle: BillingCycle.ANNUAL,
+        year: 2026,
+        month: null,
+      });
+    });
+
+    it.each(["2026-13", "2026-00", "26-01", "2026-1", "abc", ""])("rejects %j", (value) => {
+      expect(() => parsePeriod(value)).toThrow(BadRequestException);
+    });
+  });
+
+  describe("dueDateFromPeriod", () => {
+    it("builds monthly and annual due dates", () => {
+      expect(dueDateFromPeriod("2026-03", 8, BillingCycle.MONTHLY)).toBe("2026-03-08");
+      expect(dueDateFromPeriod("2026", 15, BillingCycle.ANNUAL)).toBe("2026-01-15");
+    });
+
+    it("clamps the due day to 1..28", () => {
+      expect(dueDateFromPeriod("2026-02", 31, BillingCycle.MONTHLY)).toBe("2026-02-28");
+      expect(dueDateFromPeriod("2026-02", 0, BillingCycle.MONTHLY)).toBe("2026-02-01");
+    });
+
+    it("rejects a period that does not match the plan cycle", () => {
+      expect(() => dueDateFromPeriod("2026", 8, BillingCycle.MONTHLY)).toThrow(
+        BadRequestException,
+      );
+      expect(() => assertPeriodMatchesCycle("2026-03", BillingCycle.ANNUAL)).toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  it("moduleKeyForKind maps plan kinds to module flags", () => {
+    expect(moduleKeyForKind(PlanKind.TRAINING)).toBe("payments");
+    expect(moduleKeyForKind(PlanKind.MEMBERSHIP)).toBe("membership");
+  });
+
+  describe("CSV", () => {
+    it("csvSafeCell neutralizes formula injection and quotes specials", () => {
+      expect(csvSafeCell("=1+1")).toBe(`"'=1+1"`);
+      expect(csvSafeCell("+351")).toBe(`"'+351"`);
+      expect(csvSafeCell("a;b")).toBe('"a;b"');
+      expect(csvSafeCell('say "hi"')).toBe('"say ""hi"""');
+      expect(csvSafeCell(null)).toBe("");
+      expect(csvSafeCell(12)).toBe("12");
+    });
+
+    it("buildCsv uses a UTF-8 BOM, semicolons and CRLF", () => {
+      const csv = buildCsv(["Nome", "Valor"], [["Ana", "30,00"]]);
+      expect(csv.startsWith("\uFEFF")).toBe(true);
+      expect(csv).toBe("\uFEFFNome;Valor\r\nAna;30,00\r\n");
+    });
+
+    it("formatEurosCsv uses a decimal comma", () => {
+      expect(formatEurosCsv(3000)).toBe("30,00");
+      expect(formatEurosCsv(1205)).toBe("12,05");
+      expect(formatEurosCsv(5)).toBe("0,05");
+    });
+  });
+});
+
+describe("pagination helpers", () => {
+  it("parsePagination applies defaults and bounds", () => {
+    expect(parsePagination()).toEqual({ page: 1, limit: 25, skip: 0 });
+    expect(parsePagination("3", "10")).toEqual({ page: 3, limit: 10, skip: 20 });
+    expect(parsePagination("0", "-5")).toEqual({ page: 1, limit: 25, skip: 0 });
+    expect(parsePagination("1", "9999").limit).toBe(100);
+    expect(parsePagination("abc", "x")).toEqual({ page: 1, limit: 25, skip: 0 });
+  });
+
+  it("escapeLike escapes wildcard characters", () => {
+    expect(escapeLike("50%_off\\")).toBe("50\\%\\_off\\\\");
+  });
+
+  it("parseBool", () => {
+    expect(parseBool(undefined)).toBeUndefined();
+    expect(parseBool("")).toBeUndefined();
+    expect(parseBool("true")).toBe(true);
+    expect(parseBool("1")).toBe(true);
+    expect(parseBool("false")).toBe(false);
+  });
+});

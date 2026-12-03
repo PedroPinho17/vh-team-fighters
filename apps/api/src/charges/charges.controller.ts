@@ -1,0 +1,93 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+  UseGuards,
+} from "@nestjs/common";
+import type { Response } from "express";
+import { UserRole } from "@vh/database";
+import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
+import { Roles } from "../auth/roles.decorator";
+import { RolesGuard } from "../auth/roles.guard";
+import { GenerateChargesDto, RecordPaymentDto, WaiveChargeDto } from "./charges.dto";
+import { ChargesService } from "./charges.service";
+
+const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
+
+@Controller("api/admin/charges")
+@UseGuards(AdminGuard, RolesGuard)
+@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+export class ChargesController {
+  constructor(@Inject(ChargesService) private readonly charges: ChargesService) {}
+
+  @Post("generate")
+  generate(@Body() dto: GenerateChargesDto, @CurrentUser() user: SessionUser) {
+    return this.charges.generate(dto, actorOf(user));
+  }
+
+  @Get()
+  list(
+    @Query("period") period?: string,
+    @Query("kind") kind?: string,
+    @Query("status") status?: string,
+    @Query("overdueOnly") overdueOnly?: string,
+    @Query("memberId") memberId?: string,
+    @Query("search") search?: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+  ) {
+    return this.charges.list({ period, kind, status, overdueOnly, memberId, search, page, limit });
+  }
+
+  @Get("summary")
+  summary(@Query("period") period?: string, @Query("kind") kind?: string) {
+    return this.charges.summary({ period, kind });
+  }
+
+  @Get("export")
+  async exportFile(
+    @Res({ passthrough: true }) res: Response,
+    @CurrentUser() user: SessionUser,
+    @Query("format") format?: string,
+    @Query("period") period?: string,
+    @Query("kind") kind?: string,
+    @Query("status") status?: string,
+    @Query("overdueOnly") overdueOnly?: string,
+    @Query("memberId") memberId?: string,
+    @Query("search") search?: string,
+  ) {
+    const file = await this.charges.exportCharges(
+      { format, period, kind, status, overdueOnly, memberId, search },
+      actorOf(user),
+    );
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return new StreamableFile(file.buffer);
+  }
+
+  @Patch(":id/waive")
+  waive(
+    @Param("id") id: string,
+    @Body() dto: WaiveChargeDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.charges.waive(id, dto, actorOf(user));
+  }
+
+  @Post(":id/payments")
+  recordPayment(
+    @Param("id") id: string,
+    @Body() dto: RecordPaymentDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.charges.recordPayment(id, dto, actorOf(user));
+  }
+}

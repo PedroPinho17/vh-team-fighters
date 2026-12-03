@@ -9,3 +9,4 @@ export { normalizeDatabaseUrl } from "./utils";
 export { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
 export { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-RolesAndModuleFlags";
 export { CmsAssociationSponsors1765000000000 } from "./migrations/1765000000000-CmsAssociationSponsors";
+export { MembersPaymentsCharges1765100000000 } from "./migrations/1765100000000-MembersPaymentsCharges";
