@@ -29,6 +29,7 @@ import {
   IdCard,
   Wallet,
   BadgePercent,
+  Bot,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -94,6 +95,13 @@ const sections: Section[] = [
     icon: CreditCard,
     adminOnly: true,
     moduleAny: ["payments", "membership"],
+  },
+  {
+    href: "/admin/assistente",
+    label: "Assistente",
+    icon: Bot,
+    adminOnly: true,
+    moduleKey: "admin_assistant",
   },
   { href: "/admin/security", label: "Segurança", icon: Lock, adminOnly: true },
   { href: "/admin/modulos", label: "Módulos", icon: SlidersHorizontal, superAdminOnly: true },
