@@ -5,6 +5,7 @@ import {
   MODULE_FLAG_KEYS,
   RolesAndModuleFlags1764900000000,
 } from "@vh/database";
+import { allPublicChatContextCacheKeys } from "../common/cache-keys";
 import { CACHE_KEY_ADMIN, CACHE_KEY_PUBLIC, ModulesService } from "./modules.service";
 
 describe("ModulesService", () => {
@@ -86,13 +87,22 @@ describe("ModulesService", () => {
     expect(flags.find).toHaveBeenCalledWith({ order: { key: "ASC" } });
   });
 
-  it("invalidates module caches and the site-content bundle (FAQ visibility) on toggle", async () => {
+  it("invalidates module caches, site-content, and all public-chat context keys on toggle", async () => {
     flags.findOneBy.mockResolvedValue({ key: "events", enabled: true, updatedBy: null });
     await service.setEnabled("events", false, "u1");
     expect(flags.save).toHaveBeenCalledWith(
       expect.objectContaining({ key: "events", enabled: false, updatedBy: "u1" }),
     );
-    expect(redis.del).toHaveBeenCalledWith(CACHE_KEY_PUBLIC, CACHE_KEY_ADMIN, "public:site-content");
+    const chatKeys = allPublicChatContextCacheKeys();
+    expect(chatKeys).toHaveLength(16);
+    expect(chatKeys[0]).toBe("public-chat:context:0000");
+    expect(chatKeys[15]).toBe("public-chat:context:1111");
+    expect(redis.del).toHaveBeenCalledWith(
+      CACHE_KEY_PUBLIC,
+      CACHE_KEY_ADMIN,
+      "public:site-content",
+      ...chatKeys,
+    );
   });
 
   it("toggle still succeeds when Redis invalidation fails", async () => {

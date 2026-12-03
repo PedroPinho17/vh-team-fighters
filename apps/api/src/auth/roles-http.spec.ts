@@ -141,7 +141,12 @@ describe("role boundaries over HTTP", () => {
         .send({ enabled: false });
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ key: "events", enabled: false, updatedBy: "SUPER_ADMIN-1" });
-      expect(redis.del).toHaveBeenCalledWith("public:modules", "admin:modules", "public:site-content");
+      expect(redis.del).toHaveBeenCalledWith(
+        "public:modules",
+        "admin:modules",
+        "public:site-content",
+        ...Array.from({ length: 16 }, (_, i) => `public-chat:context:${i.toString(2).padStart(4, "0")}`),
+      );
     });
 
     it("SUPER_ADMIN gets 404 for an unknown module key", async () => {
