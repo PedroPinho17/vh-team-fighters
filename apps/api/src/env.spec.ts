@@ -4,6 +4,7 @@ import { assertProductionEnv } from "./env";
 describe("assertProductionEnv", () => {
   const keys = [
     "NODE_ENV",
+    "DATABASE_URL",
     "BETTER_AUTH_SECRET",
     "SMTP_HOST",
     "SMTP_FROM",
@@ -32,6 +33,7 @@ describe("assertProductionEnv", () => {
 
   function fillValidProd() {
     process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL = "postgresql://vh:pw@postgres:5432/vh_team";
     process.env.BETTER_AUTH_SECRET = "x".repeat(32);
     process.env.SMTP_HOST = "smtp.example.com";
     process.env.SMTP_FROM = "noreply@example.com";
@@ -45,6 +47,13 @@ describe("assertProductionEnv", () => {
     delete process.env.GARAGE_RPC_SECRET;
     delete process.env.ALLOW_INSECURE_S3;
   }
+
+  it("rejects missing DATABASE_URL in production", () => {
+    snapshot();
+    fillValidProd();
+    delete process.env.DATABASE_URL;
+    expect(() => assertProductionEnv()).toThrow(/DATABASE_URL/);
+  });
 
   it("rejects empty ENROLLMENT_NOTIFY_TO in production", () => {
     snapshot();

@@ -1,55 +1,146 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NotFoundException } from "@nestjs/common";
+import { ConflictException, NotFoundException } from "@nestjs/common";
+import { QueryFailedError } from "typeorm";
 import { PostsService } from "./posts.service";
 
+function uniqueViolation() {
+  return new QueryFailedError(
+    'INSERT INTO "Post"',
+    [],
+    Object.assign(new Error('duplicate key value violates unique constraint "Post_slug_key"'), {
+      code: "23505",
+    }),
+  );
+}
+
 describe("PostsService", () => {
-  const prisma = {
-    post: {
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const posts = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: PostsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PostsService(prisma as never, redis as never);
+    service = new PostsService(posts as never, redis as never);
   });
 
-  it("listPublic cache miss", async () => {
+  it("listPublic returns cache hit without querying", async () => {
+    redis.getJson.mockResolvedValue([{ id: "cached" }]);
+    await expect(service.listPublic()).resolves.toEqual([{ id: "cached" }]);
+    expect(posts.find).not.toHaveBeenCalled();
+  });
+
+  it("listPublic cache miss queries published posts and caches them", async () => {
     redis.getJson.mockResolvedValue(null);
-    prisma.post.findMany.mockResolvedValue([]);
-    await service.listPublic();
+    posts.find.mockResolvedValue([]);
+    await expect(service.listPublic()).resolves.toEqual([]);
+    expect(posts.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { publishedAt: "DESC" },
+    });
     expect(redis.setJson).toHaveBeenCalledWith("public:posts", [], 120);
   });
 
   it("getBySlug throws when missing", async () => {
-    prisma.post.findFirst.mockResolvedValue(null);
+    posts.findOneBy.mockResolvedValue(null);
     await expect(service.getBySlug("nope")).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it("create sets publishedAt when published", async () => {
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.create({ title: "T", slug: "t", body: "b", published: true } as never);
+    expect(posts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ publishedAt: expect.any(Date) }),
+    );
+  });
+
   it("create invalidates cache", async () => {
-    prisma.post.create.mockResolvedValue({ id: "p1" });
-    await service.create({
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.create({ title: "T", slug: "t", body: "b", published: true } as never);
+    expect(redis.del).toHaveBeenCalledWith("public:posts");
+  });
+
+  it("create maps duplicate slug (23505) to 409 Conflict", async () => {
+    posts.save.mockRejectedValue(uniqueViolation());
+    const error = await service
+      .create({ title: "T", slug: "dup", body: "b", published: false } as never)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getStatus()).toBe(409);
+    expect((error as ConflictException).message).toBe("Slug já existe.");
+    expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it("update maps duplicate slug (23505) to 409 Conflict", async () => {
+    posts.findOneBy.mockResolvedValue({ id: "p1", slug: "old" });
+    posts.save.mockRejectedValue(uniqueViolation());
+    await expect(
+      service.update("p1", { title: "T", slug: "dup", body: "b" } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("rethrows non-unique database errors unchanged", async () => {
+    const other = new QueryFailedError("INSERT", [], Object.assign(new Error("x"), { code: "23502" }));
+    posts.save.mockRejectedValue(other);
+    await expect(
+      service.create({ title: "T", slug: "t", body: "b" } as never),
+    ).rejects.toBe(other);
+  });
+
+  it("update invalidates cache", async () => {
+    posts.findOneBy.mockResolvedValue({ id: "p1" });
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.update("p1", {
       title: "T",
       slug: "t",
-      published: true,
+      body: "b",
+      published: false,
     } as never);
     expect(redis.del).toHaveBeenCalledWith("public:posts");
   });
 
-  it("update invalidates cache", async () => {
-    prisma.post.update.mockResolvedValue({ id: "p1" });
-    await service.update("p1", { title: "T", slug: "t", published: false } as never);
-    expect(redis.del).toHaveBeenCalledWith("public:posts");
+  it("update preserves fields omitted from the DTO in the returned entity", async () => {
+    posts.findOneBy.mockResolvedValue({
+      id: "p1",
+      title: "Old",
+      slug: "old",
+      body: "b",
+      excerpt: "Resumo",
+      coverKey: "posts/cover.jpg",
+      published: false,
+      publishedAt: null,
+    });
+    posts.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("p1", {
+      title: "New",
+      slug: "old",
+      body: "b",
+      excerpt: undefined,
+      coverKey: undefined,
+    } as never);
+    expect(result).toMatchObject({
+      title: "New",
+      excerpt: "Resumo",
+      coverKey: "posts/cover.jpg",
+    });
   });
 
-  it("listAdmin queries posts", async () => {
+  it("update throws NotFound for unknown id", async () => {
+    posts.findOneBy.mockResolvedValue(null);
+    await expect(
+      service.update("missing", { title: "T", slug: "t", body: "b" } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(posts.save).not.toHaveBeenCalled();
+  });
+
+  it("listAdmin orders by updatedAt desc", async () => {
+    posts.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.post.findMany).toHaveBeenCalled();
+    expect(posts.find).toHaveBeenCalledWith({ order: { updatedAt: "DESC" } });
   });
 });

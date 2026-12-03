@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
 import { passkey } from "@better-auth/passkey";
-import { prisma } from "@vh/database";
+import { Pool } from "pg";
+import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
 import { authEmailPassword, authUserDefaults } from "./auth.config";
 
@@ -28,12 +28,39 @@ const trustedOrigins = isProd
   ? [...new Set([appUrl, authUrl].filter(Boolean))]
   : [...new Set(localOrigins.filter(Boolean))];
 
+const globalForPool = globalThis as unknown as { authPgPool?: Pool };
+
+/**
+ * Native pg pool for Better Auth (sessions, passkeys, mustChangePassword).
+ * Separate from the TypeORM pool, so its size is capped independently
+ * (AUTH_DATABASE_POOL_MAX, default 5).
+ */
+export const authPool =
+  globalForPool.authPgPool ??
+  new Pool({
+    connectionString: resolveDatabaseUrl(),
+    max: poolSizeFromEnv("AUTH_DATABASE_POOL_MAX", 5),
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPool.authPgPool = authPool;
+}
+
+/** Close the Better Auth pool once; safe to call more than once. */
+export async function closeAuthPool(pool: Pool = authPool): Promise<void> {
+  if (pool.ended || pool.ending) return;
+  await pool.end();
+  if (globalForPool.authPgPool === pool) {
+    delete globalForPool.authPgPool;
+  }
+}
+
 /**
  * Better Auth — registo público desactivado (contas só via seed / processo interno).
  * Papel por omissão: NONE (sem acesso ao backoffice).
  */
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "postgresql" }),
+  database: authPool,
   secret: resolveAuthSecret(),
   baseURL: authUrl,
   basePath: "/api/auth",

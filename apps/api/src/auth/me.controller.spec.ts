@@ -20,16 +20,14 @@ vi.mock("better-auth/node", () => ({
 import { MeController } from "./me.controller";
 
 describe("MeController", () => {
-  const prisma = {
-    user: {
-      update: vi.fn().mockResolvedValue({}),
-    },
+  const users = {
+    update: vi.fn().mockResolvedValue({}),
   };
   let controller: MeController;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    controller = new MeController(prisma as never);
+    controller = new MeController(users as never);
   });
 
   const user = { id: "u1", email: "admin@example.com", name: "Admin" };
@@ -77,10 +75,10 @@ describe("MeController", () => {
         }),
       }),
     );
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
-      data: { mustChangePassword: false },
-    });
+    expect(users.update).toHaveBeenCalledWith(
+      { id: "u1" },
+      { mustChangePassword: false },
+    );
     expect(res).toEqual({ ok: true });
   });
 });

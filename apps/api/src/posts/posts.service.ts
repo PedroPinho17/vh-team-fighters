@@ -1,5 +1,9 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { Post } from "@vh/database";
+import { isUniqueViolation } from "../common/db-errors";
+import { stripUndefined } from "../common/strip-undefined";
 import { RedisService } from "../redis/redis.service";
 import { UpsertPostDto } from "./posts.dto";
 
@@ -8,67 +12,75 @@ const CACHE_KEY = "public:posts";
 @Injectable()
 export class PostsService {
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(Post)
+    private readonly posts: Repository<Post>,
     private readonly redis: RedisService,
   ) {}
 
   async listPublic() {
     const cached = await this.redis.getJson(CACHE_KEY);
     if (cached) return cached;
-    const posts = await this.prisma.post.findMany({
+    const posts = await this.posts.find({
       where: { published: true },
-      orderBy: { publishedAt: "desc" },
+      order: { publishedAt: "DESC" },
     });
     await this.redis.setJson(CACHE_KEY, posts, 120);
     return posts;
   }
 
   async getBySlug(slug: string) {
-    const post = await this.prisma.post.findFirst({
-      where: { slug, published: true },
-    });
+    const post = await this.posts.findOneBy({ slug, published: true });
     if (!post) throw new NotFoundException();
     return post;
   }
 
   async listAdmin() {
-    return this.prisma.post.findMany({ orderBy: { updatedAt: "desc" } });
+    return this.posts.find({ order: { updatedAt: "DESC" } });
   }
 
   async create(dto: UpsertPostDto) {
-    const post = await this.prisma.post.create({
-      data: {
-        ...dto,
-        publishedAt: dto.published
-          ? dto.publishedAt
-            ? new Date(dto.publishedAt)
-            : new Date()
-          : null,
-      },
-    });
+    const post = await this.saveOrConflict(
+      this.posts.create({ ...dto, publishedAt: this.publishedAtFor(dto) }),
+    );
     await this.redis.del(CACHE_KEY);
     return post;
   }
 
   async update(id: string, dto: UpsertPostDto) {
-    const post = await this.prisma.post.update({
-      where: { id },
-      data: {
-        ...dto,
-        publishedAt: dto.published
-          ? dto.publishedAt
-            ? new Date(dto.publishedAt)
-            : new Date()
-          : null,
-      },
-    });
+    const existing = await this.posts.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    const post = await this.saveOrConflict(
+      Object.assign(
+        existing,
+        stripUndefined({ ...dto, publishedAt: this.publishedAtFor(dto) }),
+      ),
+    );
     await this.redis.del(CACHE_KEY);
     return post;
   }
 
   async remove(id: string) {
-    await this.prisma.post.delete({ where: { id } });
+    const existing = await this.posts.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    await this.posts.remove(existing);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
+  }
+
+  private publishedAtFor(dto: UpsertPostDto): Date | null {
+    if (!dto.published) return null;
+    return dto.publishedAt ? new Date(dto.publishedAt) : new Date();
+  }
+
+  /** `Post.slug` is unique: map SQLSTATE 23505 to 409 instead of 500. */
+  private async saveOrConflict(post: Post): Promise<Post> {
+    try {
+      return await this.posts.save(post);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("Slug já existe.");
+      }
+      throw error;
+    }
   }
 }

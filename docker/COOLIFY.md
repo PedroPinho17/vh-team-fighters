@@ -46,4 +46,4 @@ See root `.env.example`. Minimum:
 - `ENROLLMENT_NOTIFY_TO`
 - `SENTRY_DSN` (optional)
 
-API entrypoint runs `prisma migrate deploy` before start.
+API entrypoint runs TypeORM `node dist/migrate.js` before start.

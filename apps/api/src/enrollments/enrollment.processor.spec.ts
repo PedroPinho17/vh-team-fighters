@@ -9,78 +9,102 @@ vi.mock("nodemailer", () => ({
 }));
 
 vi.mock("@vh/database", () => ({
-  EnrollmentStatus: { SENT: "SENT", FAILED: "FAILED" },
+  Enrollment: class Enrollment {},
+  EnrollmentStatus: {
+    NEW: "NEW",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    HANDLED: "HANDLED",
+  },
 }));
 
 import { EnrollmentEmailProcessor } from "./enrollment.processor";
 
-describe("EnrollmentEmailProcessor", () => {
-  const prisma = {
-    enrollment: {
-      findUnique: vi.fn(),
-      update: vi.fn(),
-    },
+function enrollmentRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "e1",
+    erasedAt: null,
+    name: "Ana",
+    email: "a@example.com",
+    phone: "910",
+    message: "Hi",
+    privacyConsent: true,
+    status: "NEW",
+    ...overrides,
   };
+}
+
+describe("EnrollmentEmailProcessor", () => {
+  const enrollments = {
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+  };
+  /** Status value at the moment of each save() call (not the later-mutated object). */
+  let savedStatuses: string[];
   let processor: EnrollmentEmailProcessor;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    processor = new EnrollmentEmailProcessor(prisma as never);
+    savedStatuses = [];
+    enrollments.save.mockImplementation(async (entity: { status: string }) => {
+      savedStatuses.push(entity.status);
+      return entity;
+    });
+    processor = new EnrollmentEmailProcessor(enrollments as never);
     process.env.ENROLLMENT_NOTIFY_TO = "notify@cliente.pt";
     process.env.SMTP_HOST = "smtp.example.com";
   });
 
   it("returns early when enrollment is missing", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue(null);
+    enrollments.findOneBy.mockResolvedValue(null);
+    await processor.process({ data: { enrollmentId: "e1" } } as never);
+    expect(enrollments.findOneBy).toHaveBeenCalledWith({ id: "e1" });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(enrollments.save).not.toHaveBeenCalled();
+  });
+
+  it("returns early when enrollment was erased (RGPD)", async () => {
+    enrollments.findOneBy.mockResolvedValue(enrollmentRow({ erasedAt: new Date() }));
     await processor.process({ data: { enrollmentId: "e1" } } as never);
     expect(sendMail).not.toHaveBeenCalled();
+    expect(enrollments.save).not.toHaveBeenCalled();
   });
 
   it("throws when ENROLLMENT_NOTIFY_TO is empty", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
-      id: "e1",
-      name: "Ana",
-      email: "a@example.com",
-      privacyConsent: true,
-    });
+    enrollments.findOneBy.mockResolvedValue(enrollmentRow());
     process.env.ENROLLMENT_NOTIFY_TO = "  ";
     await expect(
       processor.process({ data: { enrollmentId: "e1" } } as never),
     ).rejects.toThrow(/ENROLLMENT_NOTIFY_TO/);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(enrollments.save).not.toHaveBeenCalled();
   });
 
   it("sends mail and marks SENT on success", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
-      id: "e1",
-      name: "Ana",
-      email: "a@example.com",
-      phone: "910",
-      message: "Hi",
-      privacyConsent: true,
+    const row = enrollmentRow();
+    enrollments.findOneBy.mockResolvedValue(row);
+    let statusWhenSending: string | undefined;
+    sendMail.mockImplementation(async () => {
+      statusWhenSending = row.status as string;
+      return {};
     });
-    sendMail.mockResolvedValue({});
-    prisma.enrollment.update.mockResolvedValue({});
     await processor.process({ data: { enrollmentId: "e1" } } as never);
-    expect(sendMail).toHaveBeenCalled();
-    expect(prisma.enrollment.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: "SENT" } }),
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "notify@cliente.pt", subject: "Nova inscrição: Ana" }),
     );
+    expect(statusWhenSending).toBe("NEW");
+    expect(savedStatuses).toEqual(["SENT"]);
   });
 
-  it("marks FAILED when sendMail throws", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
-      id: "e1",
-      name: "Ana",
-      email: "a@example.com",
-      privacyConsent: false,
-    });
+  it("marks FAILED when sendMail throws and rethrows for BullMQ retry", async () => {
+    const row = enrollmentRow({ privacyConsent: false });
+    enrollments.findOneBy.mockResolvedValue(row);
     sendMail.mockRejectedValue(new Error("smtp down"));
-    prisma.enrollment.update.mockResolvedValue({});
     await expect(
       processor.process({ data: { enrollmentId: "e1" } } as never),
     ).rejects.toThrow("smtp down");
-    expect(prisma.enrollment.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: "FAILED" } }),
-    );
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(savedStatuses).toEqual(["FAILED"]);
   });
 });

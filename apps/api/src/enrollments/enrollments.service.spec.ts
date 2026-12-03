@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpException } from "@nestjs/common";
+import { IsNull } from "typeorm";
 
 vi.mock("@vh/database", () => ({
+  Enrollment: class Enrollment {},
   EnrollmentStatus: {
     NEW: "NEW",
     SENT: "SENT",
@@ -13,13 +15,11 @@ vi.mock("@vh/database", () => ({
 import { EnrollmentsService } from "./enrollments.service";
 
 describe("EnrollmentsService", () => {
-  const prisma = {
-    enrollment: {
-      create: vi.fn(),
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      update: vi.fn(),
-    },
+  const enrollments = {
+    create: vi.fn((x) => x),
+    save: vi.fn(),
+    find: vi.fn(),
+    findOneBy: vi.fn(),
   };
   const redis = { client: null };
   const queue = { add: vi.fn().mockResolvedValue(undefined) };
@@ -27,7 +27,7 @@ describe("EnrollmentsService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new EnrollmentsService(prisma as never, redis as never, queue as never);
+    service = new EnrollmentsService(enrollments as never, redis as never, queue as never);
     service.onModuleInit();
   });
 
@@ -42,11 +42,11 @@ describe("EnrollmentsService", () => {
       "1.1.1.1",
     );
     expect(res).toEqual({ ok: true, id: "ignored" });
-    expect(prisma.enrollment.create).not.toHaveBeenCalled();
+    expect(enrollments.save).not.toHaveBeenCalled();
   });
 
   it("creates enrollment when consent is given", async () => {
-    prisma.enrollment.create.mockResolvedValue({ id: "e1" });
+    enrollments.save.mockResolvedValue({ id: "e1" });
     const res = await service.create(
       {
         name: "Ana",
@@ -58,12 +58,12 @@ describe("EnrollmentsService", () => {
       "9.9.9.9",
     );
     expect(res).toEqual({ ok: true, id: "e1" });
-    expect(prisma.enrollment.create).toHaveBeenCalled();
+    expect(enrollments.save).toHaveBeenCalled();
     expect(queue.add).toHaveBeenCalled();
   });
 
   it("rate-limits after 5 requests from same IP", async () => {
-    prisma.enrollment.create.mockResolvedValue({ id: "e" });
+    enrollments.save.mockResolvedValue({ id: "e" });
     for (let i = 0; i < 5; i++) {
       await service.create(
         { name: "A", email: "a@example.com", privacyConsent: true },
@@ -79,27 +79,25 @@ describe("EnrollmentsService", () => {
   });
 
   it("erases personal data for GDPR", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
+    const row = {
       id: "e2",
       erasedAt: null,
       status: "NEW",
-    });
-    prisma.enrollment.update.mockResolvedValue({});
+    };
+    enrollments.findOneBy.mockResolvedValue(row);
+    enrollments.save.mockResolvedValue({});
     await service.eraseGdpr("e2");
-    expect(prisma.enrollment.update).toHaveBeenCalledWith(
+    expect(enrollments.save).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "e2" },
-        data: expect.objectContaining({
-          name: "Apagado (RGPD)",
-          phone: null,
-          message: null,
-        }),
+        name: "Apagado (RGPD)",
+        phone: null,
+        message: null,
       }),
     );
   });
 
   it("exports GDPR JSON for an active enrollment", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
+    enrollments.findOneBy.mockResolvedValue({
       id: "e3",
       erasedAt: null,
       name: "Ana",
@@ -118,23 +116,28 @@ describe("EnrollmentsService", () => {
   });
 
   it("updates status and retries email", async () => {
-    prisma.enrollment.findUnique.mockResolvedValue({
-      id: "e4",
-      erasedAt: null,
-      status: "FAILED",
-    });
-    prisma.enrollment.update.mockResolvedValue({ id: "e4", status: "HANDLED" });
+    enrollments.findOneBy
+      .mockResolvedValueOnce({
+        id: "e4",
+        erasedAt: null,
+        status: "FAILED",
+      })
+      .mockResolvedValueOnce({
+        id: "e4",
+        erasedAt: null,
+        status: "FAILED",
+      });
+    enrollments.save.mockResolvedValue({ id: "e4", status: "HANDLED" });
     await service.updateStatus("e4", { status: "HANDLED" });
     await service.retryEmail("e4");
     expect(queue.add).toHaveBeenCalled();
   });
 
   it("lists only non-erased enrollments", async () => {
-    prisma.enrollment.findMany.mockResolvedValue([]);
+    enrollments.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.enrollment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { erasedAt: null } }),
+    expect(enrollments.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { erasedAt: IsNull() } }),
     );
   });
 });
-

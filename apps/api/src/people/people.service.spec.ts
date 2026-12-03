@@ -2,61 +2,117 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundException } from "@nestjs/common";
 import { PeopleService } from "./people.service";
 
+const ALL_PEOPLE_KEYS = ["public:people:all", "public:people:FIGHTER", "public:people:COACH"];
+
 describe("PeopleService", () => {
-  const prisma = {
-    person: {
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const people = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
-  const redis = {
-    getJson: vi.fn(),
-    setJson: vi.fn(),
-    del: vi.fn(),
-  };
+  const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: PeopleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PeopleService(prisma as never, redis as never);
+    service = new PeopleService(people as never, redis as never);
   });
 
   it("listPublic returns cached data on hit", async () => {
     const cached = [{ id: "p1", name: "Ana" }];
     redis.getJson.mockResolvedValue(cached);
     await expect(service.listPublic()).resolves.toEqual(cached);
-    expect(prisma.person.findMany).not.toHaveBeenCalled();
+    expect(people.find).not.toHaveBeenCalled();
   });
 
-  it("listPublic loads from prisma and caches on miss", async () => {
+  it("listPublic loads from repository and caches on miss", async () => {
     redis.getJson.mockResolvedValue(null);
-    const people = [{ id: "p1" }];
-    prisma.person.findMany.mockResolvedValue(people);
-    await expect(service.listPublic()).resolves.toEqual(people);
-    expect(redis.setJson).toHaveBeenCalledWith("public:people:all", people, 120);
+    const rows = [{ id: "p1" }];
+    people.find.mockResolvedValue(rows);
+    await expect(service.listPublic()).resolves.toEqual(rows);
+    expect(people.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { sortOrder: "ASC", name: "ASC" },
+    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:people:all", rows, 120);
+  });
+
+  it("listPublic by role uses the role cache key", async () => {
+    redis.getJson.mockResolvedValue(null);
+    people.find.mockResolvedValue([]);
+    await service.listPublic("COACH" as never);
+    expect(people.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { published: true, role: "COACH" } }),
+    );
+    expect(redis.setJson).toHaveBeenCalledWith("public:people:COACH", [], 120);
   });
 
   it("get throws NotFoundException when missing", async () => {
-    prisma.person.findUnique.mockResolvedValue(null);
+    people.findOneBy.mockResolvedValue(null);
     await expect(service.get("missing")).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("create invalidates public caches", async () => {
-    prisma.person.create.mockResolvedValue({ id: "p1" });
+    people.save.mockResolvedValue({ id: "p1" });
     await service.create({ name: "Ana" } as never);
-    expect(redis.del).toHaveBeenCalledWith(
-      "public:people:all",
-      "public:people:FIGHTER",
-      "public:people:COACH",
-    );
+    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
   });
 
-  it("listAdmin queries all people", async () => {
-    prisma.person.findMany.mockResolvedValue([]);
+  it("update preserves omitted optional fields in the PUT response", async () => {
+    people.findOneBy.mockResolvedValue({
+      id: "p1",
+      role: "FIGHTER",
+      name: "Ana",
+      bio: "Bio",
+      photoKey: "people/ana.jpg",
+      weightKg: 61.5,
+      titles: ["Campeã"],
+      sortOrder: 2,
+      published: true,
+    });
+    people.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("p1", {
+      role: "FIGHTER",
+      name: "Ana Silva",
+      bio: "Bio",
+      photoKey: undefined,
+      weightKg: undefined,
+      titles: undefined,
+      sortOrder: undefined,
+      published: undefined,
+    } as never);
+    expect(result).toEqual({
+      id: "p1",
+      role: "FIGHTER",
+      name: "Ana Silva",
+      bio: "Bio",
+      photoKey: "people/ana.jpg",
+      weightKg: 61.5,
+      titles: ["Campeã"],
+      sortOrder: 2,
+      published: true,
+    });
+    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+  });
+
+  it("update still applies explicit null (clears a field)", async () => {
+    people.findOneBy.mockResolvedValue({ id: "p1", photoKey: "people/ana.jpg" });
+    people.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("p1", { photoKey: null } as never);
+    expect(result).toEqual({ id: "p1", photoKey: null });
+  });
+
+  it("remove throws NotFound and does not invalidate for unknown id", async () => {
+    people.findOneBy.mockResolvedValue(null);
+    await expect(service.remove("missing")).rejects.toBeInstanceOf(NotFoundException);
+    expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it("listAdmin orders by role then sortOrder", async () => {
+    people.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.person.findMany).toHaveBeenCalled();
+    expect(people.find).toHaveBeenCalledWith({ order: { role: "ASC", sortOrder: "ASC" } });
   });
 });

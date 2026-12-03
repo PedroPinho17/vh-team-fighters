@@ -1,12 +1,12 @@
 import { Controller, Get, HttpException, HttpStatus } from "@nestjs/common";
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
-import { PrismaService } from "../prisma/prisma.service";
+import { DataSource } from "typeorm";
 import { RedisService } from "../redis/redis.service";
 
 @Controller("api")
 export class HealthController {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly dataSource: DataSource,
     private readonly redis: RedisService,
   ) {}
 
@@ -29,7 +29,7 @@ export class HealthController {
     };
 
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await this.dataSource.query("SELECT 1");
     } catch {
       checks.postgres = "error";
     }

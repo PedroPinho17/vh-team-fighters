@@ -7,9 +7,10 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
+import { InjectRepository } from "@nestjs/typeorm";
 import { Queue } from "bullmq";
-import { EnrollmentStatus } from "@vh/database";
-import { PrismaService } from "../prisma/prisma.service";
+import { IsNull, Repository } from "typeorm";
+import { Enrollment, EnrollmentStatus } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { CreateEnrollmentDto, UpdateEnrollmentStatusDto } from "./enrollments.dto";
 import { ENROLLMENT_QUEUE } from "./enrollment.processor";
@@ -20,7 +21,8 @@ export class EnrollmentsService implements OnModuleInit {
   private limiter!: RedisRateLimiter;
 
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(Enrollment)
+    private readonly enrollments: Repository<Enrollment>,
     private readonly redis: RedisService,
     @InjectQueue(ENROLLMENT_QUEUE) private readonly queue: Queue,
   ) {}
@@ -45,33 +47,31 @@ export class EnrollmentsService implements OnModuleInit {
       );
     }
 
-    const enrollment = await this.prisma.enrollment.create({
-      data: {
+    const enrollment = await this.enrollments.save(
+      this.enrollments.create({
         name: dto.name,
         email: dto.email,
         phone: dto.phone,
         message: dto.message,
         privacyConsent: true,
         consentAt: new Date(),
-      },
-    });
+      }),
+    );
     await this.enqueueEmail(enrollment.id);
     return { ok: true, id: enrollment.id };
   }
 
   async listAdmin() {
-    return this.prisma.enrollment.findMany({
-      where: { erasedAt: null },
-      orderBy: { createdAt: "desc" },
+    return this.enrollments.find({
+      where: { erasedAt: IsNull() },
+      order: { createdAt: "DESC" },
     });
   }
 
   async updateStatus(id: string, dto: UpdateEnrollmentStatusDto) {
     const existing = await this.requireActive(id);
-    return this.prisma.enrollment.update({
-      where: { id: existing.id },
-      data: { status: dto.status as EnrollmentStatus },
-    });
+    existing.status = dto.status as EnrollmentStatus;
+    return this.enrollments.save(existing);
   }
 
   async retryEmail(id: string) {
@@ -79,10 +79,8 @@ export class EnrollmentsService implements OnModuleInit {
     if (existing.status === EnrollmentStatus.HANDLED) {
       throw new BadRequestException("Inscrição já tratada");
     }
-    await this.prisma.enrollment.update({
-      where: { id },
-      data: { status: EnrollmentStatus.NEW },
-    });
+    existing.status = EnrollmentStatus.NEW;
+    await this.enrollments.save(existing);
     await this.enqueueEmail(id);
     return { ok: true };
   }
@@ -109,24 +107,20 @@ export class EnrollmentsService implements OnModuleInit {
 
   async eraseGdpr(id: string) {
     const existing = await this.requireActive(id);
-    await this.prisma.enrollment.update({
-      where: { id: existing.id },
-      data: {
-        name: "Apagado (RGPD)",
-        email: `erased-${existing.id}@anon.vh.local`,
-        phone: null,
-        message: null,
-        privacyConsent: false,
-        consentAt: null,
-        status: EnrollmentStatus.HANDLED,
-        erasedAt: new Date(),
-      },
-    });
+    existing.name = "Apagado (RGPD)";
+    existing.email = `erased-${existing.id}@anon.vh.local`;
+    existing.phone = null;
+    existing.message = null;
+    existing.privacyConsent = false;
+    existing.consentAt = null;
+    existing.status = EnrollmentStatus.HANDLED;
+    existing.erasedAt = new Date();
+    await this.enrollments.save(existing);
     return { ok: true };
   }
 
   private async requireActive(id: string) {
-    const existing = await this.prisma.enrollment.findUnique({ where: { id } });
+    const existing = await this.enrollments.findOneBy({ id });
     if (!existing || existing.erasedAt) {
       throw new NotFoundException("Inscrição não encontrada");
     }

@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { BullModule } from "@nestjs/bullmq";
-import { PrismaModule } from "./prisma/prisma.module";
+import { DatabaseModule } from "./database/database.module";
 import { RedisModule } from "./redis/redis.module";
 import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
@@ -20,10 +20,10 @@ import { MediaModule } from "./media/media.module";
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ["../../.env", ".env"] }),
     BullModule.forRoot({
       connection: {
-        url: process.env.REDIS_URL ?? "redis://localhost:6379",
+        url: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
       },
     }),
-    PrismaModule,
+    DatabaseModule,
     RedisModule,
     AuthModule,
     HealthModule,

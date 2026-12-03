@@ -1,8 +1,9 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
 import * as nodemailer from "nodemailer";
-import { PrismaService } from "../prisma/prisma.service";
-import { EnrollmentStatus } from "@vh/database";
+import { Repository } from "typeorm";
+import { Enrollment, EnrollmentStatus } from "@vh/database";
 
 export const ENROLLMENT_QUEUE = "enrollment-email";
 
@@ -15,13 +16,16 @@ function smtpSecure(port: number): boolean {
 
 @Processor(ENROLLMENT_QUEUE)
 export class EnrollmentEmailProcessor extends WorkerHost {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    @InjectRepository(Enrollment)
+    private readonly enrollments: Repository<Enrollment>,
+  ) {
     super();
   }
 
   async process(job: Job<{ enrollmentId: string }>): Promise<void> {
-    const enrollment = await this.prisma.enrollment.findUnique({
-      where: { id: job.data.enrollmentId },
+    const enrollment = await this.enrollments.findOneBy({
+      id: job.data.enrollmentId,
     });
     if (!enrollment || enrollment.erasedAt) return;
 
@@ -32,7 +36,7 @@ export class EnrollmentEmailProcessor extends WorkerHost {
 
     const port = Number(process.env.SMTP_PORT ?? 587);
     const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST ?? "localhost",
+      host: process.env.SMTP_HOST ?? "127.0.0.1",
       port,
       secure: smtpSecure(port),
       auth: process.env.SMTP_USER
@@ -56,15 +60,11 @@ export class EnrollmentEmailProcessor extends WorkerHost {
           `Consentimento privacidade: ${enrollment.privacyConsent ? "sim" : "não"}`,
         ].join("\n"),
       });
-      await this.prisma.enrollment.update({
-        where: { id: enrollment.id },
-        data: { status: EnrollmentStatus.SENT },
-      });
+      enrollment.status = EnrollmentStatus.SENT;
+      await this.enrollments.save(enrollment);
     } catch (error) {
-      await this.prisma.enrollment.update({
-        where: { id: enrollment.id },
-        data: { status: EnrollmentStatus.FAILED },
-      });
+      enrollment.status = EnrollmentStatus.FAILED;
+      await this.enrollments.save(enrollment);
       throw error;
     }
   }

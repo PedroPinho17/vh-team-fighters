@@ -14,9 +14,8 @@
     "env:sync": "node scripts/env-sync.mjs",
     "db:generate": "pnpm --filter @vh/database generate",
     "db:migrate": "pnpm env:sync && pnpm --filter @vh/database migrate:dev",
-    "db:deploy": "pnpm env:sync && pnpm --filter @vh/database migrate:deploy",
-    "db:seed": "pnpm --filter @vh/database seed",
-    "db:studio": "pnpm env:sync && pnpm --filter @vh/database studio"
+    "db:deploy": "pnpm env:sync && pnpm --filter @vh/database build && pnpm --filter @vh/database migrate:deploy",
+    "db:seed": "pnpm --filter @vh/database seed"
   },
   "devDependencies": {
     "turbo": "^2.5.4",

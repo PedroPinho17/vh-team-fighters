@@ -1,6 +1,9 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { Event } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertEventDto } from "./events.dto";
 
 const CACHE_KEY = "public:events";
@@ -8,52 +11,54 @@ const CACHE_KEY = "public:events";
 @Injectable()
 export class EventsService {
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(Event)
+    private readonly events: Repository<Event>,
     private readonly redis: RedisService,
   ) {}
 
   async listPublic() {
     const cached = await this.redis.getJson(CACHE_KEY);
     if (cached) return cached;
-    const events = await this.prisma.event.findMany({
+    const events = await this.events.find({
       where: { published: true },
-      orderBy: { date: "asc" },
+      order: { date: "ASC" },
     });
     await this.redis.setJson(CACHE_KEY, events, 120);
     return events;
   }
 
   async getPublic(id: string) {
-    const event = await this.prisma.event.findFirst({
-      where: { id, published: true },
-    });
+    const event = await this.events.findOneBy({ id, published: true });
     if (!event) throw new NotFoundException();
     return event;
   }
 
   async listAdmin() {
-    return this.prisma.event.findMany({ orderBy: { date: "desc" } });
+    return this.events.find({ order: { date: "DESC" } });
   }
 
   async create(dto: UpsertEventDto) {
-    const event = await this.prisma.event.create({
-      data: { ...dto, date: new Date(dto.date) },
-    });
+    const event = await this.events.save(
+      this.events.create({ ...dto, date: new Date(dto.date) }),
+    );
     await this.redis.del(CACHE_KEY);
     return event;
   }
 
   async update(id: string, dto: UpsertEventDto) {
-    const event = await this.prisma.event.update({
-      where: { id },
-      data: { ...dto, date: new Date(dto.date) },
-    });
+    const existing = await this.events.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    const event = await this.events.save(
+      Object.assign(existing, stripUndefined({ ...dto, date: new Date(dto.date) })),
+    );
     await this.redis.del(CACHE_KEY);
     return event;
   }
 
   async remove(id: string) {
-    await this.prisma.event.delete({ where: { id } });
+    const existing = await this.events.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    await this.events.remove(existing);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
   }

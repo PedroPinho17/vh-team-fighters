@@ -1,30 +1,16 @@
 import {
   IsBoolean,
-  IsIn,
+  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   ValidateIf,
 } from "class-validator";
+import { WeekDay } from "@vh/database";
 
 export class UpsertSlotDto {
-  @IsIn([
-    "MONDAY",
-    "TUESDAY",
-    "WEDNESDAY",
-    "THURSDAY",
-    "FRIDAY",
-    "SATURDAY",
-    "SUNDAY",
-  ])
-  day!:
-    | "MONDAY"
-    | "TUESDAY"
-    | "WEDNESDAY"
-    | "THURSDAY"
-    | "FRIDAY"
-    | "SATURDAY"
-    | "SUNDAY";
+  @IsEnum(WeekDay)
+  day!: WeekDay;
 
   @IsString()
   startTime!: string;

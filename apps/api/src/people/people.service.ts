@@ -1,13 +1,16 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { PersonRole } from "@vh/database";
-import { PrismaService } from "../prisma/prisma.service";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { Person, PersonRole } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertPersonDto } from "./people.dto";
 
 @Injectable()
 export class PeopleService {
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(Person)
+    private readonly people: Repository<Person>,
     private readonly redis: RedisService,
   ) {}
 
@@ -19,40 +22,44 @@ export class PeopleService {
     const key = this.cacheKey(role);
     const cached = await this.redis.getJson(key);
     if (cached) return cached;
-    const people = await this.prisma.person.findMany({
+    const people = await this.people.find({
       where: { published: true, ...(role ? { role } : {}) },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      order: { sortOrder: "ASC", name: "ASC" },
     });
     await this.redis.setJson(key, people, 120);
     return people;
   }
 
   async listAdmin() {
-    return this.prisma.person.findMany({
-      orderBy: [{ role: "asc" }, { sortOrder: "asc" }],
+    return this.people.find({
+      order: { role: "ASC", sortOrder: "ASC" },
     });
   }
 
   async get(id: string) {
-    const person = await this.prisma.person.findUnique({ where: { id } });
+    const person = await this.people.findOneBy({ id });
     if (!person) throw new NotFoundException();
     return person;
   }
 
   async create(dto: UpsertPersonDto) {
-    const person = await this.prisma.person.create({ data: dto });
+    const person = await this.people.save(this.people.create(dto));
     await this.invalidate();
     return person;
   }
 
   async update(id: string, dto: UpsertPersonDto) {
-    const person = await this.prisma.person.update({ where: { id }, data: dto });
+    const existing = await this.people.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    const person = await this.people.save(Object.assign(existing, stripUndefined(dto)));
     await this.invalidate();
     return person;
   }
 
   async remove(id: string) {
-    await this.prisma.person.delete({ where: { id } });
+    const existing = await this.people.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    await this.people.remove(existing);
     await this.invalidate();
     return { ok: true };
   }

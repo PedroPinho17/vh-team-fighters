@@ -3,49 +3,88 @@ import { NotFoundException } from "@nestjs/common";
 import { EventsService } from "./events.service";
 
 describe("EventsService", () => {
-  const prisma = {
-    event: {
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const events = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: EventsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new EventsService(prisma as never, redis as never);
+    service = new EventsService(events as never, redis as never);
   });
 
   it("listPublic uses cache", async () => {
     redis.getJson.mockResolvedValue([{ id: "ev1" }]);
     await expect(service.listPublic()).resolves.toEqual([{ id: "ev1" }]);
+    expect(events.find).not.toHaveBeenCalled();
+  });
+
+  it("listPublic cache miss returns published events ordered by date and caches", async () => {
+    redis.getJson.mockResolvedValue(null);
+    const rows = [{ id: "ev1" }];
+    events.find.mockResolvedValue(rows);
+    await expect(service.listPublic()).resolves.toEqual(rows);
+    expect(events.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { date: "ASC" },
+    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:events", rows, 120);
   });
 
   it("getPublic throws when not found", async () => {
-    prisma.event.findFirst.mockResolvedValue(null);
+    events.findOneBy.mockResolvedValue(null);
     await expect(service.getPublic("x")).rejects.toBeInstanceOf(NotFoundException);
+    expect(events.findOneBy).toHaveBeenCalledWith({ id: "x", published: true });
   });
 
   it("create invalidates cache", async () => {
-    prisma.event.create.mockResolvedValue({ id: "ev1" });
+    events.save.mockResolvedValue({ id: "ev1" });
     await service.create({ title: "Fight", date: "2026-01-01", published: true } as never);
+    expect(events.create).toHaveBeenCalledWith(
+      expect.objectContaining({ date: new Date("2026-01-01") }),
+    );
+    expect(redis.del).toHaveBeenCalledWith("public:events");
+  });
+
+  it("update keeps omitted fields and converts date", async () => {
+    events.findOneBy.mockResolvedValue({
+      id: "ev1",
+      title: "Gala",
+      date: new Date("2026-01-01T00:00:00Z"),
+      location: "Lobão",
+      imageKey: "events/gala.jpg",
+    });
+    events.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("ev1", {
+      title: "Gala VH",
+      date: "2026-02-01T20:00:00.000Z",
+      location: undefined,
+      imageKey: undefined,
+    } as never);
+    expect(result).toEqual({
+      id: "ev1",
+      title: "Gala VH",
+      date: new Date("2026-02-01T20:00:00.000Z"),
+      location: "Lobão",
+      imageKey: "events/gala.jpg",
+    });
     expect(redis.del).toHaveBeenCalledWith("public:events");
   });
 
   it("listAdmin orders by date desc", async () => {
-    prisma.event.findMany.mockResolvedValue([]);
+    events.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.event.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ orderBy: { date: "desc" } }),
-    );
+    expect(events.find).toHaveBeenCalledWith({ order: { date: "DESC" } });
   });
 
   it("remove deletes and invalidates", async () => {
-    prisma.event.delete.mockResolvedValue({});
+    events.findOneBy.mockResolvedValue({ id: "ev1" });
+    events.remove.mockResolvedValue({});
     await service.remove("ev1");
     expect(redis.del).toHaveBeenCalledWith("public:events");
   });
