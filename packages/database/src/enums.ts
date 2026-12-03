@@ -27,6 +27,35 @@ export enum EnrollmentStatus {
   HANDLED = "HANDLED",
 }
 
+export enum AssociationPostCategory {
+  NOITE_TEMATICA = "NOITE_TEMATICA",
+  EMENTA = "EMENTA",
+  ATIVIDADE = "ATIVIDADE",
+}
+
+export enum SponsorTier {
+  OURO = "OURO",
+  PRATA = "PRATA",
+  BRONZE = "BRONZE",
+}
+
+export type NavLink = {
+  href: string;
+  label: string;
+};
+
+export const PAGE_CONTENT_KEYS = [
+  "home.team",
+  "home.events",
+  "contactos",
+  "privacidade",
+  "sobre",
+  "associacao",
+  "patrocinadores",
+] as const;
+
+export type PageContentKey = (typeof PAGE_CONTENT_KEYS)[number];
+
 /** Module flag keys used by @RequireModule and /admin/modulos. */
 export const MODULE_FLAG_KEYS = [
   "payments",

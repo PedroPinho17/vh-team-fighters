@@ -26,6 +26,16 @@ import { ContactService } from "../contact/contact.service";
 import { ModulesController } from "../modules/modules.controller";
 import { ModulesService } from "../modules/modules.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
+import { SiteContentController } from "../site-content/site-content.controller";
+import { SiteContentService } from "../site-content/site-content.service";
+import { ModalitiesController } from "../modalities/modalities.controller";
+import { ModalitiesService } from "../modalities/modalities.service";
+import { FaqController } from "../faq/faq.controller";
+import { FaqService } from "../faq/faq.service";
+import { AssociacaoController } from "../associacao/associacao.controller";
+import { AssociacaoService } from "../associacao/associacao.service";
+import { SponsorsController } from "../sponsors/sponsors.controller";
+import { SponsorsService } from "../sponsors/sponsors.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
 import { MeController } from "./me.controller";
@@ -84,6 +94,27 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "put", path: "/api/admin/contact" },
     { method: "get", path: "/api/admin/modules" },
     { method: "patch", path: "/api/admin/modules/events" },
+    { method: "get", path: "/api/admin/site-settings" },
+    { method: "put", path: "/api/admin/site-settings" },
+    { method: "get", path: "/api/admin/pages" },
+    { method: "get", path: "/api/admin/pages/sobre" },
+    { method: "put", path: "/api/admin/pages/sobre" },
+    { method: "get", path: "/api/admin/modalities" },
+    { method: "post", path: "/api/admin/modalities" },
+    { method: "put", path: "/api/admin/modalities/x" },
+    { method: "delete", path: "/api/admin/modalities/x" },
+    { method: "get", path: "/api/admin/faq" },
+    { method: "post", path: "/api/admin/faq" },
+    { method: "put", path: "/api/admin/faq/x" },
+    { method: "delete", path: "/api/admin/faq/x" },
+    { method: "get", path: "/api/admin/associacao" },
+    { method: "post", path: "/api/admin/associacao" },
+    { method: "put", path: "/api/admin/associacao/x" },
+    { method: "delete", path: "/api/admin/associacao/x" },
+    { method: "get", path: "/api/admin/sponsors" },
+    { method: "post", path: "/api/admin/sponsors" },
+    { method: "put", path: "/api/admin/sponsors/x" },
+    { method: "delete", path: "/api/admin/sponsors/x" },
   ];
 
 describe("admin routes HTTP guards", () => {
@@ -105,6 +136,11 @@ describe("admin routes HTTP guards", () => {
         HomeController,
         ContactController,
         ModulesController,
+        SiteContentController,
+        ModalitiesController,
+        FaqController,
+        AssociacaoController,
+        SponsorsController,
       ],
       providers: [
         Reflector,
@@ -122,6 +158,32 @@ describe("admin routes HTTP guards", () => {
         { provide: ScheduleService, useValue: { listAdmin: stub, create: stub, update: stub, remove: stub } },
         { provide: HomeService, useValue: { getAdmin: stub, update: stub } },
         { provide: ContactService, useValue: { getAdmin: stub, update: stub } },
+        {
+          provide: SiteContentService,
+          useValue: {
+            getSettingsAdmin: stub,
+            updateSettings: stub,
+            listPagesAdmin: stub,
+            getPageAdmin: stub,
+            upsertPage: stub,
+          },
+        },
+        {
+          provide: ModalitiesService,
+          useValue: { listAdmin: stub, create: stub, update: stub, remove: stub },
+        },
+        {
+          provide: FaqService,
+          useValue: { listAdmin: stub, create: stub, update: stub, remove: stub },
+        },
+        {
+          provide: AssociacaoService,
+          useValue: { listAdmin: stub, create: stub, update: stub, remove: stub },
+        },
+        {
+          provide: SponsorsService,
+          useValue: { listAdmin: stub, create: stub, update: stub, remove: stub },
+        },
         { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
     }).compile();
