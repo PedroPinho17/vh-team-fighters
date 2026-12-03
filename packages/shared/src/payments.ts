@@ -8,14 +8,27 @@ export type ReminderType = "RECEIPT" | "BEFORE_DUE" | "OVERDUE";
 /**
  * Normalize a Portuguese phone number for WhatsApp (`wa.me`).
  * Returns digits only with country code `351`, or `null` if invalid.
+ *
+ * - "912 345 678" (PT mobile) → "351912345678"
+ * - "+351 …" / "00351 …" / "351…" → country code kept
+ * - "0…" without "+" / "00" is a national trunk prefix, not a country code → null
+ *   (wa.me needs the country code; guessing would message the wrong person)
  */
 export function normalizeWhatsAppDigits(
   phone: string | null | undefined,
 ): string | null {
   if (!phone) return null;
-  let digits = phone.replace(/[^\d+]/g, "");
-  if (digits.startsWith("+")) digits = digits.slice(1);
-  if (digits.startsWith("00")) digits = digits.slice(2);
+  let digits = phone.trim().replace(/[^\d+]/g, "");
+  let international = false;
+  if (digits.startsWith("+")) {
+    digits = digits.slice(1);
+    international = true;
+  } else if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+    international = true;
+  }
+  if (!/^\d+$/.test(digits)) return null; // a "+" left in the middle
+  if (!international && digits.startsWith("0")) return null;
 
   if (/^9\d{8}$/.test(digits)) {
     digits = `351${digits}`;

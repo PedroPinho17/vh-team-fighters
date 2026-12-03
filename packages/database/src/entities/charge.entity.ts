@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -18,11 +19,13 @@ import { Plan } from "./plan.entity";
 @Index("Charge_status_dueDate_idx", ["status", "dueDate"])
 @Index("Charge_kind_period_idx", ["kind", "period"])
 @Index("Charge_memberId_idx", ["memberId"])
+@Check("Charge_amountCents_check", `"amountCents" >= 0`)
 export class Charge extends BaseIdEntity {
   @Column({ type: "text" })
   memberId!: string;
 
-  @ManyToOne(() => Member, { onDelete: "CASCADE" })
+  // RESTRICT: financial history must never disappear with a member (they are archived as LEFT).
+  @ManyToOne(() => Member, { onDelete: "RESTRICT" })
   @JoinColumn({ name: "memberId" })
   member?: Member;
 

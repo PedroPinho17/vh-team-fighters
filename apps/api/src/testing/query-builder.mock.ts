@@ -15,6 +15,7 @@ const CHAIN = [
   "where",
   "andWhere",
   "leftJoin",
+  "innerJoin",
   "leftJoinAndSelect",
   "orderBy",
   "addOrderBy",

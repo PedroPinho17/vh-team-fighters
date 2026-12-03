@@ -122,18 +122,25 @@ export class PaymentsService {
       const paymentRepo = manager.getRepository(Payment);
       const chargeRepo = manager.getRepository(Charge);
 
-      const payment = await paymentRepo.findOneBy({ id });
-      if (!payment) throw new NotFoundException("Pagamento não encontrado");
+      // 1. Find which charge to lock.
+      const found = await paymentRepo.findOneBy({ id });
+      if (!found) throw new NotFoundException("Pagamento não encontrado");
 
+      // 2. Lock the charge: every payment mutation on it is now serialised.
       const charge = await chargeRepo
         .createQueryBuilder("c")
         .setLock("pessimistic_write")
-        .where("c.id = :id", { id: payment.chargeId })
+        .where("c.id = :id", { id: found.chargeId })
         .getOne();
       if (!charge) throw new NotFoundException("Cobrança não encontrada");
       await assertKindModule(this.modules, charge.kind);
 
-      await paymentRepo.remove(payment);
+      // 3. Re-read under the lock: a concurrent void that won the race already deleted
+      //    it, so this one is a 404 (no second delete, no duplicate audit entry).
+      const payment = await paymentRepo.findOneBy({ id });
+      if (!payment) throw new NotFoundException("Pagamento não encontrado");
+
+      await paymentRepo.delete({ id: payment.id });
 
       const raw = await paymentRepo
         .createQueryBuilder("p")
@@ -146,22 +153,25 @@ export class PaymentsService {
         charge.status = chargeStatusFromPaid(charge.amountCents, paidCents);
         await chargeRepo.save(charge);
       }
+      // Same transaction as the delete: both commit or neither does.
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "PAYMENT_VOIDED",
+          entityType: "Payment",
+          entityId: id,
+          metadata: {
+            chargeId: charge.id,
+            memberId: payment.memberId,
+            amountCents: payment.amountCents,
+            method: payment.method,
+            chargeStatus: charge.status,
+          },
+        },
+        manager,
+      );
       return { payment, charge, paidCents };
-    });
-
-    await this.audit.record({
-      actorUserId: actor.id ?? null,
-      actorRole: actor.role ?? null,
-      action: "PAYMENT_VOIDED",
-      entityType: "Payment",
-      entityId: id,
-      metadata: {
-        chargeId: result.charge.id,
-        memberId: result.payment.memberId,
-        amountCents: result.payment.amountCents,
-        method: result.payment.method,
-        chargeStatus: result.charge.status,
-      },
     });
 
     return {

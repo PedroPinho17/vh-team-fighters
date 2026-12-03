@@ -7,6 +7,7 @@ import { Repository } from "typeorm";
 import {
   Charge,
   ChargeStatus,
+  MemberStatus,
   Payment,
   ReminderLog,
   ReminderSendStatus,
@@ -64,9 +65,16 @@ export class EmailRemindersProcessor extends WorkerHost {
       payment = await this.payments.findOneBy({ id: paymentId });
       // Payment voided in the meantime: no receipt.
       if (!payment) return;
-    } else if (charge.status !== ChargeStatus.PENDING && charge.status !== ChargeStatus.PARTIAL) {
-      // Paid or waived since the job was queued.
-      return;
+    } else {
+      if (charge.status !== ChargeStatus.PENDING && charge.status !== ChargeStatus.PARTIAL) {
+        // Paid or waived since the job was queued.
+        return;
+      }
+      if (charge.member.status !== MemberStatus.ACTIVE) {
+        // Left / paused since the job was queued: no payment reminders.
+        // (Receipts above still go out — they confirm a payment that was actually made.)
+        return;
+      }
     }
 
     const recipient = charge.member.email || charge.member.guardianEmail;
@@ -95,6 +103,7 @@ export class EmailRemindersProcessor extends WorkerHost {
         : undefined,
     });
 
+    // 1. Send. Only a failed SEND is retried by BullMQ (FAILED row + rethrow).
     try {
       await transporter.sendMail({
         from: process.env.SMTP_FROM ?? "noreply@vhteamfighters.local",
@@ -103,16 +112,6 @@ export class EmailRemindersProcessor extends WorkerHost {
         text: email.text,
         html: email.html,
       });
-      await this.logs.save(
-        this.logs.create({
-          chargeId,
-          paymentId: payment?.id ?? null,
-          type,
-          recipientEmail: recipient,
-          status: ReminderSendStatus.SENT,
-          errorMessage: null,
-        }),
-      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Reminder ${type} for charge ${chargeId} failed: ${message}`);
@@ -127,6 +126,34 @@ export class EmailRemindersProcessor extends WorkerHost {
         }),
       );
       throw error;
+    }
+
+    // 2. The email is delivered: record it, but never fail the job from here. A
+    //    rethrow would make BullMQ retry and send the same email again.
+    try {
+      await this.logs
+        .createQueryBuilder()
+        .insert()
+        .into(ReminderLog)
+        .values(
+          this.logs.create({
+            chargeId,
+            paymentId: payment?.id ?? null,
+            type,
+            recipientEmail: recipient,
+            status: ReminderSendStatus.SENT,
+            errorMessage: null,
+          }),
+        )
+        // A concurrent job already logged SENT (partial unique index): nothing to do.
+        .orIgnore()
+        .execute();
+    } catch (error) {
+      this.logger.error(
+        `Reminder ${type} for charge ${chargeId} was SENT to the recipient but its ` +
+          `ReminderLog row could not be saved (not retrying, to avoid a duplicate email): ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 

@@ -43,3 +43,11 @@ export async function assertAthleteMemberFlags(
     throw new ForbiddenException("O módulo «membership» está desactivado.");
   }
 }
+
+/** Charge / plan kinds whose module is on: payments → TRAINING, membership → MEMBERSHIP. */
+export function enabledKinds(flags: { payments: boolean; membership: boolean }): PlanKind[] {
+  const kinds: PlanKind[] = [];
+  if (flags.payments) kinds.push(PlanKind.TRAINING);
+  if (flags.membership) kinds.push(PlanKind.MEMBERSHIP);
+  return kinds;
+}

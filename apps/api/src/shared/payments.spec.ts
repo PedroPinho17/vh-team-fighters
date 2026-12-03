@@ -22,6 +22,30 @@ describe("normalizeWhatsAppDigits", () => {
     expect(normalizeWhatsAppDigits("123")).toBeNull();
     expect(normalizeWhatsAppDigits("812345678")).toBeNull();
   });
+
+  it.each(["0912345678", "0351912345678", "022 123 4567", " 0912345678"])(
+    "rejects %j: leading 0 without +/00 is a national prefix, not a country code",
+    (phone) => {
+      expect(normalizeWhatsAppDigits(phone)).toBeNull();
+      expect(buildWhatsAppReminderUrl(phone, "x")).toBeNull();
+    },
+  );
+
+  it("still accepts 00-prefixed international numbers", () => {
+    expect(normalizeWhatsAppDigits("0034612345678")).toBe("34612345678");
+  });
+
+  it.each([
+    ["  912 345 678", "351912345678"],
+    ["\t+351 912 345 678 ", "351912345678"],
+    [" 912345678", "351912345678"],
+  ])("ignores leading/trailing whitespace in %j", (phone, digits) => {
+    expect(normalizeWhatsAppDigits(phone)).toBe(digits);
+  });
+
+  it("rejects a + in the middle of the number", () => {
+    expect(normalizeWhatsAppDigits("91+2345678")).toBeNull();
+  });
 });
 
 describe("buildWhatsAppReminderUrl", () => {

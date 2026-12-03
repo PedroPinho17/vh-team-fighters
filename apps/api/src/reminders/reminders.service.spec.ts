@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PlanKind, ReminderSendStatus, ReminderType } from "@vh/database";
+import { MemberStatus, PlanKind, ReminderSendStatus, ReminderType } from "@vh/database";
 import { addDaysUtc, RemindersService } from "./reminders.service";
 import { buildReminderEmail, escapeHtml, formatDatePt, formatEurosPt } from "./reminder-email";
 import { EMAIL_REMINDERS_QUEUE } from "./reminders.constants";
@@ -125,6 +125,15 @@ describe("RemindersService.run", () => {
     expect(res).toMatchObject({ dryRun: true, daysBeforeDue: 5, beforeDue: 1, enqueued: 0 });
     expect(queue.add).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it("only selects charges of ACTIVE members (no reminders after leaving / pausing)", async () => {
+    const qb = mockQb({ getMany: [] });
+    charges.createQueryBuilder.mockReturnValue(qb);
+    await service.run({});
+    expect(qb.andWhere).toHaveBeenCalledWith("m.status = :memberStatus", {
+      memberStatus: MemberStatus.ACTIVE,
+    });
   });
 
   it("does nothing when both billing modules are off", async () => {

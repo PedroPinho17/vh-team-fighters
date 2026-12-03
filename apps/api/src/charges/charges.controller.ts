@@ -70,6 +70,8 @@ export class ChargesController {
     res.setHeader("Content-Type", file.contentType);
     res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
     res.setHeader("Cache-Control", "no-store");
+    // true when the export hit EXPORT_MAX_ROWS (5000) and was cut short.
+    res.setHeader("X-Export-Truncated", file.truncated ? "true" : "false");
     return new StreamableFile(file.buffer);
   }
 

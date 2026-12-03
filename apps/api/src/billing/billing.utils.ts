@@ -91,12 +91,19 @@ export function moduleKeyForKind(kind: PlanKind): "payments" | "membership" {
   return kind === PlanKind.TRAINING ? "payments" : "membership";
 }
 
+/**
+ * A cell a spreadsheet could evaluate: starts with = + - @ tab or CR, also after
+ * leading spaces / no-break spaces (apps that trim on import would still run it).
+ */
+export const CSV_FORMULA_PREFIX = /^[\s ]*[=+\-@\t\r]/;
+
 /** Neutralize spreadsheet formula injection in CSV cells. */
 export function csvSafeCell(value: string | number | null | undefined): string {
   const raw = value == null ? "" : String(value);
-  const needsQuote = /[;"\n\r]/.test(raw) || /^[=+\-@\t\r]/.test(raw);
+  const formula = CSV_FORMULA_PREFIX.test(raw);
+  const needsQuote = /[;"\n\r]/.test(raw) || formula;
   let cell = raw;
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (formula) cell = `'${cell}`;
   if (needsQuote || cell.includes('"')) {
     return `"${cell.replace(/"/g, '""')}"`;
   }

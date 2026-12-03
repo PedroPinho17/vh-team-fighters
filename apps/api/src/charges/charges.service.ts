@@ -61,7 +61,9 @@ export type ChargeFilters = {
 
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 const INSERT_CHUNK = 500;
-const EXPORT_MAX_ROWS = 5000;
+export const EXPORT_MAX_ROWS = 5000;
+/** paidAt may be up to one day ahead (timezone slack), never further. */
+const MAX_FUTURE_PAID_AT_MS = 24 * 60 * 60 * 1000;
 
 function sumCents(raw: { sum?: string | number | null } | undefined): number {
   return Number(raw?.sum ?? 0);
@@ -130,29 +132,40 @@ export class ChargesService {
       );
     }
 
-    let created = 0;
-    for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-      const chunk = rows.slice(i, i + INSERT_CHUNK);
-      // ON CONFLICT DO NOTHING + RETURNING: only really inserted rows come back.
-      const result = await this.charges
-        .createQueryBuilder()
-        .insert()
-        .into(Charge)
-        .values(chunk)
-        .orIgnore()
-        .returning("id")
-        .execute();
-      created += Array.isArray(result.raw) ? result.raw.length : 0;
-    }
-    const skipped = rows.length - created;
-
-    await this.audit.record({
-      actorUserId: actor.id ?? null,
-      actorRole: actor.role ?? null,
-      action: "CHARGES_GENERATED",
-      entityType: "Charge",
-      metadata: { period: parsed.period, kind: dto.kind, created, skipped },
+    // Inserts and the audit row commit together (or not at all).
+    const created = await this.dataSource.transaction(async (manager) => {
+      let inserted = 0;
+      for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+        const chunk = rows.slice(i, i + INSERT_CHUNK);
+        // ON CONFLICT DO NOTHING + RETURNING: only really inserted rows come back.
+        const result = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(Charge)
+          .values(chunk)
+          .orIgnore()
+          .returning("id")
+          .execute();
+        inserted += Array.isArray(result.raw) ? result.raw.length : 0;
+      }
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGES_GENERATED",
+          entityType: "Charge",
+          metadata: {
+            period: parsed.period,
+            kind: dto.kind,
+            created: inserted,
+            skipped: rows.length - inserted,
+          },
+        },
+        manager,
+      );
+      return inserted;
     });
+    const skipped = rows.length - created;
     return { period: parsed.period, kind: dto.kind, created, skipped };
   }
 
@@ -245,27 +258,46 @@ export class ChargesService {
 
   // ── waive ────────────────────────────────────────────────────────────────
 
+  /**
+   * Same locking as recordPayment: the charge row is locked FOR UPDATE, so a payment
+   * cannot be recorded between the "no payments" check and the WAIVED update.
+   */
   async waive(id: string, dto: WaiveChargeDto, actor: Actor = {}) {
-    const charge = await this.requireCharge(id);
-    await assertKindModule(this.modules, charge.kind);
-    const paid = await this.paidFor(this.payments, id);
-    if (paid > 0) {
-      throw new ConflictException(
-        "Não é possível dispensar uma cobrança com pagamentos registados.",
+    return this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+
+      if (charge.status === ChargeStatus.PAID) {
+        throw new ConflictException("Não é possível dispensar uma cobrança já paga.");
+      }
+      const paid = await this.paidFor(manager.getRepository(Payment), id);
+      if (paid > 0) {
+        throw new ConflictException(
+          "Não é possível dispensar uma cobrança com pagamentos registados.",
+        );
+      }
+      charge.status = ChargeStatus.WAIVED;
+      charge.waivedReason = dto.waivedReason;
+      const saved = await chargeRepo.save(charge);
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_WAIVED",
+          entityType: "Charge",
+          entityId: id,
+          metadata: { waivedReason: dto.waivedReason },
+        },
+        manager,
       );
-    }
-    charge.status = ChargeStatus.WAIVED;
-    charge.waivedReason = dto.waivedReason;
-    const saved = await this.charges.save(charge);
-    await this.audit.record({
-      actorUserId: actor.id ?? null,
-      actorRole: actor.role ?? null,
-      action: "CHARGE_WAIVED",
-      entityType: "Charge",
-      entityId: id,
-      metadata: { waivedReason: dto.waivedReason },
+      return saved;
     });
-    return saved;
   }
 
   // ── export ───────────────────────────────────────────────────────────────
@@ -284,8 +316,11 @@ export class ChargesService {
       effective.status = UNPAID.join(",");
     }
     const qb = this.buildQuery(effective, kinds, today);
-    qb.orderBy("c.dueDate", "ASC").addOrderBy("m.fullName", "ASC").take(EXPORT_MAX_ROWS);
-    const charges = await qb.getMany();
+    // Fetch one extra row to know whether the cap cut the export short.
+    qb.orderBy("c.dueDate", "ASC").addOrderBy("m.fullName", "ASC").take(EXPORT_MAX_ROWS + 1);
+    const fetched = await qb.getMany();
+    const truncated = fetched.length > EXPORT_MAX_ROWS;
+    const charges = truncated ? fetched.slice(0, EXPORT_MAX_ROWS) : fetched;
     const rows = await this.toRows(charges, today);
 
     let buffer: Buffer;
@@ -320,12 +355,14 @@ export class ChargesService {
         status: effective.status ?? null,
         overdueOnly: parseBool(effective.overdueOnly) ?? false,
         totalDue: formatEurosCsv(rows.reduce((s, r) => s + r.remainingCents, 0)),
+        truncated,
       },
     });
     return {
       buffer,
       contentType,
       filename: `cobrancas-${today}.${format}`,
+      truncated,
     };
   }
 
@@ -337,6 +374,9 @@ export class ChargesService {
       paidAt = new Date(dto.paidAt);
       if (Number.isNaN(paidAt.getTime())) {
         throw new BadRequestException("Data de pagamento inválida.");
+      }
+      if (paidAt.getTime() > Date.now() + MAX_FUTURE_PAID_AT_MS) {
+        throw new BadRequestException("A data de pagamento não pode estar no futuro.");
       }
     }
 
@@ -386,23 +426,28 @@ export class ChargesService {
       const totalPaid = alreadyPaid + amount;
       locked.status = chargeStatusFromPaid(locked.amountCents, totalPaid);
       await chargeRepo.save(locked);
+      // Same transaction: a failed audit write rolls the payment back, so the admin's
+      // retry after an error can never record the payment twice.
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "PAYMENT_RECORDED",
+          entityType: "Payment",
+          entityId: saved.id,
+          metadata: {
+            chargeId: locked.id,
+            memberId: locked.memberId,
+            amountCents: saved.amountCents,
+            method: saved.method,
+            chargeStatus: locked.status,
+          },
+        },
+        manager,
+      );
       return { payment: saved, charge: locked, paidCents: totalPaid };
     });
 
-    await this.audit.record({
-      actorUserId: actor.id ?? null,
-      actorRole: actor.role ?? null,
-      action: "PAYMENT_RECORDED",
-      entityType: "Payment",
-      entityId: payment.id,
-      metadata: {
-        chargeId: charge.id,
-        memberId: charge.memberId,
-        amountCents: payment.amountCents,
-        method: payment.method,
-        chargeStatus: charge.status,
-      },
-    });
     await this.enqueueReceipt(charge.id, payment.id);
 
     return {
@@ -432,12 +477,6 @@ export class ChargesService {
       // The payment is already committed; a failed enqueue must not fail the request.
       this.logger.warn(`Could not enqueue receipt for payment ${paymentId}: ${String(error)}`);
     }
-  }
-
-  private async requireCharge(id: string) {
-    const charge = await this.charges.findOneBy({ id });
-    if (!charge) throw new NotFoundException("Cobrança não encontrada");
-    return charge;
   }
 
   private async paidFor(repo: Repository<Payment>, chargeId: string): Promise<number> {

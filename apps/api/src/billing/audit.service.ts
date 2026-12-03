@@ -1,7 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { type EntityManager, Repository } from "typeorm";
 import { AuditLog } from "@vh/database";
+
+export type AuditInput = {
+  actorUserId?: string | null;
+  actorRole?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
 
 @Injectable()
 export class AuditService {
@@ -10,16 +19,14 @@ export class AuditService {
     private readonly logs: Repository<AuditLog>,
   ) {}
 
-  async record(input: {
-    actorUserId?: string | null;
-    actorRole?: string | null;
-    action: string;
-    entityType: string;
-    entityId?: string | null;
-    metadata?: Record<string, unknown> | null;
-  }) {
-    return this.logs.save(
-      this.logs.create({
+  /**
+   * Write an audit row. Pass the transaction's EntityManager for financial mutations so
+   * the change and its audit record commit (or roll back) together.
+   */
+  async record(input: AuditInput, manager?: EntityManager) {
+    const repo = manager ? manager.getRepository(AuditLog) : this.logs;
+    return repo.save(
+      repo.create({
         actorUserId: input.actorUserId ?? null,
         actorRole: input.actorRole ?? null,
         action: input.action,

@@ -102,6 +102,24 @@ describe("billing.utils", () => {
       expect(csvSafeCell(12)).toBe("12");
     });
 
+    it.each([
+      [" =1+1", `"' =1+1"`],
+      ["   @SUM(A1)", `"'   @SUM(A1)"`],
+      [" =1+1", `"' =1+1"`],
+      ["   -2+3", `"'   -2+3"`],
+      ["\t=1", `"'\t=1"`],
+      [" +351 912", `"' +351 912"`],
+    ])("neutralizes formulas behind leading spaces / NBSP: %j", (input, output) => {
+      expect(csvSafeCell(input)).toBe(output);
+    });
+
+    it.each(["Ana Silva", " Ana", "a=b", "1-2", "email@x.pt"])(
+      "leaves ordinary text alone: %j",
+      (input) => {
+        expect(csvSafeCell(input)).toBe(input);
+      },
+    );
+
     it("buildCsv uses a UTF-8 BOM, semicolons and CRLF", () => {
       const csv = buildCsv(["Nome", "Valor"], [["Ana", "30,00"]]);
       expect(csv.startsWith("\uFEFF")).toBe(true);

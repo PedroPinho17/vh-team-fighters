@@ -14,6 +14,15 @@ import { Payment } from "./payment.entity";
 @Entity({ name: "ReminderLog" })
 @Index("ReminderLog_chargeId_type_idx", ["chargeId", "type"])
 @Index("ReminderLog_paymentId_type_idx", ["paymentId", "type"])
+// Anti-duplicate guarantees (partial unique indexes, same WHERE as the migration).
+@Index("ReminderLog_charge_due_sent_key", ["chargeId", "type"], {
+  unique: true,
+  where: `"type" IN ('BEFORE_DUE', 'OVERDUE') AND "status" = 'SENT'`,
+})
+@Index("ReminderLog_payment_receipt_sent_key", ["paymentId", "type"], {
+  unique: true,
+  where: `"type" = 'RECEIPT' AND "status" = 'SENT' AND "paymentId" IS NOT NULL`,
+})
 export class ReminderLog extends BaseIdEntity {
   @Column({ type: "text" })
   chargeId!: string;

@@ -1,10 +1,12 @@
-import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
+import { Check, Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
 import { BillingCycle, PlanKind } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Plan" })
 @Index("Plan_kind_active_idx", ["kind", "active"])
 @Index("Plan_active_sortOrder_idx", ["active", "sortOrder"])
+@Check("Plan_amountCents_check", `"amountCents" >= 0`)
+@Check("Plan_dueDay_check", `"dueDay" >= 1 AND "dueDay" <= 28`)
 export class Plan extends BaseIdEntity {
   @Column({ type: "varchar", length: 120 })
   name!: string;

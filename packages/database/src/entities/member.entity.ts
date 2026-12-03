@@ -15,7 +15,7 @@ import { Person } from "./person.entity";
 import { Plan } from "./plan.entity";
 
 @Entity({ name: "Member" })
-@Check(`"isAthlete" = true OR "isMember" = true`)
+@Check("Member_athlete_or_member_check", `"isAthlete" = true OR "isMember" = true`)
 @Index("Member_status_idx", ["status"])
 @Index("Member_isAthlete_status_idx", ["isAthlete", "status"])
 @Index("Member_isMember_status_idx", ["isMember", "status"])

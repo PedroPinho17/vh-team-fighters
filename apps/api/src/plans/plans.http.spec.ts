@@ -132,6 +132,37 @@ describe("plans HTTP", () => {
     expect(res.status).toBe(403);
   });
 
+  it.each([
+    ["payments off", "payments", [PlanKind.MEMBERSHIP]],
+    ["membership off", "membership", [PlanKind.TRAINING]],
+  ])("list without ?kind only returns enabled kinds (%s)", async (_l, off, kinds) => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== off);
+    const res = await request(app.getHttpServer()).get("/api/admin/plans");
+    expect(res.status).toBe(200);
+    const where = plansRepo.find.mock.calls[0][0].where;
+    expect(where.kind).toEqual(expect.objectContaining({ _type: "in", _value: kinds }));
+  });
+
+  it("list with ?kind of a disabled module → 403", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== "payments");
+    const res = await request(app.getHttpServer()).get("/api/admin/plans?kind=TRAINING");
+    expect(res.status).toBe(403);
+    expect(plansRepo.find).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["name longer than 120", { name: "x".repeat(121) }],
+    ["amountCents above the cap", { amountCents: 10_000_001 }],
+    ["negative sortOrder", { sortOrder: -1 }],
+    ["huge sortOrder", { sortOrder: 2_000_000 }],
+  ])("rejects %s with 400 (not a 500 from Postgres)", async (_l, patch) => {
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/plans")
+      .send({ ...validPlan, ...patch });
+    expect(res.status).toBe(400);
+    expect(plansRepo.save).not.toHaveBeenCalled();
+  });
+
   it("rejects a public MEMBERSHIP plan with 400", async () => {
     const res = await request(app.getHttpServer())
       .post("/api/admin/plans")

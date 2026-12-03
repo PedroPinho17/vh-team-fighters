@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -15,6 +16,7 @@ import {
   Member,
   MemberStatus,
   Payment,
+  Person,
   Plan,
   PlanKind,
 } from "@vh/database";
@@ -24,6 +26,7 @@ import {
   assertAthleteMemberFlags,
   assertBillingEnabled,
   assertKindModule,
+  enabledKinds,
 } from "../billing/module-access";
 import { escapeLike, parsePagination } from "../billing/pagination";
 import { isUniqueViolation } from "../common/db-errors";
@@ -96,6 +99,18 @@ function normalizeStrings<T extends Record<string, unknown>>(data: T): T {
   return out as T;
 }
 
+/**
+ * A member is reachable only through a profile whose module is on (athlete → payments,
+ * member → membership). Otherwise it is a 404, exactly as if it did not exist.
+ */
+export function assertMemberVisible(
+  member: Pick<Member, "isAthlete" | "isMember">,
+  flags: { payments: boolean; membership: boolean },
+): void {
+  const visible = (member.isAthlete && flags.payments) || (member.isMember && flags.membership);
+  if (!visible) throw new NotFoundException("Membro não encontrado");
+}
+
 @Injectable()
 export class MembersService {
   constructor(
@@ -107,6 +122,7 @@ export class MembersService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @InjectRepository(Person) private readonly people: Repository<Person>,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -153,7 +169,7 @@ export class MembersService {
     const [rows, total] = await qb.getManyAndCount();
     const [planMap, overdueMap] = await Promise.all([
       this.loadPlanMap(rows),
-      this.overdueCounts(rows.map((m) => m.id)),
+      this.overdueCounts(rows.map((m) => m.id), enabledKinds({ payments, membership })),
     ]);
     return {
       items: rows.map((m) => this.toListItem(m, planMap, overdueMap.get(m.id) ?? 0)),
@@ -164,21 +180,28 @@ export class MembersService {
   }
 
   async get(id: string) {
-    await assertBillingEnabled(this.modules);
+    const flags = await assertBillingEnabled(this.modules);
     const member = await this.requireMember(id);
+    assertMemberVisible(member, flags);
+    // Only charges/payments of kinds whose module is on (same rule as ChargesService).
+    const kinds = enabledKinds(flags);
     const [planMap, overdueMap, recentCharges, recentPayments] = await Promise.all([
       this.loadPlanMap([member]),
-      this.overdueCounts([member.id]),
+      this.overdueCounts([member.id], kinds),
       this.charges.find({
-        where: { memberId: id },
+        where: { memberId: id, kind: In(kinds) },
         order: { dueDate: "DESC" },
         take: 12,
       }),
-      this.payments.find({
-        where: { memberId: id },
-        order: { paidAt: "DESC" },
-        take: 12,
-      }),
+      this.payments
+        .createQueryBuilder("p")
+        .innerJoin("p.charge", "c")
+        .where("p.memberId = :id", { id })
+        .andWhere("c.kind IN (:...kinds)", { kinds })
+        .orderBy("p.paidAt", "DESC")
+        .addOrderBy("p.id", "ASC")
+        .take(12)
+        .getMany(),
     ]);
     return {
       ...this.toListItem(member, planMap, overdueMap.get(id) ?? 0),
@@ -200,6 +223,7 @@ export class MembersService {
       trainingPlanId: data.trainingPlanId ?? null,
       membershipPlanId: data.membershipPlanId ?? null,
     });
+    if (data.personId) await this.assertPersonExists(data.personId);
 
     const entity = this.members.create({
       fullName: data.fullName as string,
@@ -225,14 +249,30 @@ export class MembersService {
   }
 
   async patch(id: string, dto: PatchMemberDto) {
+    const flags = await assertBillingEnabled(this.modules);
     const existing = await this.requireMember(id);
+    assertMemberVisible(existing, flags);
     const data = stripUndefined(this.normalize(dto)) as Partial<PatchMemberDto>;
 
-    // Only gate on profiles being switched on; editing other fields never needs them.
-    await assertAthleteMemberFlags(this.modules, {
-      isAthlete: data.isAthlete === true,
-      isMember: data.isMember === true,
-    });
+    // Changing athlete-only fields needs «payments»; member-only fields need «membership».
+    // Values equal to the stored ones are not changes (full-form submissions stay valid).
+    const changes = <K extends keyof Member>(key: K, value: unknown) =>
+      value !== undefined && value !== existing[key];
+    if (
+      !flags.payments &&
+      (changes("isAthlete", data.isAthlete) || changes("trainingPlanId", data.trainingPlanId))
+    ) {
+      throw new ForbiddenException("O módulo «payments» está desactivado.");
+    }
+    if (
+      !flags.membership &&
+      (changes("isMember", data.isMember) ||
+        changes("membershipPlanId", data.membershipPlanId) ||
+        changes("memberNumber", data.memberNumber))
+    ) {
+      throw new ForbiddenException("O módulo «membership» está desactivado.");
+    }
+    if (changes("personId", data.personId)) await this.assertPersonExists(data.personId);
 
     const isAthlete = data.isAthlete ?? existing.isAthlete;
     const isMember = data.isMember ?? existing.isMember;
@@ -245,9 +285,10 @@ export class MembersService {
         data.trainingPlanId !== undefined ? data.trainingPlanId : existing.trainingPlanId,
       membershipPlanId:
         data.membershipPlanId !== undefined ? data.membershipPlanId : existing.membershipPlanId,
-      // Only validate plan ids that are being changed in this request.
-      validateTraining: data.trainingPlanId !== undefined,
-      validateMembership: data.membershipPlanId !== undefined,
+      // Only validate plan ids that are being changed in this request (resending the
+      // stored id is not a change, and must not trip the module / inactive-plan checks).
+      validateTraining: changes("trainingPlanId", data.trainingPlanId),
+      validateMembership: changes("membershipPlanId", data.membershipPlanId),
     });
 
     Object.assign(existing, data, {
@@ -263,20 +304,35 @@ export class MembersService {
     return this.saveMember(existing);
   }
 
-  /** Archive (status LEFT) when there is billing history, otherwise delete. */
+  /**
+   * Archive (status LEFT) when there is billing history, otherwise delete.
+   * The member row is locked FOR UPDATE, which conflicts with the key-share lock a
+   * concurrent charge INSERT takes on it, so the history check cannot race generate().
+   * (Charge/Payment → Member are ON DELETE RESTRICT: history is never cascaded away.)
+   */
   async remove(id: string) {
-    await assertBillingEnabled(this.modules);
-    const existing = await this.requireMember(id);
-    const [chargeCount, paymentCount] = await Promise.all([
-      this.charges.count({ where: { memberId: id } }),
-      this.payments.count({ where: { memberId: id } }),
-    ]);
-    if (chargeCount > 0 || paymentCount > 0) {
-      existing.status = MemberStatus.LEFT;
-      return this.members.save(existing);
-    }
-    await this.members.remove(existing);
-    return { ok: true };
+    const flags = await assertBillingEnabled(this.modules);
+    return this.dataSource.transaction(async (manager) => {
+      const memberRepo = manager.getRepository(Member);
+      const existing = await memberRepo
+        .createQueryBuilder("m")
+        .setLock("pessimistic_write")
+        .where("m.id = :id", { id })
+        .getOne();
+      if (!existing) throw new NotFoundException("Membro não encontrado");
+      assertMemberVisible(existing, flags);
+
+      const [chargeCount, paymentCount] = await Promise.all([
+        manager.getRepository(Charge).count({ where: { memberId: id } }),
+        manager.getRepository(Payment).count({ where: { memberId: id } }),
+      ]);
+      if (chargeCount > 0 || paymentCount > 0) {
+        existing.status = MemberStatus.LEFT;
+        return memberRepo.save(existing);
+      }
+      await memberRepo.delete({ id });
+      return { ok: true };
+    });
   }
 
   async convertEnrollment(
@@ -410,6 +466,10 @@ export class MembersService {
   private async assertPlanKind(planId: string, kind: PlanKind) {
     const plan = await this.plans.findOneBy({ id: planId });
     if (!plan) throw new BadRequestException("Plano não encontrado.");
+    // generate() skips inactive plans, so assigning one would silently never bill.
+    if (!plan.active) {
+      throw new BadRequestException(`O plano «${plan.name}» está inactivo e não pode ser atribuído.`);
+    }
     if (plan.kind !== kind) {
       throw new BadRequestException(
         kind === PlanKind.TRAINING
@@ -441,6 +501,13 @@ export class MembersService {
     return fallback;
   }
 
+  /** 400 instead of letting the Person FK raise 23503 (500). */
+  private async assertPersonExists(personId: string | null | undefined) {
+    if (!personId) return;
+    const exists = await this.people.exists({ where: { id: personId } });
+    if (!exists) throw new BadRequestException("Pessoa (lutador / treinador) não encontrada.");
+  }
+
   private async requireMember(id: string) {
     const member = await this.members.findOneBy({ id });
     if (!member) throw new NotFoundException("Membro não encontrado");
@@ -458,13 +525,17 @@ export class MembersService {
     return new Map(plans.map((p) => [p.id, p]));
   }
 
-  private async overdueCounts(memberIds: string[]): Promise<Map<string, number>> {
-    if (memberIds.length === 0) return new Map();
+  private async overdueCounts(
+    memberIds: string[],
+    kinds: PlanKind[],
+  ): Promise<Map<string, number>> {
+    if (memberIds.length === 0 || kinds.length === 0) return new Map();
     const raw = await this.charges
       .createQueryBuilder("c")
       .select("c.memberId", "memberId")
       .addSelect("COUNT(*)", "count")
       .where("c.memberId IN (:...memberIds)", { memberIds })
+      .andWhere("c.kind IN (:...kinds)", { kinds })
       .andWhere("c.status IN (:...statuses)", {
         statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
       })

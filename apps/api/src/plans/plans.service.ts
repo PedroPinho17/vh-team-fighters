@@ -5,11 +5,11 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { FindOperator, In, Repository } from "typeorm";
 import { Charge, Member, Plan, PlanKind } from "@vh/database";
 import { ModulesService } from "../modules/modules.service";
 import { stripUndefined } from "../common/strip-undefined";
-import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
+import { assertBillingEnabled, assertKindModule, enabledKinds } from "../billing/module-access";
 import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
 
 @Injectable()
@@ -38,10 +38,12 @@ export class PlansService {
   }
 
   async listAdmin(filters: { kind?: PlanKind; active?: boolean }) {
-    await assertBillingEnabled(this.modules);
+    const flags = await assertBillingEnabled(this.modules);
     if (filters.kind) await assertKindModule(this.modules, filters.kind);
-    const where: { kind?: PlanKind; active?: boolean } = {};
-    if (filters.kind) where.kind = filters.kind;
+    const where: { kind: PlanKind | FindOperator<PlanKind>; active?: boolean } = {
+      // Without a kind filter, only plans of kinds whose module is on.
+      kind: filters.kind ?? In(enabledKinds(flags)),
+    };
     if (filters.active !== undefined) where.active = filters.active;
     return this.plans.find({
       where,

@@ -5,18 +5,27 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from "class-validator";
 import { BillingCycle, PlanKind } from "@vh/database";
 
+/** Plan.name is VARCHAR(120). */
+export const PLAN_NAME_MAX = 120;
+/** 100 000,00 € per period: far above any real plan, well inside INTEGER. */
+export const PLAN_AMOUNT_CENTS_MAX = 10_000_000;
+export const PLAN_SORT_ORDER_MAX = 100_000;
+
 export class UpsertPlanDto {
   @IsString()
+  @MaxLength(PLAN_NAME_MAX)
   name!: string;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(2000)
   description?: string | null;
 
   @IsEnum(PlanKind)
@@ -27,6 +36,7 @@ export class UpsertPlanDto {
 
   @IsInt()
   @Min(0)
+  @Max(PLAN_AMOUNT_CENTS_MAX)
   amountCents!: number;
 
   @IsOptional()
@@ -45,17 +55,21 @@ export class UpsertPlanDto {
 
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(PLAN_SORT_ORDER_MAX)
   sortOrder?: number;
 }
 
 export class PatchPlanDto {
   @IsOptional()
   @IsString()
+  @MaxLength(PLAN_NAME_MAX)
   name?: string;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(2000)
   description?: string | null;
 
   @IsOptional()
@@ -65,6 +79,7 @@ export class PatchPlanDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(PLAN_AMOUNT_CENTS_MAX)
   amountCents?: number;
 
   @IsOptional()
@@ -83,5 +98,7 @@ export class PatchPlanDto {
 
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(PLAN_SORT_ORDER_MAX)
   sortOrder?: number;
 }

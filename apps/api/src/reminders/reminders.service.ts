@@ -6,6 +6,7 @@ import { In, Repository } from "typeorm";
 import {
   Charge,
   ChargeStatus,
+  MemberStatus,
   PlanKind,
   ReminderLog,
   ReminderSendStatus,
@@ -75,6 +76,8 @@ export class RemindersService {
         statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
       })
       .andWhere("c.kind IN (:...kinds)", { kinds })
+      // Only members still training / paying: no reminders after they leave or pause.
+      .andWhere("m.status = :memberStatus", { memberStatus: MemberStatus.ACTIVE })
       .andWhere("c.dueDate <= :target", { target })
       .orderBy("c.dueDate", "ASC")
       .getMany();

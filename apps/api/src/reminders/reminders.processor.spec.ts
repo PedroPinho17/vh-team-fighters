@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
+import {
+  ChargeStatus,
+  MemberStatus,
+  PlanKind,
+  ReminderSendStatus,
+  ReminderType,
+} from "@vh/database";
+import { mockQb } from "../testing/query-builder.mock";
+
+const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
+vi.mock("nodemailer", () => ({ createTransport: vi.fn(() => ({ sendMail })) }));
+
+import { EmailRemindersProcessor } from "./reminders.processor";
+
+function makeCharge(over: Record<string, unknown> = {}, member: Record<string, unknown> = {}) {
+  return {
+    id: "c1",
+    kind: PlanKind.TRAINING,
+    period: "2026-03",
+    dueDate: "2026-03-08",
+    amountCents: 3000,
+    status: ChargeStatus.PENDING,
+    plan: { name: "Mensalidade" },
+    member: {
+      fullName: "Ana",
+      email: "ana@example.com",
+      guardianEmail: null,
+      status: MemberStatus.ACTIVE,
+      ...member,
+    },
+    ...over,
+  };
+}
+
+describe("EmailRemindersProcessor", () => {
+  const charges = { findOne: vi.fn() };
+  const payments = { findOneBy: vi.fn(), createQueryBuilder: vi.fn() };
+  const logs = { findOne: vi.fn(), save: vi.fn(), create: vi.fn((x) => x), createQueryBuilder: vi.fn() };
+  const modules = { isEnabled: vi.fn() };
+  let processor: EmailRemindersProcessor;
+  let sentInsert: ReturnType<typeof mockQb>;
+
+  const job = (data: Record<string, unknown>) => ({ data }) as never;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    modules.isEnabled.mockResolvedValue(true);
+    logs.findOne.mockResolvedValue(null);
+    logs.save.mockResolvedValue({});
+    sendMail.mockResolvedValue({});
+    payments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+    sentInsert = mockQb({ execute: {} });
+    logs.createQueryBuilder.mockReturnValue(sentInsert);
+    charges.findOne.mockResolvedValue(makeCharge());
+    processor = new EmailRemindersProcessor(
+      charges as never,
+      payments as never,
+      logs as never,
+      modules as never,
+    );
+  });
+
+  describe("H2 — never re-send a delivered email", () => {
+    it("records SENT with INSERT … ON CONFLICT DO NOTHING after a successful send", async () => {
+      await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(sentInsert.orIgnore).toHaveBeenCalled();
+      expect(sentInsert.values).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ReminderSendStatus.SENT, recipientEmail: "ana@example.com" }),
+      );
+      expect(logs.save).not.toHaveBeenCalled(); // no FAILED row
+    });
+
+    it("if the SENT row cannot be saved: logs loudly, writes no FAILED row and does NOT throw (no BullMQ retry)", async () => {
+      const errorLog = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      sentInsert.execute.mockRejectedValueOnce(new Error("db down"));
+      await expect(
+        processor.process(job({ type: ReminderType.OVERDUE, chargeId: "c1" })),
+      ).resolves.toBeUndefined();
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(logs.save).not.toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("was SENT"));
+      errorLog.mockRestore();
+    });
+
+    it("a failed SEND writes a FAILED row and rethrows (so BullMQ retries)", async () => {
+      sendMail.mockRejectedValueOnce(new Error("smtp down"));
+      await expect(
+        processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" })),
+      ).rejects.toThrow("smtp down");
+      expect(logs.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ReminderSendStatus.FAILED, errorMessage: "smtp down" }),
+      );
+      expect(sentInsert.execute).not.toHaveBeenCalled();
+    });
+
+    it("a retry after a logged SENT sends nothing", async () => {
+      logs.findOne.mockResolvedValue({ id: "log-1" });
+      await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("M4 — no payment reminders for members who left / paused", () => {
+    it.each([MemberStatus.LEFT, MemberStatus.PAUSED])(
+      "skips BEFORE_DUE / OVERDUE for a %s member",
+      async (status) => {
+        charges.findOne.mockResolvedValue(makeCharge({}, { status }));
+        await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
+        await processor.process(job({ type: ReminderType.OVERDUE, chargeId: "c1" }));
+        expect(sendMail).not.toHaveBeenCalled();
+      },
+    );
+
+    it("still sends the RECEIPT for a payment a LEFT member actually made", async () => {
+      charges.findOne.mockResolvedValue(makeCharge({}, { status: MemberStatus.LEFT }));
+      payments.findOneBy.mockResolvedValue({ id: "pay-1", amountCents: 3000 });
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "3000" } }));
+      await processor.process(
+        job({ type: ReminderType.RECEIPT, chargeId: "c1", paymentId: "pay-1" }),
+      );
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("does nothing when email_reminders is off", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== "email_reminders");
+    await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
+    expect(charges.findOne).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+});
