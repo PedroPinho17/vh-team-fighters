@@ -96,6 +96,15 @@ Procedimento:
 
 A tabela `_prisma_migrations` deixa de ser usada; pode ser removida depois de validado o deploy.
 
+A migração seguinte, `CredentialAccountIdIsUserId1764800000000`, corrige as contas email/password
+(`account.providerId = 'credential'`) para `accountId = userId`. O Better Auth ≥1.7 só aceita esse formato;
+contas criadas pelo seed antigo (`accountId = email`) ficariam sem login (`INVALID_EMAIL_OR_PASSWORD`).
+Verificar após o deploy:
+
+```sql
+SELECT count(*) FROM account WHERE "providerId" = 'credential' AND "accountId" <> "userId";  -- 0
+```
+
 Fuso horário: API, migrações e seed correm com `TZ=UTC` (colunas `timestamp` sem fuso, como no Prisma).
 
 ### ⚠️ Não correr `pnpm db:seed` em produção sem intenção

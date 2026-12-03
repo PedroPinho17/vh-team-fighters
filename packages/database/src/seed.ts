@@ -5,6 +5,7 @@ import { config as loadEnv } from "dotenv";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { hashPassword } from "better-auth/crypto";
+import { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
 import { AppDataSource } from "./data-source";
 import { Account } from "./entities/account.entity";
 import { ContactSettings } from "./entities/contact-settings.entity";
@@ -24,7 +25,8 @@ for (const path of [
 }
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL?.trim();
+  // Better Auth looks users up by lowercased email.
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD?.trim();
   const name = process.env.ADMIN_NAME?.trim() || "Admin VH";
 
@@ -64,36 +66,22 @@ async function main() {
           mustChangePassword: true,
         }),
       );
-      await accounts.save(
-        accounts.create({
-          userId: admin.id,
-          accountId: email,
-          providerId: "credential",
-          password: passwordHash,
-        }),
-      );
+      await accounts.save(accounts.create(credentialAccountFields(admin.id, passwordHash)));
     } else {
       admin.name = name;
       admin.role = UserRole.ADMIN;
       admin.mustChangePassword = true;
       await users.save(admin);
 
+      // Match on provider only, so an old account with accountId = email is corrected too.
       const existingAccount = await accounts.findOne({
-        where: { userId: admin.id, providerId: "credential" },
+        where: { userId: admin.id, providerId: CREDENTIAL_PROVIDER_ID },
       });
-      if (existingAccount) {
-        existingAccount.password = passwordHash;
-        await accounts.save(existingAccount);
-      } else {
-        await accounts.save(
-          accounts.create({
-            userId: admin.id,
-            accountId: email,
-            providerId: "credential",
-            password: passwordHash,
-          }),
-        );
-      }
+      await accounts.save(
+        existingAccount
+          ? Object.assign(existingAccount, credentialAccountFields(admin.id, passwordHash))
+          : accounts.create(credentialAccountFields(admin.id, passwordHash)),
+      );
     }
 
     if ((await homes.count()) === 0) {
