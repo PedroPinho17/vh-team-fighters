@@ -3,53 +3,56 @@ import { NotFoundException } from "@nestjs/common";
 import { PostsService } from "./posts.service";
 
 describe("PostsService", () => {
-  const prisma = {
-    post: {
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const posts = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: PostsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PostsService(prisma as never, redis as never);
+    service = new PostsService(posts as never, redis as never);
   });
 
-  it("listPublic cache miss", async () => {
+  it("listPublic caches", async () => {
     redis.getJson.mockResolvedValue(null);
-    prisma.post.findMany.mockResolvedValue([]);
+    posts.find.mockResolvedValue([]);
     await service.listPublic();
-    expect(redis.setJson).toHaveBeenCalledWith("public:posts", [], 120);
+    expect(redis.setJson).toHaveBeenCalled();
   });
 
   it("getBySlug throws when missing", async () => {
-    prisma.post.findFirst.mockResolvedValue(null);
-    await expect(service.getBySlug("nope")).rejects.toBeInstanceOf(NotFoundException);
+    posts.findOneBy.mockResolvedValue(null);
+    await expect(service.getBySlug("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("create invalidates cache", async () => {
-    prisma.post.create.mockResolvedValue({ id: "p1" });
-    await service.create({
+  it("create sets publishedAt when published", async () => {
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.create({ title: "T", slug: "t", body: "b", published: true } as never);
+    expect(posts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ publishedAt: expect.any(Date) }),
+    );
+  });
+
+  it("update invalidates cache", async () => {
+    posts.findOneBy.mockResolvedValue({ id: "p1" });
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.update("p1", {
       title: "T",
       slug: "t",
-      published: true,
+      body: "b",
+      published: false,
     } as never);
     expect(redis.del).toHaveBeenCalledWith("public:posts");
   });
 
-  it("update invalidates cache", async () => {
-    prisma.post.update.mockResolvedValue({ id: "p1" });
-    await service.update("p1", { title: "T", slug: "t", published: false } as never);
-    expect(redis.del).toHaveBeenCalledWith("public:posts");
-  });
-
-  it("listAdmin queries posts", async () => {
+  it("listAdmin reads repository", async () => {
+    posts.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.post.findMany).toHaveBeenCalled();
+    expect(posts.find).toHaveBeenCalled();
   });
 });

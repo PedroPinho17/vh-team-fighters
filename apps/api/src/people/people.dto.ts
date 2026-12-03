@@ -1,16 +1,17 @@
 import {
   IsArray,
   IsBoolean,
-  IsIn,
+  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   ValidateIf,
 } from "class-validator";
+import { PersonRole } from "@vh/database";
 
 export class UpsertPersonDto {
-  @IsIn(["FIGHTER", "COACH"])
-  role!: "FIGHTER" | "COACH";
+  @IsEnum(PersonRole)
+  role!: PersonRole;
 
   @IsString()
   name!: string;

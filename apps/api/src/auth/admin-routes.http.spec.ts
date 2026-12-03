@@ -21,8 +21,9 @@ import { HomeController } from "../home/home.controller";
 import { HomeService } from "../home/home.service";
 import { ContactController } from "../contact/contact.controller";
 import { ContactService } from "../contact/contact.service";
+import { getRepositoryToken } from "@nestjs/typeorm";
+import { User } from "@vh/database";
 import { MeController } from "./me.controller";
-import { PrismaService } from "../prisma/prisma.service";
 
 const { getSession } = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -109,7 +110,7 @@ describe("admin routes HTTP guards", () => {
         { provide: ScheduleService, useValue: { listAdmin: stub, create: stub, update: stub, remove: stub } },
         { provide: HomeService, useValue: { getAdmin: stub, update: stub } },
         { provide: ContactService, useValue: { getAdmin: stub, update: stub } },
-        { provide: PrismaService, useValue: { user: { update: stub } } },
+        { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
     }).compile();
 

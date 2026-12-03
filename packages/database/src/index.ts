@@ -1,15 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import "reflect-metadata";
 
-export * from "@prisma/client";
-
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
-
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+export * from "./enums";
+export * from "./entities";
+export type { OpeningHourEntry } from "./entities/contact-settings.entity";
+export { createTypeOrmOptions } from "./typeorm.config";
+export { normalizeDatabaseUrl } from "./utils";

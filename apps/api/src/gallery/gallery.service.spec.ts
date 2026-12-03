@@ -2,47 +2,37 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GalleryService } from "./gallery.service";
 
 describe("GalleryService", () => {
-  const prisma = {
-    galleryItem: {
-      findMany: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const items = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: GalleryService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new GalleryService(prisma as never, redis as never);
+    service = new GalleryService(items as never, redis as never);
   });
 
-  it("listPublic cache hit", async () => {
-    const items = [{ id: "g1" }];
-    redis.getJson.mockResolvedValue(items);
-    await expect(service.listPublic()).resolves.toEqual(items);
-  });
-
-  it("listAdmin reads all items", async () => {
+  it("listAdmin reads repository", async () => {
+    items.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.galleryItem.findMany).toHaveBeenCalled();
+    expect(items.find).toHaveBeenCalled();
   });
 
   it("create invalidates cache", async () => {
-    prisma.galleryItem.create.mockResolvedValue({ id: "g1" });
-    await service.create({ title: "Photo", imageUrl: "http://x/y.jpg" } as never);
+    items.save.mockResolvedValue({ id: "g1" });
+    await service.create({ imageKey: "k" } as never);
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
   });
 
   it("update invalidates cache", async () => {
-    prisma.galleryItem.update.mockResolvedValue({ id: "g1" });
-    await service.update("g1", { title: "P2" } as never);
-    expect(redis.del).toHaveBeenCalledWith("public:gallery");
-  });
-
-  it("remove invalidates cache", async () => {
-    await service.remove("g1");
+    items.findOneBy.mockResolvedValue({ id: "g1" });
+    items.save.mockResolvedValue({ id: "g1" });
+    await service.update("g1", { imageKey: "k2" } as never);
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
   });
 });

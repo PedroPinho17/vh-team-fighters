@@ -1,0 +1,37 @@
+import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
+import { WeekDay } from "../enums";
+import { BaseIdEntity } from "./base-id";
+
+@Entity({ name: "TrainingSlot" })
+@Index(["day", "published"])
+export class TrainingSlot extends BaseIdEntity {
+  @Column({ type: "enum", enum: WeekDay, enumName: "WeekDay" })
+  day!: WeekDay;
+
+  @Column({ type: "text" })
+  startTime!: string;
+
+  @Column({ type: "text" })
+  endTime!: string;
+
+  @Column({ type: "text" })
+  modality!: string;
+
+  @Column({ type: "text", nullable: true })
+  level!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  note!: string | null;
+
+  @Column({ type: "int", default: 0 })
+  sortOrder!: number;
+
+  @Column({ type: "boolean", default: true })
+  published!: boolean;
+
+  @CreateDateColumn({ type: "timestamp" })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ type: "timestamp" })
+  updatedAt!: Date;
+}

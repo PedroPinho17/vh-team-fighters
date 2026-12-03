@@ -51,17 +51,17 @@ garage bucket website --allow vh-media
 
 Em produção recomenda-se **R2** (ou S3) com URL público — evita esta particularidade do Garage.
 
-### Migração antiga falhada (P3009)
+### Reset local após migração Prisma → TypeORM
 
-Se a API não arrancar com `P3009` / migração falhada `20261007120000_auth_gdpr_hardening`
-(versão antiga da migração que falhava no Postgres), marcar como rolled-back e voltar a aplicar:
+Em desenvolvimento, a forma mais simples de alinhar o schema é recriar o volume Postgres e voltar a migrar/seed:
 
 ```bash
-pnpm --filter @vh/database exec prisma migrate resolve --rolled-back 20261007120000_auth_gdpr_hardening
+pnpm docker:down
+docker volume rm vh-team-fighters_postgres_data 2>/dev/null || true
+pnpm docker:up
 pnpm db:deploy
+pnpm db:seed
 ```
-
-Só afecta bases onde a versão v3 dessa migração já tinha falhado.
 
 ## Auth
 

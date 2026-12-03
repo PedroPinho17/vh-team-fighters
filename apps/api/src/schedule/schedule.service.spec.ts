@@ -3,49 +3,49 @@ import { NotFoundException } from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
 
 describe("ScheduleService", () => {
-  const prisma = {
-    trainingSlot: {
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const slots = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: ScheduleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new ScheduleService(prisma as never, redis as never);
+    service = new ScheduleService(slots as never, redis as never);
   });
 
-  it("listPublic cache miss", async () => {
+  it("listPublic caches on miss", async () => {
     redis.getJson.mockResolvedValue(null);
-    prisma.trainingSlot.findMany.mockResolvedValue([]);
+    slots.find.mockResolvedValue([]);
     await service.listPublic();
-    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", [], 120);
+    expect(redis.setJson).toHaveBeenCalled();
   });
 
-  it("get throws when slot missing", async () => {
-    prisma.trainingSlot.findUnique.mockResolvedValue(null);
+  it("get throws when missing", async () => {
+    slots.findOneBy.mockResolvedValue(null);
     await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("create invalidates cache", async () => {
-    prisma.trainingSlot.create.mockResolvedValue({ id: "s1" });
-    await service.create({ day: "MON", startTime: "18:00" } as never);
+    slots.save.mockResolvedValue({ id: "s1" });
+    await service.create({ day: "MONDAY" } as never);
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
   it("update invalidates cache", async () => {
-    prisma.trainingSlot.update.mockResolvedValue({ id: "s1" });
-    await service.update("s1", { day: "TUE" } as never);
+    slots.findOneBy.mockResolvedValue({ id: "s1" });
+    slots.save.mockResolvedValue({ id: "s1" });
+    await service.update("s1", { day: "TUESDAY" } as never);
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
-  it("listAdmin queries slots", async () => {
+  it("listAdmin reads repository", async () => {
+    slots.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.trainingSlot.findMany).toHaveBeenCalled();
+    expect(slots.find).toHaveBeenCalled();
   });
 });

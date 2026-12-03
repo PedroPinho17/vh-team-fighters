@@ -18,7 +18,6 @@ COPY packages/database ./packages/database
 COPY packages/shared ./packages/shared
 COPY docker/api-entrypoint.sh ./docker/api-entrypoint.sh
 RUN pnpm --filter @vh/shared build
-RUN pnpm --filter @vh/database generate
 RUN pnpm --filter @vh/database build
 RUN pnpm --filter @vh/api build
 

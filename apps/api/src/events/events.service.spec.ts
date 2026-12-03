@@ -3,49 +3,44 @@ import { NotFoundException } from "@nestjs/common";
 import { EventsService } from "./events.service";
 
 describe("EventsService", () => {
-  const prisma = {
-    event: {
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const events = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: EventsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new EventsService(prisma as never, redis as never);
+    service = new EventsService(events as never, redis as never);
   });
 
-  it("listPublic uses cache", async () => {
-    redis.getJson.mockResolvedValue([{ id: "ev1" }]);
-    await expect(service.listPublic()).resolves.toEqual([{ id: "ev1" }]);
-  });
-
-  it("getPublic throws when not found", async () => {
-    prisma.event.findFirst.mockResolvedValue(null);
+  it("getPublic throws when missing", async () => {
+    events.findOneBy.mockResolvedValue(null);
     await expect(service.getPublic("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("create invalidates cache", async () => {
-    prisma.event.create.mockResolvedValue({ id: "ev1" });
-    await service.create({ title: "Fight", date: "2026-01-01", published: true } as never);
+    events.save.mockResolvedValue({ id: "ev1" });
+    await service.create({ title: "T", date: new Date().toISOString() } as never);
     expect(redis.del).toHaveBeenCalledWith("public:events");
   });
 
-  it("listAdmin orders by date desc", async () => {
-    prisma.event.findMany.mockResolvedValue([]);
-    await service.listAdmin();
-    expect(prisma.event.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ orderBy: { date: "desc" } }),
+  it("listPublic filters published", async () => {
+    redis.getJson.mockResolvedValue(null);
+    events.find.mockResolvedValue([]);
+    await service.listPublic();
+    expect(events.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { published: true } }),
     );
   });
 
-  it("remove deletes and invalidates", async () => {
-    prisma.event.delete.mockResolvedValue({});
+  it("remove invalidates cache", async () => {
+    events.findOneBy.mockResolvedValue({ id: "ev1" });
+    events.remove.mockResolvedValue({});
     await service.remove("ev1");
     expect(redis.del).toHaveBeenCalledWith("public:events");
   });

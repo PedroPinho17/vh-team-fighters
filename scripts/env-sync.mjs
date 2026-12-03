@@ -1,5 +1,5 @@
 /**
- * Sync root .env → packages/database/.env for Prisma CLI.
+ * Sync root .env → packages/database/.env for TypeORM migrate/seed scripts.
  * In CI (no .env file), write DATABASE_URL from the environment.
  */
 import { copyFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
@@ -19,6 +19,6 @@ if (existsSync(src)) {
   writeFileSync(dest, `DATABASE_URL=${process.env.DATABASE_URL}\n`, "utf8");
   console.log("Wrote packages/database/.env from DATABASE_URL (CI)");
 } else {
-  console.warn("No .env and no DATABASE_URL — Prisma may fail to connect.");
+  console.warn("No .env and no DATABASE_URL — TypeORM may fail to connect.");
   process.exit(1);
 }

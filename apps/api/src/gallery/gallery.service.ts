@@ -1,5 +1,7 @@
-import { Injectable } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { GalleryItem } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { UpsertGalleryDto } from "./gallery.dto";
 
@@ -8,39 +10,44 @@ const CACHE_KEY = "public:gallery";
 @Injectable()
 export class GalleryService {
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectRepository(GalleryItem)
+    private readonly items: Repository<GalleryItem>,
     private readonly redis: RedisService,
   ) {}
 
   async listPublic() {
     const cached = await this.redis.getJson(CACHE_KEY);
     if (cached) return cached;
-    const items = await this.prisma.galleryItem.findMany({
+    const items = await this.items.find({
       where: { published: true },
-      orderBy: { sortOrder: "asc" },
+      order: { sortOrder: "ASC" },
     });
     await this.redis.setJson(CACHE_KEY, items, 120);
     return items;
   }
 
   async listAdmin() {
-    return this.prisma.galleryItem.findMany({ orderBy: { sortOrder: "asc" } });
+    return this.items.find({ order: { sortOrder: "ASC" } });
   }
 
   async create(dto: UpsertGalleryDto) {
-    const item = await this.prisma.galleryItem.create({ data: dto });
+    const item = await this.items.save(this.items.create(dto));
     await this.redis.del(CACHE_KEY);
     return item;
   }
 
   async update(id: string, dto: UpsertGalleryDto) {
-    const item = await this.prisma.galleryItem.update({ where: { id }, data: dto });
+    const existing = await this.items.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    const item = await this.items.save(Object.assign(existing, dto));
     await this.redis.del(CACHE_KEY);
     return item;
   }
 
   async remove(id: string) {
-    await this.prisma.galleryItem.delete({ where: { id } });
+    const existing = await this.items.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    await this.items.remove(existing);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
   }

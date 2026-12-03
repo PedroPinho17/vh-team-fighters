@@ -11,7 +11,7 @@
 ![pnpm](https://img.shields.io/badge/pnpm-9-F69220?logo=pnpm&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-TypeORM-4169E1?logo=postgresql&logoColor=white)
 
 </div>
 
@@ -75,7 +75,7 @@ O projeto está organizado como **monorepo** (pnpm workspaces + Turborepo). Fron
 | Frontend | [Next.js 15](https://nextjs.org/) (App Router), React 19, Tailwind CSS 4, lucide-react |
 | API | [NestJS 11](https://nestjs.com/), class-validator, Helmet |
 | Autenticação | [Better Auth](https://www.better-auth.com/) + passkeys |
-| Base de dados | PostgreSQL + [Prisma 6](https://www.prisma.io/) |
+| Base de dados | PostgreSQL + [TypeORM](https://typeorm.io/) (`pg`); Better Auth em `pg.Pool` nativo |
 | Filas e cache | Redis + [BullMQ](https://docs.bullmq.io/) (emails de inscrição, rate limiting) |
 | Media | S3-compatível: Garage (local) / Cloudflare R2 (produção) |
 | Email | Nodemailer (SMTP), com Mailpit em desenvolvimento |
@@ -100,7 +100,7 @@ O projeto está organizado como **monorepo** (pnpm workspaces + Turborepo). Fron
                     ┌─────────────────┬───────┴────────┬──────────────┐
                     ▼                 ▼                ▼              ▼
                PostgreSQL           Redis           S3 / R2         SMTP
-               (Prisma)           (BullMQ)          (media)        (emails)
+               (TypeORM)          (BullMQ)          (media)        (emails)
 ```
 
 - O browser comunica sempre com o **mesmo domínio**. O Next.js encaminha `/api` para a API NestJS, o que mantém os cookies de sessão *same-site*.
@@ -114,7 +114,7 @@ vh-team-fighters/
 │   ├── web/              # Next.js: site público + backoffice
 │   └── api/              # NestJS: API REST, auth, filas, media
 ├── packages/
-│   ├── database/         # Prisma: schema, migrações e seed
+│   ├── database/         # TypeORM: entities, migrações e seed
 │   └── shared/           # Tipos e utilitários partilhados
 ├── docker/               # Entrypoints, config Garage e notas Coolify
 ├── docs/
@@ -189,7 +189,6 @@ Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
 | `pnpm db:migrate` | Cria e aplica migrações (desenvolvimento) |
 | `pnpm db:deploy` | Aplica migrações (produção) |
 | `pnpm db:seed` | Popula a base de dados |
-| `pnpm db:studio` | Abre o Prisma Studio |
 
 ## Testes e qualidade
 

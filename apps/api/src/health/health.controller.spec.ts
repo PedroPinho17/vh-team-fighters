@@ -15,8 +15,8 @@ vi.mock("@aws-sdk/client-s3", () => ({
 import { HealthController } from "./health.controller";
 
 describe("HealthController", () => {
-  const prisma = {
-    $queryRaw: vi.fn().mockResolvedValue([{ "?column?": 1 }]),
+  const dataSource = {
+    query: vi.fn().mockResolvedValue([{ "?column?": 1 }]),
   };
   const redis = {
     client: {
@@ -28,8 +28,8 @@ describe("HealthController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.HEALTH_CHECK_S3;
-    controller = new HealthController(prisma as never, redis as never);
-    prisma.$queryRaw.mockResolvedValue([{ "?column?": 1 }]);
+    controller = new HealthController(dataSource as never, redis as never);
+    dataSource.query.mockResolvedValue([{ "?column?": 1 }]);
     redis.client.ping.mockResolvedValue("PONG");
   });
 
@@ -42,7 +42,7 @@ describe("HealthController", () => {
   });
 
   it("ready throws SERVICE_UNAVAILABLE when postgres fails", async () => {
-    prisma.$queryRaw.mockRejectedValue(new Error("db down"));
+    dataSource.query.mockRejectedValue(new Error("db down"));
     s3Send.mockResolvedValue({});
     await expect(controller.ready()).rejects.toMatchObject({
       status: HttpStatus.SERVICE_UNAVAILABLE,

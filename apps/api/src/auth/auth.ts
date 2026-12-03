@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
 import { passkey } from "@better-auth/passkey";
-import { prisma } from "@vh/database";
+import { Pool } from "pg";
+import { normalizeDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
 import { authEmailPassword, authUserDefaults } from "./auth.config";
 
@@ -28,12 +28,27 @@ const trustedOrigins = isProd
   ? [...new Set([appUrl, authUrl].filter(Boolean))]
   : [...new Set(localOrigins.filter(Boolean))];
 
+const globalForPool = globalThis as unknown as { authPgPool?: Pool };
+
+/** Native pg pool for Better Auth (sessions, passkeys, mustChangePassword). */
+export const authPool =
+  globalForPool.authPgPool ??
+  new Pool({
+    connectionString: process.env.DATABASE_URL
+      ? normalizeDatabaseUrl(process.env.DATABASE_URL)
+      : "postgresql://vh:vhsecret@127.0.0.1:5435/vh_team",
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPool.authPgPool = authPool;
+}
+
 /**
  * Better Auth — registo público desactivado (contas só via seed / processo interno).
  * Papel por omissão: NONE (sem acesso ao backoffice).
  */
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "postgresql" }),
+  database: authPool,
   secret: resolveAuthSecret(),
   baseURL: authUrl,
   basePath: "/api/auth",

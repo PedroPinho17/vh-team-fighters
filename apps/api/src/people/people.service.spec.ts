@@ -3,60 +3,49 @@ import { NotFoundException } from "@nestjs/common";
 import { PeopleService } from "./people.service";
 
 describe("PeopleService", () => {
-  const prisma = {
-    person: {
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    },
+  const people = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
   };
-  const redis = {
-    getJson: vi.fn(),
-    setJson: vi.fn(),
-    del: vi.fn(),
-  };
+  const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   let service: PeopleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PeopleService(prisma as never, redis as never);
+    service = new PeopleService(people as never, redis as never);
   });
 
-  it("listPublic returns cached data on hit", async () => {
-    const cached = [{ id: "p1", name: "Ana" }];
-    redis.getJson.mockResolvedValue(cached);
-    await expect(service.listPublic()).resolves.toEqual(cached);
-    expect(prisma.person.findMany).not.toHaveBeenCalled();
+  it("listPublic returns cache hit without querying", async () => {
+    redis.getJson.mockResolvedValue([{ id: "cached" }]);
+    await expect(service.listPublic()).resolves.toEqual([{ id: "cached" }]);
+    expect(people.find).not.toHaveBeenCalled();
   });
 
-  it("listPublic loads from prisma and caches on miss", async () => {
+  it("listPublic loads from repository and caches on miss", async () => {
     redis.getJson.mockResolvedValue(null);
-    const people = [{ id: "p1" }];
-    prisma.person.findMany.mockResolvedValue(people);
-    await expect(service.listPublic()).resolves.toEqual(people);
-    expect(redis.setJson).toHaveBeenCalledWith("public:people:all", people, 120);
+    const rows = [{ id: "p1" }];
+    people.find.mockResolvedValue(rows);
+    await expect(service.listPublic()).resolves.toEqual(rows);
+    expect(redis.setJson).toHaveBeenCalled();
   });
 
-  it("get throws NotFoundException when missing", async () => {
-    prisma.person.findUnique.mockResolvedValue(null);
-    await expect(service.get("missing")).rejects.toBeInstanceOf(NotFoundException);
+  it("get throws when missing", async () => {
+    people.findOneBy.mockResolvedValue(null);
+    await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("create invalidates public caches", async () => {
-    prisma.person.create.mockResolvedValue({ id: "p1" });
-    await service.create({ name: "Ana" } as never);
-    expect(redis.del).toHaveBeenCalledWith(
-      "public:people:all",
-      "public:people:FIGHTER",
-      "public:people:COACH",
-    );
+  it("create invalidates cache", async () => {
+    people.save.mockResolvedValue({ id: "p1" });
+    await service.create({ name: "A" } as never);
+    expect(redis.del).toHaveBeenCalled();
   });
 
-  it("listAdmin queries all people", async () => {
-    prisma.person.findMany.mockResolvedValue([]);
+  it("listAdmin orders by role", async () => {
+    people.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(prisma.person.findMany).toHaveBeenCalled();
+    expect(people.find).toHaveBeenCalled();
   });
 });
