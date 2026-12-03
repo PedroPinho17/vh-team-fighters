@@ -9,6 +9,7 @@ import {
   pageOf,
 } from "@/lib/site-content";
 import { FaqAccordion } from "@/components/faq-accordion";
+import { PublicPlansSection } from "@/components/public-plans";
 import { SponsorStrip } from "@/components/sponsor-strip";
 
 type Home = {
@@ -233,6 +234,8 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+      {modules.payments && <PublicPlansSection />}
 
       {faq.length > 0 && (
         <section className="bg-cream text-ink">

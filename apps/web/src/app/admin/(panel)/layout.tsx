@@ -25,16 +25,14 @@ import {
   X,
   Dumbbell,
   Files,
+  CreditCard,
+  IdCard,
+  Wallet,
+  BadgePercent,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
-import {
-  isAdminOrAbove,
-  isBackofficeRole,
-  isSuperAdmin,
-  normalizeRole,
-  roleLabel,
-} from "@/lib/roles";
+import { isBackofficeRole, normalizeRole, roleLabel } from "@/lib/roles";
 import {
   getPublicModules,
   MODULES_CHANGED_EVENT,
@@ -42,15 +40,10 @@ import {
   type ModulesChangedDetail,
   type PublicModules,
 } from "@/lib/modules";
+import { filterAdminSections, type AdminNavSection } from "@/lib/admin-nav";
 
-type Section = {
-  href: string;
-  label: string;
+type Section = AdminNavSection & {
   icon: typeof Home;
-  exact?: boolean;
-  adminOnly?: boolean;
-  superAdminOnly?: boolean;
-  moduleKey?: keyof PublicModules;
 };
 
 const sections: Section[] = [
@@ -74,6 +67,34 @@ const sections: Section[] = [
   },
   { href: "/admin/contact", label: "Contactos", icon: Contact },
   { href: "/admin/enrollments", label: "Inscrições", icon: Inbox, adminOnly: true },
+  {
+    href: "/admin/atletas",
+    label: "Atletas",
+    icon: IdCard,
+    adminOnly: true,
+    moduleKey: "payments",
+  },
+  {
+    href: "/admin/socios",
+    label: "Sócios",
+    icon: BadgePercent,
+    adminOnly: true,
+    moduleKey: "membership",
+  },
+  {
+    href: "/admin/pagamentos",
+    label: "Pagamentos",
+    icon: Wallet,
+    adminOnly: true,
+    moduleAny: ["payments", "membership"],
+  },
+  {
+    href: "/admin/planos",
+    label: "Planos",
+    icon: CreditCard,
+    adminOnly: true,
+    moduleAny: ["payments", "membership"],
+  },
   { href: "/admin/security", label: "Segurança", icon: Lock, adminOnly: true },
   { href: "/admin/modulos", label: "Módulos", icon: SlidersHorizontal, superAdminOnly: true },
 ];
@@ -89,12 +110,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     | undefined;
   const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
-  const visibleSections = sections.filter((s) => {
-    if (s.superAdminOnly) return isSuperAdmin(role);
-    if (s.adminOnly) return isAdminOrAbove(role);
-    if (s.moduleKey && !modules[s.moduleKey]) return false;
-    return true;
-  });
+  const visibleSections = filterAdminSections(sections, role, modules);
 
   useEffect(() => {
     getPublicModules()

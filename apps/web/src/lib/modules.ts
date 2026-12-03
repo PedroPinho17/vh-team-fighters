@@ -1,6 +1,6 @@
 import { publicGet } from "@/lib/api";
 
-/** Module flags the public site reacts to (see ModuleFlag / /admin/modulos). */
+/** Module flags the public site and admin react to (see ModuleFlag / /admin/modulos). */
 export type PublicModuleKey =
   | "enrollments"
   | "events"
@@ -8,7 +8,10 @@ export type PublicModuleKey =
   | "gallery"
   | "faq"
   | "association"
-  | "sponsors";
+  | "sponsors"
+  | "payments"
+  | "membership"
+  | "email_reminders";
 
 export type PublicModules = Record<PublicModuleKey, boolean>;
 
@@ -24,6 +27,9 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   faq: false,
   association: false,
   sponsors: false,
+  payments: false,
+  membership: false,
+  email_reminders: false,
 };
 
 export async function getPublicModules(): Promise<PublicModules> {
@@ -61,4 +67,8 @@ export type ModulesChangedDetail = { key: string; enabled: boolean };
 export function notifyModulesChanged(detail: ModulesChangedDetail): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<ModulesChangedDetail>(MODULES_CHANGED_EVENT, { detail }));
+}
+
+export function billingModulesEnabled(modules: PublicModules): boolean {
+  return modules.payments || modules.membership;
 }
