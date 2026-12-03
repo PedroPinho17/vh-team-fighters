@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PUBLIC_MODULE_DEFAULTS } from "./modules";
-import { assistantSuggestions, formatAssistantError } from "./assistant";
+import { assistantSuggestions, EDITOR_ASSISTANT_SUGGESTIONS, formatAssistantError } from "./assistant";
 
 describe("assistantSuggestions", () => {
   it("includes payment chips only when payments is enabled", () => {
@@ -23,6 +23,20 @@ describe("assistantSuggestions", () => {
       enrollments: false,
     });
     expect(chips.some((c) => /quotas de sócio em atraso/i.test(c))).toBe(true);
+  });
+
+  it("gives EDITOR schedule, events, news, modalities and sponsors — never payments", () => {
+    const chips = assistantSuggestions(
+      { ...PUBLIC_MODULE_DEFAULTS, payments: true, membership: true, enrollments: true },
+      "EDITOR",
+    );
+    expect(chips).toEqual([...EDITOR_ASSISTANT_SUGGESTIONS]);
+    expect(chips.join(" ")).toMatch(/horários/i);
+    expect(chips.join(" ")).toMatch(/eventos/i);
+    expect(chips.join(" ")).toMatch(/notícias/i);
+    expect(chips.join(" ")).toMatch(/modalidade/i);
+    expect(chips.join(" ")).toMatch(/patrocinadores/i);
+    expect(chips.join(" ")).not.toMatch(/pagaram|atraso|receitas|inscrições/i);
   });
 
   it("includes enrollments chip only when enrollments module is on", () => {

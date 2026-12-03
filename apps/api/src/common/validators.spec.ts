@@ -56,6 +56,7 @@ describe("isSafeUrl({ allowMediaKey })", () => {
     "sponsors/3f2b8c1e-9d4a-4c7e-8b1f-2a6d5e7c9f01.png",
     "associacao/abc.webp",
     "modalities/kick_boxing-1.jpg",
+    "members/passport.webp",
     "gallery/x.jpeg",
   ])("accepts presign key %j only when allowMediaKey is set", (key) => {
     expect(isSafeUrl(key, { allowRelative: true, allowMediaKey: true })).toBe(true);

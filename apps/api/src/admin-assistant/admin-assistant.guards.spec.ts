@@ -19,12 +19,12 @@ function fakeContext(user: { role: string } | null, url = "/api/admin/assistant/
 }
 
 describe("AdminAssistant guards", () => {
-  it("RolesGuard blocks EDITOR", () => {
-    const reflector = {
-      getAllAndOverride: vi.fn().mockReturnValue([UserRole.SUPER_ADMIN, UserRole.ADMIN]),
-    };
-    const guard = new RolesGuard(reflector as unknown as Reflector);
-    expect(() => guard.canActivate(fakeContext({ role: UserRole.EDITOR }))).toThrow(
+  it("RolesGuard allows EDITOR and blocks NONE", () => {
+    const reflector = new Reflector();
+    const guard = new RolesGuard(reflector);
+    expect(guard.canActivate(fakeContext({ role: UserRole.EDITOR }))).toBe(true);
+    expect(guard.canActivate(fakeContext({ role: UserRole.ADMIN }))).toBe(true);
+    expect(() => guard.canActivate(fakeContext({ role: UserRole.NONE }))).toThrow(
       ForbiddenException,
     );
   });
@@ -46,7 +46,7 @@ describe("AdminAssistant guards", () => {
   it("controller declares ADMIN roles and admin_assistant module", () => {
     const roles = Reflect.getMetadata(ROLES_KEY, AdminAssistantController);
     const moduleKey = Reflect.getMetadata(REQUIRE_MODULE_KEY, AdminAssistantController);
-    expect(roles).toEqual([UserRole.SUPER_ADMIN, UserRole.ADMIN]);
+    expect(roles).toEqual([UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR]);
     expect(moduleKey).toBe("admin_assistant");
   });
 });

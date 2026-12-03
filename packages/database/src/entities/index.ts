@@ -21,6 +21,7 @@ export { AssociationPost } from "./association-post.entity";
 export { Sponsor } from "./sponsor.entity";
 export { Plan } from "./plan.entity";
 export { Member } from "./member.entity";
+export { MemberModality } from "./member-modality.entity";
 export { Charge } from "./charge.entity";
 export { Payment } from "./payment.entity";
 export { AuditLog } from "./audit-log.entity";
@@ -48,6 +49,7 @@ import { AssociationPost } from "./association-post.entity";
 import { Sponsor } from "./sponsor.entity";
 import { Plan } from "./plan.entity";
 import { Member } from "./member.entity";
+import { MemberModality } from "./member-modality.entity";
 import { Charge } from "./charge.entity";
 import { Payment } from "./payment.entity";
 import { AuditLog } from "./audit-log.entity";
@@ -77,6 +79,7 @@ export const entities = [
   Sponsor,
   Plan,
   Member,
+  MemberModality,
   Charge,
   Payment,
   AuditLog,

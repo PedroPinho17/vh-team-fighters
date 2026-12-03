@@ -26,6 +26,7 @@ import {
 } from "@/lib/billing";
 import {
   buildPaymentBody,
+  chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
   isWhatsAppActionVisible,
@@ -170,12 +171,14 @@ export default function AdminPagamentosPage() {
   async function onExport(format: "csv" | "pdf") {
     setBusy(true);
     setMsg("");
+    const descriptor = chargesExportDescriptor({ period, status, overdueOnly, format });
     try {
       const params = new URLSearchParams(queryString);
       params.set("format", format);
+      if (!status && !overdueOnly) params.set("status", "all");
       const { truncated } = await adminDownload(
         `/api/admin/charges/export?${params}`,
-        `cobrancas-em-falta.${format}`,
+        descriptor.filename,
       );
       const warn = exportTruncatedMessage(truncated);
       setMsg(warn ?? `Exportação ${format.toUpperCase()} descarregada.`);
@@ -344,10 +347,10 @@ export default function AdminPagamentosPage() {
               Gerar período
             </Button>
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
-              Exportar em falta (CSV)
+              {chargesExportDescriptor({ period, status, overdueOnly, format: "csv" }).label}
             </Button>
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("pdf")}>
-              Exportar em falta (PDF)
+              {chargesExportDescriptor({ period, status, overdueOnly, format: "pdf" }).label}
             </Button>
             {access.emailReminders && (
               <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={previewReminders}>

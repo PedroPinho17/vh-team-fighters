@@ -1,4 +1,5 @@
 import type { PublicModules } from "@/lib/modules";
+import { normalizeRole } from "@/lib/roles";
 
 export type AssistantTable = {
   title: string;
@@ -24,7 +25,16 @@ export type ChatTurn =
       error?: boolean;
     };
 
-export function assistantSuggestions(modules: PublicModules): string[] {
+export const EDITOR_ASSISTANT_SUGGESTIONS = [
+  "Quais são os horários de treino?",
+  "Que eventos estão publicados?",
+  "Quais as últimas notícias?",
+  "Quantos atletas há em cada modalidade?",
+  "Quais são os patrocinadores activos?",
+];
+
+export function assistantSuggestions(modules: PublicModules, role?: unknown): string[] {
+  if (normalizeRole(role) === "EDITOR") return [...EDITOR_ASSISTANT_SUGGESTIONS];
   const chips: string[] = [];
   if (modules.payments) {
     chips.push("Quantos atletas pagaram este mês?");

@@ -8,8 +8,11 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
@@ -31,8 +34,35 @@ export class MembersController {
     @Query("search") search?: string,
     @Query("page") page?: string,
     @Query("limit") limit?: string,
+    @Query("period") period?: string,
+    @Query("paymentStatus") paymentStatus?: string,
   ) {
-    return this.members.list({ type, status, planId, search, page, limit });
+    return this.members.list({ type, status, planId, search, page, limit, period, paymentStatus });
+  }
+
+  @Get("api/admin/members/export")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async exportFile(
+    @Res({ passthrough: true }) res: Response,
+    @CurrentUser() user: SessionUser,
+    @Query("format") format?: string,
+    @Query("type") type?: string,
+    @Query("status") status?: string,
+    @Query("planId") planId?: string,
+    @Query("search") search?: string,
+    @Query("period") period?: string,
+    @Query("paymentStatus") paymentStatus?: string,
+  ) {
+    const file = await this.members.exportMembers(
+      { format, type, status, planId, search, period, paymentStatus },
+      { id: user.id, role: user.role },
+    );
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Export-Truncated", file.truncated ? "true" : "false");
+    return new StreamableFile(file.buffer);
   }
 
   @Get("api/admin/members/:id")

@@ -29,6 +29,44 @@ export function buildPaymentBody(input: {
   return body;
 }
 
+/** Button label and fallback filename for /admin/pagamentos exports. */
+export function chargesExportDescriptor(input: {
+  period: string;
+  status: string;
+  overdueOnly: boolean;
+  format: "csv" | "pdf";
+}): { filename: string; label: string; apiStatus: string } {
+  const period = input.period.trim() || "periodo";
+  let slug = "todas";
+  let label = "todas";
+  let apiStatus = input.status;
+  if (input.overdueOnly) {
+    slug = "em-atraso";
+    label = "em atraso";
+  } else if (input.status === "PAID") {
+    slug = "pagas";
+    label = "pagas";
+  } else if (input.status === "PENDING") {
+    slug = "pendentes";
+    label = "pendentes";
+  } else if (input.status === "PARTIAL") {
+    slug = "parciais";
+    label = "parciais";
+  } else if (input.status === "WAIVED") {
+    slug = "isentas";
+    label = "isentas";
+  } else if (!input.status) {
+    slug = "todas";
+    label = "todas";
+    apiStatus = "all";
+  }
+  return {
+    filename: `cobrancas-${slug}-${period}.${input.format}`,
+    label: `Exportar ${label} (${input.format.toUpperCase()})`,
+    apiStatus,
+  };
+}
+
 export function exportTruncatedMessage(truncated: boolean): string | null {
   return truncated
     ? "A exportação foi truncada (limite de linhas). Nem todas as cobranças estão no ficheiro."

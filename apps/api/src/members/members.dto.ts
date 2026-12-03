@@ -1,6 +1,9 @@
 import { applyDecorators } from "@nestjs/common";
 import { Transform } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -22,6 +25,9 @@ export const MEMBER_LIMITS = {
   notes: 5000,
   id: 64,
   date: 10,
+  address: 500,
+  citizenCardNumber: 32,
+  photoKey: 300,
 } as const;
 
 const trim = Transform(({ value }) => (typeof value === "string" ? value.trim() : value));
@@ -100,6 +106,24 @@ export class UpsertMemberDto {
   @OptionalString(MEMBER_LIMITS.notes)
   notes?: string | null;
 
+  @OptionalString(MEMBER_LIMITS.photoKey)
+  photoKey?: string | null;
+
+  @OptionalString(MEMBER_LIMITS.address)
+  address?: string | null;
+
+  /** Optional. Never exported, logged, or sent to the assistant. */
+  @OptionalString(MEMBER_LIMITS.citizenCardNumber)
+  citizenCardNumber?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(MEMBER_LIMITS.id, { each: true })
+  modalityIds?: string[];
+
   @OptionalString(MEMBER_LIMITS.date)
   joinedAt?: string | null;
 }
@@ -176,6 +200,23 @@ export class PatchMemberDto {
 
   @OptionalString(MEMBER_LIMITS.notes)
   notes?: string | null;
+
+  @OptionalString(MEMBER_LIMITS.photoKey)
+  photoKey?: string | null;
+
+  @OptionalString(MEMBER_LIMITS.address)
+  address?: string | null;
+
+  @OptionalString(MEMBER_LIMITS.citizenCardNumber)
+  citizenCardNumber?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(MEMBER_LIMITS.id, { each: true })
+  modalityIds?: string[];
 
   @OptionalString(MEMBER_LIMITS.date)
   joinedAt?: string | null;

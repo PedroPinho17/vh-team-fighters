@@ -225,7 +225,9 @@ describe("billing admin HTTP (roles + module gating)", () => {
         .parse(binaryParser);
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toContain("text/csv");
-      expect(res.headers["content-disposition"]).toMatch(/attachment; filename="cobrancas-\d{4}-\d{2}-\d{2}\.csv"/);
+      expect(res.headers["content-disposition"]).toMatch(
+        /attachment; filename="cobrancas-em-falta-\d{4}-\d{2}\.csv"/,
+      );
       const body = res.body as Buffer;
       expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       expect(body.toString("utf8")).toContain("Ana Silva");

@@ -76,7 +76,7 @@ describe("DTO validation", () => {
     },
   );
 
-  it.each(["sponsors", "associacao", "modalities"])(
+  it.each(["sponsors", "associacao", "modalities", "members"])(
     "PresignDto accepts the Phase 1B upload folder %j",
     async (folder) => {
       expect(

@@ -11,11 +11,13 @@ describe("ScheduleService", () => {
     remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const modalities = { findOneBy: vi.fn(), createQueryBuilder: vi.fn() };
   let service: ScheduleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new ScheduleService(slots as never, redis as never);
+    modalities.findOneBy.mockResolvedValue(null);
+    service = new ScheduleService(slots as never, redis as never, modalities as never);
   });
 
   it("listPublic caches on miss", async () => {

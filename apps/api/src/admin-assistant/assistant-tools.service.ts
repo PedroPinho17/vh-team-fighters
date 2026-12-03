@@ -1,15 +1,23 @@
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import {
   Charge,
   ChargeStatus,
   Enrollment,
+  Event,
+  FaqItem,
+  GalleryItem,
   Member,
+  MemberModality,
   MemberStatus,
+  Modality,
   Payment,
   Plan,
   PlanKind,
+  Post,
+  Sponsor,
+  TrainingSlot,
 } from "@vh/database";
 import {
   isChargeOverdue,
@@ -30,15 +38,24 @@ import {
 import {
   buildAssistantTools,
   isAssistantToolName,
+  isToolAllowedForRole,
   type AssistantModuleFlags,
   type AssistantToolName,
 } from "./assistant-tool-defs";
 import { assertNoPii, eurosFromCents } from "./pii";
 import {
+  ATHLETE_PAYMENT_CAP,
+  EDITOR_FINANCIAL_DENIAL,
   MEMBER_MATCH_CAP,
   TOOL_ROW_CAP,
   type ToolExecution,
 } from "./assistant.types";
+import {
+  derivePeriodPaymentStatus,
+  matchesPaymentFilter,
+  parseMemberPeriod,
+  parsePaymentListFilter,
+} from "../members/period-payment";
 import type { LlmToolDefinition } from "../llm/llm.types";
 
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
@@ -51,6 +68,14 @@ export class AssistantToolsService {
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectRepository(Plan) private readonly plans: Repository<Plan>,
     @InjectRepository(Enrollment) private readonly enrollments: Repository<Enrollment>,
+    @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
+    @InjectRepository(MemberModality) private readonly memberModalities: Repository<MemberModality>,
+    @InjectRepository(Event) private readonly events: Repository<Event>,
+    @InjectRepository(Post) private readonly posts: Repository<Post>,
+    @InjectRepository(GalleryItem) private readonly gallery: Repository<GalleryItem>,
+    @InjectRepository(FaqItem) private readonly faq: Repository<FaqItem>,
+    @InjectRepository(TrainingSlot) private readonly slots: Repository<TrainingSlot>,
+    @InjectRepository(Sponsor) private readonly sponsors: Repository<Sponsor>,
     @Inject(ModulesService) private readonly modules: ModulesService,
   ) {}
 
@@ -68,13 +93,20 @@ export class AssistantToolsService {
     return enabledKinds({ payments: flags.payments, membership: flags.membership });
   }
 
-  async listToolDefinitions(): Promise<LlmToolDefinition[]> {
-    return buildAssistantTools(await this.moduleFlags());
+  async listToolDefinitions(role = "ADMIN"): Promise<LlmToolDefinition[]> {
+    return buildAssistantTools(await this.moduleFlags(), role);
   }
 
-  async execute(name: string, args: Record<string, unknown>): Promise<ToolExecution> {
+  async execute(
+    name: string,
+    args: Record<string, unknown>,
+    role = "ADMIN",
+  ): Promise<ToolExecution> {
     if (!isAssistantToolName(name)) {
       throw new BadRequestException(`Ferramenta desconhecida: ${name}`);
+    }
+    if (!isToolAllowedForRole(role, name)) {
+      throw new ForbiddenException(EDITOR_FINANCIAL_DENIAL);
     }
     const flags = await this.moduleFlags();
     const enabled = enabledKinds({ payments: flags.payments, membership: flags.membership });
@@ -105,6 +137,18 @@ export class AssistantToolsService {
         return this.getRevenueByMonth(args, enabled);
       case "listRecentEnrollments":
         return this.listRecentEnrollments(args, flags);
+      case "listModalitiesWithAthleteCounts":
+        return this.listModalitiesWithAthleteCounts();
+      case "listAthletesByPaymentStatus":
+        return this.listAthletesByPaymentStatus(args, enabled);
+      case "getClubContentOverview":
+        return this.getClubContentOverview();
+      case "listSponsorsSummary":
+        return this.listSponsorsSummary();
+      case "listPublicSponsors":
+        return this.listPublicSponsors();
+      case "listTrainingSchedule":
+        return this.listTrainingSchedule();
       default: {
         const _exhaustive: never = name;
         throw new BadRequestException(`Ferramenta não implementada: ${_exhaustive}`);
@@ -580,6 +624,262 @@ export class AssistantToolsService {
           Estado: i.status,
           "Criada em": i.createdAt.slice(0, 10),
           Convertida: i.isConverted,
+        })),
+      },
+    };
+  }
+
+  private async listModalitiesWithAthleteCounts(): Promise<ToolExecution> {
+    const raw = await this.modalities
+      .createQueryBuilder("mod")
+      .leftJoin(
+        MemberModality,
+        "mm",
+        `mm."modalityId" = mod.id AND mm."endedAt" IS NULL`,
+      )
+      .leftJoin(
+        Member,
+        "mem",
+        `mem.id = mm."memberId" AND mem."isAthlete" = true AND mem.status = :active`,
+        { active: MemberStatus.ACTIVE },
+      )
+      .select("mod.name", "name")
+      .addSelect("COUNT(mem.id)", "athleteCount")
+      .groupBy("mod.id")
+      .addGroupBy("mod.name")
+      .addGroupBy("mod.order")
+      .orderBy("mod.order", "ASC")
+      .addOrderBy("mod.name", "ASC")
+      .getRawMany<{ name: string; athleteCount: string }>();
+
+    const items = raw.map((row) => ({
+      name: row.name,
+      activeAthletes: Number(row.athleteCount ?? 0),
+    }));
+    return {
+      forLlm: { count: items.length, items },
+      table: {
+        title: "Modalidades",
+        columns: ["Modalidade", "Atletas ativos"],
+        rows: items.map((item) => ({
+          Modalidade: item.name,
+          "Atletas ativos": item.activeAthletes,
+        })),
+      },
+    };
+  }
+
+  private async listAthletesByPaymentStatus(
+    args: Record<string, unknown>,
+    enabled: PlanKind[],
+  ): Promise<ToolExecution> {
+    if (!enabled.length) {
+      throw new BadRequestException("Módulos de faturação desactivados.");
+    }
+    const period = args.period == null || args.period === ""
+      ? parseMemberPeriod(undefined)
+      : parseMemberPeriod(String(args.period));
+    const filter = parsePaymentListFilter(
+      args.paymentStatus == null ? "all" : String(args.paymentStatus),
+    );
+    const raw = await this.charges
+      .createQueryBuilder("c")
+      .innerJoin("c.member", "m")
+      .select("m.id", "memberId")
+      .addSelect("m.fullName", "fullName")
+      .addSelect("m.memberNumber", "memberNumber")
+      .addSelect("COUNT(*)", "total")
+      .addSelect(`SUM(CASE WHEN c.status = 'PAID' THEN 1 ELSE 0 END)`, "paid")
+      .addSelect(`SUM(CASE WHEN c.status = 'PENDING' THEN 1 ELSE 0 END)`, "pending")
+      .addSelect(`SUM(CASE WHEN c.status = 'PARTIAL' THEN 1 ELSE 0 END)`, "partial")
+      .addSelect(`SUM(CASE WHEN c.status = 'WAIVED' THEN 1 ELSE 0 END)`, "waived")
+      .addSelect(
+        `SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN 1 ELSE 0 END)`,
+        "overdue",
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN c.status <> 'WAIVED' THEN c.amountCents ELSE 0 END), 0)`,
+        "amountCents",
+      )
+      .where("c.period = :period", { period })
+      .andWhere("c.kind IN (:...kinds)", { kinds: enabled })
+      .groupBy("m.id")
+      .addGroupBy("m.fullName")
+      .addGroupBy("m.memberNumber")
+      .orderBy("m.fullName", "ASC")
+      .setParameter("today", todayUtcDateString())
+      .getRawMany<{
+        memberId: string;
+        fullName: string;
+        memberNumber: string | null;
+        total: string;
+        paid: string;
+        pending: string;
+        partial: string;
+        waived: string;
+        overdue: string;
+        amountCents: string;
+      }>();
+
+    const items = raw
+      .map((row) => {
+        const status = derivePeriodPaymentStatus({
+          total: Number(row.total ?? 0),
+          paid: Number(row.paid ?? 0),
+          pending: Number(row.pending ?? 0),
+          partial: Number(row.partial ?? 0),
+          waived: Number(row.waived ?? 0),
+          overdue: Number(row.overdue ?? 0),
+        });
+        return {
+          name: row.fullName,
+          memberNumber: row.memberNumber,
+          status,
+          amountEuros: eurosFromCents(Number(row.amountCents ?? 0)),
+        };
+      })
+      .filter((row) => matchesPaymentFilter(row.status, filter))
+      .slice(0, ATHLETE_PAYMENT_CAP);
+
+    return {
+      forLlm: {
+        period,
+        paymentStatus: filter,
+        count: items.length,
+        cappedAt: ATHLETE_PAYMENT_CAP,
+        items,
+      },
+      table: {
+        title: `Pagamentos ${period}`,
+        columns: ["Nome", "N.º Sócio", "Estado", "Valor (€)"],
+        rows: items.map((item) => ({
+          Nome: item.name,
+          "N.º Sócio": item.memberNumber,
+          Estado: item.status,
+          "Valor (€)": item.amountEuros,
+        })),
+      },
+    };
+  }
+
+  private async getClubContentOverview(): Promise<ToolExecution> {
+    const [events, posts, gallery, faq, slots] = await Promise.all([
+      this.events.find({ order: { date: "DESC" }, take: 5 }),
+      this.posts.find({ order: { publishedAt: "DESC", createdAt: "DESC" }, take: 5 }),
+      this.gallery.find({ order: { sortOrder: "ASC" }, take: 5 }),
+      this.faq.find({ order: { order: "ASC" }, take: 5 }),
+      this.slots.count(),
+    ]);
+    const [eventCount, postCount, galleryCount, faqCount] = await Promise.all([
+      this.events.count(),
+      this.posts.count(),
+      this.gallery.count(),
+      this.faq.count(),
+    ]);
+    const overview = {
+      events: { count: eventCount, recentTitles: events.map((e) => e.title) },
+      posts: { count: postCount, recentTitles: posts.map((p) => p.title) },
+      gallery: {
+        count: galleryCount,
+        recentTitles: gallery.map((g) => g.alt || g.album || "Imagem"),
+      },
+      faq: { count: faqCount, recentTitles: faq.map((f) => f.question) },
+      trainingSlots: { count: slots },
+    };
+    return {
+      forLlm: overview,
+      table: {
+        title: "Conteúdos do clube",
+        columns: ["Área", "Total", "Recentes"],
+        rows: [
+          { Área: "Eventos", Total: eventCount, Recentes: overview.events.recentTitles.join("; ") },
+          { Área: "Notícias", Total: postCount, Recentes: overview.posts.recentTitles.join("; ") },
+          { Área: "Galeria", Total: galleryCount, Recentes: overview.gallery.recentTitles.join("; ") },
+          { Área: "FAQ", Total: faqCount, Recentes: overview.faq.recentTitles.join("; ") },
+          { Área: "Horários", Total: slots, Recentes: null },
+        ],
+      },
+    };
+  }
+
+  private async listSponsorsSummary(): Promise<ToolExecution> {
+    const rows = await this.sponsors.find({ order: { order: "ASC", name: "ASC" }, take: TOOL_ROW_CAP });
+    const items = rows.map((s) => ({
+      name: s.name,
+      tier: s.tier,
+      active: s.active,
+      amountCents: s.amountCents,
+      startsAt: s.startsAt ? s.startsAt.toISOString().slice(0, 10) : null,
+      endsAt: s.endsAt ? s.endsAt.toISOString().slice(0, 10) : null,
+    }));
+    return {
+      forLlm: { count: items.length, items },
+      table: {
+        title: "Patrocinadores",
+        columns: ["Nome", "Escalão", "Ativo", "Valor (€)", "Início", "Fim"],
+        rows: items.map((s) => ({
+          Nome: s.name,
+          Escalão: s.tier,
+          Ativo: s.active,
+          "Valor (€)": s.amountCents == null ? null : eurosFromCents(s.amountCents),
+          Início: s.startsAt,
+          Fim: s.endsAt,
+        })),
+      },
+    };
+  }
+
+  private async listPublicSponsors(): Promise<ToolExecution> {
+    const rows = await this.sponsors.find({
+      select: ["id", "name", "tier", "active", "websiteUrl"],
+      order: { order: "ASC", name: "ASC" },
+      take: TOOL_ROW_CAP,
+    });
+    const items = rows.map((s) => ({
+      name: s.name,
+      tier: s.tier,
+      active: s.active,
+      websiteUrl: s.websiteUrl,
+    }));
+    return {
+      forLlm: { count: items.length, items },
+      table: {
+        title: "Patrocinadores",
+        columns: ["Nome", "Escalão", "Ativo", "Website"],
+        rows: items.map((s) => ({
+          Nome: s.name,
+          Escalão: s.tier,
+          Ativo: s.active,
+          Website: s.websiteUrl,
+        })),
+      },
+    };
+  }
+
+  private async listTrainingSchedule(): Promise<ToolExecution> {
+    const slots = await this.slots.find({
+      order: { day: "ASC", startTime: "ASC" },
+      take: TOOL_ROW_CAP,
+    });
+    const items = slots.map((s) => ({
+      day: s.day,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      modality: s.modality,
+      level: s.level,
+      published: s.published,
+    }));
+    return {
+      forLlm: { count: items.length, items },
+      table: {
+        title: "Horários",
+        columns: ["Dia", "Início", "Fim", "Modalidade", "Nível"],
+        rows: items.map((s) => ({
+          Dia: s.day,
+          Início: s.startTime,
+          Fim: s.endTime,
+          Modalidade: s.modality,
+          Nível: s.level,
         })),
       },
     };

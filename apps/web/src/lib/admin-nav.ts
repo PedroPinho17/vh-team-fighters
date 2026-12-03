@@ -1,4 +1,4 @@
-import { isAdminOrAbove, isSuperAdmin, type AppRole } from "@/lib/roles";
+import { isAdminOrAbove, isBackofficeRole, isSuperAdmin, type AppRole } from "@/lib/roles";
 import type { PublicModules } from "@/lib/modules";
 
 export type AdminNavGroup = "club" | "site" | "system";
@@ -16,6 +16,8 @@ export type AdminNavSection = {
   label: string;
   exact?: boolean;
   adminOnly?: boolean;
+  /** Visible to EDITOR as well as ADMIN, still hidden from NONE. */
+  editorOk?: boolean;
   superAdminOnly?: boolean;
   moduleKey?: keyof PublicModules;
   moduleAny?: (keyof PublicModules)[];
@@ -29,7 +31,9 @@ export function filterAdminSections<T extends AdminNavSection>(
 ): T[] {
   return items.filter((s) => {
     if (s.superAdminOnly && !isSuperAdmin(role)) return false;
-    if (s.adminOnly && !isAdminOrAbove(role)) return false;
+    if (s.editorOk) {
+      if (!isBackofficeRole(role)) return false;
+    } else if (s.adminOnly && !isAdminOrAbove(role)) return false;
     if (s.moduleKey && !modules[s.moduleKey]) return false;
     if (s.moduleAny && !s.moduleAny.some((key) => modules[key])) return false;
     return true;
@@ -113,7 +117,7 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     label: "Assistente",
     icon: "assistant",
     group: "club",
-    adminOnly: true,
+    editorOk: true,
     moduleKey: "admin_assistant",
   },
   { href: "/admin/home", label: "Página inicial", icon: "home", group: "site" },

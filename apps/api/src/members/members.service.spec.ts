@@ -55,6 +55,13 @@ describe("MembersService", () => {
   const people = { exists: vi.fn() };
   const reminderLogs = { createQueryBuilder: vi.fn() };
   const auditLogs = { createQueryBuilder: vi.fn() };
+  const memberModalities = {
+    find: vi.fn().mockResolvedValue([]),
+    save: vi.fn(async (rows: unknown) => rows),
+    create: vi.fn((row: unknown) => row),
+    createQueryBuilder: vi.fn(),
+  };
+  const modalitiesRepo = { find: vi.fn().mockResolvedValue([]) };
   // Transactional repositories used by remove().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
   const txCharges = { count: vi.fn() };
@@ -81,11 +88,15 @@ describe("MembersService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    audit.record.mockReset();
     txMembers.createQueryBuilder.mockReset();
     charges.createQueryBuilder.mockReset();
     payments.createQueryBuilder.mockReset();
     modules.isEnabled.mockResolvedValue(true);
     people.exists.mockResolvedValue(true);
+    memberModalities.find.mockResolvedValue([]);
+    memberModalities.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+    modalitiesRepo.find.mockResolvedValue([]);
     members.create.mockImplementation((x) => x);
     members.save.mockImplementation(async (x) => ({ id: "m-new", ...x }));
     plans.findOneBy.mockImplementation(async ({ id }: { id: string }) =>
@@ -103,6 +114,8 @@ describe("MembersService", () => {
       people as never,
       reminderLogs as never,
       auditLogs as never,
+      memberModalities as never,
+      modalitiesRepo as never,
     );
   });
 
@@ -525,6 +538,148 @@ describe("MembersService", () => {
     it("rejects invalid type/status filters", async () => {
       await expect(service.list({ type: "x" })).rejects.toBeInstanceOf(BadRequestException);
       await expect(service.list({ status: "x" })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it("filters pagantes and em falta and reports the period status", async () => {
+      const row = { id: "m1", fullName: "Ana", isAthlete: true, isMember: false, trainingPlanId: null, membershipPlanId: null };
+      const qb = mockQb({ getManyAndCount: [[row], 1] });
+      members.createQueryBuilder.mockReturnValue(qb);
+      plans.find.mockResolvedValue([]);
+      charges.createQueryBuilder.mockReturnValue(
+        mockQb({
+          getRawMany: [
+            {
+              memberId: "m1",
+              total: "1",
+              paid: "1",
+              pending: "0",
+              partial: "0",
+              waived: "0",
+              overdue: "0",
+              amountCents: "3000",
+              count: "0",
+            },
+          ],
+        }),
+      );
+      memberModalities.createQueryBuilder.mockReturnValue(
+        mockQb({ getRawMany: [{ memberId: "m1", id: "mod1", name: "Boxe", slug: "boxe" }] }),
+      );
+
+      const paid = await service.list({ type: "athlete", paymentStatus: "paid", period: "2026-12" });
+      expect(paid.items[0]).toMatchObject({
+        periodPaymentStatus: "PAID",
+        periodAmountCents: 3000,
+        modalities: [{ name: "Boxe" }],
+      });
+      const sql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ");
+      expect(sql).toMatch(/status = 'PAID'/);
+
+      await service.list({ type: "athlete", paymentStatus: "unpaid", period: "2026-12" });
+      const unpaidSql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ");
+      expect(unpaidSql).toMatch(/PENDING/);
+      await expect(service.list({ paymentStatus: "maybe" })).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe("modalities and citizen card", () => {
+    it("stores optional ficha fields and enrols several modalities", async () => {
+      modalitiesRepo.find.mockResolvedValue([{ id: "mod-b" }, { id: "mod-k" }]);
+      const saved = await service.create({
+        fullName: "Ana",
+        isAthlete: true,
+        trainingPlanId: "plan-t",
+        address: "Rua A",
+        citizenCardNumber: "12345678",
+        photoKey: "members/photo.jpg",
+        modalityIds: ["mod-b", "mod-k"],
+      });
+      expect(saved).toMatchObject({
+        address: "Rua A",
+        citizenCardNumber: "12345678",
+        photoKey: "members/photo.jpg",
+      });
+      expect(memberModalities.save).toHaveBeenCalled();
+      expect(JSON.stringify(audit.record.mock.calls)).not.toContain("12345678");
+    });
+
+    it("does not write the citizen card number into the audit trail", async () => {
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        status: MemberStatus.ACTIVE,
+        trainingPlanId: "plan-t",
+        membershipPlanId: null,
+        citizenCardNumber: null,
+        address: null,
+      });
+      await service.patch("m1", { citizenCardNumber: "999888777", fullName: "Ana Costa" }, { id: "u1", role: "ADMIN" });
+      const payloads = JSON.stringify(audit.record.mock.calls);
+      expect(payloads).not.toContain("999888777");
+      expect(payloads).not.toContain("citizenCardNumber");
+    });
+  });
+
+  describe("export", () => {
+    it("builds a formula-safe CSV and a PDF without the citizen card", async () => {
+      const row = {
+        id: "m1",
+        fullName: "=cmd",
+        memberNumber: "7",
+        isAthlete: true,
+        isMember: false,
+        citizenCardNumber: "12345678",
+        trainingPlanId: "plan-t",
+        membershipPlanId: null,
+        email: "secret@example.com",
+      };
+      members.createQueryBuilder.mockReturnValue(mockQb({ getMany: [row] }));
+      plans.find.mockResolvedValue([trainingPlan]);
+      charges.createQueryBuilder.mockReturnValue(
+        mockQb({
+          getRawMany: [
+            {
+              memberId: "m1",
+              total: "1",
+              paid: "0",
+              pending: "1",
+              partial: "0",
+              waived: "0",
+              overdue: "1",
+              amountCents: "3000",
+              count: "0",
+            },
+          ],
+        }),
+      );
+      memberModalities.createQueryBuilder.mockReturnValue(
+        mockQb({ getRawMany: [{ memberId: "m1", id: "mod1", name: "Kickboxing", slug: "kickboxing" }] }),
+      );
+
+      const csv = await service.exportMembers(
+        { format: "csv", type: "athlete", paymentStatus: "unpaid", period: "2026-12" },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(csv.filename).toBe("atletas-em-falta-2026-12.csv");
+      const text = csv.buffer.toString("utf8");
+      expect(text).toContain("N.º Sócio");
+      expect(text).toContain("Em falta");
+      expect(text).toContain("Kickboxing");
+      expect(text).not.toContain("12345678");
+      expect(text).toContain("'=cmd");
+
+      const pdf = await service.exportMembers({
+        format: "pdf",
+        type: "athlete",
+        paymentStatus: "paid",
+        period: "2026-12",
+      });
+      expect(pdf.filename).toBe("atletas-pagantes-2026-12.pdf");
+      expect(pdf.contentType).toContain("pdf");
+      expect(pdf.buffer.subarray(0, 5).toString("utf8")).toBe("%PDF-");
+      expect(pdf.buffer.toString("latin1")).not.toContain("12345678");
     });
   });
 

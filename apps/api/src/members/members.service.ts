@@ -16,7 +16,9 @@ import {
   Enrollment,
   EnrollmentStatus,
   Member,
+  MemberModality,
   MemberStatus,
+  Modality,
   Payment,
   Person,
   Plan,
@@ -34,6 +36,7 @@ import {
 import { escapeLike, parsePagination } from "../billing/pagination";
 import { isUniqueViolation } from "../common/db-errors";
 import { stripUndefined } from "../common/strip-undefined";
+import { isMediaKey } from "../media/media-folders";
 import { ModulesService } from "../modules/modules.service";
 import {
   MEMBER_AUDIT_ACTIONS,
@@ -42,6 +45,18 @@ import {
   parseHistoryLimit,
 } from "./member-history";
 import { ConvertEnrollmentDto, PatchMemberDto, UpsertMemberDto } from "./members.dto";
+import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
+import {
+  derivePeriodPaymentStatus,
+  kindsForMemberList,
+  lisbonYearMonth,
+  memberExportBasename,
+  parseMemberPeriod,
+  parsePaymentListFilter,
+  paymentFilterSql,
+  type PaymentListFilter,
+  type PeriodPaymentStatus,
+} from "./period-payment";
 
 export type MemberActor = { id?: string | null; role?: string | null };
 
@@ -54,7 +69,11 @@ export type MemberListFilters = {
   search?: string;
   page?: string | number;
   limit?: string | number;
+  period?: string;
+  paymentStatus?: string;
 };
+
+export const MEMBER_EXPORT_MAX_ROWS = 5000;
 
 type MemberInput = UpsertMemberDto | PatchMemberDto;
 
@@ -69,6 +88,9 @@ const NULLABLE_STRING_FIELDS = [
   "memberNumber",
   "notes",
   "personId",
+  "address",
+  "photoKey",
+  "citizenCardNumber",
 ] as const;
 
 const DUPLICATE_MEMBER_NUMBER = "Já existe um sócio com este número.";
@@ -138,60 +160,88 @@ export class MembersService {
     @InjectRepository(Person) private readonly people: Repository<Person>,
     @InjectRepository(ReminderLog) private readonly reminderLogs: Repository<ReminderLog>,
     @InjectRepository(AuditLog) private readonly auditLogs: Repository<AuditLog>,
+    @InjectRepository(MemberModality) private readonly memberModalities: Repository<MemberModality>,
+    @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
   ) {}
 
   async list(filters: MemberListFilters) {
-    const { payments, membership } = await assertBillingEnabled(this.modules);
     const { page, limit, skip } = parsePagination(filters.page, filters.limit);
-
-    const type = filters.type as MemberTypeFilter | undefined;
-    if (type && !["athlete", "member", "both"].includes(type)) {
-      throw new BadRequestException("Filtro «type» inválido (athlete, member ou both).");
-    }
-    if (filters.status && !(Object.values(MemberStatus) as string[]).includes(filters.status)) {
-      throw new BadRequestException("Filtro «status» inválido.");
-    }
-    await assertAthleteMemberFlags(this.modules, {
-      isAthlete: type === "athlete" || type === "both",
-      isMember: type === "member" || type === "both",
-    });
+    const scoped = await this.scopedFilters(filters);
 
     const qb = this.members.createQueryBuilder("m");
-    if (type === "athlete") qb.andWhere("m.isAthlete = true");
-    if (type === "member") qb.andWhere("m.isMember = true");
-    if (type === "both") qb.andWhere("m.isAthlete = true AND m.isMember = true");
-    if (!type) {
-      // Only show profiles whose module is enabled.
-      if (!payments) qb.andWhere("m.isMember = true");
-      if (!membership) qb.andWhere("m.isAthlete = true");
-    }
-    if (filters.status) qb.andWhere("m.status = :status", { status: filters.status });
-    if (filters.planId) {
-      qb.andWhere("(m.trainingPlanId = :planId OR m.membershipPlanId = :planId)", {
-        planId: filters.planId,
-      });
-    }
-    const search = filters.search?.trim();
-    if (search) {
-      qb.andWhere(
-        `(m.fullName ILIKE :q ESCAPE '\\' OR m.email ILIKE :q ESCAPE '\\' OR m.phone ILIKE :q ESCAPE '\\' ` +
-          `OR m.memberNumber ILIKE :q ESCAPE '\\' OR m.nif ILIKE :q ESCAPE '\\')`,
-        { q: `%${escapeLike(search)}%` },
-      );
-    }
+    this.applyListFilters(qb, filters, scoped);
     qb.orderBy("m.fullName", "ASC").addOrderBy("m.id", "ASC").skip(skip).take(limit);
 
     const [rows, total] = await qb.getManyAndCount();
-    const [planMap, overdueMap] = await Promise.all([
-      this.loadPlanMap(rows),
-      this.overdueCounts(rows.map((m) => m.id), enabledKinds({ payments, membership })),
-    ]);
-    return {
-      items: rows.map((m) => this.toListItem(m, planMap, overdueMap.get(m.id) ?? 0)),
-      total,
-      page,
-      limit,
-    };
+    const items = await this.enrich(rows, scoped);
+    return { items, total, page, limit, period: scoped.period, paymentStatus: scoped.paymentStatus };
+  }
+
+  /**
+   * Every athlete/member matching the active filters (not just the current page).
+   * `citizenCardNumber` is never written into the file.
+   */
+  async exportMembers(
+    filters: MemberListFilters & { format?: string },
+    actor: MemberActor = {},
+  ) {
+    const format = (filters.format ?? "csv").toLowerCase();
+    if (format !== "csv" && format !== "pdf") {
+      throw new BadRequestException("Formato inválido (csv ou pdf).");
+    }
+    const scoped = await this.scopedFilters(filters);
+    const qb = this.members.createQueryBuilder("m");
+    this.applyListFilters(qb, filters, scoped);
+    qb.orderBy("m.fullName", "ASC").addOrderBy("m.id", "ASC").take(MEMBER_EXPORT_MAX_ROWS + 1);
+    const fetched = await qb.getMany();
+    const truncated = fetched.length > MEMBER_EXPORT_MAX_ROWS;
+    const rows = truncated ? fetched.slice(0, MEMBER_EXPORT_MAX_ROWS) : fetched;
+    const items = await this.enrich(rows, scoped);
+    const exportRows = items.map((item) => this.toExportRow(item, scoped.period));
+
+    const filename = `${memberExportBasename({
+      type: filters.type,
+      paymentStatus: scoped.paymentStatus,
+      period: scoped.period,
+    })}.${format}`;
+    const subtitle = [
+      `Período ${scoped.period}`,
+      scoped.paymentStatus === "paid"
+        ? "Pagaram"
+        : scoped.paymentStatus === "unpaid"
+          ? "Em falta"
+          : "Todos",
+    ].join(" · ");
+
+    let buffer: Buffer;
+    let contentType: string;
+    if (format === "csv") {
+      buffer = Buffer.from(buildMembersCsv(exportRows), "utf8");
+      contentType = "text/csv; charset=utf-8";
+    } else {
+      buffer = await renderMembersPdf(exportRows, {
+        title: "VH Team Fighters — Atletas e sócios",
+        subtitle,
+      });
+      contentType = "application/pdf";
+    }
+
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "MEMBERS_EXPORTED",
+      entityType: "Member",
+      metadata: {
+        format,
+        count: exportRows.length,
+        period: scoped.period,
+        paymentStatus: scoped.paymentStatus,
+        type: filters.type ?? null,
+        truncated,
+      },
+    });
+
+    return { buffer, contentType, filename, truncated };
   }
 
   async get(id: string) {
@@ -200,9 +250,8 @@ export class MembersService {
     assertMemberVisible(member, flags);
     // Only charges/payments of kinds whose module is on (same rule as ChargesService).
     const kinds = enabledKinds(flags);
-    const [planMap, overdueMap, recentCharges, recentPayments] = await Promise.all([
-      this.loadPlanMap([member]),
-      this.overdueCounts([member.id], kinds),
+    const profile = member.isAthlete && member.isMember ? "both" : member.isAthlete ? "athlete" : "member";
+    const [recentCharges, recentPayments, [item]] = await Promise.all([
       this.charges.find({
         where: { memberId: id, kind: In(kinds) },
         order: { dueDate: "DESC" },
@@ -217,9 +266,14 @@ export class MembersService {
         .addOrderBy("p.id", "ASC")
         .take(12)
         .getMany(),
+      this.enrich([member], {
+        period: lisbonYearMonth(),
+        paymentStatus: "all",
+        kinds: kindsForMemberList(profile, kinds),
+      }),
     ]);
     return {
-      ...this.toListItem(member, planMap, overdueMap.get(id) ?? 0),
+      ...item,
       recentCharges,
       recentPayments,
     };
@@ -302,10 +356,12 @@ export class MembersService {
 
   async create(dto: UpsertMemberDto) {
     const data = this.normalize(dto);
+    const modalityIds = data.modalityIds;
     const isAthlete = Boolean(data.isAthlete);
     const isMember = Boolean(data.isMember);
     this.assertProfile(isAthlete, isMember);
     await assertAthleteMemberFlags(this.modules, { isAthlete, isMember });
+    if (modalityIds) await this.assertModalities(modalityIds);
 
     const resolved = await this.resolvePlans({
       isAthlete,
@@ -332,10 +388,15 @@ export class MembersService {
       membershipPlanId: resolved.membershipPlanId,
       personId: data.personId ?? null,
       notes: data.notes ?? null,
+      photoKey: data.photoKey ?? null,
+      address: data.address ?? null,
+      citizenCardNumber: data.citizenCardNumber ?? null,
       joinedAt: data.joinedAt ?? todayUtcDateString(),
       enrollmentId: null,
     });
-    return this.saveMember(entity);
+    const saved = await this.saveMember(entity);
+    if (modalityIds) await this.syncModalities(saved.id, modalityIds);
+    return saved;
   }
 
   async patch(id: string, dto: PatchMemberDto, actor: MemberActor = {}) {
@@ -343,6 +404,9 @@ export class MembersService {
     const existing = await this.requireMember(id);
     assertMemberVisible(existing, flags);
     const data = stripUndefined(this.normalize(dto)) as Partial<PatchMemberDto>;
+    const modalityIds = data.modalityIds;
+    delete data.modalityIds;
+    if (modalityIds) await this.assertModalities(modalityIds);
 
     // Changing athlete-only fields needs «payments»; member-only fields need «membership».
     // Values equal to the stored ones are not changes (full-form submissions stay valid).
@@ -393,7 +457,10 @@ export class MembersService {
     delete existing.trainingPlan;
     delete existing.membershipPlan;
     const saved = await this.saveMember(existing);
-    await this.recordMemberUpdate(id, before, existing, actor);
+    const modalitiesChanged = modalityIds
+      ? await this.syncModalities(id, modalityIds)
+      : false;
+    await this.recordMemberUpdate(id, before, existing, actor, modalitiesChanged);
     return saved;
   }
 
@@ -561,12 +628,15 @@ export class MembersService {
     before: Partial<Member>,
     after: Partial<Member>,
     actor: MemberActor,
+    modalitiesChanged = false,
   ) {
     const fields = Object.keys(MEMBER_FIELD_LABEL).filter((key) => {
+      if (key === "modalities" || key === "citizenCardNumber") return false;
       const a = before[key as keyof Member];
       const b = after[key as keyof Member];
       return (a ?? null) !== (b ?? null);
     });
+    if (modalitiesChanged) fields.push("modalities");
     if (fields.length === 0) return;
     const metadata: Record<string, unknown> = { fields };
     if (fields.includes("status")) {
@@ -615,7 +685,18 @@ export class MembersService {
     if (data.fullName !== undefined && data.fullName === "") {
       throw new BadRequestException("O nome não pode ficar vazio.");
     }
+    if (data.photoKey !== undefined) data.photoKey = this.normalizePhotoKey(data.photoKey);
     return data;
+  }
+
+  /** Presigned key in the `members` folder, or null. The card number is never logged. */
+  private normalizePhotoKey(value: string | null | undefined): string | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null || value === "") return null;
+    if (!isMediaKey(value) || !value.startsWith("members/")) {
+      throw new BadRequestException("Foto inválida. Envia um JPEG, PNG, WebP ou AVIF (máx. 10 MB).");
+    }
+    return value;
   }
 
   private assertProfile(isAthlete: boolean, isMember: boolean) {
@@ -699,6 +780,266 @@ export class MembersService {
     const member = await this.members.findOneBy({ id });
     if (!member) throw new NotFoundException("Membro não encontrado");
     return member;
+  }
+
+  private async scopedFilters(filters: MemberListFilters) {
+    const flags = await assertBillingEnabled(this.modules);
+    const type = filters.type as MemberTypeFilter | undefined;
+    if (type && !["athlete", "member", "both"].includes(type)) {
+      throw new BadRequestException("Filtro «type» inválido (athlete, member ou both).");
+    }
+    if (filters.status && !(Object.values(MemberStatus) as string[]).includes(filters.status)) {
+      throw new BadRequestException("Filtro «status» inválido.");
+    }
+    await assertAthleteMemberFlags(this.modules, {
+      isAthlete: type === "athlete" || type === "both",
+      isMember: type === "member" || type === "both",
+    });
+    const period = parseMemberPeriod(filters.period);
+    const paymentStatus = parsePaymentListFilter(filters.paymentStatus);
+    const kinds = kindsForMemberList(type, enabledKinds(flags));
+    return { ...flags, type, period, paymentStatus, kinds };
+  }
+
+  private applyListFilters(
+    qb: { andWhere: (clause: string, params?: object) => unknown },
+    filters: MemberListFilters,
+    scoped: {
+      payments: boolean;
+      membership: boolean;
+      type?: MemberTypeFilter;
+      period: string;
+      paymentStatus: PaymentListFilter;
+      kinds: PlanKind[];
+    },
+  ) {
+    const { type } = scoped;
+    if (type === "athlete") qb.andWhere("m.isAthlete = true");
+    if (type === "member") qb.andWhere("m.isMember = true");
+    if (type === "both") qb.andWhere("m.isAthlete = true AND m.isMember = true");
+    if (!type) {
+      if (!scoped.payments) qb.andWhere("m.isMember = true");
+      if (!scoped.membership) qb.andWhere("m.isAthlete = true");
+    }
+    if (filters.status) qb.andWhere("m.status = :status", { status: filters.status });
+    if (filters.planId) {
+      qb.andWhere("(m.trainingPlanId = :planId OR m.membershipPlanId = :planId)", {
+        planId: filters.planId,
+      });
+    }
+    const search = filters.search?.trim();
+    if (search) {
+      qb.andWhere(
+        `(m.fullName ILIKE :q ESCAPE '\\' OR m.email ILIKE :q ESCAPE '\\' OR m.phone ILIKE :q ESCAPE '\\' ` +
+          `OR m.memberNumber ILIKE :q ESCAPE '\\' OR m.nif ILIKE :q ESCAPE '\\')`,
+        { q: `%${escapeLike(search)}%` },
+      );
+    }
+    const paymentSql = paymentFilterSql(scoped.paymentStatus);
+    if (paymentSql && scoped.kinds.length > 0) {
+      qb.andWhere(paymentSql, { payPeriod: scoped.period, payKinds: scoped.kinds });
+    }
+  }
+
+  private async enrich(
+    rows: Member[],
+    scoped: {
+      period: string;
+      paymentStatus: PaymentListFilter;
+      kinds: PlanKind[];
+    },
+  ) {
+    const ids = rows.map((m) => m.id);
+    const [planMap, overdueMap, periodMap, modalityMap] = await Promise.all([
+      this.loadPlanMap(rows),
+      this.overdueCounts(ids, scoped.kinds),
+      this.periodSnapshots(ids, scoped.period, scoped.kinds),
+      this.activeModalities(ids),
+    ]);
+    return rows.map((m) => {
+      const snap = periodMap.get(m.id);
+      const status: PeriodPaymentStatus = snap?.status ?? "NONE";
+      const modalities = modalityMap.get(m.id) ?? [];
+      return {
+        ...this.toListItem(m, planMap, overdueMap.get(m.id) ?? 0),
+        period: scoped.period,
+        periodPaymentStatus: status,
+        periodAmountCents: snap?.amountCents ?? 0,
+        periodPaidAt: snap?.paidAt ?? null,
+        modalityIds: modalities.map((mod) => mod.id),
+        modalities,
+      };
+    });
+  }
+
+  private async periodSnapshots(memberIds: string[], period: string, kinds: PlanKind[]) {
+    const map = new Map<
+      string,
+      { status: PeriodPaymentStatus; amountCents: number; paidAt: string | null }
+    >();
+    if (!memberIds.length || !kinds.length) return map;
+    const today = todayUtcDateString();
+    const raw = await this.charges
+      .createQueryBuilder("c")
+      .select("c.memberId", "memberId")
+      .addSelect("COUNT(*)", "total")
+      .addSelect(`SUM(CASE WHEN c.status = 'PAID' THEN 1 ELSE 0 END)`, "paid")
+      .addSelect(`SUM(CASE WHEN c.status = 'PENDING' THEN 1 ELSE 0 END)`, "pending")
+      .addSelect(`SUM(CASE WHEN c.status = 'PARTIAL' THEN 1 ELSE 0 END)`, "partial")
+      .addSelect(`SUM(CASE WHEN c.status = 'WAIVED' THEN 1 ELSE 0 END)`, "waived")
+      .addSelect(
+        `SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN 1 ELSE 0 END)`,
+        "overdue",
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN c.status <> 'WAIVED' THEN c.amountCents ELSE 0 END), 0)`,
+        "amountCents",
+      )
+      .where("c.memberId IN (:...memberIds)", { memberIds })
+      .andWhere("c.period = :period", { period })
+      .andWhere("c.kind IN (:...kinds)", { kinds })
+      .groupBy("c.memberId")
+      .setParameter("today", today)
+      .getRawMany<{
+        memberId: string;
+        total: string;
+        paid: string;
+        pending: string;
+        partial: string;
+        waived: string;
+        overdue: string;
+        amountCents: string;
+      }>();
+
+    const paidAt = await this.charges
+      .createQueryBuilder("c")
+      .innerJoin("Payment", "p", 'p."chargeId" = c.id')
+      .select("c.memberId", "memberId")
+      .addSelect(`MAX(p."paidAt")`, "paidAt")
+      .where("c.memberId IN (:...memberIds)", { memberIds })
+      .andWhere("c.period = :period", { period })
+      .andWhere("c.kind IN (:...kinds)", { kinds })
+      .groupBy("c.memberId")
+      .getRawMany<{ memberId: string; paidAt: Date | string | null }>();
+    const paidAtMap = new Map(
+      paidAt.map((r) => [
+        r.memberId,
+        r.paidAt instanceof Date ? r.paidAt.toISOString() : r.paidAt ? String(r.paidAt) : null,
+      ]),
+    );
+
+    for (const row of raw) {
+      const counts = {
+        total: Number(row.total ?? 0),
+        paid: Number(row.paid ?? 0),
+        pending: Number(row.pending ?? 0),
+        partial: Number(row.partial ?? 0),
+        waived: Number(row.waived ?? 0),
+        overdue: Number(row.overdue ?? 0),
+      };
+      map.set(row.memberId, {
+        status: derivePeriodPaymentStatus(counts),
+        amountCents: Number(row.amountCents ?? 0),
+        paidAt: paidAtMap.get(row.memberId) ?? null,
+      });
+    }
+    return map;
+  }
+
+  private async activeModalities(memberIds: string[]) {
+    const map = new Map<string, Array<{ id: string; name: string; slug: string }>>();
+    if (!memberIds.length) return map;
+    const raw = await this.memberModalities
+      .createQueryBuilder("mm")
+      .innerJoin("mm.modality", "mod")
+      .select("mm.memberId", "memberId")
+      .addSelect("mod.id", "id")
+      .addSelect("mod.name", "name")
+      .addSelect("mod.slug", "slug")
+      .where("mm.memberId IN (:...memberIds)", { memberIds })
+      .andWhere("mm.endedAt IS NULL")
+      .orderBy("mod.order", "ASC")
+      .addOrderBy("mod.name", "ASC")
+      .getRawMany<{ memberId: string; id: string; name: string; slug: string }>();
+    for (const row of raw) {
+      const list = map.get(row.memberId) ?? [];
+      list.push({ id: row.id, name: row.name, slug: row.slug });
+      map.set(row.memberId, list);
+    }
+    return map;
+  }
+
+  private async assertModalities(ids: string[]) {
+    const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+    if (!unique.length) return unique;
+    const found = await this.modalities.find({ where: { id: In(unique) }, select: ["id"] });
+    if (found.length !== unique.length) {
+      throw new BadRequestException("Uma ou mais modalidades não existem.");
+    }
+    return unique;
+  }
+
+  /** Returns whether the active enrolment set changed. Never logs card numbers. */
+  private async syncModalities(memberId: string, modalityIds: string[]): Promise<boolean> {
+    const unique = await this.assertModalities(modalityIds);
+    const existing = await this.memberModalities.find({ where: { memberId } });
+    const activeBefore = existing
+      .filter((row) => !row.endedAt)
+      .map((row) => row.modalityId)
+      .sort()
+      .join(",");
+    const now = new Date();
+    const wanted = new Set(unique);
+    for (const row of existing) {
+      if (wanted.has(row.modalityId)) {
+        if (row.endedAt) {
+          row.endedAt = null;
+          row.startedAt = now;
+        }
+        wanted.delete(row.modalityId);
+      } else if (!row.endedAt) {
+        row.endedAt = now;
+      }
+    }
+    const inserts = [...wanted].map((modalityId) =>
+      this.memberModalities.create({ memberId, modalityId, startedAt: now, endedAt: null }),
+    );
+    if (existing.length || inserts.length) {
+      await this.memberModalities.save([...existing, ...inserts]);
+    }
+    const activeAfter = unique.slice().sort().join(",");
+    return activeBefore !== activeAfter;
+  }
+
+  private toExportRow(
+    item: {
+      memberNumber?: string | null;
+      fullName?: string | null;
+      modalities?: Array<{ name: string }>;
+      trainingPlan?: { name: string } | null;
+      membershipPlan?: { name: string } | null;
+      periodPaymentStatus: PeriodPaymentStatus;
+      periodAmountCents: number;
+      periodPaidAt: string | null;
+      isAthlete?: boolean;
+      isMember?: boolean;
+    },
+    period: string,
+  ): MemberExportRow {
+    const plans = [
+      item.isAthlete ? item.trainingPlan?.name : null,
+      item.isMember ? item.membershipPlan?.name : null,
+    ].filter((name): name is string => !!name);
+    return {
+      memberNumber: item.memberNumber ?? null,
+      fullName: item.fullName ?? "",
+      modalities: (item.modalities ?? []).map((m) => m.name).join(", "),
+      plan: plans.join(" · "),
+      period,
+      paymentStatus: item.periodPaymentStatus,
+      amountCents: item.periodAmountCents,
+      paidAt: item.periodPaidAt,
+    };
   }
 
   private async loadPlanMap(rows: Member[]): Promise<Map<string, Plan>> {

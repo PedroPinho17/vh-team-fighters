@@ -41,6 +41,15 @@ export type MemberListItem = {
   trainingPlan?: { id: string; name: string } | null;
   membershipPlan?: { id: string; name: string } | null;
   overdueCount: number;
+  period?: string;
+  periodPaymentStatus?: "PAID" | "UNPAID" | "PARTIAL" | "WAIVED" | "NONE";
+  periodAmountCents?: number;
+  periodPaidAt?: string | null;
+  modalityIds?: string[];
+  modalities?: Array<{ id: string; name: string; slug?: string }>;
+  photoKey?: string | null;
+  address?: string | null;
+  citizenCardNumber?: string | null;
 };
 
 export type ChargeRow = {
@@ -111,6 +120,18 @@ export function currentPeriodMonth(now = new Date()): string {
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
+}
+
+/** Calendar month in Europe/Lisbon (`YYYY-MM`), matching the members API default. */
+export function currentLisbonMonth(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Lisbon",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
 }
 
 export function currentPeriodYear(now = new Date()): string {

@@ -69,6 +69,9 @@ export const MEMBER_FIELD_LABEL: Record<string, string> = {
   personId: "Ligação a lutador / treinador",
   notes: "Notas internas",
   joinedAt: "Data de entrada",
+  photoKey: "Fotografia",
+  address: "Morada",
+  modalities: "Modalidades",
 };
 
 const MEMBER_STATUS_LABEL: Record<string, string> = {

@@ -1,6 +1,7 @@
-import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, UpdateDateColumn } from "typeorm";
 import { WeekDay } from "../enums";
 import { BaseIdEntity } from "./base-id";
+import { Modality } from "./modality.entity";
 
 @Entity({ name: "TrainingSlot" })
 @Index("TrainingSlot_day_published_idx", ["day", "published"])
@@ -16,6 +17,15 @@ export class TrainingSlot extends BaseIdEntity {
 
   @Column({ type: "text" })
   modality!: string;
+
+  /** Catalogue modality. `modality` text stays in sync for older clients. */
+  @Index("TrainingSlot_modalityId_idx")
+  @Column({ type: "text", nullable: true })
+  modalityId!: string | null;
+
+  @ManyToOne(() => Modality, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "modalityId" })
+  modalityRef?: Modality | null;
 
   @Column({ type: "text", nullable: true })
   level!: string | null;

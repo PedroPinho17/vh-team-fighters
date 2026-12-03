@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateIf,
 } from "class-validator";
 import { WeekDay } from "@vh/database";
@@ -20,6 +21,13 @@ export class UpsertSlotDto {
 
   @IsString()
   modality!: string;
+
+  /** Catalogue modality. The text field is kept in sync with its name. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(64)
+  modalityId?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)

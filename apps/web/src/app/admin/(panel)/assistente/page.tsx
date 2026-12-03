@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
-import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
+import { isBackofficeRole, normalizeRole } from "@/lib/roles";
 import {
   getPublicModules,
   PUBLIC_MODULE_DEFAULTS,
@@ -31,8 +31,9 @@ export default function AdminAssistentePage() {
   const [busy, setBusy] = useState(false);
 
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
-  const allowed = isAdminOrAbove(role) && modules.admin_assistant;
-  const suggestions = useMemo(() => assistantSuggestions(modules), [modules]);
+  const allowed = isBackofficeRole(role) && modules.admin_assistant;
+  const editor = role === "EDITOR";
+  const suggestions = useMemo(() => assistantSuggestions(modules, role), [modules, role]);
 
   useEffect(() => {
     getPublicModules()
@@ -114,8 +115,9 @@ export default function AdminAssistentePage() {
         <div>
           <h1 className="font-display text-5xl">Assistente</h1>
           <p className="mt-2 max-w-xl text-sm text-muted">
-            Perguntas em português sobre atletas, sócios e pagamentos. As respostas usam só
-            consultas de leitura à base de dados.
+            {editor
+              ? "Perguntas sobre horários, eventos, notícias, modalidades e patrocinadores. Sem dados financeiros nem fichas de atletas."
+              : "Perguntas em português sobre atletas, sócios e pagamentos. As respostas usam só consultas de leitura à base de dados."}
           </p>
         </div>
         {turns.length > 0 && (
@@ -142,8 +144,9 @@ export default function AdminAssistentePage() {
       <div className="space-y-4">
         {!turns.length && (
           <p className="rounded-md border border-dashed border-line-strong bg-panel/60 p-4 text-sm text-muted">
-            Escolhe uma sugestão ou escreve a tua pergunta. Exemplo: «quantos atletas pagaram
-            este mês?»
+            {editor
+              ? "Escolhe uma sugestão ou pergunta sobre horários, eventos ou modalidades."
+              : "Escolhe uma sugestão ou escreve a tua pergunta. Exemplo: «quantos atletas pagaram este mês?»"}
           </p>
         )}
         {turns.map((turn) => (

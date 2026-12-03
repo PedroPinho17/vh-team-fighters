@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dayLabels } from "@/lib/utils";
+import type { Modality } from "@/lib/site-content";
 
 type Slot = {
   id: string;
@@ -14,6 +15,7 @@ type Slot = {
   startTime: string;
   endTime: string;
   modality: string;
+  modalityId?: string | null;
   level?: string | null;
   note?: string | null;
   sortOrder?: number;
@@ -25,6 +27,7 @@ const empty = {
   startTime: "19:00",
   endTime: "20:30",
   modality: "",
+  modalityId: "",
   level: "",
   sortOrder: "0",
   published: true,
@@ -33,12 +36,18 @@ const empty = {
 export default function AdminSchedulePage() {
   const { data: session } = authClient.useSession();
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [msg, setMsg] = useState("");
 
   async function load() {
-    setSlots(await adminFetch<Slot[]>("/api/admin/schedule"));
+    const [nextSlots, nextModalities] = await Promise.all([
+      adminFetch<Slot[]>("/api/admin/schedule"),
+      adminFetch<Modality[]>("/api/admin/modalities"),
+    ]);
+    setSlots(nextSlots);
+    setModalities(nextModalities);
   }
 
   useEffect(() => {
@@ -58,6 +67,7 @@ export default function AdminSchedulePage() {
       startTime: s.startTime,
       endTime: s.endTime,
       modality: s.modality,
+      modalityId: s.modalityId ?? "",
       level: s.level ?? "",
       sortOrder: String(s.sortOrder ?? 0),
       published: s.published ?? true,
@@ -73,6 +83,7 @@ export default function AdminSchedulePage() {
       startTime: form.startTime,
       endTime: form.endTime,
       modality: form.modality,
+      modalityId: form.modalityId || null,
       level: form.level || null,
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
@@ -147,9 +158,32 @@ export default function AdminSchedulePage() {
           required
         />
         <Label>Modalidade</Label>
+        <select
+          className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          value={form.modalityId}
+          onChange={(e) => {
+            const modalityId = e.target.value;
+            const picked = modalities.find((m) => m.id === modalityId);
+            setForm((f) => ({
+              ...f,
+              modalityId,
+              modality: picked?.name ?? f.modality,
+            }));
+          }}
+        >
+          <option value="">Texto livre</option>
+          {modalities.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
         <Input
           value={form.modality}
-          onChange={(e) => setForm((f) => ({ ...f, modality: e.target.value }))}
+          onChange={(e) =>
+            setForm((f) => ({ ...f, modality: e.target.value, modalityId: "" }))
+          }
+          placeholder="Nome apresentado no horário"
           required
         />
         <Label>Nível</Label>

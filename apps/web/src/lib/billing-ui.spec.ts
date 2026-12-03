@@ -3,6 +3,7 @@ import { formatCentsAsEuros } from "@vh/shared";
 import {
   ALREADY_CONVERTED_MESSAGE,
   buildPaymentBody,
+  chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
   isAlreadyConvertedConflict,
@@ -50,6 +51,24 @@ describe("buildPaymentBody", () => {
     expect(
       buildPaymentBody({ euros: "50", method: "CASH", remainingCents: 1000 }),
     ).toBeNull();
+  });
+});
+
+describe("charges export names", () => {
+  it("follows the active filter instead of always saying em falta", () => {
+    expect(
+      chargesExportDescriptor({ period: "2026-12", status: "", overdueOnly: false, format: "csv" }),
+    ).toMatchObject({
+      filename: "cobrancas-todas-2026-12.csv",
+      label: "Exportar todas (CSV)",
+      apiStatus: "all",
+    });
+    expect(
+      chargesExportDescriptor({ period: "2026-12", status: "PAID", overdueOnly: false, format: "pdf" }),
+    ).toMatchObject({ filename: "cobrancas-pagas-2026-12.pdf", label: "Exportar pagas (PDF)" });
+    expect(
+      chargesExportDescriptor({ period: "2026-12", status: "", overdueOnly: true, format: "csv" }),
+    ).toMatchObject({ filename: "cobrancas-em-atraso-2026-12.csv" });
   });
 });
 
