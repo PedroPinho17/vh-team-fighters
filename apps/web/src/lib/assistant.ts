@@ -36,7 +36,9 @@ export function assistantSuggestions(modules: PublicModules): string[] {
   if (modules.payments || modules.membership) {
     chips.push("Resumo de receitas dos últimos 3 meses");
   }
-  chips.push("Últimas inscrições recebidas");
+  if (modules.enrollments) {
+    chips.push("Últimas inscrições recebidas");
+  }
   return chips;
 }
 

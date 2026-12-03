@@ -4,16 +4,40 @@ import { assistantSuggestions, formatAssistantError } from "./assistant";
 
 describe("assistantSuggestions", () => {
   it("includes payment chips only when payments is enabled", () => {
-    const chips = assistantSuggestions({ ...PUBLIC_MODULE_DEFAULTS, payments: true });
+    const chips = assistantSuggestions({
+      ...PUBLIC_MODULE_DEFAULTS,
+      payments: true,
+      membership: false,
+      enrollments: false,
+    });
     expect(chips.some((c) => /atletas pagaram/i.test(c))).toBe(true);
     expect(chips.some((c) => /mensalidades em atraso/i.test(c))).toBe(true);
     expect(chips.some((c) => /quotas de sócio/i.test(c))).toBe(false);
-    expect(chips).toContain("Últimas inscrições recebidas");
+    expect(chips).not.toContain("Últimas inscrições recebidas");
   });
 
   it("includes membership overdue chip when membership is on", () => {
-    const chips = assistantSuggestions({ ...PUBLIC_MODULE_DEFAULTS, membership: true });
+    const chips = assistantSuggestions({
+      ...PUBLIC_MODULE_DEFAULTS,
+      membership: true,
+      enrollments: false,
+    });
     expect(chips.some((c) => /quotas de sócio em atraso/i.test(c))).toBe(true);
+  });
+
+  it("includes enrollments chip only when enrollments module is on", () => {
+    expect(
+      assistantSuggestions({
+        ...PUBLIC_MODULE_DEFAULTS,
+        enrollments: false,
+      }).includes("Últimas inscrições recebidas"),
+    ).toBe(false);
+    expect(
+      assistantSuggestions({
+        ...PUBLIC_MODULE_DEFAULTS,
+        enrollments: true,
+      }).includes("Últimas inscrições recebidas"),
+    ).toBe(true);
   });
 });
 
