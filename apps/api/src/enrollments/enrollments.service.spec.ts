@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpException } from "@nestjs/common";
-import { IsNull } from "typeorm";
+import { Member } from "@vh/database";
+import { mockQb } from "../testing/query-builder.mock";
 
 vi.mock("@vh/database", () => ({
   Enrollment: class Enrollment {},
+  Member: class Member {},
   EnrollmentStatus: {
     NEW: "NEW",
     SENT: "SENT",
@@ -19,6 +21,7 @@ describe("EnrollmentsService", () => {
     create: vi.fn((x) => x),
     save: vi.fn(),
     find: vi.fn(),
+    createQueryBuilder: vi.fn(),
     findOneBy: vi.fn(),
   };
   const redis = { client: null };
@@ -133,11 +136,35 @@ describe("EnrollmentsService", () => {
     expect(queue.add).toHaveBeenCalled();
   });
 
-  it("lists only non-erased enrollments", async () => {
-    enrollments.find.mockResolvedValue([]);
+  it("lists only non-erased enrollments, newest first, in one query", async () => {
+    const qb = mockQb({ getRawAndEntities: { entities: [], raw: [] } });
+    enrollments.createQueryBuilder.mockReturnValue(qb);
     await service.listAdmin();
-    expect(enrollments.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { erasedAt: IsNull() } }),
-    );
+    expect(qb.where).toHaveBeenCalledWith("e.erasedAt IS NULL");
+    expect(qb.orderBy).toHaveBeenCalledWith("e.createdAt", "DESC");
+    expect(enrollments.createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds convertedMemberId from a LEFT JOIN on Member.enrollmentId", async () => {
+    const qb = mockQb({
+      getRawAndEntities: {
+        entities: [
+          { id: "e1", name: "Ana" },
+          { id: "e2", name: "Rui" },
+        ],
+        raw: [
+          { e_id: "e1", convertedMemberId: "m-ana" },
+          { e_id: "e2", convertedMemberId: null },
+        ],
+      },
+    });
+    enrollments.createQueryBuilder.mockReturnValue(qb);
+    const rows = await service.listAdmin();
+    expect(qb.leftJoin).toHaveBeenCalledWith(Member, "mem", "mem.enrollmentId = e.id");
+    expect(qb.addSelect).toHaveBeenCalledWith("mem.id", "convertedMemberId");
+    expect(rows).toEqual([
+      { id: "e1", name: "Ana", convertedMemberId: "m-ana" },
+      { id: "e2", name: "Rui", convertedMemberId: null },
+    ]);
   });
 });

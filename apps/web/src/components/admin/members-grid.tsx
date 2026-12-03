@@ -21,7 +21,7 @@ import {
 } from "@/components/admin/billing-access";
 import {
   type AdminPlan,
-  type ChargeStatus,
+  type ChargeRow,
   type MemberListItem,
   type MemberStatus,
   type PaymentMethod,
@@ -32,6 +32,12 @@ import {
   currentPeriodYear,
   formatDatePt,
 } from "@/lib/billing";
+import { formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
+import { Pager } from "@/components/admin/pager";
+
+const PAGE_SIZE = 50;
+/** Charges shown in the detail drawer (newest due date first). */
+const DRAWER_CHARGES_LIMIT = 12;
 
 type MembersGridMode = "athlete" | "member";
 
@@ -42,14 +48,7 @@ type MembersListResponse = {
   limit: number;
 };
 
-type RawCharge = {
-  id: string;
-  period: string;
-  amountCents: number;
-  dueDate: string;
-  status: ChargeStatus;
-  kind: PlanKind;
-};
+type ChargesListResponse = { items: ChargeRow[]; total: number };
 
 type RawPayment = {
   id: string;
@@ -67,7 +66,6 @@ type MemberDetail = MemberListItem & {
   guardianEmail?: string | null;
   notes?: string | null;
   joinedAt?: string | null;
-  recentCharges?: RawCharge[];
   recentPayments?: RawPayment[];
 };
 
@@ -100,10 +98,6 @@ type MemberForm = {
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function chargeIsOverdue(c: RawCharge): boolean {
-  return (c.status === "PENDING" || c.status === "PARTIAL") && c.dueDate < todayUtc();
 }
 
 function emptyForm(mode: MembersGridMode): MemberForm {
@@ -192,13 +186,19 @@ export function MembersGrid({
   const [planFilter, setPlanFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MemberForm>(() => emptyForm(mode));
+  /** Member being edited (for its current plans, which may since have been deactivated). */
+  const [editingDetail, setEditingDetail] = useState<MemberDetail | null>(null);
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MemberDetail | null>(null);
+  const [detailCharges, setDetailCharges] = useState<ChargeRow[]>([]);
+  /** Error for the detail drawer, rendered inside it (the page message sits behind it). */
+  const [drawerError, setDrawerError] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
 
   const [genOpen, setGenOpen] = useState(false);
@@ -211,6 +211,20 @@ export function MembersGrid({
     () => plans.filter((p) => p.active && p.kind === planKind),
     [plans, planKind],
   );
+
+  /** Active plans of a kind, plus the edited member's current plan if it is now inactive. */
+  function planOptions(kind: PlanKind) {
+    const current =
+      kind === "TRAINING" ? editingDetail?.trainingPlan : editingDetail?.membershipPlan;
+    return planSelectOptions(
+      plans.filter((p) => p.kind === kind && p.active),
+      current,
+    ).map((o) => (
+      <option key={o.id} value={o.id} disabled={o.disabled}>
+        {o.label}
+      </option>
+    ));
+  }
 
   const loadPlans = useCallback(async () => {
     const primary = await adminFetch<AdminPlan[]>(
@@ -231,7 +245,8 @@ export function MembersGrid({
   const loadMembers = useCallback(async () => {
     const params = new URLSearchParams({
       type: listType,
-      limit: "100",
+      page: String(page),
+      limit: String(PAGE_SIZE),
     });
     if (statusFilter) params.set("status", statusFilter);
     if (planFilter) params.set("planId", planFilter);
@@ -239,6 +254,11 @@ export function MembersGrid({
     const data = await adminFetch<MembersListResponse>(`/api/admin/members?${params}`);
     setItems(data.items);
     setTotal(data.total);
+  }, [listType, statusFilter, planFilter, search, page]);
+
+  // Back to the first page whenever the filters change.
+  useEffect(() => {
+    setPage(1);
   }, [listType, statusFilter, planFilter, search]);
 
   useEffect(() => {
@@ -250,13 +270,41 @@ export function MembersGrid({
   }, [loadMembers]);
 
   async function loadDetail(id: string) {
-    const data = await adminFetch<MemberDetail>(`/api/admin/members/${id}`);
+    // Charges come from the charges API so each row has paid / remaining amounts.
+    const [data, charges] = await Promise.all([
+      adminFetch<MemberDetail>(`/api/admin/members/${id}`),
+      adminFetch<ChargesListResponse>(
+        `/api/admin/charges?memberId=${encodeURIComponent(id)}&limit=${DRAWER_CHARGES_LIMIT}`,
+      ),
+    ]);
     setDetail(data);
+    setDetailCharges(charges.items);
     setDetailId(id);
+  }
+
+  function openDetail(id: string) {
+    setDrawerError("");
+    loadDetail(id).catch((err) =>
+      setMsg(err instanceof Error ? err.message : "Erro ao carregar o detalhe."),
+    );
+  }
+
+  function closeDetail() {
+    setDetailId(null);
+    setDetail(null);
+    setDetailCharges([]);
+    setDrawerError("");
+  }
+
+  /** Errors go inside the drawer while it is open, otherwise to the page message. */
+  function showError(message: string) {
+    if (detailId) setDrawerError(message);
+    else setMsg(message);
   }
 
   function openCreate() {
     setEditingId(null);
+    setEditingDetail(null);
     setForm(emptyForm(mode));
     setFormOpen(true);
     setMsg("");
@@ -266,11 +314,12 @@ export function MembersGrid({
     setEditingId(m.id);
     adminFetch<MemberDetail>(`/api/admin/members/${m.id}`)
       .then((d) => {
+        setEditingDetail(d);
         setForm(memberToForm(d));
         setFormOpen(true);
         setMsg("");
       })
-      .catch((err) => setMsg(err instanceof Error ? err.message : "Erro"));
+      .catch((err) => showError(err instanceof Error ? err.message : "Erro"));
   }
 
   function buildMemberBody() {
@@ -314,7 +363,9 @@ export function MembersGrid({
       setMsg("Selecciona um plano de quota.");
       return;
     }
-    if (form.isMember && !form.memberNumber.trim()) {
+    // Only required where the field is shown (the API itself accepts no number).
+    const memberNumberShown = mode === "member" || membershipEnabled;
+    if (form.isMember && memberNumberShown && !form.memberNumber.trim()) {
       setMsg("Indica o número de sócio.");
       return;
     }
@@ -337,6 +388,7 @@ export function MembersGrid({
       }
       setFormOpen(false);
       setEditingId(null);
+      setEditingDetail(null);
       await loadMembers();
       if (detailId) await loadDetail(detailId);
     } catch (err) {
@@ -357,31 +409,39 @@ export function MembersGrid({
     setBusy(true);
     try {
       await adminFetch(`/api/admin/members/${m.id}`, { method: "DELETE" });
-      if (detailId === m.id) {
-        setDetailId(null);
-        setDetail(null);
-      }
+      if (detailId === m.id) closeDetail();
       setMsg("Operação concluída.");
       await loadMembers();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro.");
+      showError(err instanceof Error ? err.message : "Erro.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function quickPay(chargeId: string) {
+  async function quickPay(c: ChargeRow) {
+    const amountCents = c.remainingCents;
+    if (amountCents < 1) return;
+    if (
+      !confirm(
+        `Registar pagamento de ${formatEuroDisplay(amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]}) para ${c.period}?`,
+      )
+    ) {
+      return;
+    }
     setBusy(true);
+    setDrawerError("");
     try {
-      await adminFetch(`/api/admin/charges/${chargeId}/payments`, {
+      // Send the exact amount confirmed above, never an implicit "whatever is left".
+      await adminFetch(`/api/admin/charges/${c.id}/payments`, {
         method: "POST",
-        body: JSON.stringify({ method: payMethod }),
+        body: JSON.stringify({ method: payMethod, amountCents }),
       });
       if (detailId) await loadDetail(detailId);
       await loadMembers();
       setMsg("Pagamento registado.");
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro no pagamento.");
+      setDrawerError(err instanceof Error ? err.message : "Erro no pagamento.");
     } finally {
       setBusy(false);
     }
@@ -481,8 +541,6 @@ export function MembersGrid({
         </div>
       </div>
 
-      <p className="text-xs text-cream/40">{total} registo(s) encontrado(s)</p>
-
       <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-ink text-cream">
@@ -519,7 +577,7 @@ export function MembersGrid({
                 <td className="px-3 py-3">{contactCell(m)}</td>
                 <td className="px-3 py-3">
                   <div className="flex flex-wrap justify-end gap-1">
-                    <Button size="sm" variant="outline" onClick={() => loadDetail(m.id)}>
+                    <Button size="sm" variant="outline" onClick={() => openDetail(m.id)}>
                       Detalhe
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => openEdit(m)}>
@@ -546,8 +604,17 @@ export function MembersGrid({
         </table>
       </div>
 
+      <Pager
+        page={page}
+        limit={PAGE_SIZE}
+        total={total}
+        shown={items.length}
+        busy={busy}
+        onPageChange={setPage}
+      />
+
       {formOpen && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
           <ModalPanel className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
             <form onSubmit={submitForm} className="space-y-3 text-ink">
               <div className="flex items-center justify-between gap-2">
@@ -635,11 +702,7 @@ export function MembersGrid({
                     required={form.isAthlete}
                   >
                     <option value="">Selecionar</option>
-                    {activePlans.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
+                    {planOptions("TRAINING")}
                   </select>
                   {membershipEnabled && (
                     <div className="space-y-2 rounded-md border border-ink/10 p-3">
@@ -672,13 +735,7 @@ export function MembersGrid({
                             }
                           >
                             <option value="">Selecionar</option>
-                            {plans
-                              .filter((p) => p.kind === "MEMBERSHIP" && p.active)
-                              .map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
+                            {planOptions("MEMBERSHIP")}
                           </select>
                         </>
                       )}
@@ -705,11 +762,7 @@ export function MembersGrid({
                     required
                   >
                     <option value="">Selecionar</option>
-                    {activePlans.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
+                    {planOptions("MEMBERSHIP")}
                   </select>
                   {paymentsEnabled && (
                     <div className="space-y-2 rounded-md border border-ink/10 p-3">
@@ -734,13 +787,7 @@ export function MembersGrid({
                             }
                           >
                             <option value="">Selecionar</option>
-                            {plans
-                              .filter((p) => p.kind === "TRAINING" && p.active)
-                              .map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
+                            {planOptions("TRAINING")}
                           </select>
                         </>
                       )}
@@ -788,7 +835,11 @@ export function MembersGrid({
               </div>
 
               <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => setFormOpen(false)} />
-              {msg && formOpen && <p className="text-sm text-ink/70">{msg}</p>}
+              {msg && formOpen && (
+                <p role="alert" className="text-sm text-ink/70">
+                  {msg}
+                </p>
+              )}
             </form>
           </ModalPanel>
         </div>
@@ -804,22 +855,27 @@ export function MembersGrid({
                 variant="ghost"
                 size="sm"
                 className="text-cream"
-                onClick={() => {
-                  setDetailId(null);
-                  setDetail(null);
-                }}
+                onClick={closeDetail}
               >
                 Fechar
               </Button>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+              {drawerError && (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-200"
+                >
+                  {drawerError}
+                </p>
+              )}
               <DetailMeta detail={detail} mode={mode} />
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-cream/45">
-                  Cobranças recentes
+                  Cobranças
                 </p>
                 <ul className="space-y-2">
-                  {(detail.recentCharges ?? []).map((c) => (
+                  {detailCharges.map((c) => (
                     <li
                       key={c.id}
                       className="rounded-md border border-white/10 bg-[#0d0f12] p-3"
@@ -828,10 +884,20 @@ export function MembersGrid({
                         <span className="font-medium">
                           {c.period} · {formatCentsAsEuros(c.amountCents)} €
                         </span>
-                        <ChargeStatusBadge status={c.status} isOverdue={chargeIsOverdue(c)} />
+                        <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
                       </div>
-                      <p className="text-xs text-cream/45">Vence a {formatDatePt(c.dueDate)}</p>
-                      {(c.status === "PENDING" || c.status === "PARTIAL") && (
+                      <p className="text-xs text-cream/45">
+                        Vence a {formatDatePt(c.dueDate)}
+                        {c.remainingCents > 0 && c.status !== "WAIVED" && (
+                          <>
+                            {" · em falta "}
+                            <strong className="text-cream/80">
+                              {formatEuroDisplay(c.remainingCents)}
+                            </strong>
+                          </>
+                        )}
+                      </p>
+                      {(c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <select
                             className="h-9 rounded-md border border-white/15 bg-[#161a20] px-2 text-xs"
@@ -847,15 +913,15 @@ export function MembersGrid({
                           <Button
                             size="sm"
                             disabled={busy}
-                            onClick={() => quickPay(c.id)}
+                            onClick={() => quickPay(c)}
                           >
-                            Registar pagamento
+                            Registar {formatEuroDisplay(c.remainingCents)}
                           </Button>
                         </div>
                       )}
                     </li>
                   ))}
-                  {!(detail.recentCharges ?? []).length && (
+                  {!detailCharges.length && (
                     <li className="text-cream/45">Sem cobranças.</li>
                   )}
                 </ul>

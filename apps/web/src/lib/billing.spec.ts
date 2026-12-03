@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   billingCycleLabel,
-  canAccessBillingNav,
   currentPeriodMonth,
   currentPeriodYear,
   eurosInputToCents,
@@ -63,17 +62,5 @@ describe("labels and periods", () => {
   it("formats ISO dates as pt-PT", () => {
     expect(formatDatePt("2026-03-15")).toBe("15/03/2026");
     expect(formatDatePt(null)).toBe("—");
-  });
-});
-
-describe("canAccessBillingNav", () => {
-  it("allows ADMIN when payments or membership is on", () => {
-    expect(canAccessBillingNav("ADMIN", { payments: true, membership: false })).toBe(true);
-    expect(canAccessBillingNav("SUPER_ADMIN", { payments: false, membership: true })).toBe(true);
-  });
-
-  it("blocks EDITOR and disabled modules", () => {
-    expect(canAccessBillingNav("EDITOR", { payments: true, membership: true })).toBe(false);
-    expect(canAccessBillingNav("ADMIN", { payments: false, membership: false })).toBe(false);
   });
 });

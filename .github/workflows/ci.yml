@@ -99,6 +99,8 @@ jobs:
         run: pnpm --filter @vh/database lint
       - name: Test API
         run: pnpm --filter @vh/api test
+      - name: Test Web
+        run: pnpm --filter web test
       - name: Build API
         run: pnpm --filter @vh/api build
       - name: Build Web

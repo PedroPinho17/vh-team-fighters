@@ -85,6 +85,7 @@ describe("filterAdminSections", () => {
 describe("canSeeBillingNav", () => {
   it("requires admin role and at least one billing module", () => {
     expect(canSeeBillingNav("ADMIN", { payments: true, membership: false })).toBe(true);
+    expect(canSeeBillingNav("SUPER_ADMIN", { payments: false, membership: true })).toBe(true);
     expect(canSeeBillingNav("EDITOR", { payments: true, membership: true })).toBe(false);
     expect(canSeeBillingNav("ADMIN", { payments: false, membership: false })).toBe(false);
   });

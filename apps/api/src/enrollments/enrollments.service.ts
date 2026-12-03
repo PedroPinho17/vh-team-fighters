@@ -9,8 +9,8 @@ import {
 import { InjectQueue } from "@nestjs/bullmq";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Queue } from "bullmq";
-import { IsNull, Repository } from "typeorm";
-import { Enrollment, EnrollmentStatus } from "@vh/database";
+import { Repository } from "typeorm";
+import { Enrollment, EnrollmentStatus, Member } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { CreateEnrollmentDto, UpdateEnrollmentStatusDto } from "./enrollments.dto";
 import { ENROLLMENT_QUEUE } from "./enrollment.processor";
@@ -61,11 +61,23 @@ export class EnrollmentsService implements OnModuleInit {
     return { ok: true, id: enrollment.id };
   }
 
-  async listAdmin() {
-    return this.enrollments.find({
-      where: { erasedAt: IsNull() },
-      order: { createdAt: "DESC" },
-    });
+  /**
+   * Non-erased enrollments, newest first, each with `convertedMemberId`: the Member
+   * created from it by convert-to-athlete, or null. One query (LEFT JOIN on the unique
+   * Member.enrollmentId), so the admin never has to scan the members list for it.
+   */
+  async listAdmin(): Promise<Array<Enrollment & { convertedMemberId: string | null }>> {
+    const { entities, raw } = await this.enrollments
+      .createQueryBuilder("e")
+      .leftJoin(Member, "mem", "mem.enrollmentId = e.id")
+      .addSelect("mem.id", "convertedMemberId")
+      .where("e.erasedAt IS NULL")
+      .orderBy("e.createdAt", "DESC")
+      .getRawAndEntities<{ e_id: string; convertedMemberId: string | null }>();
+    const converted = new Map(raw.map((r) => [r.e_id, r.convertedMemberId ?? null]));
+    return entities.map((e) =>
+      Object.assign(e, { convertedMemberId: converted.get(e.id) ?? null }),
+    );
   }
 
   async updateStatus(id: string, dto: UpdateEnrollmentStatusDto) {

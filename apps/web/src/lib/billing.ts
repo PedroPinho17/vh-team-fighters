@@ -1,7 +1,6 @@
-import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { apiErrorMessage, formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
 import { getApiBase } from "@/lib/api";
 import { ApiError } from "@/lib/admin-api";
-import { apiErrorMessage } from "@vh/shared";
 
 export type PlanKind = "TRAINING" | "MEMBERSHIP";
 export type BillingCycle = "MONTHLY" | "ANNUAL";
@@ -143,11 +142,13 @@ export async function adminDownload(
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  a.rel = "noopener";
+  a.style.display = "none";
+  // Firefox only follows clicks on anchors that are in the document; revoke after the
+  // click has been dispatched so the download is not cancelled.
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
   return { truncated, filename };
-}
-
-export function canAccessBillingNav(role: string, modules: { payments: boolean; membership: boolean }): boolean {
-  return (role === "SUPER_ADMIN" || role === "ADMIN") && (modules.payments || modules.membership);
 }

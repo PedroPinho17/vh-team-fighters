@@ -29,7 +29,9 @@ import {
   exportTruncatedMessage,
   formatEuroDisplay,
   isWhatsAppActionVisible,
+  reminderQueueCount,
 } from "@/lib/billing-ui";
+import { Pager } from "@/components/admin/pager";
 
 type ChargesList = { items: ChargeRow[]; total: number; page: number; limit: number };
 type Summary = {
@@ -64,6 +66,7 @@ type PaymentRow = {
 };
 
 const METHODS = Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[];
+const PAGE_SIZE = 50;
 
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
@@ -77,6 +80,9 @@ export default function AdminPagamentosPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  /** Error for the open modal, rendered inside it (the page message sits behind the overlay). */
+  const [modalError, setModalError] = useState("");
+  const [page, setPage] = useState(1);
 
   const [genOpen, setGenOpen] = useState(false);
   const [genKind, setGenKind] = useState<PlanKind>("TRAINING");
@@ -103,13 +109,19 @@ export default function AdminPagamentosPage() {
     if (status) params.set("status", status);
     if (overdueOnly) params.set("overdueOnly", "true");
     if (search.trim()) params.set("search", search.trim());
-    params.set("limit", "100");
     return params.toString();
   }, [period, kind, status, overdueOnly, search]);
 
+  // Back to the first page whenever the filters change.
+  useEffect(() => {
+    setPage(1);
+  }, [queryString]);
+
   const load = useCallback(async () => {
     const [list, sum] = await Promise.all([
-      adminFetch<ChargesList>(`/api/admin/charges?${queryString}`),
+      adminFetch<ChargesList>(
+        `/api/admin/charges?${queryString}${queryString ? "&" : ""}page=${page}&limit=${PAGE_SIZE}`,
+      ),
       adminFetch<Summary>(
         `/api/admin/charges/summary?${new URLSearchParams({
           ...(period.trim() ? { period: period.trim() } : {}),
@@ -120,7 +132,7 @@ export default function AdminPagamentosPage() {
     setItems(list.items);
     setTotal(list.total);
     setSummary(sum);
-  }, [queryString, period, kind]);
+  }, [queryString, page, period, kind]);
 
   useEffect(() => {
     if (!access.ready || !access.roleOk) return;
@@ -137,6 +149,7 @@ export default function AdminPagamentosPage() {
     e.preventDefault();
     setBusy(true);
     setMsg("");
+    setModalError("");
     try {
       const result = await adminFetch<GenerateResult>("/api/admin/charges/generate", {
         method: "POST",
@@ -148,7 +161,7 @@ export default function AdminPagamentosPage() {
       setGenOpen(false);
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao gerar.");
+      setModalError(err instanceof Error ? err.message : "Erro ao gerar.");
     } finally {
       setBusy(false);
     }
@@ -181,6 +194,7 @@ export default function AdminPagamentosPage() {
         method: "POST",
         body: JSON.stringify({ dryRun: true }),
       });
+      setModalError("");
       setRemindPreview(preview);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao pré-visualizar lembretes.");
@@ -192,6 +206,7 @@ export default function AdminPagamentosPage() {
   async function confirmReminders() {
     setBusy(true);
     setMsg("");
+    setModalError("");
     try {
       const result = await adminFetch<ReminderResult>("/api/admin/reminders/run", {
         method: "POST",
@@ -202,13 +217,14 @@ export default function AdminPagamentosPage() {
         `Lembretes: ${result.enqueued} na fila · ${result.skippedAlreadySent} já enviados · ${result.skippedNoEmail} sem email.`,
       );
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao enviar lembretes.");
+      setModalError(err instanceof Error ? err.message : "Erro ao enviar lembretes.");
     } finally {
       setBusy(false);
     }
   }
 
   function openPay(c: ChargeRow) {
+    setModalError("");
     setPayCharge(c);
     setPayEuros(formatCentsAsEuros(c.remainingCents));
     setPayMethod("CASH");
@@ -227,11 +243,12 @@ export default function AdminPagamentosPage() {
       notes: payNotes,
     });
     if (!body) {
-      setMsg("Valor inválido. Indica um montante até ao em falta.");
+      setModalError("Valor inválido. Indica um montante até ao em falta.");
       return;
     }
     setBusy(true);
     setMsg("");
+    setModalError("");
     try {
       await adminFetch(`/api/admin/charges/${payCharge.id}/payments`, {
         method: "POST",
@@ -241,7 +258,7 @@ export default function AdminPagamentosPage() {
       setMsg("Pagamento registado.");
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao registar pagamento.");
+      setModalError(err instanceof Error ? err.message : "Erro ao registar pagamento.");
     } finally {
       setBusy(false);
     }
@@ -252,11 +269,12 @@ export default function AdminPagamentosPage() {
     if (!waiveCharge) return;
     const reason = waiveReason.trim();
     if (!reason) {
-      setMsg("Indica o motivo da isenção.");
+      setModalError("Indica o motivo da isenção.");
       return;
     }
     setBusy(true);
     setMsg("");
+    setModalError("");
     try {
       await adminFetch(`/api/admin/charges/${waiveCharge.id}/waive`, {
         method: "PATCH",
@@ -267,7 +285,7 @@ export default function AdminPagamentosPage() {
       setMsg("Cobrança isenta.");
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao isentar.");
+      setModalError(err instanceof Error ? err.message : "Erro ao isentar.");
     } finally {
       setBusy(false);
     }
@@ -280,6 +298,7 @@ export default function AdminPagamentosPage() {
       const data = await adminFetch<{ items: PaymentRow[] }>(
         `/api/admin/payments?chargeId=${c.id}&limit=50`,
       );
+      setModalError("");
       setVoidCharge(c);
       setVoidPayments(data.items ?? []);
     } catch (err) {
@@ -293,13 +312,14 @@ export default function AdminPagamentosPage() {
     if (!confirm("Anular este pagamento? A ação fica registada na auditoria.")) return;
     setBusy(true);
     setMsg("");
+    setModalError("");
     try {
       await adminFetch(`/api/admin/payments/${id}`, { method: "DELETE" });
       setMsg("Pagamento anulado.");
       setVoidCharge(null);
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao anular.");
+      setModalError(err instanceof Error ? err.message : "Erro ao anular.");
     } finally {
       setBusy(false);
     }
@@ -316,7 +336,11 @@ export default function AdminPagamentosPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => setGenOpen(true)}>
+            <Button type="button" size="sm" onClick={() => {
+                setModalError("");
+                setGenOpen(true);
+              }}
+            >
               Gerar período
             </Button>
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
@@ -474,6 +498,7 @@ export default function AdminPagamentosPage() {
                           variant="secondary"
                           className="text-ink"
                           onClick={() => {
+                            setModalError("");
                             setWaiveCharge(c);
                             setWaiveReason("");
                           }}
@@ -515,15 +540,18 @@ export default function AdminPagamentosPage() {
             </tbody>
           </table>
         </div>
-        {items.length > 0 && (
-          <p className="text-xs text-cream/45">
-            A mostrar {items.length} de {total} cobranças.
-          </p>
-        )}
+        <Pager
+          page={page}
+          limit={PAGE_SIZE}
+          total={total}
+          shown={items.length}
+          busy={busy}
+          onPageChange={setPage}
+        />
       </div>
 
       {genOpen && (
-        <Modal title="Gerar período" onClose={() => setGenOpen(false)}>
+        <Modal title="Gerar período" error={modalError} onClose={() => setGenOpen(false)}>
           <form className="space-y-3" onSubmit={onGenerate}>
             <div className="space-y-1">
               <Label>Tipo</Label>
@@ -558,7 +586,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {payCharge && (
-        <Modal title="Registar pagamento" onClose={() => setPayCharge(null)}>
+        <Modal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
           <form className="space-y-3" onSubmit={submitPay}>
             <p className="text-sm text-ink/65">
               {payCharge.member?.fullName} · {payCharge.period} · em falta{" "}
@@ -603,7 +631,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {waiveCharge && (
-        <Modal title="Isentar cobrança" onClose={() => setWaiveCharge(null)}>
+        <Modal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)}>
           <form className="space-y-3" onSubmit={submitWaive}>
             <div className="space-y-1">
               <Label>Motivo</Label>
@@ -627,7 +655,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {voidCharge && (
-        <Modal title="Anular pagamento" onClose={() => setVoidCharge(null)}>
+        <Modal title="Anular pagamento" error={modalError} onClose={() => setVoidCharge(null)}>
           <div className="space-y-3">
             {!voidPayments.length && (
               <p className="text-sm text-ink/60">Sem pagamentos nesta cobrança.</p>
@@ -653,12 +681,16 @@ export default function AdminPagamentosPage() {
       )}
 
       {remindPreview && (
-        <Modal title="Confirmar lembretes" onClose={() => setRemindPreview(null)}>
+        <Modal title="Confirmar lembretes" error={modalError} onClose={() => setRemindPreview(null)}>
           <div className="space-y-3 text-sm text-ink/75">
-            <p>
-              Serão enfileirados cerca de <strong>{remindPreview.beforeDue}</strong> emails antes do
-              vencimento e <strong>{remindPreview.overdue}</strong> emails de atraso.
-            </p>
+            {reminderQueueCount(remindPreview) === 0 ? (
+              <p>Não há lembretes a enviar.</p>
+            ) : (
+              <p>
+                Serão enfileirados cerca de <strong>{remindPreview.beforeDue}</strong> emails antes
+                do vencimento e <strong>{remindPreview.overdue}</strong> emails de atraso.
+              </p>
+            )}
             <p className="text-xs text-ink/50">
               Já enviados ignorados: {remindPreview.skippedAlreadySent}. Sem email:{" "}
               {remindPreview.skippedNoEmail}.
@@ -667,7 +699,11 @@ export default function AdminPagamentosPage() {
               <Button type="button" variant="outline" onClick={() => setRemindPreview(null)}>
                 Cancelar
               </Button>
-              <Button type="button" disabled={busy} onClick={confirmReminders}>
+              <Button
+                type="button"
+                disabled={busy || reminderQueueCount(remindPreview) === 0}
+                onClick={confirmReminders}
+              >
                 Enviar agora
               </Button>
             </div>
@@ -680,10 +716,13 @@ export default function AdminPagamentosPage() {
 
 function Modal({
   title,
+  error,
   onClose,
   children,
 }: {
   title: string;
+  /** Shown inside the dialog, above its content. */
+  error?: string;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -701,6 +740,14 @@ function Modal({
             Fechar
           </button>
         </div>
+        {error && (
+          <p
+            role="alert"
+            className="mb-3 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
         {children}
       </div>
     </div>

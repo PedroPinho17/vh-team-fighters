@@ -1,12 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
 import { getPublicModules, PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { type AdminPlan } from "@/lib/billing";
+import { ALREADY_CONVERTED_MESSAGE, isAlreadyConvertedConflict } from "@/lib/billing-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,16 +22,8 @@ type Enrollment = {
   status: string;
   createdAt: string;
   erasedAt?: string | null;
-};
-
-type MemberListItem = {
-  id: string;
-  enrollmentId?: string | null;
-};
-
-type MembersListResponse = {
-  items: MemberListItem[];
-  total: number;
+  /** Member created from this enrollment by convert-to-athlete, or null. */
+  convertedMemberId?: string | null;
 };
 
 const statusLabel: Record<string, string> = {
@@ -48,9 +41,9 @@ export default function AdminEnrollmentsPage() {
   const [msg, setMsg] = useState("");
 
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
-  const [convertedIds, setConvertedIds] = useState<Set<string>>(new Set());
 
   const [convertOpen, setConvertOpen] = useState(false);
+  const [convertError, setConvertError] = useState("");
   const [trainingPlans, setTrainingPlans] = useState<AdminPlan[]>([]);
   const [membershipPlans, setMembershipPlans] = useState<AdminPlan[]>([]);
   const [convertPlanId, setConvertPlanId] = useState("");
@@ -63,7 +56,10 @@ export default function AdminEnrollmentsPage() {
   const canConvert = isAdminOrAbove(role) && modules.payments;
 
   async function load() {
-    setItems(await adminFetch<Enrollment[]>("/api/admin/enrollments"));
+    const rows = await adminFetch<Enrollment[]>("/api/admin/enrollments");
+    setItems(rows);
+    // Keep the side panel in sync (e.g. convertedMemberId after a conversion).
+    setSelected((s) => (s ? (rows.find((r) => r.id === s.id) ?? null) : s));
   }
 
   useEffect(() => {
@@ -74,33 +70,7 @@ export default function AdminEnrollmentsPage() {
       .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
   }, [session]);
 
-  useEffect(() => {
-    if (!session || !canConvert) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await adminFetch<MembersListResponse>(
-          "/api/admin/members?type=athlete&limit=500",
-        );
-        if (cancelled) return;
-        const ids = new Set<string>();
-        for (const m of data.items) {
-          if (m.enrollmentId) ids.add(m.enrollmentId);
-        }
-        setConvertedIds(ids);
-      } catch {
-        if (!cancelled) setConvertedIds(new Set());
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [session, canConvert]);
-
-  const selectedConverted = useMemo(
-    () => (selected ? convertedIds.has(selected.id) : false),
-    [selected, convertedIds],
-  );
+  const selectedConverted = Boolean(selected?.convertedMemberId);
 
   const selectedErased = Boolean(selected?.erasedAt);
 
@@ -112,8 +82,10 @@ export default function AdminEnrollmentsPage() {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
-      setItems((prev) => prev.map((i) => (i.id === id ? updated : i)));
-      setSelected((s) => (s?.id === id ? updated : s));
+      // PATCH returns the bare entity: keep the convertedMemberId from the list row.
+      const merge = (i: Enrollment) => ({ ...i, ...updated, convertedMemberId: i.convertedMemberId });
+      setItems((prev) => prev.map((i) => (i.id === id ? merge(i) : i)));
+      setSelected((s) => (s?.id === id ? merge(s) : s));
       setMsg("Estado atualizado.");
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro");
@@ -184,6 +156,7 @@ export default function AdminEnrollmentsPage() {
   async function openConvert() {
     if (!selected) return;
     setConvertOpen(true);
+    setConvertError("");
     setConvertPlanId("");
     setConvertNotes("");
     setConvertIsMember(false);
@@ -201,8 +174,7 @@ export default function AdminEnrollmentsPage() {
         setMembershipPlans(mPlans);
       }
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao carregar planos.");
-      setConvertOpen(false);
+      setConvertError(err instanceof Error ? err.message : "Erro ao carregar planos.");
     }
   }
 
@@ -211,6 +183,7 @@ export default function AdminEnrollmentsPage() {
     if (!selected) return;
     setBusy(true);
     setMsg("");
+    setConvertError("");
     try {
       await adminFetch(`/api/admin/enrollments/${selected.id}/convert-to-athlete`, {
         method: "POST",
@@ -223,19 +196,22 @@ export default function AdminEnrollmentsPage() {
             convertIsMember && convertMembershipPlanId ? convertMembershipPlanId : null,
         }),
       });
-      setConvertedIds((prev) => new Set(prev).add(selected.id));
       setConvertOpen(false);
       setMsg("__convert_ok__");
-      await load();
+      await load().catch(console.error);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setMsg(
-          err.message ||
-            "Esta inscrição já foi convertida em atleta (ou existe um conflito de dados).",
-        );
-        setConvertedIds((prev) => new Set(prev).add(selected.id));
+      if (
+        err instanceof ApiError &&
+        isAlreadyConvertedConflict(err.status, err.message)
+      ) {
+        // Someone else converted it meanwhile: close and refresh so the panel shows it.
+        setConvertOpen(false);
+        setMsg(ALREADY_CONVERTED_MESSAGE);
+        await load().catch(console.error);
       } else {
-        setMsg(err instanceof Error ? err.message : "Erro ao converter.");
+        // Any other error (incl. a duplicate member number 409): keep the modal open so
+        // the admin can fix the form and retry.
+        setConvertError(err instanceof Error ? err.message : "Erro ao converter.");
       }
     } finally {
       setBusy(false);
@@ -292,7 +268,7 @@ export default function AdminEnrollmentsPage() {
                   </td>
                   <td className="px-3 py-3 font-medium">
                     {i.name}
-                    {canConvert && convertedIds.has(i.id) && (
+                    {canConvert && i.convertedMemberId && (
                       <span className="ml-2 text-xs text-ink/50">(convertida)</span>
                     )}
                   </td>
@@ -379,7 +355,9 @@ export default function AdminEnrollmentsPage() {
       </div>
 
       {convertOpen && selected && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
+        <div role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-ink/10 bg-white p-5 shadow-lg">
             <form onSubmit={submitConvert} className="space-y-3 text-ink">
               <h2 className="font-display text-2xl">Converter em atleta</h2>
@@ -437,6 +415,11 @@ export default function AdminEnrollmentsPage() {
                     </>
                   )}
                 </div>
+              )}
+              {convertError && (
+                <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-700">
+                  {convertError}
+                </p>
               )}
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
