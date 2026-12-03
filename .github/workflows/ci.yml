@@ -123,8 +123,12 @@ jobs:
               "$PG_CLIENT_IMAGE" "$@"
           }
 
-          # Row counts of key tables (+ applied TypeORM migrations) to compare after restore.
-          SNAPSHOT_SQL="SELECT string_agg(t || '=' || n, ',' ORDER BY t) FROM (
+          q() { pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc "$1"; }
+          fail() { echo "::error::Backup/restore check failed: $*"; exit 1; }
+
+          # Everything below is compared before vs after, so nothing is hard-coded
+          # (roles, migration names and module flags can change without editing CI).
+          COUNTS_SQL="SELECT string_agg(t || '=' || n, ',' ORDER BY t) FROM (
             SELECT 'user' AS t, count(*) AS n FROM \"user\"
             UNION ALL SELECT 'account', count(*) FROM account
             UNION ALL SELECT 'SiteHome', count(*) FROM \"SiteHome\"
@@ -132,28 +136,43 @@ jobs:
             UNION ALL SELECT 'TrainingSlot', count(*) FROM \"TrainingSlot\"
             UNION ALL SELECT 'Post', count(*) FROM \"Post\"
             UNION ALL SELECT 'ContactSettings', count(*) FROM \"ContactSettings\"
+            UNION ALL SELECT 'ModuleFlag', count(*) FROM \"ModuleFlag\"
             UNION ALL SELECT 'migrations', count(*) FROM migrations
           ) s"
+          USERS_SQL="SELECT string_agg(email || ':' || role, ',' ORDER BY email) FROM \"user\""
+          MIGRATIONS_SQL="SELECT string_agg(name, ',' ORDER BY id) FROM migrations"
+          FLAGS_SQL="SELECT string_agg(\"key\" || '=' || enabled, ',' ORDER BY \"key\") FROM \"ModuleFlag\""
 
           pg pg_dump --version
-          BEFORE=$(pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc "$SNAPSHOT_SQL")
-          echo "before: $BEFORE"
+          COUNTS_BEFORE=$(q "$COUNTS_SQL");         echo "counts before:     $COUNTS_BEFORE"
+          USERS_BEFORE=$(q "$USERS_SQL");           echo "users before:      $USERS_BEFORE"
+          MIGRATIONS_BEFORE=$(q "$MIGRATIONS_SQL"); echo "migrations before: $MIGRATIONS_BEFORE"
+          FLAGS_BEFORE=$(q "$FLAGS_SQL");           echo "flags before:      $FLAGS_BEFORE"
+
+          # Sanity on the seeded state: the admin exists with a backoffice role,
+          # and migrations / module flags are present.
+          case ",$USERS_BEFORE," in
+            *",${ADMIN_EMAIL}:SUPER_ADMIN,"* | *",${ADMIN_EMAIL}:ADMIN,"*) ;;
+            *) fail "seeded admin ${ADMIN_EMAIL} missing or without a backoffice role ($USERS_BEFORE)" ;;
+          esac
+          [ -n "$MIGRATIONS_BEFORE" ] || fail "no TypeORM migrations recorded"
+          [ -n "$FLAGS_BEFORE" ] || fail "no ModuleFlag rows (migration should insert defaults)"
 
           pg pg_dump "$PG_URL" -Fc --no-owner --no-acl -f "$DUMP"
-          test -s "backups/$DUMP"
+          test -s "backups/$DUMP" || fail "dump file is empty"
 
           pg pg_restore -d "$PG_URL" --clean --if-exists --no-owner --no-acl \
             --exit-on-error "$DUMP"
 
-          AFTER=$(pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc "$SNAPSHOT_SQL")
-          echo "after:  $AFTER"
-          test "$BEFORE" = "$AFTER"
+          COUNTS_AFTER=$(q "$COUNTS_SQL");         echo "counts after:      $COUNTS_AFTER"
+          USERS_AFTER=$(q "$USERS_SQL")
+          MIGRATIONS_AFTER=$(q "$MIGRATIONS_SQL")
+          FLAGS_AFTER=$(q "$FLAGS_SQL")
 
-          # Seeded admin and the TypeORM migration record must survive the round trip.
-          pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc \
-            "SELECT 1 FROM migrations WHERE name = 'InitialSchema1764750000000'" | grep -qx 1
-          pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc \
-            "SELECT 1 FROM \"user\" WHERE role = 'ADMIN' LIMIT 1" | grep -qx 1
+          [ "$COUNTS_BEFORE" = "$COUNTS_AFTER" ] || fail "row counts differ after restore"
+          [ "$USERS_BEFORE" = "$USERS_AFTER" ] || fail "users/roles differ after restore ($USERS_AFTER)"
+          [ "$MIGRATIONS_BEFORE" = "$MIGRATIONS_AFTER" ] || fail "migrations differ after restore ($MIGRATIONS_AFTER)"
+          [ "$FLAGS_BEFORE" = "$FLAGS_AFTER" ] || fail "module flags differ after restore ($FLAGS_AFTER)"
           echo "Backup/restore OK"
 
   docker:
