@@ -2,9 +2,9 @@ import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeo
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "PageContent" })
+@Index("PageContent_key_key", ["key"], { unique: true })
 export class PageContent extends BaseIdEntity {
-  @Index({ unique: true })
-  @Column({ type: "text", unique: true })
+  @Column({ type: "text" })
   key!: string;
 
   @Column({ type: "text" })

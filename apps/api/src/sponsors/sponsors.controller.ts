@@ -57,9 +57,10 @@ export class SponsorsController {
     return this.sponsors.update(id, dto, user.role as UserRole);
   }
 
+  /** Deleting removes the contract data EDITOR cannot see, so ADMIN+ only. */
   @Delete("api/admin/sponsors/:id")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @RequireModule("sponsors")
   remove(@Param("id") id: string) {
     return this.sponsors.remove(id);

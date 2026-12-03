@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -20,6 +21,15 @@ import {
 const CACHE_KEY = "public:sponsors";
 const CACHE_TTL = 120;
 
+/**
+ * Fail-closed: only these roles may read or write the internal contract fields
+ * (amountCents, counterpartNotes, startsAt, endsAt). Any other role — including
+ * one added later — gets the restricted view.
+ */
+export function hasFullSponsorAccess(role: unknown): boolean {
+  return role === UserRole.SUPER_ADMIN || role === UserRole.ADMIN;
+}
+
 function toPublicSponsor(s: Sponsor): PublicSponsorDto {
   return {
     id: s.id,
@@ -31,7 +41,7 @@ function toPublicSponsor(s: Sponsor): PublicSponsorDto {
   };
 }
 
-function toEditorSponsor(s: Sponsor) {
+function toRestrictedSponsor(s: Sponsor) {
   return {
     ...toPublicSponsor(s),
     active: s.active,
@@ -46,9 +56,10 @@ function hasInternalFields(dto: Partial<UpsertSponsorDto>): boolean {
   );
 }
 
+/** undefined = not sent (keep), null = clear, string = ISO date (validated by the DTO). */
 function parseOptionalDate(value: string | null | undefined): Date | null | undefined {
   if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
+  if (value === null) return null;
   return new Date(value);
 }
 
@@ -77,38 +88,32 @@ export class SponsorsService {
 
   async listAdmin(role: UserRole) {
     const rows = await this.sponsors.find({ order: { order: "ASC", name: "ASC" } });
-    if (role === UserRole.EDITOR) {
-      return rows.map(toEditorSponsor);
-    }
-    return rows;
+    return hasFullSponsorAccess(role) ? rows : rows.map(toRestrictedSponsor);
   }
 
   async create(dto: UpsertSponsorDto, role: UserRole) {
-    if (role === UserRole.EDITOR && hasInternalFields(dto)) {
-      throw new ForbiddenException(
-        "Editores não podem definir campos internos de patrocínios.",
-      );
-    }
-    const data = this.normalizeDto(dto, role);
+    this.assertCanWrite(dto, role, "definir");
+    const data = this.toEntityData(dto, role);
+    this.assertDateRange(data.startsAt ?? null, data.endsAt ?? null);
     const saved = await this.sponsors.save(this.sponsors.create(data));
     await this.invalidate();
-    return role === UserRole.EDITOR ? toEditorSponsor(saved) : saved;
+    return hasFullSponsorAccess(role) ? saved : toRestrictedSponsor(saved);
   }
 
   async update(id: string, dto: UpsertSponsorDto, role: UserRole) {
     const existing = await this.sponsors.findOneBy({ id });
     if (!existing) throw new NotFoundException("Patrocinador não encontrado");
+    this.assertCanWrite(dto, role, "alterar");
 
-    if (role === UserRole.EDITOR && hasInternalFields(dto)) {
-      throw new ForbiddenException(
-        "Editores não podem alterar campos internos de patrocínios.",
-      );
-    }
-
-    const data = this.normalizeDto(dto, role);
-    const saved = await this.sponsors.save(Object.assign(existing, stripUndefined(data)));
+    const data = stripUndefined(this.toEntityData(dto, role));
+    // Validate the range the row will end up with (a PUT may send only one of the dates).
+    this.assertDateRange(
+      data.startsAt !== undefined ? data.startsAt : existing.startsAt,
+      data.endsAt !== undefined ? data.endsAt : existing.endsAt,
+    );
+    const saved = await this.sponsors.save(Object.assign(existing, data));
     await this.invalidate();
-    return role === UserRole.EDITOR ? toEditorSponsor(saved) : saved;
+    return hasFullSponsorAccess(role) ? saved : toRestrictedSponsor(saved);
   }
 
   async remove(id: string) {
@@ -124,20 +129,33 @@ export class SponsorsService {
     return toPublicSponsor(s);
   }
 
-  private normalizeDto(dto: UpsertSponsorDto, role: UserRole): Partial<Sponsor> {
+  private assertCanWrite(dto: UpsertSponsorDto, role: UserRole, verb: string) {
+    if (!hasFullSponsorAccess(role) && hasInternalFields(dto)) {
+      throw new ForbiddenException(
+        `Sem permissão para ${verb} campos internos de patrocínios (valor, notas, datas).`,
+      );
+    }
+  }
+
+  private assertDateRange(startsAt: Date | null | undefined, endsAt: Date | null | undefined) {
+    if (startsAt && endsAt && endsAt.getTime() < startsAt.getTime()) {
+      throw new BadRequestException(
+        "A data de fim do patrocínio tem de ser igual ou posterior à data de início.",
+      );
+    }
+  }
+
+  private toEntityData(dto: UpsertSponsorDto, role: UserRole): Partial<Sponsor> {
     const cleaned = stripUndefined(dto) as Partial<UpsertSponsorDto>;
-    if (role === UserRole.EDITOR) {
-      for (const field of SPONSOR_INTERNAL_FIELDS) {
-        delete cleaned[field];
-      }
+    if (!hasFullSponsorAccess(role)) {
+      for (const field of SPONSOR_INTERNAL_FIELDS) delete cleaned[field];
     }
-    const result: Partial<Sponsor> = { ...cleaned } as Partial<Sponsor>;
-    if (Object.prototype.hasOwnProperty.call(cleaned, "startsAt")) {
-      result.startsAt = parseOptionalDate(cleaned.startsAt ?? null) ?? null;
-    }
-    if (Object.prototype.hasOwnProperty.call(cleaned, "endsAt")) {
-      result.endsAt = parseOptionalDate(cleaned.endsAt ?? null) ?? null;
-    }
+    const { startsAt, endsAt, ...rest } = cleaned;
+    const result: Partial<Sponsor> = { ...rest };
+    const start = parseOptionalDate(startsAt);
+    const end = parseOptionalDate(endsAt);
+    if (start !== undefined) result.startsAt = start;
+    if (end !== undefined) result.endsAt = end;
     return result;
   }
 

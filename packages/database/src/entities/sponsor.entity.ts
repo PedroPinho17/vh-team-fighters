@@ -3,8 +3,8 @@ import { SponsorTier } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Sponsor" })
-@Index(["active", "order"])
-@Index(["tier", "active"])
+@Index("Sponsor_active_order_idx", ["active", "order"])
+@Index("Sponsor_tier_active_idx", ["tier", "active"])
 export class Sponsor extends BaseIdEntity {
   @Column({ type: "text" })
   name!: string;

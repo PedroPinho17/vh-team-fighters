@@ -8,6 +8,7 @@ import {
   type ModuleFlagKey,
 } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { PUBLIC_SITE_CONTENT_CACHE_KEY } from "../common/cache-keys";
 
 export const CACHE_KEY_PUBLIC = "public:modules";
 export const CACHE_KEY_ADMIN = "admin:modules";
@@ -94,7 +95,8 @@ export class ModulesService implements OnModuleInit {
 
   async invalidateCache(): Promise<void> {
     try {
-      await this.redis.del(CACHE_KEY_PUBLIC, CACHE_KEY_ADMIN);
+      // The public site-content bundle includes FAQ only when the «faq» flag is on.
+      await this.redis.del(CACHE_KEY_PUBLIC, CACHE_KEY_ADMIN, PUBLIC_SITE_CONTENT_CACHE_KEY);
     } catch (error) {
       // Stale entries expire within CACHE_TTL; the database already has the new value.
       this.logger.warn(`Module cache invalidation failed: ${String(error)}`);

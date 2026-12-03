@@ -5,9 +5,10 @@ import { AssociationPost, SiteSettings } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
+import { PUBLIC_ASSOCIACAO_CACHE_KEY } from "../common/cache-keys";
 import { UpsertAssociationPostDto } from "./associacao.dto";
 
-const CACHE_KEY = "public:associacao";
+const CACHE_KEY = PUBLIC_ASSOCIACAO_CACHE_KEY;
 const CACHE_TTL = 120;
 
 @Injectable()

@@ -3,8 +3,8 @@ import { AssociationPostCategory } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "AssociationPost" })
-@Index(["published", "order"])
-@Index(["category", "published"])
+@Index("AssociationPost_published_order_idx", ["published", "order"])
+@Index("AssociationPost_category_published_idx", ["category", "published"])
 export class AssociationPost extends BaseIdEntity {
   @Column({ type: "text" })
   title!: string;

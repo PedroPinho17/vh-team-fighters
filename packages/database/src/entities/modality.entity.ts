@@ -2,9 +2,9 @@ import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeo
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Modality" })
+@Index("Modality_slug_key", ["slug"], { unique: true })
 export class Modality extends BaseIdEntity {
-  @Index({ unique: true })
-  @Column({ type: "text", unique: true })
+  @Column({ type: "text" })
   slug!: string;
 
   @Column({ type: "text" })

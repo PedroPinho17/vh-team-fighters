@@ -11,6 +11,7 @@ import {
   FaqItem,
   Modality,
   MODULE_FLAG_DEFAULTS,
+  PAGE_CONTENT_KEYS,
   PageContent,
   SiteSettings,
 } from "@vh/database";
@@ -19,9 +20,13 @@ import { ModulesService } from "../modules/modules.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { isUniqueViolation } from "../common/db-errors";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
+import {
+  PUBLIC_ASSOCIACAO_CACHE_KEY,
+  PUBLIC_SITE_CONTENT_CACHE_KEY,
+} from "../common/cache-keys";
 import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
 
-const CACHE_KEY = "public:site-content";
+const CACHE_KEY = PUBLIC_SITE_CONTENT_CACHE_KEY;
 const CACHE_TTL = 120;
 
 @Injectable()
@@ -91,7 +96,8 @@ export class SiteContentService {
             ...stripUndefined(dto),
           }),
         );
-    await this.invalidatePublic();
+    // The association page also shows hours / address / Instagram / WhatsApp from these settings.
+    await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
     return saved;
   }
 
@@ -106,6 +112,9 @@ export class SiteContentService {
   }
 
   async upsertPage(key: string, dto: UpdatePageContentDto) {
+    if (!(PAGE_CONTENT_KEYS as readonly string[]).includes(key)) {
+      throw new NotFoundException(`Página desconhecida: ${key}`);
+    }
     const existing = await this.pages.findOneBy({ key });
     try {
       const saved = existing

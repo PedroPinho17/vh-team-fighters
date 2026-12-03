@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
@@ -17,6 +17,8 @@ import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { AssociacaoController } from "./associacao.controller";
 import { AssociacaoService } from "./associacao.service";
+import { UpsertAssociationPostDto } from "./associacao.dto";
+import { BodyValidationPipe } from "../testing/body-validation.pipe";
 
 const { getSession } = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -73,9 +75,7 @@ describe("associacao HTTP", () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
-    );
+    app.useGlobalPipes(new BodyValidationPipe(UpsertAssociationPostDto));
     await app.init();
   });
 
@@ -124,6 +124,39 @@ describe("associacao HTTP", () => {
     modules.isEnabled.mockResolvedValue(false);
     const res = await request(app.getHttpServer()).get("/api/admin/associacao");
     expect(res.status).toBe(403);
+  });
+
+  describe("validation (400)", () => {
+    const base = { title: "Noite", category: AssociationPostCategory.NOITE_TEMATICA };
+
+    it.each([
+      ["eventDate", "amanhã"],
+      ["eventDate", "2026-02-30"],
+      ["imageUrl", "javascript:alert(1)"],
+      ["imageUrl", "data:image/png;base64,AAAA"],
+      ["imageUrl", "//evil.example/x.png"],
+      ["order", 2.5],
+      ["order", -1],
+    ])("rejects invalid %s %j", async (field, value) => {
+      asRole(UserRole.ADMIN);
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/associacao")
+        .send({ ...base, [field]: value });
+      expect(res.status).toBe(400);
+      expect(posts.save).not.toHaveBeenCalled();
+    });
+
+    it("accepts an ISO date and a site image path, storing the date as a Date", async () => {
+      asRole(UserRole.ADMIN);
+      posts.save.mockImplementation(async (entity) => ({ id: "p9", ...entity }));
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/associacao")
+        .send({ ...base, eventDate: "2026-12-20T20:00:00.000Z", imageUrl: "/media/assoc/a.jpg" });
+      expect(res.status).toBe(201);
+      expect(posts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ eventDate: new Date("2026-12-20T20:00:00.000Z") }),
+      );
+    });
   });
 
   it("PUT preserves omitted optional fields", async () => {

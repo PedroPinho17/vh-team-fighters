@@ -80,6 +80,44 @@ describe("SiteContentService", () => {
       footerSlogan: "Kickboxing com atitude",
       associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
     });
-    expect(redis.del).toHaveBeenCalledWith("public:site-content");
+    // Settings feed both the site bundle and the association page.
+    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+  });
+
+  describe("upsertPage", () => {
+    it("rejects keys outside PAGE_CONTENT_KEYS with 404 and writes nothing", async () => {
+      await expect(service.upsertPage("anything", { title: "x" } as never)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(pages.findOneBy).not.toHaveBeenCalled();
+      expect(pages.save).not.toHaveBeenCalled();
+      expect(redis.del).not.toHaveBeenCalled();
+    });
+
+    it("updates a known key, keeps omitted fields and clears the public bundle", async () => {
+      pages.findOneBy.mockResolvedValue({ key: "sobre", title: "Sobre", intro: "Mantém" });
+      pages.save.mockImplementation(async (x) => x);
+      const saved = await service.upsertPage("sobre", { title: "Sobre nós", intro: undefined } as never);
+      expect(saved).toMatchObject({ key: "sobre", title: "Sobre nós", intro: "Mantém" });
+      expect(redis.del).toHaveBeenCalledWith("public:site-content");
+    });
+
+    it("creates a missing known key", async () => {
+      pages.findOneBy.mockResolvedValue(null);
+      pages.save.mockImplementation(async (x) => x);
+      await service.upsertPage("patrocinadores", { title: "Patrocinadores" } as never);
+      expect(pages.create).toHaveBeenCalledWith(
+        expect.objectContaining({ key: "patrocinadores", title: "Patrocinadores" }),
+      );
+    });
+  });
+
+  it("updateSettings still succeeds when Redis invalidation fails", async () => {
+    settings.find.mockResolvedValue([{ id: "s1", clubName: "VH" }]);
+    settings.save.mockImplementation(async (x) => x);
+    redis.del.mockRejectedValue(new Error("ECONNREFUSED"));
+    await expect(service.updateSettings({ clubName: "VH Team" } as never)).resolves.toMatchObject({
+      clubName: "VH Team",
+    });
   });
 });

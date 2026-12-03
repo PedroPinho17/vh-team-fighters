@@ -4,6 +4,7 @@ import "reflect-metadata";
 import { config as loadEnv } from "dotenv";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { createId } from "@paralleldrive/cuid2";
 import { hashPassword } from "better-auth/crypto";
 import { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
 import { AppDataSource } from "./data-source";
@@ -269,8 +270,10 @@ async function main() {
       );
     }
 
-    if ((await pageContents.count()) === 0) {
-      await pageContents.save([
+    // One INSERT … ON CONFLICT DO NOTHING per key: keys added later are seeded on the
+    // next run, and rows that already exist (maybe edited in the backoffice) are never touched.
+    {
+      const defaultPages = [
         pageContents.create({
           key: "home.team",
           title: "A equipa",
@@ -357,7 +360,16 @@ async function main() {
           seoTitle: "Patrocinadores — VH Team Fighters",
           seoDescription: "Patrocinadores oficiais da VH Team Fighters.",
         }),
-      ]);
+      ];
+      for (const page of defaultPages) {
+        await pageContents
+          .createQueryBuilder()
+          .insert()
+          .into(PageContent)
+          .values({ ...page, id: createId() })
+          .orIgnore()
+          .execute();
+      }
     }
 
     if ((await modalities.count()) === 0) {

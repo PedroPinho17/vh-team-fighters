@@ -1,15 +1,21 @@
 import {
   IsBoolean,
   IsEnum,
-  IsNumber,
+  IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
+  Min,
   ValidateIf,
 } from "class-validator";
 import { AssociationPostCategory } from "@vh/database";
+import { IsSafeUrl, PG_INT_MAX, URL_MAX_LENGTH } from "../common/validators";
 
 export class UpsertAssociationPostDto {
   @IsString()
+  @MaxLength(200)
   title!: string;
 
   @IsEnum(AssociationPostCategory)
@@ -17,22 +23,25 @@ export class UpsertAssociationPostDto {
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
-  @IsString()
+  @IsISO8601({ strict: true })
   eventDate?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(50)
   eventTimeLabel?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(5000)
   description?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
-  @IsString()
+  @IsSafeUrl({ allowRelative: true })
+  @MaxLength(URL_MAX_LENGTH)
   imageUrl?: string | null;
 
   @IsOptional()
@@ -44,6 +53,8 @@ export class UpsertAssociationPostDto {
   published?: boolean;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(PG_INT_MAX)
   order?: number;
 }

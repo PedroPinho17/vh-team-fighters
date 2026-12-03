@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeo
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "FaqItem" })
-@Index(["published", "order"])
+@Index("FaqItem_published_order_idx", ["published", "order"])
 export class FaqItem extends BaseIdEntity {
   @Column({ type: "text" })
   question!: string;

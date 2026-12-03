@@ -90,6 +90,28 @@ describe("SponsorsService", () => {
     expect(rows[0]).toHaveProperty("counterpartNotes");
   });
 
+  it.each(["NONE", "SOME_FUTURE_ROLE", undefined])(
+    "fails closed for role %s: restricted list and no internal writes",
+    async (role) => {
+      sponsors.find.mockResolvedValue([fullSponsor]);
+      const rows = await service.listAdmin(role as never);
+      expect(rows[0]).not.toHaveProperty("amountCents");
+      expect(rows[0]).not.toHaveProperty("counterpartNotes");
+      await expect(
+        service.create(
+          { name: "X", logoUrl: "/l.png", tier: "OURO", amountCents: 1 } as never,
+          role as never,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    },
+  );
+
+  it("SUPER_ADMIN gets full rows", async () => {
+    sponsors.find.mockResolvedValue([fullSponsor]);
+    const rows = await service.listAdmin(UserRole.SUPER_ADMIN);
+    expect(rows[0]).toHaveProperty("amountCents", 50000);
+  });
+
   it("EDITOR cannot create with internal fields", async () => {
     await expect(
       service.create(
