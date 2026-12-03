@@ -249,11 +249,20 @@ jobs:
         env:
           COMPOSE_PROFILES: local
         run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f docker-compose.prod.yml \
-            -f docker-compose.ci-smoke.yml \
-            up -d --build
+          set -euo pipefail
+          # Retry like the docker job: image builds download pnpm (corepack) and
+          # packages from the npm registry, which occasionally stalls
+          # (UND_ERR_BODY_TIMEOUT). Completed layers are cached between attempts.
+          for i in 1 2 3; do
+            docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.prod.yml \
+              -f docker-compose.ci-smoke.yml \
+              up -d --build && exit 0
+            echo "compose build/up failed (attempt $i), retrying..."
+            sleep $((i * 5))
+          done
+          exit 1
 
       - name: Wait for Garage S3
         env:
