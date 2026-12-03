@@ -20,6 +20,13 @@ import { ModalitiesModule } from "./modalities/modalities.module";
 import { FaqModule } from "./faq/faq.module";
 import { AssociacaoModule } from "./associacao/associacao.module";
 import { SponsorsModule } from "./sponsors/sponsors.module";
+import { BillingModule } from "./billing/billing.module";
+import { PlansModule } from "./plans/plans.module";
+import { MembersModule } from "./members/members.module";
+import { ChargesModule } from "./charges/charges.module";
+import { PaymentsModule } from "./payments/payments.module";
+import { RemindersModule } from "./reminders/reminders.module";
+import { AuditModule } from "./audit/audit.module";
 
 @Module({
   imports: [
@@ -48,6 +55,13 @@ import { SponsorsModule } from "./sponsors/sponsors.module";
     FaqModule,
     AssociacaoModule,
     SponsorsModule,
+    BillingModule,
+    PlansModule,
+    MembersModule,
+    ChargesModule,
+    PaymentsModule,
+    RemindersModule,
+    AuditModule,
   ],
 })
 export class AppModule {}

@@ -39,6 +39,48 @@ export enum SponsorTier {
   BRONZE = "BRONZE",
 }
 
+export enum PlanKind {
+  TRAINING = "TRAINING",
+  MEMBERSHIP = "MEMBERSHIP",
+}
+
+export enum BillingCycle {
+  MONTHLY = "MONTHLY",
+  ANNUAL = "ANNUAL",
+}
+
+export enum MemberStatus {
+  ACTIVE = "ACTIVE",
+  PAUSED = "PAUSED",
+  LEFT = "LEFT",
+}
+
+export enum ChargeStatus {
+  PENDING = "PENDING",
+  PAID = "PAID",
+  PARTIAL = "PARTIAL",
+  WAIVED = "WAIVED",
+}
+
+export enum PaymentMethod {
+  CASH = "CASH",
+  MBWAY = "MBWAY",
+  TRANSFER = "TRANSFER",
+  CARD = "CARD",
+  OTHER = "OTHER",
+}
+
+export enum ReminderType {
+  RECEIPT = "RECEIPT",
+  BEFORE_DUE = "BEFORE_DUE",
+  OVERDUE = "OVERDUE",
+}
+
+export enum ReminderSendStatus {
+  SENT = "SENT",
+  FAILED = "FAILED",
+}
+
 export type NavLink = {
   href: string;
   label: string;

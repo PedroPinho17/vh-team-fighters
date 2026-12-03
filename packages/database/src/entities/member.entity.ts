@@ -1,0 +1,105 @@
+import {
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  UpdateDateColumn,
+} from "typeorm";
+import { MemberStatus } from "../enums";
+import { BaseIdEntity } from "./base-id";
+import { Enrollment } from "./enrollment.entity";
+import { Person } from "./person.entity";
+import { Plan } from "./plan.entity";
+
+@Entity({ name: "Member" })
+@Check("Member_athlete_or_member_check", `"isAthlete" = true OR "isMember" = true`)
+@Index("Member_status_idx", ["status"])
+@Index("Member_isAthlete_status_idx", ["isAthlete", "status"])
+@Index("Member_isMember_status_idx", ["isMember", "status"])
+export class Member extends BaseIdEntity {
+  @Column({ type: "varchar", length: 200 })
+  fullName!: string;
+
+  @Column({ type: "varchar", length: 320, nullable: true })
+  email!: string | null;
+
+  @Column({ type: "varchar", length: 40, nullable: true })
+  phone!: string | null;
+
+  @Column({ type: "varchar", length: 20, nullable: true })
+  nif!: string | null;
+
+  @Column({ type: "date", nullable: true })
+  birthDate!: string | null;
+
+  @Column({ type: "varchar", length: 200, nullable: true })
+  guardianName!: string | null;
+
+  @Column({ type: "varchar", length: 40, nullable: true })
+  guardianPhone!: string | null;
+
+  @Column({ type: "varchar", length: 320, nullable: true })
+  guardianEmail!: string | null;
+
+  @Column({ type: "boolean", default: false })
+  isAthlete!: boolean;
+
+  @Column({ type: "boolean", default: false })
+  isMember!: boolean;
+
+  @Index("Member_memberNumber_key", { unique: true })
+  @Column({ type: "varchar", length: 40, nullable: true })
+  memberNumber!: string | null;
+
+  @Column({
+    type: "enum",
+    enum: MemberStatus,
+    enumName: "MemberStatus",
+    default: MemberStatus.ACTIVE,
+  })
+  status!: MemberStatus;
+
+  @Column({ type: "text", nullable: true })
+  trainingPlanId!: string | null;
+
+  @ManyToOne(() => Plan, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "trainingPlanId" })
+  trainingPlan?: Plan | null;
+
+  @Column({ type: "text", nullable: true })
+  membershipPlanId!: string | null;
+
+  @ManyToOne(() => Plan, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "membershipPlanId" })
+  membershipPlan?: Plan | null;
+
+  @Index("Member_enrollmentId_key", { unique: true })
+  @Column({ type: "text", nullable: true })
+  enrollmentId!: string | null;
+
+  @ManyToOne(() => Enrollment, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "enrollmentId" })
+  enrollment?: Enrollment | null;
+
+  @Column({ type: "text", nullable: true })
+  personId!: string | null;
+
+  @ManyToOne(() => Person, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "personId" })
+  person?: Person | null;
+
+  @Column({ type: "text", nullable: true })
+  notes!: string | null;
+
+  @Column({ type: "date", nullable: true })
+  joinedAt!: string | null;
+
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
+  updatedAt!: Date;
+}

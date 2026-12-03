@@ -36,6 +36,18 @@ import { AssociacaoController } from "../associacao/associacao.controller";
 import { AssociacaoService } from "../associacao/associacao.service";
 import { SponsorsController } from "../sponsors/sponsors.controller";
 import { SponsorsService } from "../sponsors/sponsors.service";
+import { PlansController } from "../plans/plans.controller";
+import { PlansService } from "../plans/plans.service";
+import { MembersController } from "../members/members.controller";
+import { MembersService } from "../members/members.service";
+import { ChargesController } from "../charges/charges.controller";
+import { ChargesService } from "../charges/charges.service";
+import { PaymentsController } from "../payments/payments.controller";
+import { PaymentsService } from "../payments/payments.service";
+import { RemindersController } from "../reminders/reminders.controller";
+import { RemindersService } from "../reminders/reminders.service";
+import { AuditController } from "../audit/audit.controller";
+import { AuditService } from "../billing/audit.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
 import { MeController } from "./me.controller";
@@ -115,6 +127,26 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "post", path: "/api/admin/sponsors" },
     { method: "put", path: "/api/admin/sponsors/x" },
     { method: "delete", path: "/api/admin/sponsors/x" },
+    { method: "get", path: "/api/admin/plans" },
+    { method: "post", path: "/api/admin/plans" },
+    { method: "patch", path: "/api/admin/plans/x" },
+    { method: "delete", path: "/api/admin/plans/x" },
+    { method: "get", path: "/api/admin/members" },
+    { method: "get", path: "/api/admin/members/x" },
+    { method: "post", path: "/api/admin/members" },
+    { method: "patch", path: "/api/admin/members/x" },
+    { method: "delete", path: "/api/admin/members/x" },
+    { method: "post", path: "/api/admin/enrollments/x/convert-to-athlete" },
+    { method: "post", path: "/api/admin/charges/generate" },
+    { method: "get", path: "/api/admin/charges" },
+    { method: "get", path: "/api/admin/charges/summary" },
+    { method: "get", path: "/api/admin/charges/export" },
+    { method: "patch", path: "/api/admin/charges/x/waive" },
+    { method: "post", path: "/api/admin/charges/x/payments" },
+    { method: "get", path: "/api/admin/payments" },
+    { method: "delete", path: "/api/admin/payments/x" },
+    { method: "post", path: "/api/admin/reminders/run" },
+    { method: "get", path: "/api/admin/audit-logs" },
   ];
 
 describe("admin routes HTTP guards", () => {
@@ -141,6 +173,12 @@ describe("admin routes HTTP guards", () => {
         FaqController,
         AssociacaoController,
         SponsorsController,
+        PlansController,
+        MembersController,
+        ChargesController,
+        PaymentsController,
+        RemindersController,
+        AuditController,
       ],
       providers: [
         Reflector,
@@ -184,6 +222,35 @@ describe("admin routes HTTP guards", () => {
           provide: SponsorsService,
           useValue: { listAdmin: stub, create: stub, update: stub, remove: stub },
         },
+        {
+          provide: PlansService,
+          useValue: { listPublic: stub, listAdmin: stub, create: stub, patch: stub, remove: stub },
+        },
+        {
+          provide: MembersService,
+          useValue: {
+            list: stub,
+            get: stub,
+            create: stub,
+            patch: stub,
+            remove: stub,
+            convertEnrollment: stub,
+          },
+        },
+        {
+          provide: ChargesService,
+          useValue: {
+            generate: stub,
+            list: stub,
+            summary: stub,
+            exportCharges: stub,
+            waive: stub,
+            recordPayment: stub,
+          },
+        },
+        { provide: PaymentsService, useValue: { list: stub, voidPayment: stub } },
+        { provide: RemindersService, useValue: { run: stub } },
+        { provide: AuditService, useValue: { list: stub, record: stub } },
         { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
     }).compile();

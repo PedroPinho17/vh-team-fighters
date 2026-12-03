@@ -1,0 +1,607 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import { Queue } from "bullmq";
+import { DataSource, In, Repository, SelectQueryBuilder } from "typeorm";
+import {
+  Charge,
+  ChargeStatus,
+  Member,
+  MemberStatus,
+  Payment,
+  Plan,
+  PlanKind,
+  ReminderType,
+} from "@vh/database";
+import {
+  buildPaymentReminderMessage,
+  buildWhatsAppReminderUrl,
+} from "@vh/shared";
+import { AuditService } from "../billing/audit.service";
+import {
+  chargeStatusFromPaid,
+  dueDateFromPeriod,
+  formatEurosCsv,
+  isChargeOverdue,
+  parsePeriod,
+  remainingCents,
+  todayUtcDateString,
+} from "../billing/billing.utils";
+import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
+import { escapeLike, parseBool, parsePagination } from "../billing/pagination";
+import { ModulesService } from "../modules/modules.service";
+import {
+  EMAIL_REMINDERS_QUEUE,
+  REMINDER_JOB_OPTIONS,
+  type ReminderJobData,
+} from "../reminders/reminders.constants";
+import { GenerateChargesDto, RecordPaymentDto, WaiveChargeDto } from "./charges.dto";
+import { buildChargesCsv, renderChargesPdf, type ChargeRow } from "./charges-export";
+
+export type Actor = { id?: string | null; role?: string | null };
+
+export type ChargeFilters = {
+  period?: string;
+  kind?: string;
+  status?: string;
+  overdueOnly?: string | boolean;
+  memberId?: string;
+  search?: string;
+  page?: string | number;
+  limit?: string | number;
+};
+
+const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
+const INSERT_CHUNK = 500;
+export const EXPORT_MAX_ROWS = 5000;
+/** paidAt may be up to one day ahead (timezone slack), never further. */
+const MAX_FUTURE_PAID_AT_MS = 24 * 60 * 60 * 1000;
+
+function sumCents(raw: { sum?: string | number | null } | undefined): number {
+  return Number(raw?.sum ?? 0);
+}
+
+@Injectable()
+export class ChargesService {
+  private readonly logger = new Logger(ChargesService.name);
+
+  constructor(
+    @InjectRepository(Charge) private readonly charges: Repository<Charge>,
+    @InjectRepository(Member) private readonly members: Repository<Member>,
+    @InjectRepository(Plan) private readonly plans: Repository<Plan>,
+    @InjectRepository(Payment) private readonly payments: Repository<Payment>,
+    @InjectDataSource() private readonly dataSource: DataSource,
+    @Inject(ModulesService) private readonly modules: ModulesService,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue?: Queue,
+  ) {}
+
+  // ── generate ─────────────────────────────────────────────────────────────
+
+  /** Idempotent: existing (member, plan, period) rows are left untouched. */
+  async generate(dto: GenerateChargesDto, actor: Actor = {}) {
+    await assertKindModule(this.modules, dto.kind);
+    const parsed = parsePeriod(dto.period);
+    const isTraining = dto.kind === PlanKind.TRAINING;
+    const planColumn = isTraining ? "trainingPlanId" : "membershipPlanId";
+
+    const members = await this.members
+      .createQueryBuilder("m")
+      .where("m.status = :status", { status: MemberStatus.ACTIVE })
+      .andWhere(isTraining ? "m.isAthlete = true" : "m.isMember = true")
+      .andWhere(`m.${planColumn} IS NOT NULL`)
+      .getMany();
+
+    const planIds = [
+      ...new Set(
+        members
+          .map((m) => (isTraining ? m.trainingPlanId : m.membershipPlanId))
+          .filter((v): v is string => !!v),
+      ),
+    ];
+    const plans = planIds.length ? await this.plans.find({ where: { id: In(planIds) } }) : [];
+    const planMap = new Map(plans.map((p) => [p.id, p]));
+
+    const rows: Charge[] = [];
+    for (const member of members) {
+      const planId = isTraining ? member.trainingPlanId : member.membershipPlanId;
+      const plan = planId ? planMap.get(planId) : undefined;
+      // Inactive plans or cycle mismatch (e.g. annual plan + YYYY-MM) are skipped.
+      if (!plan || !plan.active || plan.kind !== dto.kind || plan.billingCycle !== parsed.cycle) {
+        continue;
+      }
+      rows.push(
+        this.charges.create({
+          memberId: member.id,
+          planId: plan.id,
+          kind: dto.kind,
+          period: parsed.period,
+          amountCents: plan.amountCents,
+          dueDate: dueDateFromPeriod(parsed.period, plan.dueDay, plan.billingCycle),
+          status: ChargeStatus.PENDING,
+          waivedReason: null,
+        }),
+      );
+    }
+
+    // Inserts and the audit row commit together (or not at all).
+    const created = await this.dataSource.transaction(async (manager) => {
+      let inserted = 0;
+      for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+        const chunk = rows.slice(i, i + INSERT_CHUNK);
+        // ON CONFLICT DO NOTHING + RETURNING: only really inserted rows come back.
+        const result = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(Charge)
+          .values(chunk)
+          .orIgnore()
+          .returning("id")
+          .execute();
+        inserted += Array.isArray(result.raw) ? result.raw.length : 0;
+      }
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGES_GENERATED",
+          entityType: "Charge",
+          metadata: {
+            period: parsed.period,
+            kind: dto.kind,
+            created: inserted,
+            skipped: rows.length - inserted,
+          },
+        },
+        manager,
+      );
+      return inserted;
+    });
+    const skipped = rows.length - created;
+    return { period: parsed.period, kind: dto.kind, created, skipped };
+  }
+
+  // ── list / summary ───────────────────────────────────────────────────────
+
+  async list(filters: ChargeFilters) {
+    const kinds = await this.accessibleKinds(filters.kind);
+    const { page, limit, skip } = parsePagination(filters.page, filters.limit);
+    const today = todayUtcDateString();
+
+    const qb = this.buildQuery(filters, kinds, today);
+    qb.orderBy("c.dueDate", parseBool(filters.overdueOnly) ? "ASC" : "DESC")
+      .addOrderBy("m.fullName", "ASC")
+      .addOrderBy("c.id", "ASC")
+      .skip(skip)
+      .take(limit);
+    const [charges, total] = await qb.getManyAndCount();
+    const items = await this.toRows(charges, today);
+    return { items, total, page, limit };
+  }
+
+  async summary(filters: { period?: string; kind?: string }) {
+    const kinds = await this.accessibleKinds(filters.kind);
+    const today = todayUtcDateString();
+    const paidSql = `COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c."id"), 0)`;
+    const qb = this.charges
+      .createQueryBuilder("c")
+      .select("c.status", "status")
+      .addSelect("COUNT(*)", "count")
+      .addSelect("COALESCE(SUM(c.amountCents), 0)", "amountCents")
+      .addSelect(`COALESCE(SUM(${paidSql}), 0)`, "paidCents")
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN 1 ELSE 0 END), 0)`,
+        "overdueCount",
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN c.amountCents - ${paidSql} ELSE 0 END), 0)`,
+        "overdueCents",
+      )
+      .where("c.kind IN (:...kinds)", { kinds })
+      .setParameter("today", today)
+      .groupBy("c.status");
+    if (filters.period) qb.andWhere("c.period = :period", { period: filters.period });
+
+    const raw = await qb.getRawMany<{
+      status: ChargeStatus;
+      count: string;
+      amountCents: string;
+      paidCents: string;
+      overdueCount: string;
+      overdueCents: string;
+    }>();
+
+    const byStatus = Object.fromEntries(
+      Object.values(ChargeStatus).map((s) => [s, { count: 0, amountCents: 0, paidCents: 0 }]),
+    ) as Record<ChargeStatus, { count: number; amountCents: number; paidCents: number }>;
+    const totals = {
+      count: 0,
+      amountCents: 0,
+      paidCents: 0,
+      outstandingCents: 0,
+      overdueCount: 0,
+      overdueCents: 0,
+    };
+    for (const r of raw) {
+      const entry = {
+        count: Number(r.count),
+        amountCents: Number(r.amountCents),
+        paidCents: Number(r.paidCents),
+      };
+      byStatus[r.status] = entry;
+      totals.count += entry.count;
+      if (r.status !== ChargeStatus.WAIVED) {
+        totals.amountCents += entry.amountCents;
+        totals.paidCents += entry.paidCents;
+      }
+      if (UNPAID.includes(r.status)) {
+        totals.outstandingCents += remainingCents(entry.amountCents, entry.paidCents);
+      }
+      totals.overdueCount += Number(r.overdueCount);
+      totals.overdueCents += Number(r.overdueCents);
+    }
+    return {
+      period: filters.period ?? null,
+      kind: filters.kind ?? null,
+      totals,
+      byStatus,
+    };
+  }
+
+  // ── waive ────────────────────────────────────────────────────────────────
+
+  /**
+   * Same locking as recordPayment: the charge row is locked FOR UPDATE, so a payment
+   * cannot be recorded between the "no payments" check and the WAIVED update.
+   */
+  async waive(id: string, dto: WaiveChargeDto, actor: Actor = {}) {
+    return this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+
+      if (charge.status === ChargeStatus.PAID) {
+        throw new ConflictException("Não é possível dispensar uma cobrança já paga.");
+      }
+      const paid = await this.paidFor(manager.getRepository(Payment), id);
+      if (paid > 0) {
+        throw new ConflictException(
+          "Não é possível dispensar uma cobrança com pagamentos registados.",
+        );
+      }
+      charge.status = ChargeStatus.WAIVED;
+      charge.waivedReason = dto.waivedReason;
+      const saved = await chargeRepo.save(charge);
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_WAIVED",
+          entityType: "Charge",
+          entityId: id,
+          metadata: { waivedReason: dto.waivedReason },
+        },
+        manager,
+      );
+      return saved;
+    });
+  }
+
+  // ── export ───────────────────────────────────────────────────────────────
+
+  async exportCharges(filters: ChargeFilters & { format?: string }, actor: Actor = {}) {
+    const format = (filters.format ?? "csv").toLowerCase();
+    if (format !== "csv" && format !== "pdf") {
+      throw new BadRequestException("Formato inválido (csv ou pdf).");
+    }
+    const kinds = await this.accessibleKinds(filters.kind);
+    const today = todayUtcDateString();
+
+    // Default export: unpaid charges only.
+    const effective: ChargeFilters = { ...filters };
+    if (!effective.status && parseBool(effective.overdueOnly) === undefined) {
+      effective.status = UNPAID.join(",");
+    }
+    const qb = this.buildQuery(effective, kinds, today);
+    // Fetch one extra row to know whether the cap cut the export short.
+    qb.orderBy("c.dueDate", "ASC").addOrderBy("m.fullName", "ASC").take(EXPORT_MAX_ROWS + 1);
+    const fetched = await qb.getMany();
+    const truncated = fetched.length > EXPORT_MAX_ROWS;
+    const charges = truncated ? fetched.slice(0, EXPORT_MAX_ROWS) : fetched;
+    const rows = await this.toRows(charges, today);
+
+    let buffer: Buffer;
+    let contentType: string;
+    if (format === "csv") {
+      buffer = Buffer.from(buildChargesCsv(rows), "utf8");
+      contentType = "text/csv; charset=utf-8";
+    } else {
+      const subtitleParts = [
+        filters.period ? `Período ${filters.period}` : null,
+        filters.kind ? (filters.kind === PlanKind.TRAINING ? "Mensalidades" : "Quotas de sócio") : null,
+        effective.status ? `Estado: ${effective.status}` : null,
+        parseBool(effective.overdueOnly) ? "Apenas em atraso" : null,
+      ].filter(Boolean);
+      buffer = await renderChargesPdf(rows, {
+        title: "VH Team Fighters - Cobranças",
+        subtitle: subtitleParts.join(" · ") || undefined,
+      });
+      contentType = "application/pdf";
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "CHARGES_EXPORTED",
+      entityType: "Charge",
+      metadata: {
+        format,
+        count: rows.length,
+        period: filters.period ?? null,
+        kind: filters.kind ?? null,
+        status: effective.status ?? null,
+        overdueOnly: parseBool(effective.overdueOnly) ?? false,
+        totalDue: formatEurosCsv(rows.reduce((s, r) => s + r.remainingCents, 0)),
+        truncated,
+      },
+    });
+    return {
+      buffer,
+      contentType,
+      filename: `cobrancas-${today}.${format}`,
+      truncated,
+    };
+  }
+
+  // ── payments ─────────────────────────────────────────────────────────────
+
+  async recordPayment(id: string, dto: RecordPaymentDto, actor: Actor = {}) {
+    let paidAt = new Date();
+    if (dto.paidAt) {
+      paidAt = new Date(dto.paidAt);
+      if (Number.isNaN(paidAt.getTime())) {
+        throw new BadRequestException("Data de pagamento inválida.");
+      }
+      if (paidAt.getTime() > Date.now() + MAX_FUTURE_PAID_AT_MS) {
+        throw new BadRequestException("A data de pagamento não pode estar no futuro.");
+      }
+    }
+
+    const { payment, charge, paidCents } = await this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const paymentRepo = manager.getRepository(Payment);
+
+      const locked = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!locked) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, locked.kind);
+
+      if (locked.status === ChargeStatus.PAID) {
+        throw new ConflictException("Esta cobrança já está paga.");
+      }
+      if (locked.status === ChargeStatus.WAIVED) {
+        throw new ConflictException("Esta cobrança foi dispensada.");
+      }
+
+      const alreadyPaid = await this.paidFor(paymentRepo, id);
+      const remaining = remainingCents(locked.amountCents, alreadyPaid);
+      const amount = dto.amountCents ?? remaining;
+      if (amount <= 0) {
+        throw new BadRequestException("Não há valor em dívida para registar.");
+      }
+      if (amount > remaining) {
+        throw new BadRequestException(
+          `O valor excede o montante em dívida (${formatEurosCsv(remaining)} €).`,
+        );
+      }
+
+      const saved = await paymentRepo.save(
+        paymentRepo.create({
+          chargeId: locked.id,
+          memberId: locked.memberId,
+          amountCents: amount,
+          method: dto.method,
+          paidAt,
+          reference: dto.reference ?? null,
+          notes: dto.notes ?? null,
+          recordedByUserId: actor.id ?? null,
+        }),
+      );
+      const totalPaid = alreadyPaid + amount;
+      locked.status = chargeStatusFromPaid(locked.amountCents, totalPaid);
+      await chargeRepo.save(locked);
+      // Same transaction: a failed audit write rolls the payment back, so the admin's
+      // retry after an error can never record the payment twice.
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "PAYMENT_RECORDED",
+          entityType: "Payment",
+          entityId: saved.id,
+          metadata: {
+            chargeId: locked.id,
+            memberId: locked.memberId,
+            amountCents: saved.amountCents,
+            method: saved.method,
+            chargeStatus: locked.status,
+          },
+        },
+        manager,
+      );
+      return { payment: saved, charge: locked, paidCents: totalPaid };
+    });
+
+    await this.enqueueReceipt(charge.id, payment.id);
+
+    return {
+      payment,
+      charge: {
+        id: charge.id,
+        status: charge.status,
+        amountCents: charge.amountCents,
+        paidCents,
+        remainingCents: remainingCents(charge.amountCents, paidCents),
+      },
+    };
+  }
+
+  // ── helpers ──────────────────────────────────────────────────────────────
+
+  private async enqueueReceipt(chargeId: string, paymentId: string) {
+    if (!this.queue) return;
+    try {
+      if (!(await this.modules.isEnabled("email_reminders"))) return;
+      const data: ReminderJobData = { type: ReminderType.RECEIPT, chargeId, paymentId };
+      await this.queue.add("receipt", data, {
+        ...REMINDER_JOB_OPTIONS,
+        jobId: `${ReminderType.RECEIPT}-${paymentId}`,
+      });
+    } catch (error) {
+      // The payment is already committed; a failed enqueue must not fail the request.
+      this.logger.warn(`Could not enqueue receipt for payment ${paymentId}: ${String(error)}`);
+    }
+  }
+
+  private async paidFor(repo: Repository<Payment>, chargeId: string): Promise<number> {
+    const raw = await repo
+      .createQueryBuilder("p")
+      .select("COALESCE(SUM(p.amountCents), 0)", "sum")
+      .where("p.chargeId = :chargeId", { chargeId })
+      .getRawOne<{ sum: string }>();
+    return sumCents(raw);
+  }
+
+  /** Kinds visible to the admin given module flags (and an optional kind filter). */
+  private async accessibleKinds(kind?: string): Promise<PlanKind[]> {
+    const { payments, membership } = await assertBillingEnabled(this.modules);
+    if (kind) {
+      if (!(Object.values(PlanKind) as string[]).includes(kind)) {
+        throw new BadRequestException("Filtro «kind» inválido (TRAINING ou MEMBERSHIP).");
+      }
+      await assertKindModule(this.modules, kind as PlanKind);
+      return [kind as PlanKind];
+    }
+    const kinds: PlanKind[] = [];
+    if (payments) kinds.push(PlanKind.TRAINING);
+    if (membership) kinds.push(PlanKind.MEMBERSHIP);
+    return kinds;
+  }
+
+  private buildQuery(
+    filters: ChargeFilters,
+    kinds: PlanKind[],
+    today: string,
+  ): SelectQueryBuilder<Charge> {
+    const qb = this.charges
+      .createQueryBuilder("c")
+      .leftJoinAndSelect("c.member", "m")
+      .leftJoinAndSelect("c.plan", "p")
+      .where("c.kind IN (:...kinds)", { kinds });
+
+    if (filters.period) qb.andWhere("c.period = :period", { period: filters.period });
+    if (filters.memberId) qb.andWhere("c.memberId = :memberId", { memberId: filters.memberId });
+    if (filters.status) {
+      const statuses = filters.status
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const valid = Object.values(ChargeStatus) as string[];
+      if (statuses.length === 0 || statuses.some((s) => !valid.includes(s))) {
+        throw new BadRequestException("Filtro «status» inválido.");
+      }
+      qb.andWhere("c.status IN (:...statuses)", { statuses });
+    }
+    if (parseBool(filters.overdueOnly)) {
+      qb.andWhere("c.status IN (:...overdueStatuses)", { overdueStatuses: UNPAID });
+      qb.andWhere("c.dueDate < :today", { today });
+    }
+    const search = filters.search?.trim();
+    if (search) {
+      qb.andWhere(
+        `(m.fullName ILIKE :q ESCAPE '\\' OR m.email ILIKE :q ESCAPE '\\' OR m.memberNumber ILIKE :q ESCAPE '\\')`,
+        { q: `%${escapeLike(search)}%` },
+      );
+    }
+    return qb;
+  }
+
+  private async toRows(charges: Charge[], today: string): Promise<ChargeRow[]> {
+    const paidMap = new Map<string, number>();
+    if (charges.length > 0) {
+      const raw = await this.payments
+        .createQueryBuilder("p")
+        .select("p.chargeId", "chargeId")
+        .addSelect("COALESCE(SUM(p.amountCents), 0)", "sum")
+        .where("p.chargeId IN (:...ids)", { ids: charges.map((c) => c.id) })
+        .groupBy("p.chargeId")
+        .getRawMany<{ chargeId: string; sum: string }>();
+      for (const r of raw) paidMap.set(r.chargeId, Number(r.sum));
+    }
+    return charges.map((c) => this.toRow(c, paidMap.get(c.id) ?? 0, today));
+  }
+
+  private toRow(charge: Charge, paidCents: number, today: string): ChargeRow {
+    const remaining = remainingCents(charge.amountCents, paidCents);
+    const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
+    const member = charge.member ?? null;
+    const plan = charge.plan ?? null;
+    const unpaid = UNPAID.includes(charge.status);
+
+    let whatsappUrl: string | null = null;
+    if (unpaid && member) {
+      const message = buildPaymentReminderMessage({
+        kind: charge.kind,
+        memberName: member.fullName,
+        planName: plan?.name ?? "",
+        period: charge.period,
+        amountCents: remaining,
+        dueDate: charge.dueDate,
+        overdue,
+      });
+      whatsappUrl = buildWhatsAppReminderUrl(member.phone ?? member.guardianPhone, message);
+    }
+
+    return {
+      id: charge.id,
+      memberId: charge.memberId,
+      planId: charge.planId,
+      kind: charge.kind,
+      period: charge.period,
+      amountCents: charge.amountCents,
+      dueDate: charge.dueDate,
+      status: charge.status,
+      waivedReason: charge.waivedReason,
+      paidCents,
+      remainingCents: remaining,
+      isOverdue: overdue,
+      member: member
+        ? {
+            id: member.id,
+            fullName: member.fullName,
+            email: member.email,
+            phone: member.phone,
+            memberNumber: member.memberNumber,
+          }
+        : null,
+      plan: plan ? { id: plan.id, name: plan.name, kind: plan.kind } : null,
+      whatsappUrl,
+    };
+  }
+}

@@ -19,6 +19,12 @@ export { Modality } from "./modality.entity";
 export { FaqItem } from "./faq-item.entity";
 export { AssociationPost } from "./association-post.entity";
 export { Sponsor } from "./sponsor.entity";
+export { Plan } from "./plan.entity";
+export { Member } from "./member.entity";
+export { Charge } from "./charge.entity";
+export { Payment } from "./payment.entity";
+export { AuditLog } from "./audit-log.entity";
+export { ReminderLog } from "./reminder-log.entity";
 
 import { User } from "./user.entity";
 import { Session } from "./session.entity";
@@ -40,6 +46,12 @@ import { Modality } from "./modality.entity";
 import { FaqItem } from "./faq-item.entity";
 import { AssociationPost } from "./association-post.entity";
 import { Sponsor } from "./sponsor.entity";
+import { Plan } from "./plan.entity";
+import { Member } from "./member.entity";
+import { Charge } from "./charge.entity";
+import { Payment } from "./payment.entity";
+import { AuditLog } from "./audit-log.entity";
+import { ReminderLog } from "./reminder-log.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -63,4 +75,10 @@ export const entities = [
   FaqItem,
   AssociationPost,
   Sponsor,
+  Plan,
+  Member,
+  Charge,
+  Payment,
+  AuditLog,
+  ReminderLog,
 ] as const;

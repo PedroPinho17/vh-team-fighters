@@ -461,6 +461,17 @@ jobs:
           test -s /tmp/vh-get.png
           echo "Media upload smoke OK"
 
+      # Phase 2A against real PostgreSQL: bulk generate (ON CONFLICT DO NOTHING RETURNING),
+      # FOR UPDATE under concurrent payments, summary/overdue SQL, void, transactional audit.
+      - name: Billing smoke (members, charges, payments)
+        env:
+          COMPOSE_PROFILES: local
+          API_URL: http://127.0.0.1:3001
+          SMOKE_EMAIL: admin@vhteamfighters.pt
+          # Password set by the media smoke step's change-password call.
+          SMOKE_PASSWORD: CiComposeAdmin99!
+        run: bash scripts/smoke-billing.sh
+
       - name: Web smoke
         env:
           COMPOSE_PROFILES: local

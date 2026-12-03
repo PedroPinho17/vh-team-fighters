@@ -12,6 +12,7 @@ import { UpsertSlotDto } from "./schedule/schedule.dto";
 import { UpdateHomeDto } from "./home/home.dto";
 import { UpdateContactDto } from "./contact/contact.dto";
 import { UpdateModuleFlagDto } from "./modules/modules.dto";
+import { PatchMemberDto, UpsertMemberDto } from "./members/members.dto";
 
 async function errorsOf(Cls: new () => object, plain: Record<string, unknown>) {
   const instance = plainToInstance(Cls, plain);
@@ -146,5 +147,54 @@ describe("DTO validation", () => {
     expect(
       await errorsOf(UpdateContactDto, { email: "contacto@vhteamfighters.pt", phone: "912" }),
     ).toHaveLength(0);
+  });
+
+  describe("Member DTOs (M5: 400 instead of a Postgres 500)", () => {
+    const valid = { fullName: "Ana Silva", isAthlete: true };
+    const fieldErrors = async (Cls: new () => object, plain: Record<string, unknown>, field: string) =>
+      (await errorsOf(Cls, plain)).filter((e) => e.property === field);
+
+    it.each([
+      ["fullName", 201],
+      ["email", 321],
+      ["phone", 41],
+      ["nif", 21],
+      ["guardianName", 201],
+      ["guardianPhone", 41],
+      ["memberNumber", 41],
+      ["notes", 5001],
+    ])("rejects %s longer than its column (%i chars)", async (field, length) => {
+      const value = field.toLowerCase().includes("email")
+        ? `${"a".repeat(length - 8)}@exem.pt`
+        : "9".repeat(length);
+      for (const Cls of [UpsertMemberDto, PatchMemberDto]) {
+        expect(await fieldErrors(Cls, { ...valid, [field]: value }, field)).not.toHaveLength(0);
+      }
+    });
+
+    it("accepts values at the column limit", async () => {
+      expect(
+        await errorsOf(UpsertMemberDto, {
+          ...valid,
+          fullName: "x".repeat(200),
+          phone: "9".repeat(40),
+          nif: "1".repeat(20),
+          memberNumber: "7".repeat(40),
+        }),
+      ).toHaveLength(0);
+    });
+
+    it.each(["email", "guardianEmail"])("%s must be a valid email when provided", async (field) => {
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, [field]: "not-an-email" }, field)).not.toHaveLength(0);
+      expect(await fieldErrors(PatchMemberDto, { [field]: "ana@" }, field)).not.toHaveLength(0);
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, [field]: "ana@example.pt" }, field)).toHaveLength(0);
+      // Surrounding spaces are trimmed before validation.
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, [field]: "  ana@example.pt " }, field)).toHaveLength(0);
+    });
+
+    it.each([null, ""])("email may be cleared with %j", async (value) => {
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, email: value }, "email")).toHaveLength(0);
+      expect(await fieldErrors(PatchMemberDto, { guardianEmail: value }, "guardianEmail")).toHaveLength(0);
+    });
   });
 });
