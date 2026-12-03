@@ -234,6 +234,20 @@ describe("billing admin HTTP (roles + module gating)", () => {
       expect(body.toString("utf8")).toContain(";");
     });
 
+    it.each([
+      ["overdueOnly=false", "todas"],
+      ["status=all", "todas"],
+      ["overdueOnly=true", "em-atraso"],
+      ["status=PAID", "pagas"],
+    ])("names the file after the filter applied (%s → %s)", async (query, slug) => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/admin/charges/export?format=csv&period=2026-11&${query}`)
+        .buffer(true)
+        .parse(binaryParser);
+      expect(res.status).toBe(200);
+      expect(res.headers["content-disposition"]).toContain(`filename="cobrancas-${slug}-2026-11.csv"`);
+    });
+
     it("PDF download starts with %PDF-", async () => {
       const res = await request(app.getHttpServer())
         .get("/api/admin/charges/export?format=pdf")

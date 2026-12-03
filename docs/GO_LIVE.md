@@ -18,7 +18,7 @@ Copiar de `.env.example` e preencher **no servidor** (nunca commitar `.env`).
 | Groq / LLM (€0 Free Tier) | `LLM_API_KEY`, `LLM_MODEL_ADMIN` (ex. `openai/gpt-oss-120b`), `LLM_MODEL_PUBLIC` (ex. `openai/gpt-oss-20b`), `PUBLIC_CHAT_DAILY_LIMIT` (omissão `300`) |
 | Seed admin | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (≥12), `ADMIN_NAME` |
 
-Opcional: `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`.
+Opcional: `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`, `DEEPL_API_KEY` (tradução EN/ES/FR do site público; sem chave o site fica em português).
 
 ## 2. Deploy Docker / Coolify na VPS
 
@@ -47,6 +47,13 @@ pnpm db:promote-super-admin
 2. **Cloudflare R2 — media pública:** domínio custom no bucket público (ou URL `pub-….r2.dev`). CORS com a origem HTTPS do site. `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_PUBLIC_URL` **sem** `/bucket` no path.
 3. **Cloudflare R2 — backups:** bucket **privado** separado; sem website público.
 4. **Resend:** verificar o domínio e publicar SPF, DKIM e DMARC no DNS. Confirmar envio de teste (inscrição ou lembrete) com `ENROLLMENT_NOTIFY_TO` real.
+
+### Fotografias de atletas (`members/`) — privacidade
+
+As fotografias da ficha de atleta/sócio são carregadas para a pasta `members/` do **mesmo bucket de media público** (`S3_BUCKET`). Hoje a protecção é apenas a chave imprevisível (`members/<UUID>.<ext>`, 122 bits aleatórios): o URL não aparece em nenhuma página ou API pública (só `GET /api/admin/members/:id`, restrito a SUPER_ADMIN/ADMIN), mas **quem tiver o URL consegue abrir a imagem** sem autenticação.
+
+- Não partilhar URLs de fotografias de atletas fora do backoffice.
+- Se o clube precisar de media estritamente privada (por exemplo fotografias de menores), o passo seguinte é migrar `members/` para um bucket **privado** e servir as imagens com **GET pré-assinado de curta duração** (gerado pela API só para SUPER_ADMIN/ADMIN), mantendo o resto da media no bucket público.
 
 ## 4. Backup diário da base e teste de restauro
 
@@ -83,4 +90,5 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC
 - [ ] Backup diário agendado + **um** restauro de teste feito
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
+- [ ] Decisão registada sobre fotografias de atletas no bucket público (ver secção 3)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal

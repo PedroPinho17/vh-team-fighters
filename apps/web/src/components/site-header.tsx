@@ -20,14 +20,30 @@ type Props = {
   locale?: PublicLocale;
 };
 
-function LanguageSwitcher({ locale }: { locale: PublicLocale }) {
+/**
+ * `compact`: desktop header bar (mouse), sized to LANGUAGE_SWITCHER_PX.
+ * `touch`: mobile drawer, every button a full 44x44px target.
+ */
+function LanguageSwitcher({
+  locale,
+  variant = "compact",
+}: {
+  locale: PublicLocale;
+  variant?: "compact" | "touch";
+}) {
   const router = useRouter();
   const copy = t(locale);
+  const touch = variant === "touch";
   return (
     <div
       role="group"
       aria-label={copy.language}
-      className="inline-flex h-11 shrink-0 items-stretch rounded-md border border-line bg-ink/80"
+      className={cn(
+        "shrink-0",
+        touch
+          ? "flex flex-wrap gap-2"
+          : "inline-flex h-11 items-stretch rounded-md border border-line bg-ink/80",
+      )}
     >
       {PUBLIC_LOCALES.map((code) => (
         <button
@@ -35,8 +51,13 @@ function LanguageSwitcher({ locale }: { locale: PublicLocale }) {
           type="button"
           aria-pressed={locale === code}
           className={cn(
-            "inline-flex min-h-11 items-center justify-center px-1.5 text-[11px] font-semibold uppercase tracking-wide",
-            locale === code ? "bg-accent text-white" : "text-cream/70 hover:text-cream",
+            "inline-flex items-center justify-center font-semibold uppercase tracking-wide",
+            touch
+              ? "h-11 min-w-11 rounded-md border border-line px-3 text-sm"
+              : "min-h-11 px-1.5 text-[11px]",
+            locale === code
+              ? "border-accent bg-accent text-white"
+              : "text-cream/70 hover:text-cream",
           )}
           onClick={() => {
             if (locale === code) return;
@@ -141,7 +162,10 @@ export function SiteHeader({
           ))}
         </nav>
         <div className="flex shrink-0 items-center gap-1">
-          <LanguageSwitcher locale={locale} />
+          {/* Desktop only (same breakpoint as the nav); on mobile it lives in the drawer. */}
+          <div className={layout.nav}>
+            <LanguageSwitcher locale={locale} />
+          </div>
           <button
           type="button"
           className={cn(
@@ -167,7 +191,7 @@ export function SiteHeader({
         >
           <nav className="mx-auto flex max-w-7xl flex-col px-5 py-4" aria-label={copy.mobileMenu}>
             <div className="border-b border-line py-3">
-              <LanguageSwitcher locale={locale} />
+              <LanguageSwitcher locale={locale} variant="touch" />
             </div>
             {links.map((link) => (
               <Link

@@ -396,7 +396,9 @@ export class ChargesService {
       filename: chargesExportFilename({
         format,
         period: filters.period,
-        status: requestedAll ? "all" : effective.status,
+        // No status filter in effect (status=all, or overdueOnly=false with no status):
+        // the file holds every status, so it is named «todas».
+        status: requestedAll || !effective.status ? "all" : effective.status,
         overdueOnly: parseBool(effective.overdueOnly) === true,
         today,
       }),

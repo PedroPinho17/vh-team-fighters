@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
-import { DataSource, In, Repository } from "typeorm";
+import { DataSource, EntityManager, In, Repository } from "typeorm";
 import {
   AuditLog,
   Charge,
@@ -274,6 +274,9 @@ export class MembersService {
     ]);
     return {
       ...item,
+      // Detail-only fields (stripped from list rows by toListItem).
+      address: member.address ?? null,
+      citizenCardNumber: member.citizenCardNumber ?? null,
       recentCharges,
       recentPayments,
     };
@@ -394,9 +397,12 @@ export class MembersService {
       joinedAt: data.joinedAt ?? todayUtcDateString(),
       enrollmentId: null,
     });
-    const saved = await this.saveMember(entity);
-    if (modalityIds) await this.syncModalities(saved.id, modalityIds);
-    return saved;
+    // Member row and modality enrolments commit together, or not at all.
+    return this.dataSource.transaction(async (manager) => {
+      const saved = await this.saveMember(entity, manager);
+      if (modalityIds) await this.syncModalities(saved.id, modalityIds, manager);
+      return saved;
+    });
   }
 
   async patch(id: string, dto: PatchMemberDto, actor: MemberActor = {}) {
@@ -456,10 +462,13 @@ export class MembersService {
     // Drop relation objects that could override the foreign keys on save.
     delete existing.trainingPlan;
     delete existing.membershipPlan;
-    const saved = await this.saveMember(existing);
-    const modalitiesChanged = modalityIds
-      ? await this.syncModalities(id, modalityIds)
-      : false;
+    const { saved, modalitiesChanged } = await this.dataSource.transaction(async (manager) => {
+      const row = await this.saveMember(existing, manager);
+      const changed = modalityIds
+        ? await this.syncModalities(id, modalityIds, manager)
+        : false;
+      return { saved: row, modalitiesChanged: changed };
+    });
     await this.recordMemberUpdate(id, before, existing, actor, modalitiesChanged);
     return saved;
   }
@@ -748,9 +757,10 @@ export class MembersService {
     await assertKindModule(this.modules, kind);
   }
 
-  private async saveMember(entity: Member) {
+  private async saveMember(entity: Member, manager?: EntityManager) {
+    const repo = manager ? manager.withRepository(this.members) : this.members;
     try {
-      return await this.members.save(entity);
+      return await repo.save(entity);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(this.conflictMessage(error, DUPLICATE_MEMBER_NUMBER));
@@ -980,9 +990,14 @@ export class MembersService {
   }
 
   /** Returns whether the active enrolment set changed. Never logs card numbers. */
-  private async syncModalities(memberId: string, modalityIds: string[]): Promise<boolean> {
+  private async syncModalities(
+    memberId: string,
+    modalityIds: string[],
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const repo = manager ? manager.withRepository(this.memberModalities) : this.memberModalities;
     const unique = await this.assertModalities(modalityIds);
-    const existing = await this.memberModalities.find({ where: { memberId } });
+    const existing = await repo.find({ where: { memberId } });
     const activeBefore = existing
       .filter((row) => !row.endedAt)
       .map((row) => row.modalityId)
@@ -1002,10 +1017,10 @@ export class MembersService {
       }
     }
     const inserts = [...wanted].map((modalityId) =>
-      this.memberModalities.create({ memberId, modalityId, startedAt: now, endedAt: null }),
+      repo.create({ memberId, modalityId, startedAt: now, endedAt: null }),
     );
     if (existing.length || inserts.length) {
-      await this.memberModalities.save([...existing, ...inserts]);
+      await repo.save([...existing, ...inserts]);
     }
     const activeAfter = unique.slice().sort().join(",");
     return activeBefore !== activeAfter;
@@ -1073,10 +1088,16 @@ export class MembersService {
     return new Map(raw.map((r) => [r.memberId, Number(r.count)]));
   }
 
+  /**
+   * List row. The Cartão de Cidadão number and the address are dropped here so bulk
+   * list payloads never carry them; only GET /members/:id adds them back.
+   */
   private toListItem(member: Member, planMap: Map<string, Plan>, overdueCount: number) {
     const rest: Partial<Member> = { ...member };
     delete rest.trainingPlan;
     delete rest.membershipPlan;
+    delete rest.citizenCardNumber;
+    delete rest.address;
     return {
       ...rest,
       trainingPlan: planSummary(member.trainingPlanId ? planMap.get(member.trainingPlanId) : null),

@@ -70,6 +70,8 @@ describe("MembersService", () => {
     create: vi.fn((_entity: unknown, x: unknown) => x),
     save: vi.fn(async (x: object) => ({ id: "m-conv", ...x })),
     update: vi.fn(),
+    // Binds the injected repositories to the transaction (identity in unit tests).
+    withRepository: vi.fn((repo: unknown) => repo),
     getRepository: vi.fn((entity: unknown) =>
       entity === Member ? txMembers : entity === Charge ? txCharges : entity === Payment ? txPayments : undefined,
     ),
@@ -583,6 +585,75 @@ describe("MembersService", () => {
   });
 
   describe("modalities and citizen card", () => {
+    it("list rows never carry the citizen card number or the address", async () => {
+      const row = {
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        trainingPlanId: null,
+        membershipPlanId: null,
+        address: "Rua A, 1",
+        citizenCardNumber: "12345678",
+      };
+      members.createQueryBuilder.mockReturnValue(mockQb({ getManyAndCount: [[row], 1] }));
+      plans.find.mockResolvedValue([]);
+      charges.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+      const res = await service.list({ type: "athlete" });
+      expect(res.items[0]).toMatchObject({ id: "m1", fullName: "Ana" });
+      expect(res.items[0]).not.toHaveProperty("citizenCardNumber");
+      expect(res.items[0]).not.toHaveProperty("address");
+      expect(JSON.stringify(res)).not.toContain("12345678");
+      expect(JSON.stringify(res)).not.toContain("Rua A");
+    });
+
+    it("the single-member detail still returns them", async () => {
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        status: MemberStatus.ACTIVE,
+        trainingPlanId: null,
+        membershipPlanId: null,
+        address: "Rua A, 1",
+        citizenCardNumber: "12345678",
+      });
+      plans.find.mockResolvedValue([]);
+      charges.find.mockResolvedValue([]);
+      charges.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getMany: [] }));
+      const detail = await service.get("m1");
+      expect(detail).toMatchObject({ address: "Rua A, 1", citizenCardNumber: "12345678" });
+    });
+
+    it("create saves the member and its modalities in one transaction", async () => {
+      modalitiesRepo.find.mockResolvedValue([{ id: "mod-b" }]);
+      memberModalities.save.mockRejectedValueOnce(new Error("insert failed"));
+      await expect(
+        service.create({ fullName: "Ana", isAthlete: true, trainingPlanId: "plan-t", modalityIds: ["mod-b"] }),
+      ).rejects.toThrow("insert failed");
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(txManager.withRepository).toHaveBeenCalledWith(members);
+      expect(txManager.withRepository).toHaveBeenCalledWith(memberModalities);
+    });
+
+    it("patch saves the member and its modalities in one transaction", async () => {
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        status: MemberStatus.ACTIVE,
+        trainingPlanId: "plan-t",
+        membershipPlanId: null,
+      });
+      modalitiesRepo.find.mockResolvedValue([{ id: "mod-b" }]);
+      await service.patch("m1", { modalityIds: ["mod-b"] }, { id: "u1", role: "ADMIN" });
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(txManager.withRepository).toHaveBeenCalledWith(memberModalities);
+    });
+
     it("stores optional ficha fields and enrols several modalities", async () => {
       modalitiesRepo.find.mockResolvedValue([{ id: "mod-b" }, { id: "mod-k" }]);
       const saved = await service.create({

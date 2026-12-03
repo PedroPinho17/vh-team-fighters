@@ -6,11 +6,18 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { Modality } from "@vh/database";
+import { MemberModality, Modality, TrainingSlot } from "@vh/database";
 import { stripUndefined } from "../common/strip-undefined";
-import { isUniqueViolation } from "../common/db-errors";
+import { isForeignKeyViolation, isUniqueViolation } from "../common/db-errors";
+import { RedisService } from "../redis/redis.service";
 import { SiteContentService } from "../site-content/site-content.service";
 import { UpsertModalityDto } from "./modalities.dto";
+
+export const MODALITY_IN_USE =
+  "Não é possível eliminar uma modalidade com atletas associados. Despublica-a em vez de eliminar.";
+
+/** Same key ScheduleService caches the public timetable under. */
+const SCHEDULE_CACHE_KEY = "public:schedule";
 
 @Injectable()
 export class ModalitiesService {
@@ -18,6 +25,11 @@ export class ModalitiesService {
     @InjectRepository(Modality)
     private readonly modalities: Repository<Modality>,
     @Inject(SiteContentService) private readonly siteContent: SiteContentService,
+    @InjectRepository(MemberModality)
+    private readonly memberModalities: Repository<MemberModality>,
+    @InjectRepository(TrainingSlot)
+    private readonly slots: Repository<TrainingSlot>,
+    @Inject(RedisService) private readonly redis: RedisService,
   ) {}
 
   listAdmin() {
@@ -40,10 +52,12 @@ export class ModalitiesService {
   async update(id: string, dto: UpsertModalityDto) {
     const existing = await this.modalities.findOneBy({ id });
     if (!existing) throw new NotFoundException("Modalidade não encontrada");
+    const previousName = existing.name;
     try {
       const saved = await this.modalities.save(
         Object.assign(existing, stripUndefined(dto)),
       );
+      if (saved.name !== previousName) await this.syncSlotNames(saved.id, saved.name);
       await this.siteContent.invalidatePublic();
       return saved;
     } catch (error) {
@@ -57,8 +71,25 @@ export class ModalitiesService {
   async remove(id: string) {
     const existing = await this.modalities.findOneBy({ id });
     if (!existing) throw new NotFoundException("Modalidade não encontrada");
-    await this.modalities.remove(existing);
+    // MemberModality keeps ended enrolments too (history), and its FK is RESTRICT.
+    const linked = await this.memberModalities.count({ where: { modalityId: id } });
+    if (linked > 0) throw new ConflictException(MODALITY_IN_USE);
+    try {
+      await this.modalities.remove(existing);
+    } catch (error) {
+      // A link created between the count and the delete.
+      if (isForeignKeyViolation(error)) throw new ConflictException(MODALITY_IN_USE);
+      throw error;
+    }
     await this.siteContent.invalidatePublic();
     return { ok: true };
+  }
+
+  /** Keeps the legacy TrainingSlot.modality text equal to the catalogue name. */
+  private async syncSlotNames(modalityId: string, name: string) {
+    const result = await this.slots.update({ modalityId }, { modality: name });
+    if (result.affected) {
+      await this.redis.del(SCHEDULE_CACHE_KEY).catch(() => undefined);
+    }
   }
 }

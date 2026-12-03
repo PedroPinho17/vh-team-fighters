@@ -1,6 +1,9 @@
 /**
  * Human-readable fields translated on public CMS responses.
  * Slugs, URLs, emails, phones, prices, dates and ids are never in these lists.
+ * Proper names (club, people, sponsors) are never translated either: DeepL would
+ * otherwise turn "VH Team Fighters" or a fighter's name into ordinary words.
+ * A "parent.field" entry only matches `field` inside the `parent` object or array.
  * Pages, modalities and FAQ are served together by GET /api/public/site-content.
  */
 export const HOME_TEXT_FIELDS = [
@@ -12,7 +15,6 @@ export const HOME_TEXT_FIELDS = [
 ] as const;
 
 export const SITE_TEXT_FIELDS = [
-  "clubName",
   "footerSlogan",
   "defaultSeoTitle",
   "defaultSeoDescription",
@@ -22,7 +24,7 @@ export const SITE_TEXT_FIELDS = [
   "bodyMarkdown",
   "seoTitle",
   "seoDescription",
-  "name",
+  "modalities.name",
   "shortDescription",
   "description",
   "question",
@@ -32,21 +34,18 @@ export const SITE_TEXT_FIELDS = [
 
 export const SCHEDULE_TEXT_FIELDS = ["modality", "level", "note"] as const;
 
-export const PEOPLE_TEXT_FIELDS = ["name", "bio", "titles"] as const;
+export const PEOPLE_TEXT_FIELDS = ["bio", "titles"] as const;
 
-export const EVENT_TEXT_FIELDS = ["title", "location", "description", "opponent", "result"] as const;
+export const EVENT_TEXT_FIELDS = ["title", "location", "description", "result"] as const;
 
 export const POST_TEXT_FIELDS = ["title", "excerpt", "body"] as const;
 
 export const ASSOCIACAO_TEXT_FIELDS = [
   "hours",
-  "clubName",
   "title",
   "eventTimeLabel",
   "description",
 ] as const;
-
-export const SPONSOR_TEXT_FIELDS = ["name"] as const;
 
 export const PLAN_TEXT_FIELDS = ["name", "description"] as const;
 
@@ -64,7 +63,6 @@ export function publicTextFields(path: string): readonly string[] | null {
     return POST_TEXT_FIELDS;
   }
   if (pathname === "/api/public/associacao") return ASSOCIACAO_TEXT_FIELDS;
-  if (pathname === "/api/public/sponsors") return SPONSOR_TEXT_FIELDS;
   if (pathname === "/api/public/plans") return PLAN_TEXT_FIELDS;
   return null;
 }

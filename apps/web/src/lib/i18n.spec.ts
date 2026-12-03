@@ -10,7 +10,14 @@ import {
   readLocaleFromCookieHeader,
 } from "./locale";
 import { DEFAULT_NAV_LINKS } from "./site-content";
-import { LANGUAGE_SWITCHER_PX, desktopNavBreakpoint, estimateNavWidth, mobileHeaderFits } from "./nav-layout";
+import {
+  LANGUAGE_SWITCHER_PX,
+  LANGUAGE_TOUCH_PX,
+  desktopNavBreakpoint,
+  drawerLanguageRowPx,
+  estimateNavWidth,
+  mobileHeaderFits,
+} from "./nav-layout";
 
 describe("public dictionary", () => {
   it("has a non-empty string in pt, en, es and fr for every UI phrase", () => {
@@ -88,5 +95,15 @@ describe("header language switcher", () => {
       }
     }
     expect(mobileHeaderFits(375)).toBe(true);
+  });
+
+  it("gives the drawer language buttons full 44px touch targets that fit 375px", () => {
+    const header = readFileSync(path.resolve(__dirname, "../components/site-header.tsx"), "utf8");
+    expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
+    expect(header).toMatch(/h-11 min-w-11/);
+    expect(header).toContain('<LanguageSwitcher locale={locale} variant="touch" />');
+    // The compact switcher in the bar follows the desktop-nav breakpoint only.
+    expect(header).toMatch(/<div className=\{layout\.nav\}>\s*<LanguageSwitcher locale=\{locale\} \/>/);
+    expect(drawerLanguageRowPx()).toBeLessThanOrEqual(375 - 40);
   });
 });

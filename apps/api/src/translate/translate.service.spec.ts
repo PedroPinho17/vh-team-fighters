@@ -8,7 +8,11 @@ import { RolesGuard } from "../auth/roles.guard";
 import { parsePublicLocale } from "./public-locale";
 import { publicTextFields } from "./public-text-fields";
 import { DEEPL_FAILED, DEEPL_NOT_CONFIGURED, TranslateService } from "./translate.service";
-import { TranslateController } from "./translate.controller";
+import {
+  ADMIN_TRANSLATE_LIMIT,
+  ADMIN_TRANSLATE_RATE_LIMITED,
+  TranslateController,
+} from "./translate.controller";
 
 const { translateText } = vi.hoisted(() => ({ translateText: vi.fn() }));
 
@@ -42,14 +46,14 @@ describe("public ?lang= routes", () => {
   it("selects text fields for CMS endpoints and ignores contact data", () => {
     expect(publicTextFields("/api/public/home")).toContain("heroTitle");
     expect(publicTextFields("/api/public/site-content")).toEqual(
-      expect.arrayContaining(["title", "question", "name", "bodyMarkdown"]),
+      expect.arrayContaining(["title", "question", "modalities.name", "bodyMarkdown"]),
     );
     expect(publicTextFields("/api/public/schedule")).toContain("modality");
     expect(publicTextFields("/api/public/people")).toContain("bio");
     expect(publicTextFields("/api/public/events/evt-1")).toContain("title");
     expect(publicTextFields("/api/public/posts/treino")).toContain("body");
     expect(publicTextFields("/api/public/associacao")).toContain("description");
-    expect(publicTextFields("/api/public/sponsors")).toEqual(["name"]);
+    expect(publicTextFields("/api/public/sponsors")).toBeNull();
     expect(publicTextFields("/api/public/plans")).toContain("description");
     expect(publicTextFields("/api/public/contact")).toBeNull();
     expect(publicTextFields("/api/public/modules")).toBeNull();
@@ -156,6 +160,18 @@ describe("TranslateService", () => {
     });
   });
 
+  it("admin previews call DeepL but never write TranslationCache", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockResolvedValue([{ text: "Free trial class" }]);
+    await expect(service.translateForAdmin(["Aula experimental grátis"], "en")).resolves.toEqual([
+      "Free trial class",
+    ]);
+    expect(translateText).toHaveBeenCalledTimes(1);
+    expect(cache.createQueryBuilder).not.toHaveBeenCalled();
+    expect(saved.execute).not.toHaveBeenCalled();
+  });
+
   it("refuses the admin endpoint when DeepL is not configured", async () => {
     service.onModuleInit();
     await expect(service.translateForAdmin(["Boxe"], "en")).rejects.toBeInstanceOf(
@@ -169,6 +185,86 @@ describe("TranslateService", () => {
     service.onModuleInit();
     translateText.mockRejectedValue(new Error("timeout"));
     await expect(service.translateForAdmin(["Boxe"], "fr")).rejects.toThrow(DEEPL_FAILED);
+  });
+});
+
+describe("proper names are never sent to DeepL", () => {
+  it("keeps club, people, sponsor and opponent names in the original", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    const repo = {
+      find: vi.fn().mockResolvedValue([]),
+      createQueryBuilder: vi.fn(() => insertQb()),
+    };
+    const svc = new TranslateService(repo as never);
+    svc.onModuleInit();
+    translateText.mockReset();
+    translateText.mockImplementation(async (chunk: string[]) =>
+      chunk.map((text) => ({ text: `EN ${text}` })),
+    );
+
+    const fields = (path: string) => publicTextFields(path) ?? [];
+    const site = await svc.localize(
+      {
+        settings: { clubName: "VH Team Fighters", footerSlogan: "Treina connosco" },
+        pages: { home: { title: "Início" } },
+        modalities: [{ name: "Boxe", shortDescription: "Boxe olímpico" }],
+        faq: [],
+      },
+      "en",
+      fields("/api/public/site-content"),
+    );
+    const people = await svc.localize(
+      [{ name: "Rosa Branco", bio: "Campeã nacional", titles: ["Campeã"] }],
+      "en",
+      fields("/api/public/people"),
+    );
+    const sponsorsFields = publicTextFields("/api/public/sponsors");
+    const events = await svc.localize(
+      [{ title: "Gala", opponent: "Mário Leão", result: "Vitória" }],
+      "en",
+      fields("/api/public/events"),
+    );
+    const assoc = await svc.localize(
+      { clubName: "VH Team Fighters", title: "Associação" },
+      "en",
+      fields("/api/public/associacao"),
+    );
+
+    const sent = translateText.mock.calls.flatMap((call) => call[0] as string[]);
+    for (const name of ["VH Team Fighters", "Rosa Branco", "Mário Leão"]) {
+      expect(sent).not.toContain(name);
+    }
+    expect(sponsorsFields).toBeNull();
+    expect(site).toMatchObject({
+      settings: { clubName: "VH Team Fighters", footerSlogan: "EN Treina connosco" },
+      modalities: [{ name: "EN Boxe" }],
+    });
+    expect(people[0]).toMatchObject({ name: "Rosa Branco", bio: "EN Campeã nacional" });
+    expect(events[0]).toMatchObject({ opponent: "Mário Leão", title: "EN Gala" });
+    expect(assoc).toMatchObject({ clubName: "VH Team Fighters", title: "EN Associação" });
+    delete process.env.DEEPL_API_KEY;
+  });
+});
+
+describe("POST /api/admin/translate rate limit", () => {
+  it("allows the per-user preview budget, then answers 429", async () => {
+    const translate = { translateForAdmin: vi.fn(async (texts: string[]) => texts) };
+    // No Redis client: the limiter uses its in-memory window.
+    const controller = new TranslateController(translate as never, { client: null } as never);
+    controller.onModuleInit();
+    const dto = { texts: ["Boxe"], targetLocale: "en" as const };
+    const editor = { id: "editor-1", role: "EDITOR" } as never;
+    for (let i = 0; i < ADMIN_TRANSLATE_LIMIT; i += 1) {
+      await expect(controller.preview(dto, editor)).resolves.toEqual({ texts: ["Boxe"] });
+    }
+    const error = await controller.preview(dto, editor).catch((e: unknown) => e);
+    expect((error as { getStatus: () => number }).getStatus()).toBe(429);
+    expect((error as Error).message).toBe(ADMIN_TRANSLATE_RATE_LIMITED);
+    expect(translate.translateForAdmin).toHaveBeenCalledTimes(ADMIN_TRANSLATE_LIMIT);
+    // Another user has their own budget.
+    await expect(controller.preview(dto, { id: "admin-2", role: "ADMIN" } as never)).resolves.toEqual({
+      texts: ["Boxe"],
+    });
   });
 });
 

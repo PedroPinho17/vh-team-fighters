@@ -1,20 +1,24 @@
-import { appendPublicLang, readLocaleFromCookieHeader, type PublicLocale } from "@/lib/locale";
+import {
+  LOCALE_COOKIE,
+  appendPublicLang,
+  parseLocale,
+  readLocaleFromCookieHeader,
+  type PublicLocale,
+} from "@/lib/locale";
 
-type LocaleReader = () => Promise<PublicLocale> | PublicLocale;
-
-let serverLocaleReader: LocaleReader | null = null;
-
-/** Registered from instrumentation.ts so client bundles never import next/headers. */
-export function registerServerLocaleReader(reader: LocaleReader) {
-  serverLocaleReader = reader;
-}
-
-async function requestLocale(): Promise<PublicLocale> {
+/**
+ * Locale of the current request. Server: the `vh_locale` cookie read with next/headers
+ * (imported lazily, so client bundles that share this module never load it). Browser:
+ * document.cookie. Anything unreadable falls back to Portuguese.
+ */
+export async function requestLocale(): Promise<PublicLocale> {
   if (typeof window !== "undefined") return readLocaleFromCookieHeader(document.cookie);
-  if (!serverLocaleReader) return "pt";
   try {
-    return await serverLocaleReader();
+    const { cookies } = await import("next/headers");
+    const jar = await cookies();
+    return parseLocale(jar.get(LOCALE_COOKIE)?.value);
   } catch {
+    // Outside a request scope (build, sitemap, scripts): default language.
     return "pt";
   }
 }

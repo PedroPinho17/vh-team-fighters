@@ -50,7 +50,17 @@ export type AssistantModuleFlags = {
   payments: boolean;
   membership: boolean;
   enrollments: boolean;
+  /** `sponsors` ModuleFlag. Off: no sponsor tool is offered or executed. */
+  sponsors: boolean;
 };
+
+/** Tools that only exist while the `sponsors` module is on. */
+export const SPONSOR_TOOL_NAMES = ["listSponsorsSummary", "listPublicSponsors"] as const;
+
+export function isToolEnabledByModules(name: string, flags: AssistantModuleFlags): boolean {
+  if ((SPONSOR_TOOL_NAMES as readonly string[]).includes(name)) return flags.sponsors;
+  return true;
+}
 
 function kindProperty(kinds: Array<"TRAINING" | "MEMBERSHIP">) {
   return {
@@ -68,7 +78,7 @@ export function buildAssistantTools(
 ): LlmToolDefinition[] {
   const scope = assistantRoleScope(role);
   if (scope === "none") return [];
-  if (scope === "editor") return editorTools();
+  if (scope === "editor") return editorTools(flags);
   const kinds: Array<"TRAINING" | "MEMBERSHIP"> = [];
   if (flags.payments) kinds.push("TRAINING");
   if (flags.membership) kinds.push("MEMBERSHIP");
@@ -216,8 +226,9 @@ export function buildAssistantTools(
     });
   }
 
+  tools.push(...editorTools(flags).filter((tool) => tool.function.name !== "listPublicSponsors"));
+  if (!flags.sponsors) return tools;
   tools.push(
-    ...editorTools().filter((tool) => tool.function.name !== "listPublicSponsors"),
     {
       type: "function",
       function: {
@@ -232,7 +243,11 @@ export function buildAssistantTools(
   return tools;
 }
 
-function editorTools(): LlmToolDefinition[] {
+function editorTools(flags: AssistantModuleFlags): LlmToolDefinition[] {
+  return editorToolDefinitions().filter((tool) => isToolEnabledByModules(tool.function.name, flags));
+}
+
+function editorToolDefinitions(): LlmToolDefinition[] {
   return [
     {
       type: "function",
@@ -277,4 +292,5 @@ export const ASSISTANT_TOOLS = buildAssistantTools({
   payments: true,
   membership: true,
   enrollments: true,
+  sponsors: true,
 });

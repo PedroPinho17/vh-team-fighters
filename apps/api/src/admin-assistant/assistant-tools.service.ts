@@ -39,6 +39,7 @@ import {
   buildAssistantTools,
   isAssistantToolName,
   isToolAllowedForRole,
+  isToolEnabledByModules,
   type AssistantModuleFlags,
   type AssistantToolName,
 } from "./assistant-tool-defs";
@@ -57,6 +58,8 @@ import {
   parsePaymentListFilter,
 } from "../members/period-payment";
 import type { LlmToolDefinition } from "../llm/llm.types";
+
+export const SPONSORS_MODULE_OFF = "O módulo de patrocinadores está desactivado.";
 
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 
@@ -80,12 +83,13 @@ export class AssistantToolsService {
   ) {}
 
   async moduleFlags(): Promise<AssistantModuleFlags> {
-    const [payments, membership, enrollments] = await Promise.all([
+    const [payments, membership, enrollments, sponsors] = await Promise.all([
       this.modules.isEnabled("payments"),
       this.modules.isEnabled("membership"),
       this.modules.isEnabled("enrollments"),
+      this.modules.isEnabled("sponsors"),
     ]);
-    return { payments, membership, enrollments };
+    return { payments, membership, enrollments, sponsors };
   }
 
   async enabledPlanKinds(): Promise<PlanKind[]> {
@@ -109,6 +113,11 @@ export class AssistantToolsService {
       throw new ForbiddenException(EDITOR_FINANCIAL_DENIAL);
     }
     const flags = await this.moduleFlags();
+    // Same rule as the tool list: a tool whose module is off is never executed,
+    // even if the model names it anyway.
+    if (!isToolEnabledByModules(name, flags)) {
+      throw new ForbiddenException(SPONSORS_MODULE_OFF);
+    }
     const enabled = enabledKinds({ payments: flags.payments, membership: flags.membership });
     const result = await this.dispatch(name, args, enabled, flags);
     assertNoPii(result.forLlm, name);

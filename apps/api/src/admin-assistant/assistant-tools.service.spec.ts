@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ForbiddenException } from "@nestjs/common";
 import { PlanKind, UserRole } from "@vh/database";
-import { AssistantToolsService } from "./assistant-tools.service";
+import { AssistantToolsService, SPONSORS_MODULE_OFF } from "./assistant-tools.service";
 import { buildAssistantTools, EDITOR_TOOL_NAMES, FINANCIAL_TOOL_NAMES } from "./assistant-tool-defs";
 import { collectForbiddenPiiKeys } from "./pii";
 import { TOOL_ROW_CAP } from "./assistant.types";
@@ -38,6 +38,7 @@ describe("buildAssistantTools", () => {
       payments: true,
       membership: false,
       enrollments: false,
+      sponsors: true,
     });
     expect(tools.map((t) => t.function.name)).not.toContain("listRecentEnrollments");
     expect(tools.map((t) => t.function.name)).toContain("getPaymentSummary");
@@ -54,6 +55,7 @@ describe("buildAssistantTools", () => {
       payments: true,
       membership: true,
       enrollments: true,
+      sponsors: true,
     });
     expect(tools.map((t) => t.function.name)).toContain("listRecentEnrollments");
     const kindEnum = (
@@ -62,6 +64,25 @@ describe("buildAssistantTools", () => {
       }
     ).properties.kind.enum;
     expect(kindEnum).toEqual(["TRAINING", "MEMBERSHIP"]);
+  });
+});
+
+describe("sponsors module flag", () => {
+  const all = { payments: true, membership: true, enrollments: true, sponsors: true };
+
+  it("offers sponsor tools only while the sponsors module is on", () => {
+    const names = (flags: typeof all, role: string) =>
+      buildAssistantTools(flags, role).map((t) => t.function.name);
+    expect(names(all, UserRole.ADMIN)).toContain("listSponsorsSummary");
+    expect(names(all, UserRole.EDITOR)).toContain("listPublicSponsors");
+    const off = { ...all, sponsors: false };
+    for (const role of [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR]) {
+      expect(names(off, role)).not.toContain("listSponsorsSummary");
+      expect(names(off, role)).not.toContain("listPublicSponsors");
+    }
+    // Other tools are unaffected.
+    expect(names(off, UserRole.ADMIN)).toContain("getPaymentSummary");
+    expect(names(off, UserRole.EDITOR)).toContain("listTrainingSchedule");
   });
 });
 
@@ -92,7 +113,7 @@ describe("AssistantToolsService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     modules.isEnabled.mockImplementation(async (key: string) =>
-      key === "payments" || key === "membership" || key === "enrollments" ? true : false,
+      key === "payments" || key === "membership" || key === "enrollments" || key === "sponsors",
     );
     service = new AssistantToolsService(
       charges as never,
@@ -110,6 +131,17 @@ describe("AssistantToolsService", () => {
       sponsors as never,
       modules as never,
     );
+  });
+
+  it("refuses sponsor tools when the sponsors module is off, even if the model asks", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== "sponsors");
+    await expect(service.execute("listSponsorsSummary", {}, UserRole.ADMIN)).rejects.toThrow(
+      SPONSORS_MODULE_OFF,
+    );
+    await expect(service.execute("listPublicSponsors", {}, UserRole.EDITOR)).rejects.toThrow(
+      SPONSORS_MODULE_OFF,
+    );
+    expect(sponsors.find).not.toHaveBeenCalled();
   });
 
   it("rejects unknown tools", async () => {

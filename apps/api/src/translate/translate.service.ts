@@ -20,6 +20,8 @@ const CHUNK_CHARS = 5000;
 
 /** Identifiers and contact fields that must never be sent to DeepL, even by mistake. */
 const NEVER_TRANSLATE = new Set([
+  "clubName",
+  "fullName",
   "id",
   "slug",
   "href",
@@ -96,7 +98,7 @@ export class TranslateService implements OnModuleInit {
    */
   async translateTexts(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
     try {
-      return await this.doTranslate(texts, targetLocale, false);
+      return await this.doTranslate(texts, targetLocale, false, true);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
       this.logger.warn(
@@ -106,12 +108,15 @@ export class TranslateService implements OnModuleInit {
     }
   }
 
-  /** Admin preview. Missing key is a 503; DeepL failures do not fall back silently. */
+  /**
+   * Admin preview. Missing key is a 503; DeepL failures do not fall back silently.
+   * Ad-hoc preview text is never written to TranslationCache (only public CMS copy is).
+   */
   async translateForAdmin(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
     if (!this.isConfigured()) {
       throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
     }
-    return this.doTranslate(texts, targetLocale, true);
+    return this.doTranslate(texts, targetLocale, true, false);
   }
 
   /** Copy `fields` on a JSON-like value. Portuguese and empty payloads are returned as-is. */
@@ -140,6 +145,7 @@ export class TranslateService implements OnModuleInit {
     texts: string[],
     targetLocale: PublicLocale,
     strict: boolean,
+    persist: boolean,
   ): Promise<string[]> {
     const output = texts.map((text) => (typeof text === "string" ? text : ""));
     if (targetLocale === "pt" || output.length === 0) return output;
@@ -182,7 +188,7 @@ export class TranslateService implements OnModuleInit {
               translatedText: translated,
             });
           }
-          await this.upsert(rows);
+          if (persist) await this.upsert(rows);
         } catch (error) {
           this.logger.warn(
             `DeepL falhou (${error instanceof Error ? error.name : "erro"}).`,
@@ -289,15 +295,17 @@ function collectText(
   fields: Set<string>,
   slots: string[],
   writes: Array<(next: string) => void>,
+  parentKey: string | null = null,
 ) {
   if (Array.isArray(node)) {
-    for (const item of node) collectText(item, fields, slots, writes);
+    for (const item of node) collectText(item, fields, slots, writes, parentKey);
     return;
   }
   if (!node || typeof node !== "object" || node instanceof Date) return;
   for (const [key, value] of Object.entries(node)) {
     if (NEVER_TRANSLATE.has(key)) continue;
-    if (fields.has(key) && typeof value === "string") {
+    const wanted = fields.has(key) || (parentKey != null && fields.has(`${parentKey}.${key}`));
+    if (wanted && typeof value === "string") {
       slots.push(value);
       writes.push((next) => {
         (node as Record<string, unknown>)[key] = next;
@@ -318,6 +326,6 @@ function collectText(
       });
       continue;
     }
-    if (value && typeof value === "object") collectText(value, fields, slots, writes);
+    if (value && typeof value === "object") collectText(value, fields, slots, writes, key);
   }
 }

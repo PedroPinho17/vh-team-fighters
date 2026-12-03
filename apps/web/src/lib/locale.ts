@@ -5,7 +5,12 @@ export const LOCALE_COOKIE = "vh_locale";
 export const LOCALE_MAX_AGE = 60 * 60 * 24 * 365;
 
 export function parseLocale(value: string | null | undefined): PublicLocale {
-  const text = decodeURIComponent(value ?? "").trim().toLowerCase();
+  let text = "";
+  try {
+    text = decodeURIComponent(value ?? "").trim().toLowerCase();
+  } catch {
+    return "pt";
+  }
   if (text === "en" || text === "es" || text === "fr" || text === "pt") return text;
   return "pt";
 }
