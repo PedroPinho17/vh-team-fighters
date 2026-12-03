@@ -2,13 +2,21 @@ import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { EnrollmentsClosed } from "@/components/enrollments-closed";
 import { getPublicModules } from "@/lib/modules";
+import { getSiteContent, pageOf } from "@/lib/site-content";
 import { dayLabels } from "@/lib/utils";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "Contactos",
-  description: "Morada, horários e inscrição na VH Team Fighters em Lobão.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const content = await getSiteContent();
+  const page = pageOf(content, "contactos");
+  return {
+    title: page?.seoTitle ?? page?.title ?? "Contactos",
+    description:
+      page?.seoDescription ??
+      page?.intro ??
+      "Morada, horários e inscrição na VH Team Fighters em Lobão.",
+  };
+}
 
 type OpeningHour = {
   day: string;
@@ -39,10 +47,12 @@ const dayOrder = [
 ];
 
 export default async function ContactosPage() {
-  const [contact, modules] = await Promise.all([
+  const [contact, modules, content] = await Promise.all([
     publicGet<Contact>("/api/public/contact").catch(() => null),
     getPublicModules(),
+    getSiteContent(),
   ]);
+  const page = pageOf(content, "contactos");
   const hours = [...(contact?.openingHours ?? [])].sort(
     (a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day),
   );
@@ -51,8 +61,12 @@ export default async function ContactosPage() {
     <div className="bg-cream pt-10 text-ink md:pt-14">
       <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-20 lg:grid-cols-2">
         <div>
-          <h1 className="font-display text-6xl tracking-wide">Contactos</h1>
-          <p className="mt-4 text-ink/70">Fala connosco ou deixa a tua inscrição para treinar.</p>
+          <h1 className="font-display text-6xl tracking-wide">
+            {page?.title ?? "Contactos"}
+          </h1>
+          <p className="mt-4 text-ink/70">
+            {page?.intro ?? "Fala connosco ou deixa a tua inscrição para treinar."}
+          </p>
           <dl className="mt-10 space-y-4 text-sm">
             {contact?.address && (
               <div>

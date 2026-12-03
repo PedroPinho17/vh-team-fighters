@@ -6,29 +6,30 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
-
-const links = [
-  { href: "/", label: "Início" },
-  { href: "/lutadores", label: "Lutadores" },
-  { href: "/coaches", label: "Coaches" },
-  { href: "/horarios", label: "Horários" },
-  { href: "/eventos", label: "Eventos" },
-  { href: "/noticias", label: "Notícias" },
-  { href: "/galeria", label: "Galeria" },
-  { href: "/contactos", label: "Contactos" },
-];
+import { DEFAULT_NAV_LINKS, type NavLink } from "@/lib/site-content";
 
 type Props = {
   logoUrl?: string | null;
+  clubName?: string | null;
+  navLinks?: NavLink[];
   modules?: PublicModules;
 };
 
-export function SiteHeader({ logoUrl, modules = PUBLIC_MODULE_DEFAULTS }: Props) {
-  const visibleLinks = links.filter((link) => isPathEnabled(link.href, modules));
+export function SiteHeader({
+  logoUrl,
+  clubName,
+  navLinks = DEFAULT_NAV_LINKS,
+  modules = PUBLIC_MODULE_DEFAULTS,
+}: Props) {
+  const brand = clubName?.trim() || "VH Team Fighters";
+  const links = (navLinks?.length ? navLinks : DEFAULT_NAV_LINKS).filter((link) =>
+    isPathEnabled(link.href, modules),
+  );
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState(logoUrl || "/logo.png");
   const onHome = pathname === "/";
+  const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
 
   useEffect(() => {
     setSrc(logoUrl || "/logo.png");
@@ -50,7 +51,7 @@ export function SiteHeader({ logoUrl, modules = PUBLIC_MODULE_DEFAULTS }: Props)
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
-            alt="VH Team Fighters"
+            alt={brand}
             className="h-12 w-12 object-contain"
             onError={() => setSrc("/logo.png")}
           />
@@ -60,11 +61,11 @@ export function SiteHeader({ logoUrl, modules = PUBLIC_MODULE_DEFAULTS }: Props)
               onHome ? "text-cream" : "text-ink",
             )}
           >
-            VH TEAM
+            {brandShort}
           </span>
         </Link>
         <nav className="hidden items-center gap-5 lg:flex" aria-label="Principal">
-          {visibleLinks.map((link) => (
+          {links.map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -103,7 +104,7 @@ export function SiteHeader({ logoUrl, modules = PUBLIC_MODULE_DEFAULTS }: Props)
           )}
         >
           <nav className="flex flex-col gap-3" aria-label="Mobile">
-            {visibleLinks.map((link) => (
+            {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}

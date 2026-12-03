@@ -1,31 +1,94 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
+  Building2,
   CalendarDays,
+  CircleHelp,
   Contact,
+  Dumbbell,
   FileText,
+  Files,
+  Handshake,
   Images,
   Lock,
   Newspaper,
   Users,
   Home,
   Inbox,
+  Settings2,
   SlidersHorizontal,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { isAdminOrAbove, isSuperAdmin, normalizeRole } from "@/lib/roles";
+import {
+  getPublicModules,
+  PUBLIC_MODULE_DEFAULTS,
+  type PublicModules,
+} from "@/lib/modules";
 
 const cards = [
   { href: "/admin/home", label: "Página inicial", desc: "Hero, logo e favicon", icon: Home },
+  {
+    href: "/admin/definicoes",
+    label: "Definições",
+    desc: "Nome, SEO, menu e associação",
+    icon: Settings2,
+  },
+  {
+    href: "/admin/paginas",
+    label: "Páginas",
+    desc: "Textos editoriais do site",
+    icon: Files,
+  },
+  {
+    href: "/admin/modalidades",
+    label: "Modalidades",
+    desc: "Boxe, kickboxing e mais",
+    icon: Dumbbell,
+  },
   { href: "/admin/people", label: "Lutadores / Coaches", desc: "Equipa e bios", icon: Users },
   { href: "/admin/schedule", label: "Horários", desc: "Treinos semanais", icon: CalendarDays },
   { href: "/admin/events", label: "Eventos", desc: "Combates e datas", icon: FileText },
   { href: "/admin/posts", label: "Notícias", desc: "Publicações", icon: Newspaper },
   { href: "/admin/gallery", label: "Galeria", desc: "Fotos", icon: Images },
+  {
+    href: "/admin/faq",
+    label: "FAQ",
+    desc: "Perguntas frequentes",
+    icon: CircleHelp,
+    moduleKey: "faq" as const,
+  },
+  {
+    href: "/admin/associacao",
+    label: "Associação",
+    desc: "Noites, ementas e actividades",
+    icon: Building2,
+    moduleKey: "association" as const,
+  },
+  {
+    href: "/admin/patrocinadores",
+    label: "Patrocinadores",
+    desc: "Parceiros e logótipos",
+    icon: Handshake,
+    moduleKey: "sponsors" as const,
+  },
   { href: "/admin/contact", label: "Contactos", desc: "Morada e redes", icon: Contact },
-  { href: "/admin/enrollments", label: "Inscrições", desc: "Pedidos recebidos", icon: Inbox, adminOnly: true },
-  { href: "/admin/security", label: "Segurança", desc: "Passkeys / WebAuthn", icon: Lock, adminOnly: true },
+  {
+    href: "/admin/enrollments",
+    label: "Inscrições",
+    desc: "Pedidos recebidos",
+    icon: Inbox,
+    adminOnly: true,
+  },
+  {
+    href: "/admin/security",
+    label: "Segurança",
+    desc: "Passkeys / WebAuthn",
+    icon: Lock,
+    adminOnly: true,
+  },
   {
     href: "/admin/modulos",
     label: "Módulos",
@@ -38,9 +101,18 @@ const cards = [
 export default function AdminDashboardPage() {
   const { data: session } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
+  const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
+
+  useEffect(() => {
+    getPublicModules()
+      .then(setModules)
+      .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
+  }, []);
+
   const visible = cards.filter((c) => {
     if (c.superAdminOnly) return isSuperAdmin(role);
     if (c.adminOnly) return isAdminOrAbove(role);
+    if (c.moduleKey && !modules[c.moduleKey]) return false;
     return true;
   });
 

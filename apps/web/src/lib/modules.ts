@@ -1,11 +1,19 @@
 import { publicGet } from "@/lib/api";
 
 /** Module flags the public site reacts to (see ModuleFlag / /admin/modulos). */
-export type PublicModuleKey = "enrollments" | "events" | "news" | "gallery";
+export type PublicModuleKey =
+  | "enrollments"
+  | "events"
+  | "news"
+  | "gallery"
+  | "faq"
+  | "association"
+  | "sponsors";
+
 export type PublicModules = Record<PublicModuleKey, boolean>;
 
 /**
- * Same defaults as the RolesAndModuleFlags migration. Used when the API cannot be
+ * Same defaults as MODULE_FLAG_DEFAULTS in @vh/database. Used when the API cannot be
  * reached, so a transient outage does not hide sections that are switched on.
  */
 export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
@@ -13,6 +21,9 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   events: true,
   news: true,
   gallery: true,
+  faq: false,
+  association: false,
+  sponsors: false,
 };
 
 export async function getPublicModules(): Promise<PublicModules> {
@@ -33,6 +44,8 @@ export const MODULE_PATHS: Record<string, PublicModuleKey> = {
   "/eventos": "events",
   "/noticias": "news",
   "/galeria": "gallery",
+  "/associacao": "association",
+  "/patrocinadores": "sponsors",
 };
 
 export function isPathEnabled(path: string, modules: PublicModules): boolean {

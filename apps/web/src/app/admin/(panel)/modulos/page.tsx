@@ -53,15 +53,15 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
   },
   faq: {
     title: "FAQ",
-    description: "Perguntas frequentes (módulo futuro).",
+    description: "Perguntas frequentes no site e na página inicial.",
   },
   association: {
     title: "Associação",
-    description: "Página institucional da associação (módulo futuro).",
+    description: "Página pública /associacao — noites, ementas e actividades.",
   },
   sponsors: {
     title: "Patrocinadores",
-    description: "Listagem de patrocinadores (módulo futuro).",
+    description: "Logótipos e página /patrocinadores.",
   },
 };
 

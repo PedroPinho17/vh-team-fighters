@@ -1,17 +1,15 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { getPublicModules } from "@/lib/modules";
-import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "Início",
-  description: "Kickboxing com atitude — treinos, lutadores e eventos da VH Team Fighters.",
-  openGraph: {
-    title: "VH Team Fighters",
-    description: "Kickboxing com atitude, disciplina e resultados.",
-  },
-};
+import {
+  getPublicSponsors,
+  getSiteContent,
+  pageOf,
+} from "@/lib/site-content";
+import { FaqAccordion } from "@/components/faq-accordion";
+import { SponsorStrip } from "@/components/sponsor-strip";
 
 type Home = {
   heroTitle: string;
@@ -41,15 +39,38 @@ async function getHome(): Promise<Home | null> {
   }
 }
 
+export async function generateMetadata(): Promise<Metadata> {
+  const content = await getSiteContent();
+  const settings = content.settings;
+  const title = settings?.defaultSeoTitle ?? "Início";
+  const description =
+    settings?.defaultSeoDescription ??
+    "Kickboxing com atitude — treinos, lutadores e eventos da VH Team Fighters.";
+  return {
+    title: title === settings?.clubName ? "Início" : title,
+    description,
+    openGraph: {
+      title: settings?.clubName ?? "VH Team Fighters",
+      description: settings?.footerSlogan ?? description,
+    },
+  };
+}
+
 export default async function HomePage() {
-  const [home, fighters, events, modules] = await Promise.all([
+  const [home, fighters, events, modules, content] = await Promise.all([
     getHome(),
     publicGet<Person[]>("/api/public/people?role=FIGHTER").catch(() => [] as Person[]),
     publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
     getPublicModules(),
+    getSiteContent(),
   ]);
+  const sponsors = modules.sponsors ? await getPublicSponsors() : [];
 
   const heroImage = mediaUrl(home?.heroImageKey) ?? null;
+  const teamPage = pageOf(content, "home.team");
+  const eventsPage = pageOf(content, "home.events");
+  const modalities = content.modalities;
+  const faq = modules.faq ? content.faq : [];
 
   return (
     <>
@@ -68,10 +89,12 @@ export default async function HomePage() {
         <div className="animate-glow absolute -right-20 top-24 h-72 w-72 rounded-full bg-accent/25 blur-3xl" />
         <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-5 pb-20 pt-32">
           <h1 className="animate-rise font-display text-6xl leading-none tracking-wide text-cream md:text-8xl lg:text-9xl">
-            {home?.heroTitle ?? "VH Team Fighters"}
+            {home?.heroTitle ?? content.settings?.clubName ?? "VH Team Fighters"}
           </h1>
           <p className="animate-rise-delay mt-4 max-w-xl text-lg text-cream/80 md:text-xl">
-            {home?.heroSubtitle ?? "Kickboxing com atitude, disciplina e resultados"}
+            {home?.heroSubtitle ??
+              content.settings?.footerSlogan ??
+              "Kickboxing com atitude, disciplina e resultados"}
           </p>
           <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
             <Link
@@ -94,18 +117,56 @@ export default async function HomePage() {
 
       <section className="bg-cream text-ink">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-2 md:items-center">
-          <h2 className="font-display text-5xl tracking-wide md:text-6xl">A equipa</h2>
+          <h2 className="font-display text-5xl tracking-wide md:text-6xl">
+            {teamPage?.title ?? "A equipa"}
+          </h2>
           <p className="text-lg leading-relaxed text-ink/75">
-            {home?.bodyText ??
+            {home?.bodyText ||
               "Treina com uma equipa focada em técnica, condição física e mentalidade de combate."}
           </p>
         </div>
       </section>
 
+      {modalities.length > 0 && (
+        <section className="bg-cream text-ink">
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <h2 className="font-display text-5xl tracking-wide">Modalidades</h2>
+            <div className="mt-10 grid gap-6 sm:grid-cols-2">
+              {modalities.map((m) => {
+                const image = mediaUrl(m.imageUrl);
+                return (
+                  <article
+                    key={m.id}
+                    className="overflow-hidden border border-ink/10 bg-white"
+                  >
+                    {image && (
+                      <div
+                        className="h-40 bg-cover bg-center"
+                        style={{ backgroundImage: `url(${image})` }}
+                        role="img"
+                        aria-label={m.name}
+                      />
+                    )}
+                    <div className="p-5">
+                      <h3 className="font-display text-3xl">{m.name}</h3>
+                      <p className="mt-3 text-sm leading-relaxed text-ink/65">
+                        {m.shortDescription || m.description}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="bg-panel">
         <div className="mx-auto max-w-6xl px-5 py-20">
           <div className="mb-10 flex items-end justify-between gap-4">
-            <h2 className="font-display text-5xl tracking-wide text-cream">Lutadores</h2>
+            <h2 className="font-display text-5xl tracking-wide text-cream">
+              {teamPage?.intro?.trim() || "Lutadores"}
+            </h2>
             <Link href="/lutadores" className="text-sm uppercase tracking-widest text-accent">
               Ver todos
             </Link>
@@ -135,34 +196,57 @@ export default async function HomePage() {
               })}
             </div>
           ) : (
-            <p className="text-cream/60">Em breve: conhece os atletas da equipa.</p>
+            <p className="text-cream/60">
+              {teamPage?.bodyMarkdown?.trim() || "Em breve: conhece os atletas da equipa."}
+            </p>
           )}
         </div>
       </section>
 
       {modules.events && (
-      <section className="bg-ink">
-        <div className="mx-auto max-w-6xl px-5 py-20">
-          <h2 className="font-display text-5xl tracking-wide text-cream">Próximos eventos</h2>
-          <div className="mt-8 space-y-4">
-            {events.slice(0, 3).map((e) => (
-              <Link
-                key={e.id}
-                href={`/eventos/${e.id}`}
-                className="flex flex-col justify-between gap-2 border-b border-white/10 py-4 transition hover:border-accent md:flex-row md:items-center"
-              >
-                <span className="font-display text-2xl text-cream">{e.title}</span>
-                <span className="text-sm text-cream/60">
-                  {new Date(e.date).toLocaleDateString("pt-PT")}
-                  {e.location ? ` · ${e.location}` : ""}
-                </span>
-              </Link>
-            ))}
-            {!events.length && <p className="text-cream/60">Sem eventos publicados de momento.</p>}
+        <section className="bg-ink">
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <h2 className="font-display text-5xl tracking-wide text-cream">
+              {eventsPage?.title ?? "Próximos eventos"}
+            </h2>
+            <div className="mt-8 space-y-4">
+              {events.slice(0, 3).map((e) => (
+                <Link
+                  key={e.id}
+                  href={`/eventos/${e.id}`}
+                  className="flex flex-col justify-between gap-2 border-b border-white/10 py-4 transition hover:border-accent md:flex-row md:items-center"
+                >
+                  <span className="font-display text-2xl text-cream">{e.title}</span>
+                  <span className="text-sm text-cream/60">
+                    {new Date(e.date).toLocaleDateString("pt-PT")}
+                    {e.location ? ` · ${e.location}` : ""}
+                  </span>
+                </Link>
+              ))}
+              {!events.length && (
+                <p className="text-cream/60">
+                  {eventsPage?.bodyMarkdown?.trim() ||
+                    "Sem eventos publicados de momento."}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
       )}
+
+      {faq.length > 0 && (
+        <section className="bg-cream text-ink">
+          <div className="mx-auto max-w-3xl px-5 py-20">
+            <h2 className="font-display text-5xl tracking-wide">Perguntas frequentes</h2>
+            <p className="mt-3 text-ink/60">Respostas rápidas sobre treinos e inscrição.</p>
+            <div className="mt-8">
+              <FaqAccordion items={faq} tone="light" />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {modules.sponsors && <SponsorStrip sponsors={sponsors} />}
     </>
   );
 }
