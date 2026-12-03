@@ -225,11 +225,27 @@ describe("billing admin HTTP (roles + module gating)", () => {
         .parse(binaryParser);
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toContain("text/csv");
-      expect(res.headers["content-disposition"]).toMatch(/attachment; filename="cobrancas-\d{4}-\d{2}-\d{2}\.csv"/);
+      expect(res.headers["content-disposition"]).toMatch(
+        /attachment; filename="cobrancas-em-falta-\d{4}-\d{2}\.csv"/,
+      );
       const body = res.body as Buffer;
       expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       expect(body.toString("utf8")).toContain("Ana Silva");
       expect(body.toString("utf8")).toContain(";");
+    });
+
+    it.each([
+      ["overdueOnly=false", "todas"],
+      ["status=all", "todas"],
+      ["overdueOnly=true", "em-atraso"],
+      ["status=PAID", "pagas"],
+    ])("names the file after the filter applied (%s → %s)", async (query, slug) => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/admin/charges/export?format=csv&period=2026-11&${query}`)
+        .buffer(true)
+        .parse(binaryParser);
+      expect(res.status).toBe(200);
+      expect(res.headers["content-disposition"]).toContain(`filename="cobrancas-${slug}-2026-11.csv"`);
     });
 
     it("PDF download starts with %PDF-", async () => {

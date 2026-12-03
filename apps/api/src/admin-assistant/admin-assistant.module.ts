@@ -1,6 +1,20 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { Charge, Enrollment, Member, Payment, Plan } from "@vh/database";
+import {
+  Charge,
+  Enrollment,
+  Event,
+  FaqItem,
+  GalleryItem,
+  Member,
+  MemberModality,
+  Modality,
+  Payment,
+  Plan,
+  Post,
+  Sponsor,
+  TrainingSlot,
+} from "@vh/database";
 import { BillingModule } from "../billing/billing.module";
 import { LlmModule } from "../llm/llm.module";
 import { ModulesModule } from "../modules/modules.module";
@@ -11,7 +25,21 @@ import { AssistantToolsService } from "./assistant-tools.service";
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Charge, Member, Payment, Plan, Enrollment]),
+    TypeOrmModule.forFeature([
+      Charge,
+      Member,
+      MemberModality,
+      Modality,
+      Payment,
+      Plan,
+      Enrollment,
+      Event,
+      Post,
+      GalleryItem,
+      FaqItem,
+      TrainingSlot,
+      Sponsor,
+    ]),
     BillingModule,
     ModulesModule,
     RedisModule,

@@ -5,11 +5,11 @@ const on = { admin_assistant: true };
 const off = { admin_assistant: false };
 
 describe("floating admin assistant shortcut", () => {
-  it.each(["SUPER_ADMIN", "ADMIN"])("%s sees it when the module is on", (role) => {
+  it.each(["SUPER_ADMIN", "ADMIN", "EDITOR"])("%s sees it when the module is on", (role) => {
     expect(showAssistantShortcut({ role, modules: on, pathname: "/admin/atletas" })).toBe(true);
   });
 
-  it.each(["EDITOR", "NONE", undefined, "HACKER"])("%s never sees it", (role) => {
+  it.each(["NONE", undefined, "HACKER"])("%s never sees it", (role) => {
     expect(showAssistantShortcut({ role, modules: on, pathname: "/admin" })).toBe(false);
   });
 

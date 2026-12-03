@@ -30,6 +30,7 @@ import { AuditModule } from "./audit/audit.module";
 import { LlmModule } from "./llm/llm.module";
 import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
 import { PublicChatModule } from "./public-chat/public-chat.module";
+import { TranslateModule } from "./translate/translate.module";
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { PublicChatModule } from "./public-chat/public-chat.module";
     LlmModule,
     AdminAssistantModule,
     PublicChatModule,
+    TranslateModule,
   ],
 })
 export class AppModule {}

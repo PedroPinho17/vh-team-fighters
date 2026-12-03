@@ -10,7 +10,7 @@ import { AssistantQueryDto } from "./admin-assistant.dto";
 
 @Controller("api/admin/assistant")
 @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
 @RequireModule("admin_assistant")
 export class AdminAssistantController {
   constructor(@Inject(AdminAssistantService) private readonly assistant: AdminAssistantService) {}

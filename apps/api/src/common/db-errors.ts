@@ -15,6 +15,15 @@ export function isUniqueViolation(error: unknown): boolean {
   return driverError?.code === PG_UNIQUE_VIOLATION;
 }
 
+/** PostgreSQL SQLSTATE for foreign_key_violation. */
+export const PG_FOREIGN_KEY_VIOLATION = "23503";
+
+export function isForeignKeyViolation(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const driverError = error.driverError as { code?: unknown } | undefined;
+  return driverError?.code === PG_FOREIGN_KEY_VIOLATION;
+}
+
 /**
  * Safety net: any unique violation not handled by a service becomes
  * 409 «Registo duplicado.» instead of 500. Other query errors keep Nest's

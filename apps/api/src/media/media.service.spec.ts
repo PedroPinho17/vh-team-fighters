@@ -94,7 +94,7 @@ describe("MediaService", () => {
     );
   });
 
-  it.each(["sponsors", "associacao", "modalities"])(
+  it.each(["sponsors", "associacao", "modalities", "members"])(
     "presigns the Phase 1B folder %j with a key the DTO validators accept",
     async (folder) => {
       getSignedUrl.mockResolvedValue("https://signed/upload");

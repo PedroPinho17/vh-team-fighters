@@ -4,7 +4,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { QueryFailedError } from "typeorm";
-import { ModalitiesService } from "./modalities.service";
+import { MODALITY_IN_USE, ModalitiesService } from "./modalities.service";
 import { UpsertModalityDto } from "./modalities.dto";
 
 function uniqueViolation() {
@@ -26,11 +26,64 @@ describe("ModalitiesService", () => {
     remove: vi.fn(),
   };
   const siteContent = { invalidatePublic: vi.fn() };
+  const memberModalities = { count: vi.fn() };
+  const slots = { update: vi.fn() };
+  const redis = { del: vi.fn() };
   let service: ModalitiesService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new ModalitiesService(repo as never, siteContent as never);
+    memberModalities.count.mockResolvedValue(0);
+    slots.update.mockResolvedValue({ affected: 0 });
+    redis.del.mockResolvedValue(undefined);
+    service = new ModalitiesService(
+      repo as never,
+      siteContent as never,
+      memberModalities as never,
+      slots as never,
+      redis as never,
+    );
+  });
+
+  it("remove refuses with 409 when members are (or were) enrolled", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", name: "Boxe" });
+    memberModalities.count.mockResolvedValue(3);
+    const error = await service.remove("m1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).message).toBe(MODALITY_IN_USE);
+    expect(repo.remove).not.toHaveBeenCalled();
+    expect(memberModalities.count).toHaveBeenCalledWith({ where: { modalityId: "m1" } });
+  });
+
+  it("remove maps a racing FK violation (23503) to the same 409", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", name: "Boxe" });
+    repo.remove.mockRejectedValue(
+      new QueryFailedError("DELETE", [], Object.assign(new Error("fk"), { code: "23503" })),
+    );
+    await expect(service.remove("m1")).rejects.toThrow(MODALITY_IN_USE);
+  });
+
+  it("remove deletes an unused modality", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", name: "Boxe" });
+    repo.remove.mockResolvedValue(undefined);
+    await expect(service.remove("m1")).resolves.toEqual({ ok: true });
+    expect(siteContent.invalidatePublic).toHaveBeenCalledTimes(1);
+  });
+
+  it("renaming a modality updates linked training slots and clears the schedule cache", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe" });
+    repo.save.mockImplementation(async (x) => x);
+    slots.update.mockResolvedValue({ affected: 2 });
+    await service.update("m1", { slug: "boxe", name: "Boxe Olímpico" } as never);
+    expect(slots.update).toHaveBeenCalledWith({ modalityId: "m1" }, { modality: "Boxe Olímpico" });
+    expect(redis.del).toHaveBeenCalledWith("public:schedule");
+  });
+
+  it("an update that keeps the name leaves training slots alone", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe" });
+    repo.save.mockImplementation(async (x) => x);
+    await service.update("m1", { slug: "boxe", name: "Boxe", description: "x" } as never);
+    expect(slots.update).not.toHaveBeenCalled();
   });
 
   it("create maps a duplicate slug (23505) to 409 with a pt-PT message", async () => {

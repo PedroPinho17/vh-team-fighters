@@ -2,6 +2,8 @@ import Link from "next/link";
 import { mediaUrl } from "@/lib/utils";
 import type { PublicModules } from "@/lib/modules";
 import type { PublicSponsor, SiteSettings } from "@/lib/site-content";
+import type { PublicLocale } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
 export type FooterContact = {
   address?: string | null;
@@ -18,6 +20,7 @@ type Props = {
   settings?: SiteSettings | null;
   modules?: PublicModules;
   sponsors?: PublicSponsor[];
+  locale?: PublicLocale;
 };
 
 export function SiteFooter({
@@ -26,7 +29,9 @@ export function SiteFooter({
   settings,
   modules,
   sponsors = [],
+  locale = "pt",
 }: Props) {
+  const copy = t(locale).footer;
   const src = logoUrl || "/logo.png";
   const clubName = settings?.clubName ?? "VH Team Fighters";
   const slogan = settings?.footerSlogan ?? "Boxe · Kickboxing · Lobão";
@@ -40,7 +45,7 @@ export function SiteFooter({
       {showSponsors && (
         <div className="border-b border-line">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-5 py-6">
-            <p className="text-xs uppercase tracking-widest text-muted">Patrocinadores</p>
+            <p className="text-xs uppercase tracking-widest text-muted">{copy.sponsors}</p>
             {sponsors.slice(0, 8).map((s) => {
               const logo = mediaUrl(s.logoUrl);
               const node = logo ? (
@@ -68,7 +73,7 @@ export function SiteFooter({
               );
             })}
             <Link href="/patrocinadores" className="text-xs uppercase tracking-widest text-accent-bright">
-              Ver todos
+              {copy.seeAll}
             </Link>
           </div>
         </div>
@@ -85,19 +90,19 @@ export function SiteFooter({
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           <Link href="/contactos" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
-            Contactos
+            {copy.contact}
           </Link>
           <Link href="/privacidade" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
-            Privacidade
+            {copy.privacy}
           </Link>
           {modules?.association && (
             <Link href="/associacao" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
-              Associação
+              {copy.association}
             </Link>
           )}
           {modules?.sponsors && (
             <Link href="/patrocinadores" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
-              Patrocinadores
+              {copy.sponsors}
             </Link>
           )}
           {phoneHref && (

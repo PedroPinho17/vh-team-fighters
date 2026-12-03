@@ -3,24 +3,28 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  PUBLIC_CHAT_QUICK_QUESTIONS,
   parseChatInline,
   postPublicChat,
   shouldShowPublicChatWidget,
   type PublicChatTurn,
 } from "@/lib/public-chat";
+import type { PublicLocale } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
 type Props = {
   enabled: boolean;
+  locale?: PublicLocale;
 };
 
-export function PublicChatWidget({ enabled }: Props) {
+export function PublicChatWidget({ enabled, locale = "pt" }: Props) {
   const pathname = usePathname();
   if (!shouldShowPublicChatWidget(enabled, pathname)) return null;
-  return <PublicChatWidgetPanel />;
+  return <PublicChatWidgetPanel locale={locale} />;
 }
 
-function PublicChatWidgetPanel() {
+function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
+  const copy = t(locale).chat;
+  const questions = t(locale).chatQuestions;
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -48,14 +52,14 @@ function PublicChatWidgetPanel() {
     setLoading(true);
 
     try {
-      const result = await postPublicChat({ message, history: historyForApi });
+      const result = await postPublicChat({ message, history: historyForApi, locale });
       if (!result.ok) {
         setError(result.message);
         return;
       }
       setMessages((prev) => [...prev, { role: "assistant", content: result.reply }]);
     } catch {
-      setError("Não foi possível obter resposta. Tenta novamente ou visita /contactos.");
+      setError(copy.unavailable);
     } finally {
       setLoading(false);
     }
@@ -78,22 +82,20 @@ function PublicChatWidgetPanel() {
           <header className="flex items-start justify-between gap-3 border-b border-line bg-ink px-4 py-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-cream">Assistente VH Team Fighters</p>
-              <p className="mt-1 text-xs leading-snug text-muted">
-                Informações públicas do clube: horários, modalidades e contactos.
-              </p>
+              <p className="mt-1 text-xs leading-snug text-muted">{copy.intro}</p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
               className="-mr-2 -mt-1 inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted transition hover:bg-panel-2 hover:text-cream"
-              aria-label="Fechar chat"
+              aria-label={copy.close}
             >
-              Fechar
+              {copy.closeShort}
             </button>
           </header>
 
           <div className="flex flex-wrap gap-2 border-b border-line px-3 py-2">
-            {PUBLIC_CHAT_QUICK_QUESTIONS.map((q) => (
+            {questions.map((q) => (
               <button
                 key={q}
                 type="button"
@@ -113,7 +115,7 @@ function PublicChatWidgetPanel() {
           >
             {messages.length === 0 && !error ? (
               <p className="text-xs text-muted">
-                Pergunta sobre modalidades, horários, localização ou como te inscreveres.
+                {copy.empty}
               </p>
             ) : null}
             {messages.map((m, i) => (
@@ -128,7 +130,7 @@ function PublicChatWidgetPanel() {
                 {m.role === "assistant" ? <ChatText text={m.content} /> : m.content}
               </div>
             ))}
-            {loading ? <p className="text-xs text-muted">A escrever resposta…</p> : null}
+            {loading ? <p className="text-xs text-muted">{copy.writing}</p> : null}
             {error ? (
               <p className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream">
                 {error}
@@ -144,16 +146,16 @@ function PublicChatWidgetPanel() {
               onChange={(e) => setInput(e.target.value)}
               maxLength={400}
               disabled={loading}
-              placeholder="Escreve a tua dúvida…"
+              placeholder={copy.placeholder}
               className="h-11 min-w-0 flex-1 rounded-md border border-line bg-field px-3 text-base text-cream placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:text-sm"
-              aria-label="Mensagem"
+              aria-label={copy.message}
             />
             <button
               type="submit"
               disabled={loading || input.trim().length < 2}
               className="h-11 shrink-0 rounded-md bg-accent px-4 text-sm font-semibold text-cream transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Enviar
+              {copy.send}
             </button>
           </form>
         </section>
@@ -167,7 +169,7 @@ function PublicChatWidgetPanel() {
         className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full border border-line bg-ink px-4 text-sm font-medium text-cream shadow-lg shadow-black/40 transition hover:border-accent hover:bg-panel"
       >
         <ChatIcon />
-        <span>Dúvidas</span>
+        <span>{copy.title}</span>
       </button>
     </div>
   );

@@ -50,6 +50,7 @@ export function messageForPublicChatStatus(status: number, bodyMessage?: string)
 export async function postPublicChat(opts: {
   message: string;
   history: PublicChatTurn[];
+  locale?: "pt" | "en" | "es" | "fr";
   fetchImpl?: typeof fetch;
 }): Promise<PublicChatApiResult> {
   const fetchFn = opts.fetchImpl ?? fetch;
@@ -59,6 +60,7 @@ export async function postPublicChat(opts: {
     body: JSON.stringify({
       message: opts.message,
       history: trimChatHistory(opts.history),
+      ...(opts.locale ? { locale: opts.locale } : {}),
     }),
   });
 

@@ -5,11 +5,13 @@ import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
 import { getPublicSponsors, getSiteContent } from "@/lib/site-content";
+import { getRequestLocale } from "@/lib/locale-server";
 
 /** Avoid prerender/fetch against API during Docker/CI image builds. */
 export const dynamic = "force-dynamic";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getRequestLocale();
   const [{ logoUrl }, contact, modules, siteContent] = await Promise.all([
     getBranding(),
     publicGet<FooterContact>("/api/public/contact", 60).catch(() => null),
@@ -26,6 +28,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         clubName={settings?.clubName}
         navLinks={settings?.navigationLinks}
         modules={modules}
+        locale={locale}
       />
       <main id="conteudo" tabIndex={-1} className="min-h-screen focus:outline-none">
         {children}
@@ -36,8 +39,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         settings={settings}
         modules={modules}
         sponsors={sponsors}
+        locale={locale}
       />
-      <PublicChatWidget enabled={modules.public_chat} />
+      <PublicChatWidget enabled={modules.public_chat} locale={locale} />
     </>
   );
 }

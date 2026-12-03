@@ -9,6 +9,7 @@ import {
   MinLength,
   ValidateNested,
 } from "class-validator";
+import { parsePublicLocale, type PublicLocale } from "../translate/public-locale";
 
 export class PublicChatHistoryTurnDto {
   @IsIn(["user", "assistant"], {
@@ -36,4 +37,10 @@ export class PublicChatDto {
   @ValidateNested({ each: true })
   @Type(() => PublicChatHistoryTurnDto)
   history?: PublicChatHistoryTurnDto[];
+
+  /** Reply language. Invalid values fall back to Portuguese. */
+  @Transform(({ value }) => parsePublicLocale(value))
+  @IsOptional()
+  @IsIn(["pt", "en", "es", "fr"])
+  locale?: PublicLocale;
 }

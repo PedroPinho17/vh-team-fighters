@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { pageAfterRemoval, removalOutcome, savedMessage, withHighlightedRow } from "./members-list";
+import {
+  memberExportFallbackName,
+  memberExportPath,
+  memberListQuery,
+  pageAfterRemoval,
+  removalOutcome,
+  savedMessage,
+  toggleModalityId,
+  withHighlightedRow,
+} from "./members-list";
 
 const ana = { id: "a", fullName: "Ana" };
 const rui = { id: "r", fullName: "Rui" };
@@ -35,5 +44,65 @@ describe("instant list refresh", () => {
   it("tells archive from delete by the DELETE response", () => {
     expect(removalOutcome({ ok: true })).toBe("deleted");
     expect(removalOutcome({ id: "a", status: "LEFT" })).toBe("archived");
+  });
+});
+
+describe("payment filter and exports", () => {
+  it("asks the API for Todos, Pagaram or Em falta in the selected month", () => {
+    const all = memberListQuery({
+      type: "athlete",
+      page: 1,
+      limit: 50,
+      period: "2026-12",
+      paymentStatus: "all",
+      search: "ana",
+    });
+    expect(all).toContain("paymentStatus=all");
+    expect(all).toContain("period=2026-12");
+    expect(all).toContain("type=athlete");
+    expect(
+      memberListQuery({
+        type: "member",
+        page: 2,
+        limit: 50,
+        period: "2026-12",
+        paymentStatus: "paid",
+      }),
+    ).toContain("paymentStatus=paid");
+    expect(
+      memberListQuery({
+        type: "athlete",
+        page: 1,
+        limit: 50,
+        period: "2026-12",
+        paymentStatus: "unpaid",
+      }),
+    ).toContain("paymentStatus=unpaid");
+  });
+
+  it("exports the active filter as CSV or PDF", () => {
+    expect(
+      memberExportPath({
+        format: "pdf",
+        type: "athlete",
+        period: "2026-12",
+        paymentStatus: "paid",
+      }),
+    ).toBe("/api/admin/members/export?type=athlete&period=2026-12&paymentStatus=paid&format=pdf");
+    expect(memberExportFallbackName("athlete", "unpaid", "2026-12", "csv")).toBe(
+      "atletas-em-falta-2026-12.csv",
+    );
+    expect(memberExportFallbackName("athlete", "all", "2026-12", "csv")).toBe(
+      "atletas-todos-2026-12.csv",
+    );
+    expect(memberExportFallbackName("member", "paid", "2026-12", "pdf")).toBe(
+      "socios-pagantes-2026-12.pdf",
+    );
+  });
+
+  it("toggles modality chips without dropping the others", () => {
+    expect(toggleModalityId([], "boxe")).toEqual(["boxe"]);
+    expect(toggleModalityId(["boxe"], "kick")).toEqual(["boxe", "kick"]);
+    expect(toggleModalityId(["boxe", "kick"], "boxe")).toEqual(["kick"]);
   });
 });

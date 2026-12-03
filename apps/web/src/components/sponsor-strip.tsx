@@ -4,12 +4,14 @@ import type { PublicSponsor } from "@/lib/site-content";
 type Props = {
   sponsors: PublicSponsor[];
   title?: string;
+  seeAll?: string;
   tone?: "dark" | "light";
 };
 
 export function SponsorStrip({
   sponsors,
   title = "Patrocinadores",
+  seeAll = "Ver todos",
   tone = "dark",
 }: Props) {
   if (!sponsors.length) return null;
@@ -28,7 +30,7 @@ export function SponsorStrip({
             href="/patrocinadores"
             className="text-sm uppercase tracking-widest text-accent-bright"
           >
-            Ver todos
+            {seeAll}
           </a>
         </div>
         <ul className="flex flex-wrap items-center justify-start gap-8">

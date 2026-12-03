@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { TrainingSlot } from "@vh/database";
+import { Modality, TrainingSlot } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertSlotDto } from "./schedule.dto";
@@ -14,6 +14,8 @@ export class ScheduleService {
     @InjectRepository(TrainingSlot)
     private readonly slots: Repository<TrainingSlot>,
     private readonly redis: RedisService,
+    @InjectRepository(Modality)
+    private readonly modalities: Repository<Modality>,
   ) {}
 
   async listPublic() {
@@ -34,7 +36,8 @@ export class ScheduleService {
   }
 
   async create(dto: UpsertSlotDto) {
-    const slot = await this.slots.save(this.slots.create(dto));
+    const data = await this.withSyncedModality(dto);
+    const slot = await this.slots.save(this.slots.create(data));
     await this.redis.del(CACHE_KEY);
     return slot;
   }
@@ -42,7 +45,8 @@ export class ScheduleService {
   async update(id: string, dto: UpsertSlotDto) {
     const existing = await this.slots.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const slot = await this.slots.save(Object.assign(existing, stripUndefined(dto)));
+    const data = await this.withSyncedModality(dto, existing);
+    const slot = await this.slots.save(Object.assign(existing, stripUndefined(data)));
     await this.redis.del(CACHE_KEY);
     return slot;
   }
@@ -59,5 +63,38 @@ export class ScheduleService {
     const slot = await this.slots.findOneBy({ id });
     if (!slot) throw new NotFoundException();
     return slot;
+  }
+
+  /**
+   * When an admin picks a catalogue modality, store the FK and copy its name into
+   * the legacy text column. A free-text name that matches a modality is linked too.
+   */
+  private async withSyncedModality<T extends Partial<UpsertSlotDto>>(
+    dto: T,
+    existing?: TrainingSlot,
+  ): Promise<T> {
+    const next = { ...dto };
+    if (typeof next.modalityId === "string" && next.modalityId.trim() === "") {
+      next.modalityId = null;
+    }
+    if (next.modalityId) {
+      const modality = await this.modalities.findOneBy({ id: next.modalityId });
+      if (!modality) throw new BadRequestException("Modalidade não encontrada.");
+      next.modality = modality.name;
+      return next;
+    }
+    const text = typeof next.modality === "string" ? next.modality.trim() : "";
+    if (!text) return next;
+    const match = await this.modalities
+      .createQueryBuilder("mod")
+      .where(`LOWER(TRIM(mod.name)) = LOWER(TRIM(:name))`, { name: text })
+      .getOne();
+    if (match) {
+      next.modalityId = match.id;
+      next.modality = match.name;
+    } else if (existing && text !== existing.modality) {
+      next.modalityId = null;
+    }
+    return next;
   }
 }

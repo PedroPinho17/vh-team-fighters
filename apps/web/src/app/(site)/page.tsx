@@ -11,6 +11,9 @@ import {
 import { FaqAccordion } from "@/components/faq-accordion";
 import { PublicPlansSection } from "@/components/public-plans";
 import { SponsorStrip } from "@/components/sponsor-strip";
+import { getRequestLocale } from "@/lib/locale-server";
+import { DATE_LOCALE } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
 type Home = {
   heroTitle: string;
@@ -41,12 +44,11 @@ async function getHome(): Promise<Home | null> {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
   const content = await getSiteContent();
   const settings = content.settings;
-  const title = settings?.defaultSeoTitle ?? "Início";
-  const description =
-    settings?.defaultSeoDescription ??
-    "Kickboxing com atitude — treinos, lutadores e eventos da VH Team Fighters.";
+  const title = settings?.defaultSeoTitle ?? t(locale).nav["/"];
+  const description = settings?.defaultSeoDescription ?? t(locale).home.subtitle;
   return {
     title: title === settings?.clubName ? "Início" : title,
     description,
@@ -58,6 +60,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
+  const locale = await getRequestLocale();
+  const copy = t(locale);
   const [home, fighters, events, modules, content] = await Promise.all([
     getHome(),
     publicGet<Person[]>("/api/public/people?role=FIGHTER").catch(() => [] as Person[]),
@@ -91,23 +95,21 @@ export default async function HomePage() {
             {home?.heroTitle ?? content.settings?.clubName ?? "VH Team Fighters"}
           </h1>
           <p className="animate-rise-delay mt-4 max-w-xl text-lg text-cream/80 md:text-xl">
-            {home?.heroSubtitle ??
-              content.settings?.footerSlogan ??
-              "Kickboxing com atitude, disciplina e resultados"}
+            {home?.heroSubtitle ?? content.settings?.footerSlogan ?? copy.home.subtitle}
           </p>
           <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
             <Link
               href={home?.ctaPrimaryHref ?? "/contactos"}
               className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
             >
-              {home?.ctaPrimaryLabel ?? "Inscreve-te"}
+              {home?.ctaPrimaryLabel ?? copy.cta.enroll}
             </Link>
             {home?.ctaSecondaryHref && (
               <Link
                 href={home.ctaSecondaryHref}
                 className="inline-flex h-12 items-center rounded-md border border-cream/30 px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
               >
-                {home.ctaSecondaryLabel ?? "Saber mais"}
+                {home.ctaSecondaryLabel ?? copy.cta.learnMore}
               </Link>
             )}
           </div>
@@ -117,11 +119,10 @@ export default async function HomePage() {
       <section className="bg-ink text-cream">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-2 md:items-center md:py-24">
           <h2 className="font-display text-5xl tracking-wide md:text-6xl">
-            {teamPage?.title ?? "A equipa"}
+            {teamPage?.title ?? copy.home.team}
           </h2>
           <p className="text-lg leading-relaxed text-cream/85">
-            {home?.bodyText ||
-              "Treina com uma equipa focada em técnica, condição física e mentalidade de combate."}
+            {home?.bodyText || copy.home.teamBody}
           </p>
         </div>
       </section>
@@ -129,7 +130,7 @@ export default async function HomePage() {
       {modalities.length > 0 && (
         <section className="border-t border-line bg-panel text-cream">
           <div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
-            <h2 className="font-display text-5xl tracking-wide">Modalidades</h2>
+            <h2 className="font-display text-5xl tracking-wide">{copy.home.modalities}</h2>
             <div className="mt-10 grid gap-6 sm:grid-cols-2">
               {modalities.map((m) => {
                 const image = mediaUrl(m.imageUrl);
@@ -164,10 +165,10 @@ export default async function HomePage() {
         <div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
           <div className="mb-10 flex items-end justify-between gap-4">
             <h2 className="font-display text-5xl tracking-wide text-cream">
-              {teamPage?.intro?.trim() || "Lutadores"}
+              {teamPage?.intro?.trim() || copy.home.fighters}
             </h2>
             <Link href="/lutadores" className="text-sm uppercase tracking-widest text-accent-bright">
-              Ver todos
+              {copy.footer.seeAll}
             </Link>
           </div>
           {fighters.length ? (
@@ -196,7 +197,7 @@ export default async function HomePage() {
             </div>
           ) : (
             <p className="text-muted">
-              {teamPage?.bodyMarkdown?.trim() || "Em breve: conhece os atletas da equipa."}
+              {teamPage?.bodyMarkdown?.trim() || copy.home.teamEmpty}
             </p>
           )}
         </div>
@@ -206,7 +207,7 @@ export default async function HomePage() {
         <section className="border-t border-line bg-panel">
           <div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
             <h2 className="font-display text-5xl tracking-wide text-cream">
-              {eventsPage?.title ?? "Próximos eventos"}
+              {eventsPage?.title ?? copy.home.events}
             </h2>
             <div className="mt-8 space-y-4">
               {events.slice(0, 3).map((e) => (
@@ -217,15 +218,14 @@ export default async function HomePage() {
                 >
                   <span className="font-display text-2xl text-cream">{e.title}</span>
                   <span className="text-sm text-muted">
-                    {new Date(e.date).toLocaleDateString("pt-PT")}
+                    {new Date(e.date).toLocaleDateString(DATE_LOCALE[locale])}
                     {e.location ? ` · ${e.location}` : ""}
                   </span>
                 </Link>
               ))}
               {!events.length && (
                 <p className="text-muted">
-                  {eventsPage?.bodyMarkdown?.trim() ||
-                    "Sem eventos publicados de momento."}
+                  {eventsPage?.bodyMarkdown?.trim() || copy.home.eventsEmpty}
                 </p>
               )}
             </div>
@@ -238,8 +238,8 @@ export default async function HomePage() {
       {faq.length > 0 && (
         <section className="border-t border-line bg-ink text-cream">
           <div className="mx-auto max-w-3xl px-5 py-16 md:py-24">
-            <h2 className="font-display text-5xl tracking-wide">Perguntas frequentes</h2>
-            <p className="mt-3 text-muted">Respostas rápidas sobre treinos e inscrição.</p>
+            <h2 className="font-display text-5xl tracking-wide">{copy.home.faqTitle}</h2>
+            <p className="mt-3 text-muted">{copy.home.faqIntro}</p>
             <div className="mt-8">
               <FaqAccordion items={faq} tone="dark" />
             </div>
@@ -247,7 +247,9 @@ export default async function HomePage() {
         </section>
       )}
 
-      {modules.sponsors && <SponsorStrip sponsors={sponsors} />}
+      {modules.sponsors && (
+        <SponsorStrip sponsors={sponsors} title={copy.footer.sponsors} seeAll={copy.footer.seeAll} />
+      )}
     </>
   );
 }

@@ -29,9 +29,17 @@ export const FORBIDDEN_PII_KEYS = [
   "notes",
   "address",
   "morada",
+  "citizenCardNumber",
+  "citizen_card_number",
+  "cartaoCidadao",
 ] as const;
 
 export const TOOL_ROW_CAP = 50;
+export const ATHLETE_PAYMENT_CAP = 100;
+
+/** Exact reply an editor must get for payment / athlete questions. */
+export const EDITOR_FINANCIAL_DENIAL =
+  "Não tens permissão para consultar dados financeiros ou de atletas.";
 export const MEMBER_MATCH_CAP = 10;
 export const ENROLLMENT_CAP = 25;
 export const REVENUE_MONTH_CAP = 24;

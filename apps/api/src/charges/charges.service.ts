@@ -62,6 +62,33 @@ export type ChargeFilters = {
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 const INSERT_CHUNK = 500;
 export const EXPORT_MAX_ROWS = 5000;
+
+/** Download name that follows the filter actually applied to the file. */
+export function chargesExportFilename(input: {
+  format: string;
+  period?: string;
+  status?: string;
+  overdueOnly?: boolean;
+  today: string;
+}): string {
+  const period = input.period?.trim() || input.today.slice(0, 7);
+  let slug = "todas";
+  if (input.overdueOnly) slug = "em-atraso";
+  else if (!input.status || input.status === "all") slug = input.status === "all" ? "todas" : "em-falta";
+  else if (input.status === ChargeStatus.PAID) slug = "pagas";
+  else if (input.status === ChargeStatus.PENDING) slug = "pendentes";
+  else if (input.status === ChargeStatus.PARTIAL) slug = "parciais";
+  else if (input.status === ChargeStatus.WAIVED) slug = "isentas";
+  else if (
+    input.status
+      .split(",")
+      .map((s) => s.trim())
+      .every((s) => s === ChargeStatus.PENDING || s === ChargeStatus.PARTIAL)
+  ) {
+    slug = "em-falta";
+  } else slug = "filtradas";
+  return `cobrancas-${slug}-${period}.${input.format}`;
+}
 /** paidAt may be up to one day ahead (timezone slack), never further. */
 const MAX_FUTURE_PAID_AT_MS = 24 * 60 * 60 * 1000;
 
@@ -310,9 +337,14 @@ export class ChargesService {
     const kinds = await this.accessibleKinds(filters.kind);
     const today = todayUtcDateString();
 
-    // Default export: unpaid charges only.
-    const effective: ChargeFilters = { ...filters };
-    if (!effective.status && parseBool(effective.overdueOnly) === undefined) {
+    // Default export (no status and no overdue flag): unpaid charges only.
+    // `status=all` keeps every status so the file matches an unfiltered list.
+    const requestedAll = filters.status === "all";
+    const effective: ChargeFilters = {
+      ...filters,
+      status: requestedAll ? undefined : filters.status,
+    };
+    if (!effective.status && parseBool(effective.overdueOnly) === undefined && !requestedAll) {
       effective.status = UNPAID.join(",");
     }
     const qb = this.buildQuery(effective, kinds, today);
@@ -361,7 +393,15 @@ export class ChargesService {
     return {
       buffer,
       contentType,
-      filename: `cobrancas-${today}.${format}`,
+      filename: chargesExportFilename({
+        format,
+        period: filters.period,
+        // No status filter in effect (status=all, or overdueOnly=false with no status):
+        // the file holds every status, so it is named «todas».
+        status: requestedAll || !effective.status ? "all" : effective.status,
+        overdueOnly: parseBool(effective.overdueOnly) === true,
+        today,
+      }),
       truncated,
     };
   }

@@ -94,6 +94,21 @@ export class Member extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   notes!: string | null;
 
+  /** Passport-style photo, stored as a presigned media key (`members/…`). */
+  @Column({ type: "text", nullable: true })
+  photoKey!: string | null;
+
+  /** Morada. Admin-only; never sent to the assistant or public APIs. */
+  @Column({ type: "text", nullable: true })
+  address!: string | null;
+
+  /**
+   * Optional Cartão de Cidadão. Admin ficha only — never logged, never exported,
+   * never returned by a public route, never sent to the assistant.
+   */
+  @Column({ type: "text", nullable: true })
+  citizenCardNumber!: string | null;
+
   @Column({ type: "date", nullable: true })
   joinedAt!: string | null;
 

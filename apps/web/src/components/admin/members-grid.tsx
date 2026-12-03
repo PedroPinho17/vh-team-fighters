@@ -14,6 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { KrajeeFileInput } from "@/components/krajee-file-input";
+import { mediaUrl } from "@/lib/utils";
+import type { Modality } from "@/lib/site-content";
 import {
   ChargeStatusBadge,
   MemberStatusBadge,
@@ -28,11 +31,13 @@ import {
   type PlanKind,
   MEMBER_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
+  currentLisbonMonth,
   currentPeriodMonth,
   currentPeriodYear,
+  adminDownload,
   formatDatePt,
 } from "@/lib/billing";
-import { formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
+import { exportTruncatedMessage, formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
 import {
   type MemberHistoryEntry,
@@ -46,9 +51,15 @@ import {
 import {
   HIGHLIGHT_MS,
   type MembersGridMode,
+  PAYMENT_FILTERS,
+  type PaymentListFilter,
+  memberExportFallbackName,
+  memberExportPath,
+  memberListQuery,
   pageAfterRemoval,
   removalOutcome,
   savedMessage,
+  toggleModalityId,
   withHighlightedRow,
 } from "@/lib/members-list";
 
@@ -82,6 +93,9 @@ type MemberDetail = MemberListItem & {
   guardianPhone?: string | null;
   guardianEmail?: string | null;
   notes?: string | null;
+  photoKey?: string | null;
+  address?: string | null;
+  citizenCardNumber?: string | null;
   joinedAt?: string | null;
   recentPayments?: RawPayment[];
 };
@@ -102,6 +116,10 @@ type MemberForm = {
   status: MemberStatus;
   joinedAt: string;
   notes: string;
+  photoKey: string;
+  address: string;
+  citizenCardNumber: string;
+  modalityIds: string[];
   trainingPlanId: string;
   membershipPlanId: string;
   memberNumber: string;
@@ -128,6 +146,10 @@ function emptyForm(mode: MembersGridMode): MemberForm {
     status: "ACTIVE",
     joinedAt: today,
     notes: "",
+    photoKey: "",
+    address: "",
+    citizenCardNumber: "",
+    modalityIds: [],
     trainingPlanId: "",
     membershipPlanId: "",
     memberNumber: "",
@@ -150,6 +172,10 @@ function memberToForm(m: MemberDetail): MemberForm {
     status: m.status,
     joinedAt: m.joinedAt?.slice(0, 10) ?? todayUtc(),
     notes: m.notes ?? "",
+    photoKey: m.photoKey ?? "",
+    address: m.address ?? "",
+    citizenCardNumber: m.citizenCardNumber ?? "",
+    modalityIds: m.modalityIds ?? m.modalities?.map((mod) => mod.id) ?? [],
     trainingPlanId: m.trainingPlanId ?? "",
     membershipPlanId: m.membershipPlanId ?? "",
     memberNumber: m.memberNumber ?? "",
@@ -201,6 +227,9 @@ export function MembersGrid({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | MemberStatus>("");
   const [planFilter, setPlanFilter] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState<PaymentListFilter>("all");
+  const [period, setPeriod] = useState(() => currentLisbonMonth());
+  const [modalityOptions, setModalityOptions] = useState<Modality[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   /** Success confirmation (pt-PT), shown as a banner above the table. */
@@ -272,24 +301,26 @@ export function MembersGrid({
   }, [planKind, mode, membershipEnabled, paymentsEnabled]);
 
   const loadMembers = useCallback(async () => {
-    const params = new URLSearchParams({
+    const query = memberListQuery({
       type: listType,
-      page: String(page),
-      limit: String(PAGE_SIZE),
+      page,
+      limit: PAGE_SIZE,
+      status: statusFilter,
+      planId: planFilter,
+      search,
+      period,
+      paymentStatus: paymentFilter,
     });
-    if (statusFilter) params.set("status", statusFilter);
-    if (planFilter) params.set("planId", planFilter);
-    if (search.trim()) params.set("search", search.trim());
-    const data = await adminFetch<MembersListResponse>(`/api/admin/members?${params}`);
+    const data = await adminFetch<MembersListResponse>(`/api/admin/members?${query}`);
     setItems(data.items);
     setTotal(data.total);
-  }, [listType, statusFilter, planFilter, search, page]);
+  }, [listType, statusFilter, planFilter, search, page, period, paymentFilter]);
 
   // Back to the first page whenever the filters change (and forget the pinned row).
   useEffect(() => {
     setPage(1);
     setPinned(null);
-  }, [listType, statusFilter, planFilter, search]);
+  }, [listType, statusFilter, planFilter, search, period, paymentFilter]);
 
   useEffect(() => {
     if (!flashId) return;
@@ -323,6 +354,9 @@ export function MembersGrid({
 
   useEffect(() => {
     loadPlans().catch(console.error);
+    adminFetch<Modality[]>("/api/admin/modalities")
+      .then(setModalityOptions)
+      .catch(() => setModalityOptions([]));
   }, [loadPlans]);
 
   useEffect(() => {
@@ -424,6 +458,10 @@ export function MembersGrid({
       status: form.status,
       joinedAt: form.joinedAt || null,
       notes: form.notes.trim() || null,
+      photoKey: form.photoKey || null,
+      address: form.address.trim() || null,
+      citizenCardNumber: form.citizenCardNumber.trim() || null,
+      modalityIds: form.modalityIds,
       isAthlete: form.isAthlete,
       isMember: form.isMember,
       guardianName: form.showGuardian ? form.guardianName.trim() || null : null,
@@ -576,6 +614,39 @@ export function MembersGrid({
     }
   }
 
+  async function onExport(format: "csv" | "pdf") {
+    setBusy(true);
+    setMsg("");
+    try {
+      const { truncated } = await adminDownload(
+        memberExportPath({
+          format,
+          type: listType,
+          status: statusFilter,
+          planId: planFilter,
+          search,
+          period,
+          paymentStatus: paymentFilter,
+        }),
+        memberExportFallbackName(listType, paymentFilter, period, format),
+      );
+      const warn = exportTruncatedMessage(truncated);
+      setNotice(warn ?? `Exportação ${format.toUpperCase()} descarregada.`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro na exportação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const paymentLabel: Record<NonNullable<MemberListItem["periodPaymentStatus"]>, string> = {
+    PAID: "Pago",
+    UNPAID: "Em falta",
+    PARTIAL: "Parcial",
+    WAIVED: "Isento",
+    NONE: "Sem cobrança",
+  };
+
   const genLabel =
     mode === "athlete" ? "Gerar mensalidades do mês" : "Gerar quotas do período";
   const genHint =
@@ -620,6 +691,53 @@ export function MembersGrid({
           {msg}
         </p>
       )}
+
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-panel p-4">
+        <div>
+          <Label className="text-cream/70">Pagamento</Label>
+          <div
+            role="group"
+            aria-label="Estado de pagamento"
+            className="mt-1 flex rounded-md border border-line bg-ink p-1"
+          >
+            {PAYMENT_FILTERS.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                aria-pressed={paymentFilter === filter.id}
+                className={`rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                  paymentFilter === filter.id
+                    ? "bg-accent text-white"
+                    : "text-muted hover:bg-white/5 hover:text-cream"
+                }`}
+                onClick={() => setPaymentFilter(filter.id)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Label className="text-cream/70" htmlFor="member-period">
+            Período
+          </Label>
+          <Input
+            id="member-period"
+            type="month"
+            className="mt-1 w-44 border-line-strong bg-ink text-cream"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
+            Exportar CSV
+          </Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("pdf")}>
+            Exportar PDF
+          </Button>
+        </div>
+      </div>
 
       <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -678,6 +796,7 @@ export function MembersGrid({
               <th className="px-3 py-2">
                 {mode === "athlete" ? "Plano de treino" : "Plano de quota"}
               </th>
+              <th className="px-3 py-2">Pagamento</th>
               <th className="px-3 py-2">Em atraso</th>
               <th className="px-3 py-2">Contacto</th>
               <th className="px-3 py-2 text-right">Acções</th>
@@ -697,6 +816,11 @@ export function MembersGrid({
                 )}
                 <td className="px-3 py-3 font-medium">
                   {m.fullName}
+                  {!!m.modalities?.length && (
+                    <p className="mt-0.5 text-xs font-normal text-muted">
+                      {m.modalities.map((mod) => mod.name).join(", ")}
+                    </p>
+                  )}
                   {pinned?.created && pinned.row.id === m.id && (
                     <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-cream/85">
                       Novo
@@ -710,6 +834,9 @@ export function MembersGrid({
                   {mode === "athlete"
                     ? (m.trainingPlan?.name ?? "—")
                     : (m.membershipPlan?.name ?? "—")}
+                </td>
+                <td className="px-3 py-3 text-xs">
+                  {m.periodPaymentStatus ? paymentLabel[m.periodPaymentStatus] : "—"}
                 </td>
                 <td className="px-3 py-3">
                   <OverdueBadge count={m.overdueCount} />
@@ -733,7 +860,7 @@ export function MembersGrid({
             {!rows.length && (
               <tr>
                 <td
-                  colSpan={mode === "member" ? 7 : 6}
+                  colSpan={mode === "member" ? 8 : 7}
                   className="px-3 py-8 text-center text-muted"
                 >
                   Sem registos.
@@ -832,6 +959,64 @@ export function MembersGrid({
                     value={form.joinedAt}
                     onChange={(e) => setForm((f) => ({ ...f, joinedAt: e.target.value }))}
                   />
+                </div>
+              </div>
+
+              <KrajeeFileInput
+                label="Foto"
+                folder="members"
+                value={form.photoKey || null}
+                onChange={(key) => setForm((f) => ({ ...f, photoKey: key ?? "" }))}
+                preview="square"
+                hint="JPEG, PNG, WebP ou AVIF. Máximo 10 MB."
+              />
+              <Label>Morada</Label>
+              <Textarea
+                value={form.address}
+                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                rows={2}
+              />
+              <div>
+                <Label>N.º Cartão de Cidadão</Label>
+                <p className="mb-1 text-xs text-muted">Opcional</p>
+                <Input
+                  value={form.citizenCardNumber}
+                  onChange={(e) => setForm((f) => ({ ...f, citizenCardNumber: e.target.value }))}
+                  autoComplete="off"
+                />
+              </div>
+              <div>
+                <Label>Modalidades</Label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {modalityOptions.map((mod) => {
+                    const checked = form.modalityIds.includes(mod.id);
+                    return (
+                      <label
+                        key={mod.id}
+                        className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${
+                          checked
+                            ? "border-accent bg-accent/20 text-cream"
+                            : "border-line-strong text-cream/75"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="accent-accent"
+                          checked={checked}
+                          onChange={() =>
+                            setForm((f) => ({
+                              ...f,
+                              modalityIds: toggleModalityId(f.modalityIds, mod.id),
+                            }))
+                          }
+                        />
+                        {mod.name}
+                      </label>
+                    );
+                  })}
+                  {!modalityOptions.length && (
+                    <p className="text-xs text-muted">Sem modalidades publicadas.</p>
+                  )}
                 </div>
               </div>
 
@@ -1220,7 +1405,32 @@ function DetailMeta({
 }) {
   return (
     <DetailBlock>
+      {detail.photoKey && mediaUrl(detail.photoKey) && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={mediaUrl(detail.photoKey) ?? ""}
+          alt=""
+          className="h-24 w-24 rounded-md border border-line object-cover"
+        />
+      )}
       <MemberStatusBadge status={detail.status} />
+      {!!detail.modalities?.length && (
+        <p className="text-cream/70">
+          Modalidades: {detail.modalities.map((mod) => mod.name).join(", ")}
+        </p>
+      )}
+      {detail.periodPaymentStatus && (
+        <p className="text-cream/70">
+          Pagamento {detail.period ?? ""}:{" "}
+          {{
+            PAID: "Pago",
+            UNPAID: "Em falta",
+            PARTIAL: "Parcial",
+            WAIVED: "Isento",
+            NONE: "Sem cobrança",
+          }[detail.periodPaymentStatus]}
+        </p>
+      )}
       {mode === "member" && detail.memberNumber && (
         <p className="text-cream/70">N.º sócio: {detail.memberNumber}</p>
       )}
@@ -1239,6 +1449,13 @@ function DetailMeta({
       )}
       {detail.phone && <p>{detail.phone}</p>}
       {detail.nif && <p className="text-muted">NIF: {detail.nif}</p>}
+      {detail.address && <p className="text-muted">Morada: {detail.address}</p>}
+      {detail.citizenCardNumber && (
+        <p className="text-muted">
+          N.º Cartão de Cidadão: {detail.citizenCardNumber}{" "}
+          <span className="text-xs">(Opcional)</span>
+        </p>
+      )}
       {detail.joinedAt && (
         <p className="text-muted">Entrada: {formatDatePt(detail.joinedAt.slice(0, 10))}</p>
       )}

@@ -66,6 +66,13 @@ describe("PublicChatService", () => {
     expect(system).toMatch(/Muay Thai/);
   });
 
+  it("asks the model to answer in English when locale is en", async () => {
+    await service.chat({ message: "Which classes?", locale: "en" }, "1.2.3.4");
+    const system = llm.chatCompletion.mock.calls.at(-1)?.[0].messages[0].content as string;
+    expect(system).toMatch(/natural English \(en-GB\)/);
+    expect(system).not.toMatch(/Responde SEMPRE em português/);
+  });
+
   it("returns 503 before burning rate/daily counters when LLM is missing", async () => {
     llm.isConfigured.mockReturnValue(false);
     await expect(
