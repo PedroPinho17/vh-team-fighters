@@ -7,6 +7,7 @@ type QbResults = {
   getRawOne?: unknown;
   getOne?: unknown;
   execute?: unknown;
+  getRawAndEntities?: { entities: unknown[]; raw: unknown[] };
 };
 
 const CHAIN = [
@@ -41,5 +42,6 @@ export function mockQb(results: QbResults = {}) {
   qb.getRawOne = vi.fn(async () => results.getRawOne);
   qb.getOne = vi.fn(async () => results.getOne ?? null);
   qb.execute = vi.fn(async () => results.execute ?? { raw: [] });
+  qb.getRawAndEntities = vi.fn(async () => results.getRawAndEntities ?? { entities: [], raw: [] });
   return qb;
 }

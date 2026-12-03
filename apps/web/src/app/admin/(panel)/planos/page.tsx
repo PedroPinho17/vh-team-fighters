@@ -1,0 +1,425 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { formatCentsAsEuros } from "@vh/shared";
+import { adminFetch } from "@/lib/admin-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  BillingAccessGate,
+  useBillingAccess,
+} from "@/components/admin/billing-access";
+import {
+  type AdminPlan,
+  type BillingCycle,
+  type PlanKind,
+  PLAN_KIND_LABEL,
+  billingCycleLabel,
+  eurosInputToCents,
+  formatPlanPrice,
+} from "@/lib/billing";
+
+type KindFilter = "all" | PlanKind;
+
+type PlanForm = {
+  name: string;
+  description: string;
+  kind: PlanKind;
+  billingCycle: BillingCycle;
+  priceEuros: string;
+  dueDay: string;
+  isPublic: boolean;
+  active: boolean;
+  sortOrder: string;
+};
+
+const emptyForm = (defaultKind: PlanKind): PlanForm => ({
+  name: "",
+  description: "",
+  kind: defaultKind,
+  billingCycle: "MONTHLY",
+  priceEuros: "",
+  dueDay: "8",
+  isPublic: false,
+  active: true,
+  sortOrder: "0",
+});
+
+function planToForm(plan: AdminPlan): PlanForm {
+  return {
+    name: plan.name,
+    description: plan.description ?? "",
+    kind: plan.kind,
+    billingCycle: plan.billingCycle,
+    priceEuros: formatCentsAsEuros(plan.amountCents),
+    dueDay: String(plan.dueDay),
+    isPublic: plan.isPublic,
+    active: plan.active,
+    sortOrder: String(plan.sortOrder),
+  };
+}
+
+export default function AdminPlanosPage() {
+  const access = useBillingAccess({ requireEither: true });
+  const [items, setItems] = useState<AdminPlan[]>([]);
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<PlanForm>(() =>
+    emptyForm(access.payments ? "TRAINING" : "MEMBERSHIP"),
+  );
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const enabledKinds = useMemo(() => {
+    const k: PlanKind[] = [];
+    if (access.payments) k.push("TRAINING");
+    if (access.membership) k.push("MEMBERSHIP");
+    return k;
+  }, [access.payments, access.membership]);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (kindFilter !== "all") params.set("kind", kindFilter);
+    const qs = params.toString();
+    const data = await adminFetch<AdminPlan[]>(`/api/admin/plans${qs ? `?${qs}` : ""}`);
+    setItems(data);
+  }, [kindFilter]);
+
+  useEffect(() => {
+    if (access.ready && access.roleOk) {
+      load().catch(console.error);
+    }
+  }, [access.ready, access.roleOk, load]);
+
+  const visibleItems = useMemo(() => {
+    return items.filter((p) => {
+      if (p.kind === "TRAINING" && !access.payments) return false;
+      if (p.kind === "MEMBERSHIP" && !access.membership) return false;
+      return true;
+    });
+  }, [items, access.payments, access.membership]);
+
+  function resetForm() {
+    setEditingId(null);
+    setForm(emptyForm(enabledKinds[0] ?? "TRAINING"));
+    setMsg("");
+  }
+
+  function startEdit(plan: AdminPlan) {
+    setEditingId(plan.id);
+    setForm(planToForm(plan));
+    setMsg("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function buildPayload():
+    | { error: string }
+    | {
+        payload: {
+          name: string;
+          description: string | null;
+          billingCycle: BillingCycle;
+          amountCents: number;
+          dueDay: number;
+          isPublic: boolean;
+          active: boolean;
+          sortOrder: number;
+        };
+      } {
+    const amountCents = eurosInputToCents(form.priceEuros.trim());
+    if (amountCents === null) {
+      return { error: "Preço inválido. Usa o formato euros (ex.: 25,00)." };
+    }
+    const dueDay = Number(form.dueDay);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) {
+      return { error: "Dia de vencimento inválido (1 a 28)." };
+    }
+    const sortOrder = Number(form.sortOrder);
+    if (!Number.isInteger(sortOrder) || sortOrder < 0) {
+      return { error: "Ordem inválida." };
+    }
+    const base = {
+      name: form.name.trim(),
+      description: form.description.trim() || null,
+      billingCycle: form.billingCycle,
+      amountCents,
+      dueDay,
+      isPublic: form.kind === "TRAINING" ? form.isPublic : false,
+      active: form.active,
+      sortOrder,
+    };
+    return { payload: base };
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const built = buildPayload();
+    if ("error" in built) {
+      setMsg(built.error);
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      if (editingId) {
+        await adminFetch(`/api/admin/plans/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(built.payload),
+        });
+        setMsg("Plano atualizado.");
+      } else {
+        await adminFetch("/api/admin/plans", {
+          method: "POST",
+          body: JSON.stringify({ ...built.payload, kind: form.kind }),
+        });
+        setMsg("Plano criado.");
+      }
+      resetForm();
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deactivate(plan: AdminPlan) {
+    if (!confirm(`Desativar o plano «${plan.name}»?`)) return;
+    setBusy(true);
+    try {
+      await adminFetch(`/api/admin/plans/${plan.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: false, isPublic: false }),
+      });
+      if (editingId === plan.id) resetForm();
+      setMsg("Plano desativado.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(plan: AdminPlan) {
+    if (
+      !confirm(
+        `Remover o plano «${plan.name}»? Se houver cobranças ou membros associados, será apenas desativado.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await adminFetch(`/api/admin/plans/${plan.id}`, { method: "DELETE" });
+      if (editingId === plan.id) resetForm();
+      setMsg("Operação concluída.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <BillingAccessGate access={access} title="Planos">
+      <div className="space-y-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-5xl">Planos</h1>
+            <p className="mt-2 text-sm text-cream/50">
+              Planos de mensalidade (atletas) e de quota (sócios).
+            </p>
+          </div>
+          {editingId && (
+            <Button type="button" variant="secondary" onClick={resetForm}>
+              Novo plano
+            </Button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(["all", ...enabledKinds] as KindFilter[]).map((k) => (
+            <Button
+              key={k}
+              type="button"
+              size="sm"
+              variant={kindFilter === k ? "default" : "secondary"}
+              onClick={() => setKindFilter(k)}
+            >
+              {k === "all" ? "Todos" : PLAN_KIND_LABEL[k]}
+            </Button>
+          ))}
+        </div>
+
+        <form
+          onSubmit={onSubmit}
+          className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+        >
+          <p className="text-sm font-semibold text-ink/60">
+            {editingId ? "A editar plano" : "Criar plano"}
+          </p>
+          <Label>Nome</Label>
+          <Input
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            required
+            maxLength={120}
+          />
+          <Label>Descrição</Label>
+          <Textarea
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            rows={2}
+          />
+          <Label>Tipo</Label>
+          {editingId ? (
+            <Input value={PLAN_KIND_LABEL[form.kind]} disabled className="bg-ink/5" />
+          ) : (
+            <select
+              className="h-11 w-full rounded-md border border-ink/20 bg-white px-3 text-sm"
+              value={form.kind}
+              onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlanKind }))}
+            >
+              {enabledKinds.map((k) => (
+                <option key={k} value={k}>
+                  {PLAN_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          )}
+          <Label>Ciclo de facturação</Label>
+          <select
+            className="h-11 w-full rounded-md border border-ink/20 bg-white px-3 text-sm"
+            value={form.billingCycle}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, billingCycle: e.target.value as BillingCycle }))
+            }
+          >
+            <option value="MONTHLY">Mensal</option>
+            <option value="ANNUAL">Anual</option>
+          </select>
+          <Label>Preço (euros)</Label>
+          <Input
+            value={form.priceEuros}
+            onChange={(e) => setForm((f) => ({ ...f, priceEuros: e.target.value }))}
+            placeholder="25,00"
+            required
+            inputMode="decimal"
+          />
+          <Label>Dia de vencimento (1–28)</Label>
+          <Input
+            type="number"
+            min={1}
+            max={28}
+            value={form.dueDay}
+            onChange={(e) => setForm((f) => ({ ...f, dueDay: e.target.value }))}
+            required
+          />
+          {form.kind === "TRAINING" && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.isPublic}
+                onChange={(e) => setForm((f) => ({ ...f, isPublic: e.target.checked }))}
+              />
+              Visível no site público
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.active}
+              onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
+            />
+            Plano activo
+          </label>
+          <Label>Ordem de apresentação</Label>
+          <Input
+            type="number"
+            min={0}
+            value={form.sortOrder}
+            onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+            </Button>
+            {editingId && (
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancelar
+              </Button>
+            )}
+          </div>
+          {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        </form>
+
+        <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-ink text-cream">
+              <tr>
+                <th className="px-3 py-2">Nome</th>
+                <th className="px-3 py-2">Tipo</th>
+                <th className="px-3 py-2">Preço</th>
+                <th className="px-3 py-2">Venc.</th>
+                <th className="px-3 py-2">Estado</th>
+                <th className="px-3 py-2 text-right">Acções</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleItems.map((plan) => (
+                <tr key={plan.id} className="border-t border-ink/10">
+                  <td className="px-3 py-3">
+                    <p className="font-medium">{plan.name}</p>
+                    <p className="text-xs text-ink/45">
+                      {billingCycleLabel(plan.billingCycle)}
+                      {plan.isPublic ? " · público" : ""}
+                      {plan.sortOrder ? ` · ordem ${plan.sortOrder}` : ""}
+                    </p>
+                  </td>
+                  <td className="px-3 py-3">{PLAN_KIND_LABEL[plan.kind]}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    {formatPlanPrice(plan.amountCents, plan.billingCycle)}
+                  </td>
+                  <td className="px-3 py-3">dia {plan.dueDay}</td>
+                  <td className="px-3 py-3">
+                    {plan.active ? (
+                      <span className="text-emerald-700">Activo</span>
+                    ) : (
+                      <span className="text-ink/45">Inactivo</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => startEdit(plan)}>
+                        Editar
+                      </Button>
+                      {plan.active && (
+                        <Button size="sm" variant="secondary" onClick={() => deactivate(plan)}>
+                          Desativar
+                        </Button>
+                      )}
+                      <Button size="sm" variant="destructive" onClick={() => remove(plan)}>
+                        Remover
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!visibleItems.length && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-ink/50">
+                    Sem planos para mostrar.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </BillingAccessGate>
+  );
+}
