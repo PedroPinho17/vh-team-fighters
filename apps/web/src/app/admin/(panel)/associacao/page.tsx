@@ -138,14 +138,14 @@ export default function AdminAssociacaoPage() {
   }
 
   if (enabled === null) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
 
   if (!enabled) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">Associação</h1>
-        <p className="text-cream/60">
+        <p className="text-muted">
           O módulo Associação está desactivado. Active-o em Módulos (Super Admin) para gerir
           noites e ementas.
         </p>
@@ -161,7 +161,7 @@ export default function AdminAssociacaoPage() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl">Associação</h1>
-          <p className="mt-2 text-sm text-cream/50">
+          <p className="mt-2 text-sm text-muted">
             Noites temáticas, ementas e actividades. Horário e WhatsApp em Definições.
           </p>
         </div>
@@ -174,9 +174,9 @@ export default function AdminAssociacaoPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
       >
-        <p className="text-sm font-semibold text-ink/60">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <Label>Título</Label>
@@ -187,7 +187,7 @@ export default function AdminAssociacaoPage() {
         />
         <Label>Categoria</Label>
         <select
-          className="h-10 rounded-md border border-ink/15 bg-white px-3 text-sm"
+          className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           value={form.category}
           onChange={(e) =>
             setForm((f) => ({
@@ -264,14 +264,14 @@ export default function AdminAssociacaoPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white p-4 text-sm text-ink"
+            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
           >
             <div className="flex min-w-0 items-center gap-3">
               {mediaUrl(item.imageUrl) ? (
@@ -284,7 +284,7 @@ export default function AdminAssociacaoPage() {
               ) : null}
               <div className="min-w-0">
                 <p className="font-medium">{item.title}</p>
-                <p className="text-ink/50">
+                <p className="text-muted">
                   {ASSOCIATION_CATEGORY_LABEL[item.category]}
                   {item.eventTimeLabel ? ` · ${item.eventTimeLabel}` : ""}
                   {!item.published ? " · rascunho" : ""}

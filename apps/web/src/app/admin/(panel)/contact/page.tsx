@@ -85,16 +85,16 @@ export default function AdminContactPage() {
     setHours((prev) => prev.map((h) => (h.day === day ? { ...h, ...patch } : h)));
   }
 
-  if (!contact) return <p className="text-cream/60">A carregar...</p>;
+  if (!contact) return <p className="text-muted">A carregar...</p>;
 
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-2xl space-y-4">
       <h1 className="font-display text-5xl">Contactos</h1>
-      <p className="text-sm text-cream/50">
+      <p className="text-sm text-muted">
         Estes dados alimentam a página pública e o rodapé do site.
       </p>
 
-      <div className="space-y-3 border border-white/10 bg-white p-5 text-ink">
+      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <Label>Morada</Label>
         <Input name="address" defaultValue={contact.address ?? ""} />
         <Label>Telefone</Label>
@@ -115,13 +115,13 @@ export default function AdminContactPage() {
         />
       </div>
 
-      <div className="space-y-3 border border-white/10 bg-white p-5 text-ink">
+      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <h2 className="font-display text-2xl">Horário de abertura</h2>
         <ul className="space-y-3">
           {hours.map((h) => (
             <li
               key={h.day}
-              className="grid gap-2 border-b border-ink/10 pb-3 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center"
+              className="grid gap-2 border-b border-line pb-3 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center"
             >
               <span className="font-semibold">{dayLabels[h.day] ?? h.day}</span>
               <Input

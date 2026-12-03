@@ -75,7 +75,7 @@ export function MarkdownEditor({ label = "Corpo (markdown)", value, onChange, ..
         className="min-h-[180px] font-mono text-sm"
         {...rest}
       />
-      <p className="text-xs text-ink/45">
+      <p className="text-xs text-muted">
         Markdown simples: **negrito**, *itálico*, ## título, - lista, [texto](url)
       </p>
     </div>

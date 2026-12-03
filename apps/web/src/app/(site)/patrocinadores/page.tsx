@@ -45,10 +45,10 @@ export default async function PatrocinadoresPage() {
   })).filter((g) => g.items.length > 0);
 
   return (
-    <div className="bg-cream pb-20 pt-10 text-ink md:pt-14">
+    <div className="bg-ink pb-20 pt-10 text-cream md:pt-14">
       <div className="mx-auto max-w-6xl px-5">
-        <p className="mb-6 text-sm text-ink/45">
-          <Link href="/" className="underline hover:text-accent-strong">
+        <p className="mb-6 text-sm text-muted">
+          <Link href="/" className="underline hover:text-accent-bright">
             Voltar ao início
           </Link>
         </p>
@@ -56,7 +56,7 @@ export default async function PatrocinadoresPage() {
           {page?.title ?? "Patrocinadores"}
         </h1>
         {page?.intro && (
-          <p className="mt-4 max-w-2xl text-lg text-ink/70">{page.intro}</p>
+          <p className="mt-4 max-w-2xl text-lg text-cream/85">{page.intro}</p>
         )}
         {bodyHtml && (
           <div
@@ -76,7 +76,7 @@ export default async function PatrocinadoresPage() {
                   {items.map((s) => {
                     const logo = mediaUrl(s.logoUrl);
                     const card = (
-                      <div className="flex h-full flex-col items-center justify-center gap-4 border border-ink/10 bg-white p-8 text-center transition hover:border-accent">
+                      <div className="flex h-full flex-col items-center justify-center gap-4 border border-line bg-panel p-8 text-center transition hover:border-accent">
                         {logo ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -110,7 +110,7 @@ export default async function PatrocinadoresPage() {
             ))}
           </div>
         ) : (
-          <p className="mt-14 text-ink/55">
+          <p className="mt-14 text-muted">
             Em breve: parceiros e patrocinadores da VH Team Fighters.
           </p>
         )}

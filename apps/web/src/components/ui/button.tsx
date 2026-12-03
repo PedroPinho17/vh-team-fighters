@@ -3,19 +3,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-accent text-ink hover:bg-accent-strong",
-        secondary: "bg-white/10 text-cream hover:bg-white/20 border border-white/20",
-        outline: "border border-ink/20 bg-transparent text-ink hover:bg-ink/5",
-        ghost: "hover:bg-ink/5 text-ink",
-        destructive: "bg-red-700 text-white hover:bg-red-800",
+        // White on brand red is 4.7:1 (AA); cream would fall just short.
+        default: "bg-accent text-white hover:bg-accent-strong",
+        secondary: "border border-line-strong bg-panel-2 text-cream hover:border-cream/30 hover:bg-row-hover",
+        outline: "border border-line-strong bg-transparent text-cream hover:bg-white/5",
+        ghost: "text-cream/85 hover:bg-white/5 hover:text-cream",
+        destructive:
+          "border border-red-400/40 bg-red-500/15 text-red-100 hover:bg-red-500/25 hover:text-white",
       },
       size: {
         default: "h-11 px-5 py-2",
-        sm: "h-9 rounded-md px-3",
+        // 44px tall on touch screens, compact from sm up (dense admin tables).
+        sm: "h-11 rounded-md px-3 text-sm sm:h-9",
         lg: "h-12 rounded-md px-8 text-base",
       },
     },

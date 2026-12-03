@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canSeeBillingNav, filterAdminSections, type AdminNavSection } from "./admin-nav";
+import {
+  ADMIN_SECTIONS,
+  canSeeBillingNav,
+  filterAdminSections,
+  groupAdminSections,
+  isAdminNavActive,
+  type AdminNavSection,
+} from "./admin-nav";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "./modules";
 
 const sections: AdminNavSection[] = [
@@ -112,5 +119,48 @@ describe("canSeeBillingNav", () => {
     expect(canSeeBillingNav("SUPER_ADMIN", { payments: false, membership: true })).toBe(true);
     expect(canSeeBillingNav("EDITOR", { payments: true, membership: true })).toBe(false);
     expect(canSeeBillingNav("ADMIN", { payments: false, membership: false })).toBe(false);
+  });
+});
+
+describe("grouped admin sidebar", () => {
+  const allOn = Object.fromEntries(
+    Object.keys(PUBLIC_MODULE_DEFAULTS).map((k) => [k, true]),
+  ) as PublicModules;
+
+  it("SUPER_ADMIN with every module on sees the three groups in order", () => {
+    const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "SUPER_ADMIN", allOn));
+    expect(groups.map((g) => g.label)).toEqual(["Gestão do Clube", "Site & Conteúdos", "Sistema"]);
+    expect(groups[0].items.map((s) => s.label)).toEqual([
+      "Painel",
+      "Atletas",
+      "Sócios",
+      "Pagamentos",
+      "Planos",
+      "Inscrições",
+      "Assistente",
+    ]);
+    expect(groups[2].items.map((s) => s.label)).toEqual(["Definições", "Segurança", "Módulos"]);
+  });
+
+  it("keeps every route exactly once", () => {
+    const hrefs = ADMIN_SECTIONS.map((s) => s.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(hrefs).toHaveLength(22);
+  });
+
+  it("an EDITOR only sees Painel under club management, never billing or Módulos", () => {
+    const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn));
+    expect(groups[0].items.map((s) => s.label)).toEqual(["Painel"]);
+    const labels = groups.flatMap((g) => g.items.map((s) => s.label));
+    expect(labels).not.toContain("Pagamentos");
+    expect(labels).not.toContain("Módulos");
+    expect(labels).not.toContain("Segurança");
+  });
+
+  it("active state respects path boundaries", () => {
+    expect(isAdminNavActive({ href: "/admin", exact: true }, "/admin/atletas")).toBe(false);
+    expect(isAdminNavActive({ href: "/admin/atletas" }, "/admin/atletas")).toBe(true);
+    expect(isAdminNavActive({ href: "/admin/posts" }, "/admin/posts/novo")).toBe(true);
+    expect(isAdminNavActive({ href: "/admin/faq" }, "/admin/faqx")).toBe(false);
   });
 });

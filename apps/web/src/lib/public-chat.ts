@@ -85,3 +85,28 @@ export async function postPublicChat(opts: {
   }
   return { ok: true, reply };
 }
+
+export type ChatSegment = { text: string; bold: boolean };
+
+/**
+ * Split an assistant reply into plain / bold segments for React to render as text and
+ * <strong> (never HTML). Only `**bold**` is understood; leftover Markdown markers the
+ * model may still emit (heading hashes, stray asterisks) are dropped from the text.
+ */
+export function parseChatInline(text: string): ChatSegment[] {
+  const cleaned = text
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[*+]\s+/gm, "$1- ");
+  const segments: ChatSegment[] = [];
+  const re = /\*\*([^*\n]+?)\*\*/g;
+  let last = 0;
+  for (let m = re.exec(cleaned); m; m = re.exec(cleaned)) {
+    if (m.index > last) segments.push({ text: cleaned.slice(last, m.index), bold: false });
+    segments.push({ text: m[1], bold: true });
+    last = m.index + m[0].length;
+  }
+  if (last < cleaned.length) segments.push({ text: cleaned.slice(last), bold: false });
+  return segments
+    .map((s) => (s.bold ? s : { ...s, text: s.text.replace(/\*{1,3}/g, "") }))
+    .filter((s) => s.text.length > 0);
+}

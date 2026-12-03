@@ -22,7 +22,7 @@ export function Pager({
   const info = pageInfo(page, limit, total, shown);
   return (
     <nav aria-label="Paginação" className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-cream/45">{pageSummaryText(info, total)}</p>
+      <p className="text-xs text-muted">{pageSummaryText(info, total)}</p>
       {info.needsPager && (
         <div className="flex gap-2">
           <Button

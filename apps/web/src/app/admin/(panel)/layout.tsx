@@ -2,15 +2,22 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  BadgePercent,
+  Bot,
   Building2,
   CalendarDays,
   CircleHelp,
   Contact,
+  CreditCard,
+  Dumbbell,
+  ExternalLink,
   FileText,
+  Files,
   Handshake,
   Home,
+  IdCard,
   Images,
   Inbox,
   LayoutDashboard,
@@ -21,15 +28,8 @@ import {
   Settings2,
   SlidersHorizontal,
   Users,
-  ExternalLink,
-  X,
-  Dumbbell,
-  Files,
-  CreditCard,
-  IdCard,
   Wallet,
-  BadgePercent,
-  Bot,
+  X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -41,85 +41,53 @@ import {
   type ModulesChangedDetail,
   type PublicModules,
 } from "@/lib/modules";
-import { filterAdminSections, type AdminNavSection } from "@/lib/admin-nav";
+import {
+  ADMIN_SECTIONS,
+  filterAdminSections,
+  groupAdminSections,
+  isAdminNavActive,
+  type AdminNavIcon,
+} from "@/lib/admin-nav";
 import { ASSISTANT_PATH, showAssistantShortcut } from "@/lib/assistant-shortcut";
 
-type Section = AdminNavSection & {
-  icon: typeof Home;
+const ICONS: Record<AdminNavIcon, typeof Home> = {
+  dashboard: LayoutDashboard,
+  athletes: IdCard,
+  members: BadgePercent,
+  payments: Wallet,
+  plans: CreditCard,
+  enrollments: Inbox,
+  assistant: Bot,
+  home: Home,
+  pages: Files,
+  modalities: Dumbbell,
+  schedule: CalendarDays,
+  people: Users,
+  events: FileText,
+  news: Newspaper,
+  gallery: Images,
+  faq: CircleHelp,
+  association: Building2,
+  sponsors: Handshake,
+  contact: Contact,
+  settings: Settings2,
+  security: Lock,
+  modules: SlidersHorizontal,
 };
 
-const sections: Section[] = [
-  { href: "/admin", label: "Painel", icon: LayoutDashboard, exact: true },
-  { href: "/admin/home", label: "Página inicial", icon: Home },
-  { href: "/admin/definicoes", label: "Definições", icon: Settings2 },
-  { href: "/admin/paginas", label: "Páginas", icon: Files },
-  { href: "/admin/modalidades", label: "Modalidades", icon: Dumbbell },
-  { href: "/admin/people", label: "Lutadores / Coaches", icon: Users },
-  { href: "/admin/schedule", label: "Horários", icon: CalendarDays },
-  { href: "/admin/events", label: "Eventos", icon: FileText },
-  { href: "/admin/posts", label: "Notícias", icon: Newspaper },
-  { href: "/admin/gallery", label: "Galeria", icon: Images },
-  { href: "/admin/faq", label: "FAQ", icon: CircleHelp, moduleKey: "faq" },
-  { href: "/admin/associacao", label: "Associação", icon: Building2, moduleKey: "association" },
-  {
-    href: "/admin/patrocinadores",
-    label: "Patrocinadores",
-    icon: Handshake,
-    moduleKey: "sponsors",
-  },
-  { href: "/admin/contact", label: "Contactos", icon: Contact },
-  { href: "/admin/enrollments", label: "Inscrições", icon: Inbox, adminOnly: true },
-  {
-    href: "/admin/atletas",
-    label: "Atletas",
-    icon: IdCard,
-    adminOnly: true,
-    moduleKey: "payments",
-  },
-  {
-    href: "/admin/socios",
-    label: "Sócios",
-    icon: BadgePercent,
-    adminOnly: true,
-    moduleKey: "membership",
-  },
-  {
-    href: "/admin/pagamentos",
-    label: "Pagamentos",
-    icon: Wallet,
-    adminOnly: true,
-    moduleAny: ["payments", "membership"],
-  },
-  {
-    href: "/admin/planos",
-    label: "Planos",
-    icon: CreditCard,
-    adminOnly: true,
-    moduleAny: ["payments", "membership"],
-  },
-  {
-    href: "/admin/assistente",
-    label: "Assistente",
-    icon: Bot,
-    adminOnly: true,
-    moduleKey: "admin_assistant",
-  },
-  { href: "/admin/security", label: "Segurança", icon: Lock, adminOnly: true },
-  { href: "/admin/modulos", label: "Módulos", icon: SlidersHorizontal, superAdminOnly: true },
-];
-
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const user = session?.user as
     | { role?: string; mustChangePassword?: boolean }
     | undefined;
   const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
-  const visibleSections = filterAdminSections(sections, role, modules);
+  const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, role, modules));
 
   useEffect(() => {
     getPublicModules()
@@ -159,134 +127,204 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     setMobileOpen(false);
   }, [pathname]);
 
+  // Mobile drawer: lock page scroll, focus the close button, close on Escape.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawerCloseRef.current?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen]);
+
   if (isPending || !session || mustChangePassword || !isBackofficeRole(role)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#111418] text-cream/60">
+      <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
         A verificar sessão...
       </div>
     );
   }
 
-  function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  async function signOut() {
+    await authClient.signOut();
+    router.replace("/admin/login");
+  }
+
+  function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
     return (
-      <>
-        {visibleSections.map((s) => {
-          const active = s.exact ? pathname === s.href : pathname.startsWith(s.href);
-          const Icon = s.icon;
-          return (
-            <Link
-              key={s.href}
-              href={s.href}
-              onClick={onNavigate}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition",
-                active
-                  ? "bg-accent text-ink font-semibold"
-                  : "text-cream/65 hover:bg-white/5 hover:text-cream",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {s.label}
-            </Link>
-          );
-        })}
-      </>
+      <div className="space-y-6">
+        {groups.map((group) => (
+          <div key={group.key}>
+            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              {group.label}
+            </p>
+            <ul className="space-y-0.5">
+              {group.items.map((s) => {
+                const active = isAdminNavActive(s, pathname);
+                const Icon = ICONS[s.icon];
+                return (
+                  <li key={s.href}>
+                    <Link
+                      href={s.href}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors md:min-h-9",
+                        active
+                          ? "bg-accent-soft font-semibold text-cream before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
+                          : "text-cream/75 hover:bg-white/5 hover:text-cream",
+                      )}
+                    >
+                      <Icon
+                        className={cn("h-4 w-4 shrink-0", active ? "text-accent-bright" : "text-muted")}
+                        aria-hidden
+                      />
+                      {s.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  function SidebarFooter() {
+    return (
+      <div className="space-y-0.5 border-t border-line p-3">
+        <Link
+          href="/"
+          target="_blank"
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+        >
+          <ExternalLink className="h-4 w-4 text-muted" aria-hidden />
+          Ver site
+        </Link>
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+          onClick={signOut}
+        >
+          <LogOut className="h-4 w-4 text-muted" aria-hidden />
+          Sair
+        </button>
+      </div>
+    );
+  }
+
+  function Brand() {
+    return (
+      <Link href="/admin" className="flex items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="" className="h-9 w-9 object-contain" />
+        <div>
+          <p className="font-display text-xl leading-none tracking-wide">VH ADMIN</p>
+          <p className="mt-1 text-[11px] uppercase tracking-widest text-muted">Backoffice</p>
+        </div>
+      </Link>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#111418] text-cream">
+    <div className="min-h-screen bg-ink text-cream">
       <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-white/10 bg-[#0c0e12] md:flex">
-          <div className="border-b border-white/10 px-5 py-5">
-            <Link href="/admin" className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="" className="h-9 w-9 object-contain" />
-              <div>
-                <p className="font-display text-xl leading-none tracking-wide">VH ADMIN</p>
-                <p className="mt-1 text-[11px] uppercase tracking-widest text-cream/40">Backoffice</p>
-              </div>
-            </Link>
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">
+          <div className="border-b border-line px-5 py-5">
+            <Brand />
           </div>
-          <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-            <NavLinks />
+          <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Backoffice">
+            <NavGroups />
           </nav>
-          <div className="border-t border-white/10 p-3">
-            <Link
-              href="/"
-              target="_blank"
-              className="mb-2 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-cream/55 hover:bg-white/5 hover:text-cream"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Ver site
-            </Link>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-cream/55 hover:bg-white/5 hover:text-cream"
-              onClick={async () => {
-                await authClient.signOut();
-                router.replace("/admin/login");
-              }}
-            >
-              <LogOut className="h-4 w-4" />
-              Sair
-            </button>
-          </div>
+          <SidebarFooter />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#111418]/90 px-4 py-3 backdrop-blur md:px-8">
-            <div className="flex items-center gap-3 md:hidden">
+          <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-ink/95 px-4 md:px-8">
+            <div className="flex items-center gap-2 md:hidden">
               <button
                 type="button"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/10"
-                aria-label={mobileOpen ? "Fechar menu" : "Abrir menu"}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line text-cream"
+                aria-label="Abrir menu"
                 aria-expanded={mobileOpen}
-                onClick={() => setMobileOpen((v) => !v)}
+                aria-controls="admin-drawer"
+                onClick={() => setMobileOpen(true)}
               >
-                {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                <Menu className="h-5 w-5" aria-hidden />
               </button>
               <Link href="/admin" className="font-display text-xl tracking-wide">
                 VH ADMIN
               </Link>
             </div>
-            <p className="hidden text-sm text-cream/55 md:block">
+            <p className="hidden text-sm text-muted md:block">
               Olá, <span className="text-cream">{session.user.name}</span>
-              <span className="ml-2 text-xs uppercase tracking-widest text-accent">
+              <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-[11px] uppercase tracking-widest text-cream/80">
                 {roleLabel(role)}
               </span>
             </p>
             <Link
               href="/"
               target="_blank"
-              className="text-xs uppercase tracking-widest text-cream/45 hover:text-accent md:hidden"
+              className="inline-flex min-h-11 items-center text-xs uppercase tracking-widest text-muted hover:text-cream md:hidden"
             >
-              Site
+              Ver site
             </Link>
           </header>
 
-          {mobileOpen && (
-            <div className="border-b border-white/10 bg-[#0c0e12] p-3 md:hidden">
-              <nav className="space-y-0.5">
-                <NavLinks onNavigate={() => setMobileOpen(false)} />
-              </nav>
-              <button
-                type="button"
-                className="mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-cream/55"
-                onClick={async () => {
-                  await authClient.signOut();
-                  router.replace("/admin/login");
-                }}
-              >
-                <LogOut className="h-4 w-4" />
-                Sair
-              </button>
-            </div>
-          )}
-
-          <main className="admin-surface flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+          <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none md:px-8 md:py-8">
+            {children}
+          </main>
         </div>
       </div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden" role="presentation">
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            tabIndex={-1}
+            className="absolute inset-0 bg-black/60"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div
+            id="admin-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu do backoffice"
+            className="absolute inset-y-0 left-0 flex w-[min(20rem,86vw)] flex-col border-r border-line bg-panel shadow-xl shadow-black/50"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4">
+              <Brand />
+              <button
+                ref={drawerCloseRef}
+                type="button"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-cream hover:bg-white/5"
+                aria-label="Fechar menu"
+                onClick={() => setMobileOpen(false)}
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            <p className="border-b border-line px-5 py-3 text-sm text-muted">
+              {session.user.name}
+              <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
+                {roleLabel(role)}
+              </span>
+            </p>
+            <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Backoffice (móvel)">
+              <NavGroups onNavigate={() => setMobileOpen(false)} />
+            </nav>
+            <SidebarFooter />
+          </div>
+        </div>
+      )}
 
       {showAssistantShortcut({ role, modules, pathname }) && (
         // Below drawers (z-40) and modals (z-50), so it never covers a form.
@@ -294,9 +332,9 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
           href={ASSISTANT_PATH}
           aria-label="Abrir o assistente de IA"
           title="Assistente de IA"
-          className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0c0e12]/95 px-4 py-2.5 text-sm text-cream/80 shadow-lg shadow-black/40 backdrop-blur transition hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="fixed bottom-5 right-5 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-sm text-cream/85 shadow-lg shadow-black/40 transition hover:border-accent hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <Bot className="h-4 w-4" aria-hidden />
+          <Bot className="h-4 w-4 text-accent-bright" aria-hidden />
           <span className="hidden sm:inline">Assistente</span>
         </Link>
       )}

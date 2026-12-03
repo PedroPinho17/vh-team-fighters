@@ -94,7 +94,7 @@ export default function AdminDefinicoesPage() {
   }
 
   if (!settings && session) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
   if (!settings) return null;
 
@@ -103,12 +103,12 @@ export default function AdminDefinicoesPage() {
     <form key={formVersion} onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
       <div>
         <h1 className="font-display text-5xl">Definições do site</h1>
-        <p className="mt-2 text-sm text-cream/50">
+        <p className="mt-2 text-sm text-muted">
           Nome, SEO, navegação e dados da associação usados em todo o site.
         </p>
       </div>
 
-      <div className="space-y-3 border border-white/10 bg-white p-5 text-ink">
+      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <h2 className="font-semibold">Geral e SEO</h2>
         <Label>Nome do clube</Label>
         <Input name="clubName" defaultValue={settings.clubName} required />
@@ -124,14 +124,14 @@ export default function AdminDefinicoesPage() {
         />
       </div>
 
-      <div className="space-y-3 border border-white/10 bg-white p-5 text-ink">
+      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold">Links de navegação</h2>
           <Button type="button" variant="outline" size="sm" onClick={addLink}>
             Adicionar
           </Button>
         </div>
-        <p className="text-xs text-ink/50">
+        <p className="text-xs text-muted">
           A ordem aqui define o menu. Links de módulos desactivados são ocultados no site.
         </p>
         <ul className="space-y-2">
@@ -170,7 +170,7 @@ export default function AdminDefinicoesPage() {
         </ul>
       </div>
 
-      <div className="space-y-3 border border-white/10 bg-white p-5 text-ink">
+      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <h2 className="font-semibold">Associação</h2>
         <Label>Horário / notas</Label>
         <Textarea
@@ -191,7 +191,7 @@ export default function AdminDefinicoesPage() {
           defaultValue={settings.associationInstagram ?? ""}
           placeholder="@associacao_vhteamfighters"
         />
-        <p className="-mt-1 text-xs text-ink/50">
+        <p className="-mt-1 text-xs text-muted">
           Escreve o @utilizador ou o link completo — é guardado como link do Instagram.
         </p>
         <Label htmlFor="associationWhatsapp">WhatsApp da associação</Label>
@@ -202,7 +202,7 @@ export default function AdminDefinicoesPage() {
           placeholder="+351 912 345 678"
           inputMode="tel"
         />
-        <p className="-mt-1 text-xs text-ink/50">
+        <p className="-mt-1 text-xs text-muted">
           Número com indicativo do país (ex.: +351 912 345 678) ou link wa.me — é guardado como
           link https://wa.me/… usado no botão «Reservar no WhatsApp».
         </p>

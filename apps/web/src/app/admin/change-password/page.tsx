@@ -82,10 +82,10 @@ export default function ChangePasswordPage() {
 
   if (done) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0c0e12] px-4">
-        <div className="w-full max-w-md space-y-4 rounded-xl border border-white/10 bg-[#171b21] p-7 text-center">
+      <div className="flex min-h-screen items-center justify-center bg-ink px-4">
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center">
           <h1 className="font-display text-3xl text-cream">Password alterada</h1>
-          <p className="text-sm text-cream/60">
+          <p className="text-sm text-muted">
             Inicia sessão com a nova password.
           </p>
           <Button
@@ -105,20 +105,20 @@ export default function ChangePasswordPage() {
 
   if (isPending || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0c0e12] text-cream/50">
+      <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
         A carregar...
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0c0e12] px-4">
+    <main id="conteudo" className="flex min-h-screen items-center justify-center bg-ink px-4">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-md space-y-4 rounded-xl border border-white/10 bg-[#171b21] p-7"
+        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7"
       >
         <h1 className="font-display text-3xl text-cream">Alterar password</h1>
-        <p className="text-sm text-cream/60">
+        <p className="text-sm text-muted">
           A conta foi criada com uma password temporária. Define uma nova antes de continuar.
           Depois terás de iniciar sessão com a nova password.
         </p>
@@ -164,6 +164,6 @@ export default function ChangePasswordPage() {
           {loading ? "A guardar..." : "Guardar e entrar"}
         </Button>
       </form>
-    </div>
+    </main>
   );
 }

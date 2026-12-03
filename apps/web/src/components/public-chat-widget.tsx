@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   PUBLIC_CHAT_QUICK_QUESTIONS,
+  parseChatInline,
   postPublicChat,
   shouldShowPublicChatWidget,
   type PublicChatTurn,
@@ -66,39 +67,39 @@ function PublicChatWidgetPanel() {
   }
 
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col items-end gap-3 sm:inset-x-auto sm:bottom-6 sm:right-6">
       {open ? (
         <section
           id={panelId}
           role="dialog"
           aria-label="Assistente VH Team Fighters"
-          className="pointer-events-auto flex w-[min(100vw-2rem,22rem)] flex-col overflow-hidden rounded-xl border border-[#2a3038] bg-[#161a20] shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
+          className="pointer-events-auto flex max-h-[calc(100dvh-6rem)] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl shadow-black/40 sm:w-[22rem]"
         >
-          <header className="flex items-start justify-between gap-3 border-b border-[#2a3038] bg-[#0d0f12] px-4 py-3">
-            <div>
-              <p className="text-sm font-semibold text-[#f3efe6]">Assistente VH Team Fighters</p>
-              <p className="mt-1 text-xs leading-snug text-[#9aa0a8]">
-                Informações públicas do clube — horários, modalidades e contactos.
+          <header className="flex items-start justify-between gap-3 border-b border-line bg-ink px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-cream">Assistente VH Team Fighters</p>
+              <p className="mt-1 text-xs leading-snug text-muted">
+                Informações públicas do clube: horários, modalidades e contactos.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-md px-2 py-1 text-sm text-[#9aa0a8] transition hover:bg-[#1c2129] hover:text-[#f3efe6]"
+              className="-mr-2 -mt-1 inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted transition hover:bg-panel-2 hover:text-cream"
               aria-label="Fechar chat"
             >
               Fechar
             </button>
           </header>
 
-          <div className="flex flex-wrap gap-2 border-b border-[#2a3038] px-3 py-2">
+          <div className="flex flex-wrap gap-2 border-b border-line px-3 py-2">
             {PUBLIC_CHAT_QUICK_QUESTIONS.map((q) => (
               <button
                 key={q}
                 type="button"
                 disabled={loading}
                 onClick={() => void send(q)}
-                className="rounded-md border border-[#2a3038] bg-[#0d0f12] px-2.5 py-1 text-left text-[11px] leading-snug text-[#f3efe6] transition hover:border-[#e11d2e]/50 disabled:opacity-50"
+                className="min-h-9 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50"
               >
                 {q}
               </button>
@@ -107,11 +108,11 @@ function PublicChatWidgetPanel() {
 
           <div
             ref={listRef}
-            className="flex max-h-64 min-h-[10rem] flex-col gap-2 overflow-y-auto px-3 py-3"
+            className="flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3 sm:max-h-72"
             aria-live="polite"
           >
             {messages.length === 0 && !error ? (
-              <p className="text-xs text-[#9aa0a8]">
+              <p className="text-xs text-muted">
                 Pergunta sobre modalidades, horários, localização ou como te inscreveres.
               </p>
             ) : null}
@@ -120,27 +121,22 @@ function PublicChatWidgetPanel() {
                 key={`${m.role}-${i}-${m.content.slice(0, 12)}`}
                 className={
                   m.role === "user"
-                    ? "ml-6 rounded-lg bg-[#e11d2e] px-3 py-2 text-sm text-[#f3efe6]"
-                    : "mr-4 rounded-lg bg-[#0d0f12] px-3 py-2 text-sm text-[#f3efe6]"
+                    ? "ml-8 self-end rounded-lg bg-accent px-3 py-2 text-sm text-cream"
+                    : "mr-6 whitespace-pre-line break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-relaxed text-cream"
                 }
               >
-                {m.content}
+                {m.role === "assistant" ? <ChatText text={m.content} /> : m.content}
               </div>
             ))}
-            {loading ? (
-              <p className="text-xs text-[#9aa0a8]">A pensar…</p>
-            ) : null}
+            {loading ? <p className="text-xs text-muted">A escrever resposta…</p> : null}
             {error ? (
-              <p className="rounded-lg border border-[#e11d2e]/40 bg-[#e11d2e]/10 px-3 py-2 text-xs text-[#f3efe6]">
+              <p className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream">
                 {error}
               </p>
             ) : null}
           </div>
 
-          <form
-            onSubmit={onSubmit}
-            className="flex gap-2 border-t border-[#2a3038] bg-[#0d0f12] p-3"
-          >
+          <form onSubmit={onSubmit} className="flex gap-2 border-t border-line bg-ink p-3">
             <input
               ref={inputRef}
               type="text"
@@ -149,13 +145,13 @@ function PublicChatWidgetPanel() {
               maxLength={400}
               disabled={loading}
               placeholder="Escreve a tua dúvida…"
-              className="min-w-0 flex-1 rounded-md border border-[#2a3038] bg-[#161a20] px-3 py-2 text-sm text-[#f3efe6] placeholder:text-[#9aa0a8] focus:border-[#e11d2e] focus:outline-none"
+              className="h-11 min-w-0 flex-1 rounded-md border border-line bg-field px-3 text-base text-cream placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:text-sm"
               aria-label="Mensagem"
             />
             <button
               type="submit"
               disabled={loading || input.trim().length < 2}
-              className="rounded-md bg-[#e11d2e] px-3 py-2 text-sm font-medium text-[#f3efe6] transition hover:bg-[#c41626] disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-11 shrink-0 rounded-md bg-accent px-4 text-sm font-semibold text-cream transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
             >
               Enviar
             </button>
@@ -168,12 +164,29 @@ function PublicChatWidgetPanel() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#2a3038] bg-[#0d0f12] px-4 py-2.5 text-sm font-medium text-[#f3efe6] shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition hover:border-[#e11d2e] hover:bg-[#161a20]"
+        className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full border border-line bg-ink px-4 text-sm font-medium text-cream shadow-lg shadow-black/40 transition hover:border-accent hover:bg-panel"
       >
         <ChatIcon />
         <span>Dúvidas</span>
       </button>
     </div>
+  );
+}
+
+/** Assistant text: plain text plus **bold** as <strong>, rendered by React (no HTML). */
+function ChatText({ text }: { text: string }) {
+  return (
+    <>
+      {parseChatInline(text).map((seg, i) =>
+        seg.bold ? (
+          <strong key={i} className="font-semibold text-cream">
+            {seg.text}
+          </strong>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        ),
+      )}
+    </>
   );
 }
 
@@ -185,7 +198,7 @@ function ChatIcon() {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className="text-[#e11d2e]"
+      className="text-accent-bright"
     >
       <path
         d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z"

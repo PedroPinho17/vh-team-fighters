@@ -105,10 +105,10 @@ export function LoginForm() {
     return (
       <div
         role="alert"
-        className="w-full max-w-md space-y-4 rounded-xl border border-white/10 bg-[#171b21] p-7 text-center shadow-2xl"
+        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center shadow-2xl"
       >
         <h1 className="font-display text-3xl tracking-wide text-cream">Sem acesso ao backoffice.</h1>
-        <p className="text-sm text-cream/60">
+        <p className="text-sm text-muted">
           A conta <span className="text-cream">{session?.user.email}</span> não tem permissões de
           administração. Se achas que é um erro, contacta o responsável do site.
         </p>
@@ -120,20 +120,20 @@ export function LoginForm() {
   }
 
   if (isPending || session) {
-    return <p className="text-center text-cream/50">A redirecionar...</p>;
+    return <p className="text-center text-muted">A redirecionar...</p>;
   }
 
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full max-w-md space-y-4 rounded-xl border border-white/10 bg-[#171b21] p-7 shadow-2xl"
+      className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl"
     >
       <div className="mb-2 flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="" className="h-12 w-12 object-contain" />
         <div>
           <h1 className="font-display text-3xl tracking-wide text-cream">VH Admin</h1>
-          <p className="text-xs uppercase tracking-widest text-cream/40">Login</p>
+          <p className="text-xs uppercase tracking-widest text-muted">Login</p>
         </div>
       </div>
       <div className="space-y-2">
@@ -147,7 +147,7 @@ export function LoginForm() {
           autoComplete="username webauthn"
           defaultValue="admin@vhteamfighters.local"
           required
-          className="border-white/15 bg-[#111418] text-cream"
+          className="border-line-strong bg-field text-cream"
         />
       </div>
       <div className="space-y-2">
@@ -160,7 +160,7 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password webauthn"
           required
-          className="border-white/15 bg-[#111418] text-cream"
+          className="border-line-strong bg-field text-cream"
         />
       </div>
       {error && <p className="text-sm text-red-400">{error}</p>}

@@ -331,7 +331,7 @@ export default function AdminPagamentosPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="font-display text-5xl">Pagamentos</h1>
-            <p className="mt-2 text-sm text-cream/50">
+            <p className="mt-2 text-sm text-muted">
               Cobranças, registo manual em 2 cliques, exportações e lembretes.
             </p>
           </div>
@@ -374,33 +374,33 @@ export default function AdminPagamentosPage() {
             ].map((kpi) => (
               <div
                 key={kpi.label}
-                className={`rounded-md border p-4 ${kpi.accent ? "border-accent/40 bg-accent/10" : "border-white/10 bg-[#171b21]"}`}
+                className={`rounded-md border p-4 ${kpi.accent ? "border-accent/40 bg-accent/10" : "border-line bg-panel"}`}
               >
-                <p className="text-xs uppercase tracking-widest text-cream/45">{kpi.label}</p>
+                <p className="text-xs uppercase tracking-widest text-muted">{kpi.label}</p>
                 <p className="mt-2 font-display text-3xl text-cream">{kpi.value}</p>
-                {kpi.hint && <p className="mt-1 text-xs text-cream/45">{kpi.hint}</p>}
+                {kpi.hint && <p className="mt-1 text-xs text-muted">{kpi.hint}</p>}
               </div>
             ))}
           </div>
         )}
 
-        <div className="grid gap-3 rounded-md border border-white/10 bg-[#171b21] p-4 md:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1 lg:col-span-1">
             <Label className="text-cream/70">Período</Label>
             <Input
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
               placeholder="YYYY-MM ou YYYY"
-              className="border-white/15 bg-ink text-cream"
+              className="border-line-strong bg-ink text-cream"
             />
             <div className="flex flex-wrap gap-1 pt-1">
-              <button type="button" className="text-[11px] text-accent" onClick={() => setPeriod(currentPeriodMonth())}>
+              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod(currentPeriodMonth())}>
                 Mês atual
               </button>
-              <button type="button" className="text-[11px] text-accent" onClick={() => setPeriod(currentPeriodYear())}>
+              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod(currentPeriodYear())}>
                 Ano atual
               </button>
-              <button type="button" className="text-[11px] text-accent" onClick={() => setPeriod("")}>
+              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod("")}>
                 Todos
               </button>
             </div>
@@ -408,7 +408,7 @@ export default function AdminPagamentosPage() {
           <div className="space-y-1">
             <Label className="text-cream/70">Tipo</Label>
             <select
-              className="h-11 w-full rounded-md border border-white/15 bg-ink px-3 text-sm text-cream"
+              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={kind}
               onChange={(e) => setKind(e.target.value as "" | PlanKind)}
             >
@@ -420,7 +420,7 @@ export default function AdminPagamentosPage() {
           <div className="space-y-1">
             <Label className="text-cream/70">Estado</Label>
             <select
-              className="h-11 w-full rounded-md border border-white/15 bg-ink px-3 text-sm text-cream"
+              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={status}
               onChange={(e) => setStatus(e.target.value as "" | ChargeStatus)}
             >
@@ -437,7 +437,7 @@ export default function AdminPagamentosPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nome, email, telefone, n.º sócio"
-              className="border-white/15 bg-ink text-cream"
+              className="border-line-strong bg-ink text-cream"
             />
           </div>
           <label className="flex items-center gap-2 self-end pb-2 text-sm text-cream/70">
@@ -450,9 +450,9 @@ export default function AdminPagamentosPage() {
           </label>
         </div>
 
-        <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-ink text-cream">
+            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-3 py-2">Nome</th>
                 <th className="px-3 py-2">Tipo</th>
@@ -461,16 +461,16 @@ export default function AdminPagamentosPage() {
                 <th className="px-3 py-2">Vencimento</th>
                 <th className="px-3 py-2">Valor / Pago / Em falta</th>
                 <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2">Ações</th>
+                <th className="px-3 py-2 text-right">Ações</th>
               </tr>
             </thead>
             <tbody>
               {items.map((c) => (
-                <tr key={c.id} className="border-t border-ink/10 align-top">
+                <tr key={c.id} className="border-t border-line align-top transition-colors hover:bg-row-hover">
                   <td className="px-3 py-3">
                     <p className="font-medium">{c.member?.fullName ?? "—"}</p>
                     {c.kind === "MEMBERSHIP" && c.member?.memberNumber && (
-                      <p className="text-xs text-ink/50">N.º {c.member.memberNumber}</p>
+                      <p className="text-xs text-muted">N.º {c.member.memberNumber}</p>
                     )}
                   </td>
                   <td className="px-3 py-3">{PLAN_KIND_LABEL[c.kind]}</td>
@@ -485,7 +485,7 @@ export default function AdminPagamentosPage() {
                     <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
                   </td>
                   <td className="px-3 py-3">
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       {(c.status === "PENDING" || c.status === "PARTIAL") && (
                         <Button type="button" size="sm" onClick={() => openPay(c)}>
                           Pagar
@@ -496,7 +496,6 @@ export default function AdminPagamentosPage() {
                           type="button"
                           size="sm"
                           variant="secondary"
-                          className="text-ink"
                           onClick={() => {
                             setModalError("");
                             setWaiveCharge(c);
@@ -512,8 +511,10 @@ export default function AdminPagamentosPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => openVoid(c)}
+                          aria-label="Anular pagamento"
+                          title="Anular pagamento"
                         >
-                          Anular pagamento
+                          Anular
                         </Button>
                       )}
                       {isWhatsAppActionVisible(c) && c.whatsappUrl && (
@@ -521,9 +522,11 @@ export default function AdminPagamentosPage() {
                           href={c.whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex h-9 items-center justify-center rounded-md border border-ink/20 px-3 text-xs font-semibold hover:bg-ink/5"
+                          aria-label="Avisar no WhatsApp"
+                          title="Avisar no WhatsApp"
+                          className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:h-9"
                         >
-                          Avisar no WhatsApp
+                          WhatsApp
                         </a>
                       )}
                     </div>
@@ -532,7 +535,7 @@ export default function AdminPagamentosPage() {
               ))}
               {!items.length && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-10 text-center text-ink/50">
+                  <td colSpan={8} className="px-3 py-10 text-center text-muted">
                     Sem cobranças para estes filtros. ({total} no total)
                   </td>
                 </tr>
@@ -556,7 +559,7 @@ export default function AdminPagamentosPage() {
             <div className="space-y-1">
               <Label>Tipo</Label>
               <select
-                className="h-11 w-full rounded-md border border-ink/15 bg-white px-3 text-sm text-ink"
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={genKind}
                 onChange={(e) => setGenKind(e.target.value as PlanKind)}
               >
@@ -588,7 +591,7 @@ export default function AdminPagamentosPage() {
       {payCharge && (
         <Modal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
           <form className="space-y-3" onSubmit={submitPay}>
-            <p className="text-sm text-ink/65">
+            <p className="text-sm text-muted">
               {payCharge.member?.fullName} · {payCharge.period} · em falta{" "}
               <strong>{formatCentsAsEuros(payCharge.remainingCents)} €</strong>
             </p>
@@ -599,7 +602,7 @@ export default function AdminPagamentosPage() {
             <div className="space-y-1">
               <Label>Método</Label>
               <select
-                className="h-11 w-full rounded-md border border-ink/15 bg-white px-3 text-sm"
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
               >
@@ -658,18 +661,18 @@ export default function AdminPagamentosPage() {
         <Modal title="Anular pagamento" error={modalError} onClose={() => setVoidCharge(null)}>
           <div className="space-y-3">
             {!voidPayments.length && (
-              <p className="text-sm text-ink/60">Sem pagamentos nesta cobrança.</p>
+              <p className="text-sm text-muted">Sem pagamentos nesta cobrança.</p>
             )}
             {voidPayments.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between gap-3 border border-ink/10 p-3 text-sm"
+                className="flex items-center justify-between gap-3 border border-line p-3 text-sm"
               >
                 <div>
                   <p className="font-medium">
                     {formatCentsAsEuros(p.amountCents)} € · {PAYMENT_METHOD_LABEL[p.method]}
                   </p>
-                  <p className="text-xs text-ink/50">{formatDatePt(p.paidAt)}</p>
+                  <p className="text-xs text-muted">{formatDatePt(p.paidAt)}</p>
                 </div>
                 <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => voidPayment(p.id)}>
                   Anular
@@ -682,7 +685,7 @@ export default function AdminPagamentosPage() {
 
       {remindPreview && (
         <Modal title="Confirmar lembretes" error={modalError} onClose={() => setRemindPreview(null)}>
-          <div className="space-y-3 text-sm text-ink/75">
+          <div className="space-y-3 text-sm text-cream/85">
             {reminderQueueCount(remindPreview) === 0 ? (
               <p>Não há lembretes a enviar.</p>
             ) : (
@@ -691,7 +694,7 @@ export default function AdminPagamentosPage() {
                 do vencimento e <strong>{remindPreview.overdue}</strong> emails de atraso.
               </p>
             )}
-            <p className="text-xs text-ink/50">
+            <p className="text-xs text-muted">
               Já enviados ignorados: {remindPreview.skippedAlreadySent}. Sem email:{" "}
               {remindPreview.skippedNoEmail}.
             </p>
@@ -732,18 +735,18 @@ function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-ink/10 bg-cream p-5 text-ink shadow-xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-line bg-panel p-5 text-cream shadow-xl"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <h2 className="font-display text-3xl">{title}</h2>
-          <button type="button" className="text-sm text-ink/50 hover:text-ink" onClick={onClose}>
+          <button type="button" className="text-sm text-muted hover:text-cream" onClick={onClose}>
             Fechar
           </button>
         </div>
         {error && (
           <p
             role="alert"
-            className="mb-3 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-700"
+            className="mb-3 rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
           >
             {error}
           </p>

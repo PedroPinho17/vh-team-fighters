@@ -102,26 +102,26 @@ export function KrajeeFileInput({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <Label htmlFor={inputId} className="text-sm text-ink/80">
+      <Label htmlFor={inputId} className="text-sm text-cream/85">
         {label}
-        {optional ? <span className="ml-1 font-normal text-ink/40">opcional</span> : null}
+        {optional ? <span className="ml-1 font-normal text-muted">opcional</span> : null}
       </Label>
 
       {!displayUrl ? (
         <label
           htmlFor={inputId}
           className={cn(
-            "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-ink/20 bg-ink/[0.02] px-4 text-center transition hover:border-accent/60 hover:bg-accent/[0.03]",
+            "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong bg-ink/[0.02] px-4 text-center transition hover:border-accent/60 hover:bg-accent/[0.03]",
             frameClass,
             preview === "auto" && "py-10",
           )}
         >
-          <ImagePlus className="h-7 w-7 text-ink/35 transition group-hover:text-accent-strong" />
-          <span className="text-sm text-ink/65">Escolher imagem</span>
-          <span className="text-[11px] text-ink/40">JPG · PNG · WEBP</span>
+          <ImagePlus className="h-7 w-7 text-muted transition group-hover:text-accent-bright" />
+          <span className="text-sm text-muted">Escolher imagem</span>
+          <span className="text-[11px] text-muted">JPG · PNG · WEBP</span>
         </label>
       ) : (
-        <div className="overflow-hidden rounded-md border border-ink/12 bg-[#faf8f4]">
+        <div className="overflow-hidden rounded-md border border-line bg-panel">
           <div
             className={cn(
               "relative flex items-center justify-center bg-ink/[0.04]",
@@ -141,20 +141,20 @@ export function KrajeeFileInput({
               }}
             />
             {uploading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[#faf8f4]/80">
-                <Loader2 className="h-6 w-6 animate-spin text-accent-strong" />
+              <div className="absolute inset-0 flex items-center justify-center bg-panel/80">
+                <Loader2 className="h-6 w-6 animate-spin text-accent-bright" />
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2 border-t border-ink/8 px-2.5 py-2">
+          <div className="flex items-center gap-2 border-t border-line px-2.5 py-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs text-ink/70">{meta}</p>
-              {previewSize ? <p className="text-[11px] text-ink/40">{previewSize}</p> : null}
+              <p className="truncate text-xs text-cream/85">{meta}</p>
+              {previewSize ? <p className="text-[11px] text-muted">{previewSize}</p> : null}
             </div>
             <button
               type="button"
-              className="inline-flex h-8 items-center gap-1.5 rounded px-2 text-xs text-ink/65 transition hover:bg-ink/5 hover:text-ink disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded px-2 text-xs text-muted transition hover:bg-white/5 hover:text-cream disabled:opacity-50"
               onClick={() => inputRef.current?.click()}
               disabled={uploading}
             >
@@ -163,7 +163,7 @@ export function KrajeeFileInput({
             </button>
             <button
               type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded text-ink/45 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded text-muted transition hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
               onClick={clear}
               disabled={uploading}
               aria-label="Remover imagem"
@@ -184,8 +184,8 @@ export function KrajeeFileInput({
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
 
-      {hint ? <p className="text-[11px] leading-relaxed text-ink/45">{hint}</p> : null}
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {hint ? <p className="text-[11px] leading-relaxed text-muted">{hint}</p> : null}
+      {error ? <p className="text-sm text-red-300">{error}</p> : null}
     </div>
   );
 }

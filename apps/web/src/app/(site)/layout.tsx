@@ -27,7 +27,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         navLinks={settings?.navigationLinks}
         modules={modules}
       />
-      <main className="min-h-screen">{children}</main>
+      <main id="conteudo" tabIndex={-1} className="min-h-screen focus:outline-none">
+        {children}
+      </main>
       <SiteFooter
         logoUrl={logoUrl}
         contact={contact}

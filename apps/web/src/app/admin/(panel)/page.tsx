@@ -119,7 +119,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="font-display text-5xl tracking-wide md:text-6xl">Painel</h1>
-      <p className="mt-2 max-w-xl text-cream/60">
+      <p className="mt-2 max-w-xl text-muted">
         Gere o conteúdo do site VH Team Fighters sem mexer em código.
         {session?.user.email ? ` · ${session.user.email}` : ""}
       </p>
@@ -130,11 +130,11 @@ export default function AdminDashboardPage() {
             <Link
               key={c.href}
               href={c.href}
-              className="group rounded-lg border border-white/10 bg-[#171b21] p-5 transition hover:border-accent hover:bg-[#1c222a]"
+              className="group rounded-lg border border-line bg-panel p-5 transition hover:border-accent hover:bg-panel-2"
             >
-              <Icon className="h-5 w-5 text-accent" />
+              <Icon className="h-5 w-5 text-accent-bright" />
               <p className="mt-4 font-semibold text-cream group-hover:text-white">{c.label}</p>
-              <p className="mt-1 text-sm text-cream/45">{c.desc}</p>
+              <p className="mt-1 text-sm text-muted">{c.desc}</p>
             </Link>
           );
         })}

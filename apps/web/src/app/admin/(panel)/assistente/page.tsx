@@ -93,14 +93,14 @@ export default function AdminAssistentePage() {
   }
 
   if (isPending || !modulesReady || !session) {
-    return <p className="text-sm text-cream/50">A carregar...</p>;
+    return <p className="text-sm text-muted">A carregar...</p>;
   }
 
   if (!allowed) {
     return (
       <div className="space-y-2">
         <h1 className="font-display text-5xl">Assistente</h1>
-        <p className="rounded-md border border-white/10 bg-[#171b21] p-4 text-sm text-cream/70">
+        <p className="rounded-md border border-line bg-panel p-4 text-sm text-cream/70">
           Não tens permissão para aceder a esta área, ou o módulo «admin_assistant» está
           desativado. Contacta um administrador se precisares de acesso.
         </p>
@@ -113,7 +113,7 @@ export default function AdminAssistentePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-5xl">Assistente</h1>
-          <p className="mt-2 max-w-xl text-sm text-cream/50">
+          <p className="mt-2 max-w-xl text-sm text-muted">
             Perguntas em português sobre atletas, sócios e pagamentos. As respostas usam só
             consultas de leitura à base de dados.
           </p>
@@ -132,7 +132,7 @@ export default function AdminAssistentePage() {
             type="button"
             disabled={busy}
             onClick={() => void submit(chip)}
-            className="rounded-md border border-white/15 bg-[#171b21] px-3 py-2 text-left text-xs text-cream/75 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
+            className="rounded-md border border-line-strong bg-panel px-3 py-2 text-left text-xs text-cream/75 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
           >
             {chip}
           </button>
@@ -141,7 +141,7 @@ export default function AdminAssistentePage() {
 
       <div className="space-y-4">
         {!turns.length && (
-          <p className="rounded-md border border-dashed border-white/15 bg-[#171b21]/60 p-4 text-sm text-cream/45">
+          <p className="rounded-md border border-dashed border-line-strong bg-panel/60 p-4 text-sm text-muted">
             Escolhe uma sugestão ou escreve a tua pergunta. Exemplo: «quantos atletas pagaram
             este mês?»
           </p>
@@ -155,25 +155,25 @@ export default function AdminAssistentePage() {
                 : `max-w-[95%] rounded-md border px-4 py-3 text-sm ${
                     turn.error
                       ? "border-accent/40 bg-accent/10 text-cream"
-                      : "border-white/10 bg-[#171b21] text-cream/90"
+                      : "border-line bg-panel text-cream/90"
                   }`
             }
           >
             <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
             {turn.role === "assistant" && !turn.error && turn.toolsUsed.length > 0 && (
-              <p className="mt-3 text-[11px] uppercase tracking-widest text-cream/40">
+              <p className="mt-3 text-[11px] uppercase tracking-widest text-muted">
                 Ferramentas: {turn.toolsUsed.join(", ")}
               </p>
             )}
             {turn.role === "assistant" &&
               turn.tables.map((table, idx) => (
                 <div key={`${turn.id}-t-${idx}`} className="mt-4">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-cream/50">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                     {table.title}
                   </p>
-                  <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+                  <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
                     <table className="w-full min-w-[480px] text-left text-xs">
-                      <thead className="bg-ink text-cream">
+                      <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
                         <tr>
                           {table.columns.map((col) => (
                             <th key={col} className="px-2 py-2 font-medium">
@@ -184,7 +184,7 @@ export default function AdminAssistentePage() {
                       </thead>
                       <tbody>
                         {table.rows.map((row, rIdx) => (
-                          <tr key={rIdx} className="border-t border-ink/10">
+                          <tr key={rIdx} className="border-t border-line hover:bg-row-hover">
                             {table.columns.map((col) => (
                               <td key={col} className="px-2 py-2 whitespace-nowrap">
                                 {formatCell(row[col])}
@@ -196,7 +196,7 @@ export default function AdminAssistentePage() {
                           <tr>
                             <td
                               colSpan={table.columns.length}
-                              className="px-2 py-6 text-center text-ink/45"
+                              className="px-2 py-6 text-center text-muted"
                             >
                               Sem linhas.
                             </td>
@@ -211,18 +211,18 @@ export default function AdminAssistentePage() {
         ))}
       </div>
 
-      <form onSubmit={onSubmit} className="sticky bottom-4 space-y-3 rounded-md border border-white/10 bg-[#0c0e12]/95 p-4 backdrop-blur">
+      <form onSubmit={onSubmit} className="sticky bottom-4 space-y-3 rounded-md border border-line bg-panel p-4 shadow-lg shadow-black/40">
         <Textarea
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           rows={3}
           maxLength={500}
           placeholder="Escreve a tua pergunta…"
-          className="border-white/15 bg-ink text-cream placeholder:text-cream/35"
+          className="border-line-strong bg-ink text-cream placeholder:text-muted"
           disabled={busy}
         />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] text-cream/40">{question.trim().length}/500</p>
+          <p className="text-[11px] text-muted">{question.trim().length}/500</p>
           <Button type="submit" disabled={busy || question.trim().length < 2}>
             {busy ? "A consultar…" : "Perguntar"}
           </Button>

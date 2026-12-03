@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
+import { BADGE_CLASS, TONE_CLASS, chargeStatusTone, memberStatusTone } from "@/lib/tones";
 import {
   getPublicModules,
   PUBLIC_MODULE_DEFAULTS,
@@ -73,13 +74,13 @@ export function BillingAccessGate({
   children: React.ReactNode;
 }) {
   if (!access.ready) {
-    return <p className="text-sm text-cream/50">A carregar...</p>;
+    return <p className="text-sm text-muted">A carregar...</p>;
   }
   if (!access.roleOk) {
     return (
       <div className="space-y-2">
         <h1 className="font-display text-5xl">{title}</h1>
-        <p className="rounded-md border border-white/10 bg-[#171b21] p-4 text-sm text-cream/70">
+        <p className="rounded-md border border-line bg-panel p-4 text-sm text-cream/70">
           Não tens permissão para aceder a esta área, ou o módulo correspondente está desativado.
           Contacta um administrador se precisares de acesso.
         </p>
@@ -92,18 +93,15 @@ export function BillingAccessGate({
 export function MemberStatusBadge({ status }: { status: string }) {
   const label =
     status === "ACTIVE" ? "Ativo" : status === "PAUSED" ? "Em pausa" : status === "LEFT" ? "Saiu" : status;
-  const tone =
-    status === "ACTIVE"
-      ? "bg-emerald-900/40 text-emerald-200 border-emerald-700/40"
-      : status === "PAUSED"
-        ? "bg-amber-900/40 text-amber-100 border-amber-700/40"
-        : "bg-white/5 text-cream/55 border-white/10";
-  return (
-    <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${tone}`}>
-      {label}
-    </span>
-  );
+  return <span className={`${BADGE_CLASS} ${TONE_CLASS[memberStatusTone(status)]}`}>{label}</span>;
 }
+
+const CHARGE_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Pendente",
+  PARTIAL: "Parcial",
+  PAID: "Pago",
+  WAIVED: "Isento",
+};
 
 export function ChargeStatusBadge({
   status,
@@ -112,44 +110,18 @@ export function ChargeStatusBadge({
   status: string;
   isOverdue?: boolean;
 }) {
-  if (isOverdue && (status === "PENDING" || status === "PARTIAL")) {
-    return (
-      <span className="inline-flex rounded border border-accent/50 bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">
-        Em atraso
-      </span>
-    );
-  }
-  const map: Record<string, { label: string; className: string }> = {
-    PENDING: {
-      label: "Pendente",
-      className: "bg-amber-900/40 text-amber-100 border-amber-700/40",
-    },
-    PARTIAL: {
-      label: "Parcial",
-      className: "bg-sky-900/40 text-sky-100 border-sky-700/40",
-    },
-    PAID: {
-      label: "Pago",
-      className: "bg-emerald-900/40 text-emerald-200 border-emerald-700/40",
-    },
-    WAIVED: {
-      label: "Isento",
-      className: "bg-white/5 text-cream/55 border-white/10",
-    },
-  };
-  const entry = map[status] ?? { label: status, className: "bg-white/5 text-cream/55 border-white/10" };
+  const overdue = Boolean(isOverdue) && (status === "PENDING" || status === "PARTIAL");
+  const label = overdue ? "Em atraso" : (CHARGE_STATUS_LABEL[status] ?? status);
   return (
-    <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${entry.className}`}>
-      {entry.label}
+    <span className={`${BADGE_CLASS} ${TONE_CLASS[chargeStatusTone(status, overdue)]}${overdue ? " font-semibold" : ""}`}>
+      {label}
     </span>
   );
 }
 
 export function OverdueBadge({ count }: { count: number }) {
-  if (count <= 0) return <span className="text-cream/35">—</span>;
+  if (count <= 0) return <span className="text-muted">—</span>;
   return (
-    <span className="inline-flex rounded border border-accent/50 bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">
-      {count} em atraso
-    </span>
+    <span className={`${BADGE_CLASS} ${TONE_CLASS.danger} font-semibold`}>{count} em atraso</span>
   );
 }

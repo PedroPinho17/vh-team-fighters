@@ -114,14 +114,14 @@ export default function AdminFaqPage() {
   }
 
   if (enabled === null) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
 
   if (!enabled) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">FAQ</h1>
-        <p className="text-cream/60">
+        <p className="text-muted">
           O módulo FAQ está desactivado. Active-o em Módulos (Super Admin) para gerir perguntas.
         </p>
         <Button type="button" variant="secondary" onClick={() => router.push("/admin")}>
@@ -144,9 +144,9 @@ export default function AdminFaqPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
       >
-        <p className="text-sm font-semibold text-ink/60">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <Label>Pergunta</Label>
@@ -195,19 +195,19 @@ export default function AdminFaqPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-start justify-between gap-4 border border-ink/10 bg-white p-4 text-sm text-ink"
+            className="flex items-start justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
           >
             <div className="min-w-0">
               <p className="font-medium">{item.question}</p>
-              <p className="mt-1 line-clamp-2 text-ink/55">{item.answer}</p>
-              <p className="mt-1 text-xs text-ink/40">
+              <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
+              <p className="mt-1 text-xs text-muted">
                 {item.category || "Sem categoria"} · ordem {item.order}
                 {!item.published ? " · rascunho" : ""}
               </p>

@@ -36,11 +36,11 @@ export function SiteFooter({
   const showSponsors = Boolean(modules?.sponsors) && sponsors.length > 0;
 
   return (
-    <footer className="border-t border-white/10 bg-ink text-cream/70">
+    <footer className="border-t border-line bg-ink text-cream/70">
       {showSponsors && (
-        <div className="border-b border-white/10">
+        <div className="border-b border-line">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-5 py-6">
-            <p className="text-xs uppercase tracking-widest text-cream/40">Patrocinadores</p>
+            <p className="text-xs uppercase tracking-widest text-muted">Patrocinadores</p>
             {sponsors.slice(0, 8).map((s) => {
               const logo = mediaUrl(s.logoUrl);
               const node = logo ? (
@@ -51,7 +51,7 @@ export function SiteFooter({
                   className="h-8 w-auto max-w-[100px] object-contain opacity-80"
                 />
               ) : (
-                <span className="text-xs text-cream/55">{s.name}</span>
+                <span className="text-xs text-muted">{s.name}</span>
               );
               return s.websiteUrl ? (
                 <a
@@ -67,7 +67,7 @@ export function SiteFooter({
                 <span key={s.id}>{node}</span>
               );
             })}
-            <Link href="/patrocinadores" className="text-xs uppercase tracking-widest text-accent">
+            <Link href="/patrocinadores" className="text-xs uppercase tracking-widest text-accent-bright">
               Ver todos
             </Link>
           </div>
@@ -80,28 +80,28 @@ export function SiteFooter({
           <div>
             <p className="font-display text-xl text-cream">{clubName}</p>
             <p className="mt-1 text-sm">{slogan}</p>
-            {address && <p className="mt-1 text-xs text-cream/50">{address}</p>}
+            {address && <p className="mt-1 text-xs text-muted">{address}</p>}
           </div>
         </div>
-        <div className="flex flex-wrap gap-5 text-sm">
-          <Link href="/contactos" className="hover:text-accent">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <Link href="/contactos" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
             Contactos
           </Link>
-          <Link href="/privacidade" className="hover:text-accent">
+          <Link href="/privacidade" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
             Privacidade
           </Link>
           {modules?.association && (
-            <Link href="/associacao" className="hover:text-accent">
+            <Link href="/associacao" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
               Associação
             </Link>
           )}
           {modules?.sponsors && (
-            <Link href="/patrocinadores" className="hover:text-accent">
+            <Link href="/patrocinadores" className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
               Patrocinadores
             </Link>
           )}
           {phoneHref && (
-            <a href={phoneHref} className="hover:text-accent">
+            <a href={phoneHref} className="inline-flex min-h-11 items-center transition-colors hover:text-cream">
               {phone}
             </a>
           )}
@@ -110,7 +110,7 @@ export function SiteFooter({
               href={contact.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-accent"
+              className="inline-flex min-h-11 items-center transition-colors hover:text-cream"
             >
               Instagram
             </a>
@@ -120,7 +120,7 @@ export function SiteFooter({
               href={contact.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-accent"
+              className="inline-flex min-h-11 items-center transition-colors hover:text-cream"
             >
               Facebook
             </a>
@@ -130,7 +130,7 @@ export function SiteFooter({
               href={contact.youtubeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-accent"
+              className="inline-flex min-h-11 items-center transition-colors hover:text-cream"
             >
               YouTube
             </a>

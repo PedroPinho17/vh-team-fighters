@@ -53,9 +53,9 @@ export default async function NoticiaDetailPage({
   const html = markdownToHtml(post.body);
 
   return (
-    <div className="bg-cream pt-10 text-ink md:pt-14">
+    <div className="bg-ink pt-10 text-cream md:pt-14">
       <article className="mx-auto max-w-3xl px-5 pb-20">
-        <Link href="/noticias" className="text-sm uppercase tracking-widest text-accent-strong">
+        <Link href="/noticias" className="text-sm uppercase tracking-widest text-accent-bright">
           ← Notícias
         </Link>
         {cover && (
@@ -64,12 +64,12 @@ export default async function NoticiaDetailPage({
         )}
         <h1 className="mt-6 font-display text-6xl tracking-wide">{post.title}</h1>
         {post.publishedAt && (
-          <p className="mt-3 text-sm text-ink/50">
+          <p className="mt-3 text-sm text-muted">
             {new Date(post.publishedAt).toLocaleDateString("pt-PT")}
           </p>
         )}
         <div
-          className="prose-vh mt-10 text-lg leading-relaxed text-ink/80"
+          className="prose-vh mt-10 text-lg leading-relaxed text-cream/85"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       </article>

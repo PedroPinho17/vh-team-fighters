@@ -116,13 +116,13 @@ export default function AdminSchedulePage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-ink/10 bg-white text-ink p-5">
-        <p className="text-sm font-semibold text-ink/60">
+      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
         <Label>Dia</Label>
         <select
-          className="h-11 rounded-md border border-ink/15 bg-white text-ink px-3"
+          className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           value={form.day}
           onChange={(e) => setForm((f) => ({ ...f, day: e.target.value }))}
         >
@@ -179,14 +179,14 @@ export default function AdminSchedulePage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {slots.map((s) => (
           <li
             key={s.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white text-ink p-4"
+            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4"
           >
             <span>
               {dayLabels[s.day] ?? s.day} · {s.startTime}-{s.endTime} · {s.modality}

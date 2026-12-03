@@ -165,14 +165,14 @@ export default function AdminPatrocinadoresPage() {
   }
 
   if (enabled === null) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
 
   if (!enabled) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">Patrocinadores</h1>
-        <p className="text-cream/60">
+        <p className="text-muted">
           O módulo Patrocinadores está desactivado. Active-o em Módulos (Super Admin) para gerir
           parceiros.
         </p>
@@ -188,7 +188,7 @@ export default function AdminPatrocinadoresPage() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl">Patrocinadores</h1>
-          <p className="mt-2 text-sm text-cream/50">
+          <p className="mt-2 text-sm text-muted">
             {canManageInternal
               ? "Campos públicos e internos (valor, contrapartidas, datas)."
               : "Editores só gerem campos públicos. Campos financeiros estão ocultos."}
@@ -203,9 +203,9 @@ export default function AdminPatrocinadoresPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
       >
-        <p className="text-sm font-semibold text-ink/60">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
         <Label>Nome</Label>
@@ -230,7 +230,7 @@ export default function AdminPatrocinadoresPage() {
         />
         <Label>Nível</Label>
         <select
-          className="h-10 rounded-md border border-ink/15 bg-white px-3 text-sm"
+          className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           value={form.tier}
           onChange={(e) =>
             setForm((f) => ({ ...f, tier: e.target.value as PublicSponsor["tier"] }))
@@ -261,8 +261,8 @@ export default function AdminPatrocinadoresPage() {
         </label>
 
         {canManageInternal && (
-          <div className="mt-2 space-y-3 border-t border-ink/10 pt-4">
-            <p className="text-xs font-semibold uppercase tracking-widest text-ink/45">
+          <div className="mt-2 space-y-3 border-t border-line pt-4">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted">
               Interno (só Admin)
             </p>
             <Label htmlFor="sponsor-amount">Valor (€)</Label>
@@ -280,7 +280,7 @@ export default function AdminPatrocinadoresPage() {
             />
             <p
               id="sponsor-amount-help"
-              className={amountError ? "text-xs text-red-600" : "text-xs text-ink/50"}
+              className={amountError ? "text-xs text-red-300" : "text-xs text-muted"}
               role={amountError ? "alert" : undefined}
             >
               {amountError || "Ex.: 250 ou 1.234,56. Deixa vazio para sem valor."}
@@ -316,14 +316,14 @@ export default function AdminPatrocinadoresPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white p-4 text-sm text-ink"
+            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
           >
             <div className="flex min-w-0 items-center gap-3">
               {mediaUrl(item.logoUrl) ? (
@@ -336,7 +336,7 @@ export default function AdminPatrocinadoresPage() {
               ) : null}
               <div className="min-w-0">
                 <p className="font-medium">{item.name}</p>
-                <p className="text-ink/50">
+                <p className="text-muted">
                   {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
                   {item.active === false ? " · inactivo" : ""}
                   {canManageInternal && item.amountCents != null
