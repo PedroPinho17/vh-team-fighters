@@ -11,7 +11,8 @@ export type PublicModuleKey =
   | "sponsors"
   | "payments"
   | "membership"
-  | "email_reminders";
+  | "email_reminders"
+  | "admin_assistant";
 
 export type PublicModules = Record<PublicModuleKey, boolean>;
 
@@ -30,6 +31,7 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   payments: false,
   membership: false,
   email_reminders: false,
+  admin_assistant: false,
 };
 
 export async function getPublicModules(): Promise<PublicModules> {

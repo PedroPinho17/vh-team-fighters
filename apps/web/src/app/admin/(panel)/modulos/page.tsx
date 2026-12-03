@@ -34,7 +34,7 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
   },
   admin_assistant: {
     title: "Assistente admin",
-    description: "Ajuda assistida no backoffice (módulo futuro).",
+    description: "Perguntas em português sobre atletas, sócios e pagamentos (só leitura).",
   },
   enrollments: {
     title: "Inscrições",

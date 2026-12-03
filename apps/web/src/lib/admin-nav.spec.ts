@@ -19,6 +19,12 @@ const sections: AdminNavSection[] = [
     adminOnly: true,
     moduleAny: ["payments", "membership"],
   },
+  {
+    href: "/admin/assistente",
+    label: "Assistente",
+    adminOnly: true,
+    moduleKey: "admin_assistant",
+  },
   { href: "/admin/modulos", label: "Módulos", superAdminOnly: true },
 ];
 
@@ -77,6 +83,24 @@ describe("filterAdminSections", () => {
     expect(
       filterAdminSections(sections, "SUPER_ADMIN", mods({})).some(
         (s) => s.href === "/admin/modulos",
+      ),
+    ).toBe(true);
+  });
+
+  it("shows Assistente only for ADMIN+ when admin_assistant is enabled", () => {
+    expect(
+      filterAdminSections(sections, "EDITOR", mods({ admin_assistant: true })).some(
+        (s) => s.href === "/admin/assistente",
+      ),
+    ).toBe(false);
+    expect(
+      filterAdminSections(sections, "ADMIN", mods({ admin_assistant: false })).some(
+        (s) => s.href === "/admin/assistente",
+      ),
+    ).toBe(false);
+    expect(
+      filterAdminSections(sections, "ADMIN", mods({ admin_assistant: true })).some(
+        (s) => s.href === "/admin/assistente",
       ),
     ).toBe(true);
   });

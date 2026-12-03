@@ -27,6 +27,8 @@ import { ChargesModule } from "./charges/charges.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { RemindersModule } from "./reminders/reminders.module";
 import { AuditModule } from "./audit/audit.module";
+import { LlmModule } from "./llm/llm.module";
+import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
 
 @Module({
   imports: [
@@ -62,6 +64,8 @@ import { AuditModule } from "./audit/audit.module";
     PaymentsModule,
     RemindersModule,
     AuditModule,
+    LlmModule,
+    AdminAssistantModule,
   ],
 })
 export class AppModule {}
