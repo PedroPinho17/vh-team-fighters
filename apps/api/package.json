@@ -14,7 +14,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.840.0",
     "@aws-sdk/s3-request-presigner": "^3.840.0",
-    "@better-auth/passkey": "^1.6.24",
+    "@better-auth/passkey": "^1.7.29",
     "@nestjs/bullmq": "^11.0.2",
     "@nestjs/common": "^11.1.3",
     "@nestjs/config": "^4.0.2",
@@ -24,7 +24,7 @@
     "@sentry/nestjs": "^11.6.0",
     "@vh/database": "workspace:*",
     "@vh/shared": "workspace:*",
-    "better-auth": "^1.2.12",
+    "better-auth": "^1.7.29",
     "bullmq": "^5.56.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",

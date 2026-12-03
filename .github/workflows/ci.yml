@@ -107,16 +107,53 @@ jobs:
           NEXT_STANDALONE: "true"
           NEXT_TELEMETRY_DISABLED: "1"
       - name: Backup and restore (pg_dump / pg_restore)
+        env:
+          # Same major as the postgres service: a newer client (e.g. apt's 18) emits
+          # settings such as transaction_timeout that a 16 server rejects on restore.
+          PG_CLIENT_IMAGE: postgres:16-alpine
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
           mkdir -p backups
-          DUMP="backups/ci-vh.dump"
+          DUMP="ci-vh.dump"
           PG_URL="${DATABASE_URL%%\?*}"
-          pg_dump "$PG_URL" -Fc --no-owner --no-acl -f "$DUMP"
-          test -s "$DUMP"
-          pg_restore -d "$PG_URL" --clean --if-exists --no-owner --no-acl "$DUMP"
+
+          pg() {
+            docker run --rm --network host \
+              -v "$PWD/backups:/backups" -w /backups \
+              "$PG_CLIENT_IMAGE" "$@"
+          }
+
+          # Row counts of key tables (+ applied TypeORM migrations) to compare after restore.
+          SNAPSHOT_SQL="SELECT string_agg(t || '=' || n, ',' ORDER BY t) FROM (
+            SELECT 'user' AS t, count(*) AS n FROM \"user\"
+            UNION ALL SELECT 'account', count(*) FROM account
+            UNION ALL SELECT 'SiteHome', count(*) FROM \"SiteHome\"
+            UNION ALL SELECT 'Person', count(*) FROM \"Person\"
+            UNION ALL SELECT 'TrainingSlot', count(*) FROM \"TrainingSlot\"
+            UNION ALL SELECT 'Post', count(*) FROM \"Post\"
+            UNION ALL SELECT 'ContactSettings', count(*) FROM \"ContactSettings\"
+            UNION ALL SELECT 'migrations', count(*) FROM migrations
+          ) s"
+
+          pg pg_dump --version
+          BEFORE=$(pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc "$SNAPSHOT_SQL")
+          echo "before: $BEFORE"
+
+          pg pg_dump "$PG_URL" -Fc --no-owner --no-acl -f "$DUMP"
+          test -s "backups/$DUMP"
+
+          pg pg_restore -d "$PG_URL" --clean --if-exists --no-owner --no-acl \
+            --exit-on-error "$DUMP"
+
+          AFTER=$(pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc "$SNAPSHOT_SQL")
+          echo "after:  $AFTER"
+          test "$BEFORE" = "$AFTER"
+
+          # Seeded admin and the TypeORM migration record must survive the round trip.
+          pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc \
+            "SELECT 1 FROM migrations WHERE name = 'InitialSchema1764750000000'" | grep -qx 1
+          pg psql "$PG_URL" -v ON_ERROR_STOP=1 -Atc \
+            "SELECT 1 FROM \"user\" WHERE role = 'ADMIN' LIMIT 1" | grep -qx 1
           echo "Backup/restore OK"
 
   docker:
@@ -212,11 +249,20 @@ jobs:
         env:
           COMPOSE_PROFILES: local
         run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f docker-compose.prod.yml \
-            -f docker-compose.ci-smoke.yml \
-            up -d --build
+          set -euo pipefail
+          # Retry like the docker job: image builds download pnpm (corepack) and
+          # packages from the npm registry, which occasionally stalls
+          # (UND_ERR_BODY_TIMEOUT). Completed layers are cached between attempts.
+          for i in 1 2 3; do
+            docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.prod.yml \
+              -f docker-compose.ci-smoke.yml \
+              up -d --build && exit 0
+            echo "compose build/up failed (attempt $i), retrying..."
+            sleep $((i * 5))
+          done
+          exit 1
 
       - name: Wait for Garage S3
         env:
