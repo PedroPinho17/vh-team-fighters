@@ -42,6 +42,13 @@ export class MembersController {
     return this.members.get(id);
   }
 
+  @Get("api/admin/members/:id/history")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  history(@Param("id") id: string, @Query("limit") limit?: string) {
+    return this.members.history(id, limit);
+  }
+
   @Post("api/admin/members")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
@@ -52,15 +59,19 @@ export class MembersController {
   @Patch("api/admin/members/:id")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  patch(@Param("id") id: string, @Body() dto: PatchMemberDto) {
-    return this.members.patch(id, dto);
+  patch(
+    @Param("id") id: string,
+    @Body() dto: PatchMemberDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.members.patch(id, dto, { id: user.id, role: user.role });
   }
 
   @Delete("api/admin/members/:id")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  remove(@Param("id") id: string) {
-    return this.members.remove(id);
+  remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    return this.members.remove(id, { id: user.id, role: user.role });
   }
 
   @Post("api/admin/enrollments/:id/convert-to-athlete")

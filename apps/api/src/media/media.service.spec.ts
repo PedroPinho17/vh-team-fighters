@@ -45,7 +45,7 @@ vi.mock("crypto", async (importOriginal) => {
 });
 
 import { MediaService } from "./media.service";
-import { isMediaKey } from "./media-folders";
+import { MEDIA_MAX_BYTES, isMediaKey } from "./media-folders";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 
 describe("MediaService", () => {
@@ -70,7 +70,7 @@ describe("MediaService", () => {
   it("createPresignedUpload returns key, uploadUrl and publicUrl without bucket path", async () => {
     getSignedUrl.mockResolvedValue("https://signed/upload");
     const service = new MediaService();
-    const result = await service.createPresignedUpload("image/png", "gallery");
+    const result = await service.createPresignedUpload("image/png", "gallery", 2048);
     expect(result.uploadUrl).toBe("https://signed/upload");
     expect(result.key).toMatch(/^gallery\/00000000-0000-4000-8000-000000000001\.png$/);
     expect(result.publicUrl).toBe(
@@ -81,7 +81,7 @@ describe("MediaService", () => {
       expect.anything(),
       expect.objectContaining({
         expiresIn: 600,
-        signableHeaders: new Set(["content-type"]),
+        signableHeaders: new Set(["content-type", "content-length"]),
       }),
     );
   });
@@ -89,7 +89,7 @@ describe("MediaService", () => {
 
   it("rejects non-image content types", async () => {
     const service = new MediaService();
-    await expect(service.createPresignedUpload("text/html", "gallery")).rejects.toThrow(
+    await expect(service.createPresignedUpload("text/html", "gallery", 2048)).rejects.toThrow(
       /contentType/i,
     );
   });
@@ -99,15 +99,53 @@ describe("MediaService", () => {
     async (folder) => {
       getSignedUrl.mockResolvedValue("https://signed/upload");
       const service = new MediaService();
-      const { key } = await service.createPresignedUpload("image/webp", folder);
+      const { key } = await service.createPresignedUpload("image/webp", folder, 2048);
       expect(key).toBe(`${folder}/00000000-0000-4000-8000-000000000001.webp`);
       expect(isMediaKey(key)).toBe(true);
     },
   );
 
+  it.each(["image/svg+xml", "text/html", "application/xhtml+xml", "image/gif", "text/javascript"])(
+    "rejects %s (only raster images: no stored XSS)",
+    async (type) => {
+      const service = new MediaService();
+      await expect(service.createPresignedUpload(type, "gallery", 2048)).rejects.toThrow(
+        /contentType/i,
+      );
+      expect(getSignedUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts image/avif with an .avif key", async () => {
+    getSignedUrl.mockResolvedValue("https://signed/upload");
+    const service = new MediaService();
+    const { key } = await service.createPresignedUpload("image/avif", "gallery", 2048);
+    expect(key).toMatch(/.avif$/);
+    expect(isMediaKey(key)).toBe(true);
+  });
+
+  it.each([undefined, 0, -1, 1.5, MEDIA_MAX_BYTES + 1])(
+    "rejects contentLength %s (missing, empty or over the limit)",
+    async (size) => {
+      const service = new MediaService();
+      await expect(
+        service.createPresignedUpload("image/png", "gallery", size as number),
+      ).rejects.toThrow(/10 MB/);
+      expect(getSignedUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("signs the exact Content-Length into the upload URL", async () => {
+    getSignedUrl.mockResolvedValue("https://signed/upload");
+    const service = new MediaService();
+    await service.createPresignedUpload("image/png", "gallery", MEDIA_MAX_BYTES);
+    const command = getSignedUrl.mock.calls[0][1] as { input: Record<string, unknown> };
+    expect(command.input).toMatchObject({ ContentType: "image/png", ContentLength: MEDIA_MAX_BYTES });
+  });
+
   it("rejects path-traversal folders", async () => {
     const service = new MediaService();
-    await expect(service.createPresignedUpload("image/png", "../x")).rejects.toThrow(
+    await expect(service.createPresignedUpload("image/png", "../x", 2048)).rejects.toThrow(
       /folder/i,
     );
   });

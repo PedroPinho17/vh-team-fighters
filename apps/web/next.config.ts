@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/security-headers";
 
 const apiOrigin = process.env.INTERNAL_API_URL ?? "http://127.0.0.1:3001";
 const isProd = process.env.NODE_ENV === "production";
@@ -63,6 +64,10 @@ function buildRemotePatterns(): RemotePattern[] {
 }
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders(isProd) }];
+  },
   // Standalone precisa de symlinks (CI/Linux/Docker). No Windows local: NEXT_STANDALONE=false
   ...(process.env.NEXT_STANDALONE === "false" ? {} : { output: "standalone" as const }),
   async rewrites() {

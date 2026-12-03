@@ -425,11 +425,16 @@ jobs:
           cat /tmp/vh-signin2.json || true
           test "$code" = "200"
 
-          # Presign
+          # PNG 1x1 mínimo
+          printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82' > /tmp/vh-smoke.png
+          PNG_BYTES=$(wc -c < /tmp/vh-smoke.png | tr -d " ")
+          echo "png bytes=$PNG_BYTES"
+
+          # Presign (contentLength obrigatório; assinado no URL)
           code=$(curl -sS -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /tmp/vh-presign.json -w '%{http_code}' \
             -X POST http://127.0.0.1:3001/api/admin/media/presign \
             -H 'content-type: application/json' \
-            -d '{"contentType":"image/png","folder":"gallery"}')
+            -d "{\"contentType\":\"image/png\",\"folder\":\"gallery\",\"contentLength\":${PNG_BYTES}}")
           echo "presign HTTP=$code"
           cat /tmp/vh-presign.json
           test "$code" = "201" -o "$code" = "200"
@@ -444,8 +449,6 @@ jobs:
           # URL assinado aponta para hostname Docker `garage` — PUT na rede do compose
           NETWORK=$(docker inspect -f '{{range $k, $_ := .NetworkSettings.Networks}}{{$k}}{{end}}' vh-api | head -n1)
           test -n "$NETWORK"
-          # PNG 1x1 mínimo
-          printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82' > /tmp/vh-smoke.png
 
           put_code=$(docker run --rm --network "$NETWORK" -v /tmp/vh-smoke.png:/smoke.png:ro curlimages/curl:8.12.1 \
             -sS -o /dev/null -w '%{http_code}' \

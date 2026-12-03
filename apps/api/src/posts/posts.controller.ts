@@ -10,6 +10,9 @@ import {
 } from "@nestjs/common";
 import { PostsService } from "./posts.service";
 import { UpsertPostDto } from "./posts.dto";
+import { Roles } from "../auth/roles.decorator";
+import { RolesGuard } from "../auth/roles.guard";
+import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
@@ -33,28 +36,32 @@ export class PostsController {
   }
 
   @Get("api/admin/posts")
-  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   @RequireModule("news")
   listAdmin() {
     return this.postsService.listAdmin();
   }
 
   @Post("api/admin/posts")
-  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   @RequireModule("news")
   create(@Body() dto: UpsertPostDto) {
     return this.postsService.create(dto);
   }
 
   @Put("api/admin/posts/:id")
-  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   @RequireModule("news")
   update(@Param("id") id: string, @Body() dto: UpsertPostDto) {
     return this.postsService.update(id, dto);
   }
 
   @Delete("api/admin/posts/:id")
-  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   @RequireModule("news")
   remove(@Param("id") id: string) {
     return this.postsService.remove(id);

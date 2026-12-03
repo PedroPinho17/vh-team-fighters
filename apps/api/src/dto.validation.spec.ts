@@ -51,14 +51,37 @@ describe("DTO validation", () => {
       await errorsOf(PresignDto, { contentType: "image/png", folder: "../x" }),
     ).not.toHaveLength(0);
     expect(
-      await errorsOf(PresignDto, { contentType: "image/webp", folder: "people" }),
+      await errorsOf(PresignDto, { contentType: "image/webp", folder: "people", contentLength: 1024 }),
     ).toHaveLength(0);
   });
+
+  it.each(["image/svg+xml", "text/html", "image/gif"])("PresignDto rejects %s", async (contentType) => {
+    expect(
+      await errorsOf(PresignDto, { contentType, folder: "gallery", contentLength: 1024 }),
+    ).not.toHaveLength(0);
+  });
+
+  it("PresignDto accepts image/avif", async () => {
+    expect(
+      await errorsOf(PresignDto, { contentType: "image/avif", folder: "gallery", contentLength: 1024 }),
+    ).toHaveLength(0);
+  });
+
+  it.each([undefined, 0, 10 * 1024 * 1024 + 1, "1024", 1.5])(
+    "PresignDto rejects contentLength %j",
+    async (contentLength) => {
+      expect(
+        await errorsOf(PresignDto, { contentType: "image/png", folder: "gallery", contentLength }),
+      ).not.toHaveLength(0);
+    },
+  );
 
   it.each(["sponsors", "associacao", "modalities"])(
     "PresignDto accepts the Phase 1B upload folder %j",
     async (folder) => {
-      expect(await errorsOf(PresignDto, { contentType: "image/png", folder })).toHaveLength(0);
+      expect(
+        await errorsOf(PresignDto, { contentType: "image/png", folder, contentLength: 1024 }),
+      ).toHaveLength(0);
     },
   );
 

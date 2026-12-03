@@ -16,10 +16,11 @@ describe("MediaController", () => {
 
   it("presign delegates to media service", async () => {
     mediaService.createPresignedUpload.mockResolvedValue({ key: "k" });
-    await controller.presign({ contentType: "image/png", folder: "gallery" });
+    await controller.presign({ contentType: "image/png", folder: "gallery", contentLength: 2048 });
     expect(mediaService.createPresignedUpload).toHaveBeenCalledWith(
       "image/png",
       "gallery",
+      2048,
     );
   });
 
