@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { publicGet } from "@/lib/api";
+import { getPublicModules, isPathEnabled } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ type Post = { slug: string; publishedAt?: string | null; updatedAt?: string };
 type Event = { id: string; date: string; updatedAt?: string };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const modules = await getPublicModules();
   const staticRoutes: MetadataRoute.Sitemap = [
     "",
     "/lutadores",
@@ -18,15 +20,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/noticias",
     "/galeria",
     "/contactos",
-  ].map((path) => ({
+  ]
+    .filter((path) => isPathEnabled(path, modules))
+    .map((path) => ({
     url: `${siteUrl}${path}`,
     changeFrequency: path === "" ? "weekly" : "weekly",
     priority: path === "" ? 1 : 0.7,
   }));
 
   const [posts, events] = await Promise.all([
-    publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]),
-    publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
+    modules.news
+      ? publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[])
+      : ([] as Post[]),
+    modules.events
+      ? publicGet<Event[]>("/api/public/events").catch(() => [] as Event[])
+      : ([] as Event[]),
   ]);
 
   const postRoutes: MetadataRoute.Sitemap = posts.map((p) => ({

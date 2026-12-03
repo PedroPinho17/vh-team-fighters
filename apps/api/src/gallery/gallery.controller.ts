@@ -11,36 +11,44 @@ import {
 import { GalleryService } from "./gallery.service";
 import { UpsertGalleryDto } from "./gallery.dto";
 import { AdminGuard } from "../auth/auth.guard";
+import { RequireModule } from "../modules/module.decorator";
+import { ModuleFlagGuard } from "../modules/module-flag.guard";
 
 @Controller()
 export class GalleryController {
   constructor(private readonly galleryService: GalleryService) {}
 
   @Get("api/public/gallery")
+  @UseGuards(ModuleFlagGuard)
+  @RequireModule("gallery")
   listPublic() {
     return this.galleryService.listPublic();
   }
 
   @Get("api/admin/gallery")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("gallery")
   listAdmin() {
     return this.galleryService.listAdmin();
   }
 
   @Post("api/admin/gallery")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("gallery")
   create(@Body() dto: UpsertGalleryDto) {
     return this.galleryService.create(dto);
   }
 
   @Put("api/admin/gallery/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("gallery")
   update(@Param("id") id: string, @Body() dto: UpsertGalleryDto) {
     return this.galleryService.update(id, dto);
   }
 
   @Delete("api/admin/gallery/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("gallery")
   remove(@Param("id") id: string) {
     return this.galleryService.remove(id);
   }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
+import { getPublicModules } from "@/lib/modules";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -41,10 +42,11 @@ async function getHome(): Promise<Home | null> {
 }
 
 export default async function HomePage() {
-  const [home, fighters, events] = await Promise.all([
+  const [home, fighters, events, modules] = await Promise.all([
     getHome(),
     publicGet<Person[]>("/api/public/people?role=FIGHTER").catch(() => [] as Person[]),
     publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
+    getPublicModules(),
   ]);
 
   const heroImage = mediaUrl(home?.heroImageKey) ?? null;
@@ -138,6 +140,7 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {modules.events && (
       <section className="bg-ink">
         <div className="mx-auto max-w-6xl px-5 py-20">
           <h2 className="font-display text-5xl tracking-wide text-cream">Próximos eventos</h2>
@@ -159,6 +162,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      )}
     </>
   );
 }

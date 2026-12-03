@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
+import { adminFetch } from "@/lib/admin-api";
+import { isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { cn } from "@/lib/utils";
+
+type ModuleFlagRow = {
+  key: string;
+  enabled: boolean;
+  updatedBy?: string | null;
+  updatedAt?: string;
+};
+
+const MODULE_COPY: Record<string, { title: string; description: string }> = {
+  payments: {
+    title: "Pagamentos",
+    description: "Cobranças e histórico de pagamentos (módulo futuro).",
+  },
+  membership: {
+    title: "Mensalidades",
+    description: "Gestão de sócios e mensalidades (módulo futuro).",
+  },
+  email_reminders: {
+    title: "Lembretes por email",
+    description: "Avisos automáticos de treino e eventos (módulo futuro).",
+  },
+  public_chat: {
+    title: "Chat público",
+    description: "Canal de mensagens no site (módulo futuro).",
+  },
+  admin_assistant: {
+    title: "Assistente admin",
+    description: "Ajuda assistida no backoffice (módulo futuro).",
+  },
+  enrollments: {
+    title: "Inscrições",
+    description: "Formulário público e caixa de entradas no backoffice.",
+  },
+  events: {
+    title: "Eventos",
+    description: "Combates, open days e agenda pública.",
+  },
+  news: {
+    title: "Notícias",
+    description: "Publicações e artigos no site.",
+  },
+  gallery: {
+    title: "Galeria",
+    description: "Álbuns e fotos públicas.",
+  },
+  faq: {
+    title: "FAQ",
+    description: "Perguntas frequentes (módulo futuro).",
+  },
+  association: {
+    title: "Associação",
+    description: "Página institucional da associação (módulo futuro).",
+  },
+  sponsors: {
+    title: "Patrocinadores",
+    description: "Listagem de patrocinadores (módulo futuro).",
+  },
+};
+
+export default function AdminModulosPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
+  const [rows, setRows] = useState<ModuleFlagRow[]>([]);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setLoadError("");
+    try {
+      setRows(await adminFetch<ModuleFlagRow[]>("/api/admin/modules"));
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "Não foi possível carregar os módulos.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isPending && session && !isSuperAdmin(role)) {
+      router.replace("/admin");
+    }
+  }, [isPending, session, role, router]);
+
+  useEffect(() => {
+    if (session && isSuperAdmin(role)) void load();
+  }, [session, role]);
+
+  async function toggle(key: string, enabled: boolean) {
+    setBusyKey(key);
+    setError("");
+    setMsg("");
+    try {
+      const updated = await adminFetch<ModuleFlagRow>(`/api/admin/modules/${key}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+      });
+      setRows((prev) => prev.map((r) => (r.key === key ? updated : r)));
+      setMsg(enabled ? "Módulo activado." : "Módulo desactivado.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível actualizar o módulo.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  if (isPending || !session) {
+    return <p className="text-cream/60">A carregar...</p>;
+  }
+
+  if (!isSuperAdmin(role)) {
+    return <p className="text-cream/60">A redireccionar...</p>;
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <h1 className="font-display text-5xl tracking-wide md:text-6xl">Módulos</h1>
+      <p className="mt-2 max-w-2xl text-cream/60">
+        Activa ou desactiva funcionalidades do site. Apenas Super Admin. Os módulos futuros
+        começam desactivados por omissão; conteúdo actual (inscrições, eventos, notícias, galeria)
+        começa activo.
+      </p>
+
+      {error ? (
+        <p className="mt-4 rounded-md border border-red-500/40 bg-red-950/40 px-3 py-2 text-sm text-red-200">
+          {error}
+        </p>
+      ) : null}
+      {msg ? <p className="mt-4 text-sm text-accent">{msg}</p> : null}
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="mt-8 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-4 text-sm text-red-200"
+        >
+          <p>Não foi possível carregar os módulos: {loadError}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 font-semibold text-ink transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
+          >
+            {loading ? "A carregar..." : "Tentar novamente"}
+          </button>
+        </div>
+      ) : null}
+
+      {loading && !rows.length && !loadError ? (
+        <p className="mt-8 text-cream/60">A carregar módulos...</p>
+      ) : null}
+
+      {rows.length > 0 ? (
+      <ul className="mt-8 divide-y divide-white/10 rounded-lg border border-white/10 bg-[#171b21]">
+        {rows.map((row) => {
+          const copy = MODULE_COPY[row.key] ?? {
+            title: row.key,
+            description: "Módulo do sistema.",
+          };
+          const on = row.enabled;
+          return (
+            <li key={row.key} className="flex items-start justify-between gap-4 px-4 py-4 sm:px-5">
+              <div className="min-w-0">
+                <p className="font-semibold text-cream">{copy.title}</p>
+                <p className="mt-1 text-sm text-cream/45">{copy.description}</p>
+                <p className="mt-2 text-[11px] uppercase tracking-widest text-cream/30">
+                  {row.key}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-label={`${on ? "Desactivar" : "Activar"} ${copy.title}`}
+                disabled={busyKey === row.key}
+                onClick={() => toggle(row.key, !on)}
+                className={cn(
+                  "relative mt-1 h-7 w-12 shrink-0 rounded-full transition",
+                  on ? "bg-accent" : "bg-white/15",
+                  busyKey === row.key && "opacity-60",
+                )}
+              >
+                <span
+                  className={cn(
+                    "absolute top-0.5 h-6 w-6 rounded-full bg-[#111418] shadow transition",
+                    on ? "left-[1.35rem]" : "left-0.5",
+                  )}
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      ) : null}
+    </div>
+  );
+}

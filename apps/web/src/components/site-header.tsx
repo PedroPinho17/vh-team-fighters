@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
 
 const links = [
   { href: "/", label: "Início" },
@@ -19,9 +20,11 @@ const links = [
 
 type Props = {
   logoUrl?: string | null;
+  modules?: PublicModules;
 };
 
-export function SiteHeader({ logoUrl }: Props) {
+export function SiteHeader({ logoUrl, modules = PUBLIC_MODULE_DEFAULTS }: Props) {
+  const visibleLinks = links.filter((link) => isPathEnabled(link.href, modules));
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState(logoUrl || "/logo.png");
@@ -61,7 +64,7 @@ export function SiteHeader({ logoUrl }: Props) {
           </span>
         </Link>
         <nav className="hidden items-center gap-5 lg:flex" aria-label="Principal">
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -100,7 +103,7 @@ export function SiteHeader({ logoUrl }: Props) {
           )}
         >
           <nav className="flex flex-col gap-3" aria-label="Mobile">
-            {links.map((link) => (
+            {visibleLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}

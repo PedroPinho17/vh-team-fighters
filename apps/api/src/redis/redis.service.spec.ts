@@ -13,7 +13,8 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-import { RedisService } from "./redis.service";
+import Redis from "ioredis";
+import { REDIS_CLIENT_OPTIONS, RedisService } from "./redis.service";
 
 describe("RedisService", () => {
   let service: RedisService;
@@ -41,6 +42,12 @@ describe("RedisService", () => {
   it("del skips when no keys", async () => {
     await service.del();
     expect(redisClient.del).not.toHaveBeenCalled();
+  });
+
+  it("fails fast instead of queueing forever when Redis is down", () => {
+    expect(vi.mocked(Redis)).toHaveBeenCalledWith(expect.any(String), REDIS_CLIENT_OPTIONS);
+    expect(REDIS_CLIENT_OPTIONS.maxRetriesPerRequest).toBe(1);
+    expect(REDIS_CLIENT_OPTIONS.commandTimeout).toBeGreaterThan(0);
   });
 
   it("onModuleDestroy quits client", async () => {

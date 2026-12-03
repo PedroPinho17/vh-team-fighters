@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getPublicModules } from "@/lib/modules";
 import { publicGet } from "@/lib/api";
 import { GalleryGrid } from "@/components/gallery-grid";
 import type { Metadata } from "next";
@@ -15,6 +17,7 @@ type Item = {
 };
 
 export default async function GaleriaPage() {
+  if (!(await getPublicModules()).gallery) notFound();
   const items = await publicGet<Item[]>("/api/public/gallery").catch(() => [] as Item[]);
 
   return (

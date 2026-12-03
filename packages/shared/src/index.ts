@@ -1,6 +1,6 @@
 export type PersonRole = "FIGHTER" | "COACH";
-export type EnrollmentStatus = "NEW" | "SENT" | "FAILED";
-export type UserRole = "ADMIN" | "EDITOR";
+export type EnrollmentStatus = "NEW" | "SENT" | "FAILED" | "HANDLED";
+export type UserRole = "SUPER_ADMIN" | "ADMIN" | "EDITOR" | "NONE";
 
 export type WeekDay =
   | "MONDAY"

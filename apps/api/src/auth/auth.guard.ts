@@ -7,11 +7,16 @@ import {
   createParamDecorator,
 } from "@nestjs/common";
 import { fromNodeHeaders } from "better-auth/node";
+import { UserRole } from "@vh/database";
 import { auth, type SessionUser } from "./auth";
 
 export type { SessionUser };
 
-const ADMIN_ROLES = new Set(["ADMIN", "EDITOR"]);
+const BACKOFFICE_ROLES = new Set<string>([
+  UserRole.SUPER_ADMIN,
+  UserRole.ADMIN,
+  UserRole.EDITOR,
+]);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -41,8 +46,8 @@ export class AdminGuard implements CanActivate {
     }
     const user = session.user as SessionUser;
     const role = user.role;
-    if (!role || !ADMIN_ROLES.has(role)) {
-      throw new ForbiddenException();
+    if (!role || !BACKOFFICE_ROLES.has(role)) {
+      throw new ForbiddenException("Sem permissão para o backoffice.");
     }
     if (user.mustChangePassword) {
       throw new ForbiddenException({

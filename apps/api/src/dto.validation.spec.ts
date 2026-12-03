@@ -11,6 +11,7 @@ import { UpsertEventDto } from "./events/events.dto";
 import { UpsertSlotDto } from "./schedule/schedule.dto";
 import { UpdateHomeDto } from "./home/home.dto";
 import { UpdateContactDto } from "./contact/contact.dto";
+import { UpdateModuleFlagDto } from "./modules/modules.dto";
 
 async function errorsOf(Cls: new () => object, plain: Record<string, unknown>) {
   const instance = plainToInstance(Cls, plain);
@@ -124,6 +125,13 @@ describe("DTO validation", () => {
         ctaPrimaryHref: "/inscricao",
       }),
     ).toHaveLength(0);
+  });
+
+  it("UpdateModuleFlagDto requires a boolean enabled", async () => {
+    expect(await errorsOf(UpdateModuleFlagDto, { enabled: true })).toHaveLength(0);
+    expect(await errorsOf(UpdateModuleFlagDto, { enabled: false })).toHaveLength(0);
+    expect(await errorsOf(UpdateModuleFlagDto, { enabled: "yes" })).not.toHaveLength(0);
+    expect(await errorsOf(UpdateModuleFlagDto, {})).not.toHaveLength(0);
   });
 
   it("UpdateContactDto validates email when present", async () => {

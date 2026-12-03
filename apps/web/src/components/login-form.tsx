@@ -6,22 +6,41 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isBackofficeRole } from "@/lib/roles";
+import { safeAdminNext } from "@/lib/safe-next";
+
+type SessionUserLike = { role?: string; mustChangePassword?: boolean } | undefined;
+
+/**
+ * Where a signed-in user should go, or null when they have no backoffice access.
+ * Returning null (instead of "/admin") is what prevents the /admin ↔ /admin/login loop
+ * for users with role NONE.
+ */
+function destinationFor(user: SessionUserLike): string | null {
+  if (user?.mustChangePassword) return "/admin/change-password";
+  if (!isBackofficeRole(user?.role)) return null;
+  const next =
+    typeof window === "undefined"
+      ? null
+      : safeAdminNext(new URLSearchParams(window.location.search).get("next"));
+  return next ?? "/admin";
+}
 
 export function LoginForm() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const { data: session, isPending } = authClient.useSession();
+  const destination = session ? destinationFor(session.user as SessionUserLike) : null;
+  const noAccess = Boolean(session) && destination === null;
 
   useEffect(() => {
-    if (!isPending && session) {
-      const mustChange = Boolean(
-        (session.user as { mustChangePassword?: boolean }).mustChangePassword,
-      );
-      router.replace(mustChange ? "/admin/change-password" : "/admin");
+    if (!isPending && destination) {
+      router.replace(destination);
     }
-  }, [isPending, session, router]);
+  }, [isPending, destination, router]);
 
   useEffect(() => {
     if (
@@ -38,11 +57,20 @@ export function LoginForm() {
 
   async function goAdmin() {
     const { data } = await authClient.getSession();
-    const mustChange = Boolean(
-      (data?.user as { mustChangePassword?: boolean } | undefined)?.mustChangePassword,
-    );
-    router.replace(mustChange ? "/admin/change-password" : "/admin");
+    const target = destinationFor(data?.user as SessionUserLike);
+    if (!target) return; // useSession updates and the no-access notice is shown
+    router.replace(target);
     router.refresh();
+  }
+
+  async function onSignOut() {
+    setSigningOut(true);
+    try {
+      await authClient.signOut();
+    } finally {
+      setSigningOut(false);
+      router.refresh();
+    }
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -71,6 +99,24 @@ export function LoginForm() {
       return;
     }
     await goAdmin();
+  }
+
+  if (noAccess) {
+    return (
+      <div
+        role="alert"
+        className="w-full max-w-md space-y-4 rounded-xl border border-white/10 bg-[#171b21] p-7 text-center shadow-2xl"
+      >
+        <h1 className="font-display text-3xl tracking-wide text-cream">Sem acesso ao backoffice.</h1>
+        <p className="text-sm text-cream/60">
+          A conta <span className="text-cream">{session?.user.email}</span> não tem permissões de
+          administração. Se achas que é um erro, contacta o responsável do site.
+        </p>
+        <Button type="button" className="w-full" disabled={signingOut} onClick={onSignOut}>
+          {signingOut ? "A terminar sessão..." : "Terminar sessão"}
+        </Button>
+      </div>
+    );
   }
 
   if (isPending || session) {

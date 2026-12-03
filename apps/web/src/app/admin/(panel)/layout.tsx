@@ -15,12 +15,20 @@ import {
   LogOut,
   Menu,
   Newspaper,
+  SlidersHorizontal,
   Users,
   ExternalLink,
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
+import {
+  isAdminOrAbove,
+  isBackofficeRole,
+  isSuperAdmin,
+  normalizeRole,
+  roleLabel,
+} from "@/lib/roles";
 
 const sections = [
   { href: "/admin", label: "Painel", icon: LayoutDashboard, exact: true },
@@ -31,8 +39,9 @@ const sections = [
   { href: "/admin/posts", label: "Notícias", icon: Newspaper },
   { href: "/admin/gallery", label: "Galeria", icon: Images },
   { href: "/admin/contact", label: "Contactos", icon: Contact },
-  { href: "/admin/enrollments", label: "Inscrições", icon: Inbox },
+  { href: "/admin/enrollments", label: "Inscrições", icon: Inbox, adminOnly: true },
   { href: "/admin/security", label: "Segurança", icon: Lock, adminOnly: true },
+  { href: "/admin/modulos", label: "Módulos", icon: SlidersHorizontal, superAdminOnly: true },
 ];
 
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
@@ -43,9 +52,13 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const user = session?.user as
     | { role?: string; mustChangePassword?: boolean }
     | undefined;
-  const role = user?.role ?? "NONE";
+  const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
-  const visibleSections = sections.filter((s) => !s.adminOnly || role === "ADMIN");
+  const visibleSections = sections.filter((s) => {
+    if (s.superAdminOnly) return isSuperAdmin(role);
+    if (s.adminOnly) return isAdminOrAbove(role);
+    return true;
+  });
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -60,10 +73,16 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   }, [isPending, session, mustChangePassword, router]);
 
   useEffect(() => {
+    if (!isPending && session && !mustChangePassword && !isBackofficeRole(role)) {
+      router.replace("/admin/login");
+    }
+  }, [isPending, session, mustChangePassword, role, router]);
+
+  useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  if (isPending || !session || mustChangePassword) {
+  if (isPending || !session || mustChangePassword || !isBackofficeRole(role)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#111418] text-cream/60">
         A verificar sessão...
@@ -156,11 +175,9 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
             </div>
             <p className="hidden text-sm text-cream/55 md:block">
               Olá, <span className="text-cream">{session.user.name}</span>
-              {role === "ADMIN" ? (
-                <span className="ml-2 text-xs uppercase tracking-widest text-accent">Admin</span>
-              ) : (
-                <span className="ml-2 text-xs uppercase tracking-widest text-cream/35">Editor</span>
-              )}
+              <span className="ml-2 text-xs uppercase tracking-widest text-accent">
+                {roleLabel(role)}
+              </span>
             </p>
             <Link
               href="/"
