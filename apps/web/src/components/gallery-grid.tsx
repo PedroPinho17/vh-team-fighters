@@ -34,7 +34,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
 
   if (!items.length) {
     return (
-      <p className="mt-8 text-cream/60">Ainda sem fotos publicadas. Volta em breve.</p>
+      <p className="mt-8 text-muted">Ainda sem fotos publicadas. Volta em breve.</p>
     );
   }
 
@@ -51,7 +51,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
             <button
               key={item.id}
               type="button"
-              className="mb-4 block w-full break-inside-avoid overflow-hidden border border-white/10 text-left transition hover:border-accent"
+              className="mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
               onClick={() => setActive(index)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,7 +76,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
         >
           <button
             type="button"
-            className="absolute right-4 top-4 text-sm uppercase tracking-widest text-cream/80 hover:text-accent"
+            className="absolute right-4 top-4 text-sm uppercase tracking-widest text-cream/80 hover:text-accent-bright"
             onClick={close}
           >
             Fechar
@@ -85,7 +85,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
             <>
               <button
                 type="button"
-                className="absolute left-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent md:left-6"
+                className="absolute left-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent-bright md:left-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   prev();
@@ -96,7 +96,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
               </button>
               <button
                 type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent md:right-6"
+                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent-bright md:right-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   next();

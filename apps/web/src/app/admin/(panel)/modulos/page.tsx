@@ -120,17 +120,17 @@ export default function AdminModulosPage() {
   }
 
   if (isPending || !session) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
 
   if (!isSuperAdmin(role)) {
-    return <p className="text-cream/60">A redireccionar...</p>;
+    return <p className="text-muted">A redireccionar...</p>;
   }
 
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-5xl tracking-wide md:text-6xl">Módulos</h1>
-      <p className="mt-2 max-w-2xl text-cream/60">
+      <p className="mt-2 max-w-2xl text-muted">
         Activa ou desactiva funcionalidades do site. Apenas Super Admin. Os módulos futuros
         começam desactivados por omissão; conteúdo actual (inscrições, eventos, notícias, galeria)
         começa activo.
@@ -141,7 +141,7 @@ export default function AdminModulosPage() {
           {error}
         </p>
       ) : null}
-      {msg ? <p className="mt-4 text-sm text-accent">{msg}</p> : null}
+      {msg ? <p className="mt-4 text-sm text-accent-bright">{msg}</p> : null}
 
       {loadError ? (
         <div
@@ -153,7 +153,7 @@ export default function AdminModulosPage() {
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 font-semibold text-ink transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
+            className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 font-semibold text-white transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
           >
             {loading ? "A carregar..." : "Tentar novamente"}
           </button>
@@ -161,11 +161,11 @@ export default function AdminModulosPage() {
       ) : null}
 
       {loading && !rows.length && !loadError ? (
-        <p className="mt-8 text-cream/60">A carregar módulos...</p>
+        <p className="mt-8 text-muted">A carregar módulos...</p>
       ) : null}
 
       {rows.length > 0 ? (
-      <ul className="mt-8 divide-y divide-white/10 rounded-lg border border-white/10 bg-[#171b21]">
+      <ul className="mt-8 divide-y divide-line rounded-lg border border-line bg-panel">
         {rows.map((row) => {
           const copy = MODULE_COPY[row.key] ?? {
             title: row.key,
@@ -176,8 +176,8 @@ export default function AdminModulosPage() {
             <li key={row.key} className="flex items-start justify-between gap-4 px-4 py-4 sm:px-5">
               <div className="min-w-0">
                 <p className="font-semibold text-cream">{copy.title}</p>
-                <p className="mt-1 text-sm text-cream/45">{copy.description}</p>
-                <p className="mt-2 text-[11px] uppercase tracking-widest text-cream/30">
+                <p className="mt-1 text-sm text-muted">{copy.description}</p>
+                <p className="mt-2 text-[11px] uppercase tracking-widest text-muted">
                   {row.key}
                 </p>
               </div>
@@ -196,7 +196,7 @@ export default function AdminModulosPage() {
               >
                 <span
                   className={cn(
-                    "absolute top-0.5 h-6 w-6 rounded-full bg-[#111418] shadow transition",
+                    "absolute top-0.5 h-6 w-6 rounded-full bg-field shadow transition",
                     on ? "left-[1.35rem]" : "left-0.5",
                   )}
                 />

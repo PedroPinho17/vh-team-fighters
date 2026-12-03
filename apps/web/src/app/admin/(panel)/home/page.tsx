@@ -74,11 +74,11 @@ export default function AdminHomeContentPage() {
     <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
       <h1 className="font-display text-5xl text-cream">Página inicial</h1>
 
-      <section className="space-y-5 rounded-md border border-ink/10 bg-white p-5 text-ink md:p-6">
+      <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
         <div>
           <h2 className="font-display text-3xl tracking-wide">Marca do clube</h2>
-          <p className="mt-1 text-sm text-ink/50">
-            Sem upload, o site usa o logo padrão em <code className="text-ink/70">/logo.png</code>.
+          <p className="mt-1 text-sm text-muted">
+            Sem upload, o site usa o logo padrão em <code className="text-cream/85">/logo.png</code>.
           </p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
@@ -103,10 +103,10 @@ export default function AdminHomeContentPage() {
         </div>
       </section>
 
-      <section className="space-y-5 rounded-md border border-ink/10 bg-white p-5 text-ink md:p-6">
+      <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
         <div>
           <h2 className="font-display text-3xl tracking-wide">Hero</h2>
-          <p className="mt-1 text-sm text-ink/50">
+          <p className="mt-1 text-sm text-muted">
             Título, CTAs e imagem de fundo da primeira secção.
           </p>
         </div>

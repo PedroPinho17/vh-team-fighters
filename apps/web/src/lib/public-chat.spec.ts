@@ -8,6 +8,7 @@ import {
   messageForPublicChatStatus,
   postPublicChat,
   shouldShowPublicChatWidget,
+  parseChatInline,
   trimChatHistory,
 } from "./public-chat";
 
@@ -122,5 +123,34 @@ describe("PublicChatWidget source safety", () => {
     expect(siteLayout).toMatch(/PublicChatWidget/);
     expect(siteLayout).toMatch(/modules\.public_chat/);
     expect(adminLayout).not.toMatch(/PublicChatWidget|public-chat-widget/);
+  });
+});
+
+describe("parseChatInline", () => {
+  it("turns **bold** into bold segments and keeps the rest as plain text", () => {
+    expect(parseChatInline("Treinos à **segunda** e **quarta**.")).toEqual([
+      { text: "Treinos à ", bold: false },
+      { text: "segunda", bold: true },
+      { text: " e ", bold: false },
+      { text: "quarta", bold: true },
+      { text: ".", bold: false },
+    ]);
+  });
+
+  it("drops heading hashes, list asterisks and stray markers", () => {
+    const text = parseChatInline("## Horários\n* Kickboxing\nNota *importante*")
+      .map((s) => s.text)
+      .join("");
+    expect(text).toBe("Horários\n- Kickboxing\nNota importante");
+  });
+
+  it("never yields HTML: tags stay literal text", () => {
+    const segs = parseChatInline("<img src=x onerror=alert(1)> **ok**");
+    expect(segs[0]).toEqual({ text: "<img src=x onerror=alert(1)> ", bold: false });
+    expect(segs[1]).toEqual({ text: "ok", bold: true });
+  });
+
+  it("plain text passes through unchanged", () => {
+    expect(parseChatInline("Olá!")).toEqual([{ text: "Olá!", bold: false }]);
   });
 });

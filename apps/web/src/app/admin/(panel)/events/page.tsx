@@ -128,8 +128,8 @@ export default function AdminEventsPage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-ink/10 bg-white text-ink p-5">
-        <p className="text-sm font-semibold text-ink/60">
+      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
         <Label>Título</Label>
@@ -188,14 +188,14 @@ export default function AdminEventsPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {events.map((e) => (
           <li
             key={e.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white text-ink p-4"
+            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4"
           >
             <div className="flex items-center gap-3">
               {mediaUrl(e.imageKey) ? (

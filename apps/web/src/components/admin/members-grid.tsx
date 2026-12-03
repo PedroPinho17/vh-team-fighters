@@ -164,13 +164,13 @@ function memberToForm(m: MemberDetail): MemberForm {
 
 function contactCell(m: MemberListItem) {
   const parts = [m.phone, m.email].filter(Boolean);
-  if (!parts.length) return <span className="text-ink/40">—</span>;
+  if (!parts.length) return <span className="text-muted">—</span>;
   return (
     <div className="space-y-0.5 text-xs">
       {m.phone && <p>{m.phone}</p>}
       {m.email && (
         <p>
-          <a className="text-accent underline" href={`mailto:${m.email}`}>
+          <a className="text-accent-bright underline" href={`mailto:${m.email}`}>
             {m.email}
           </a>
         </p>
@@ -588,7 +588,7 @@ export function MembersGrid({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl">{title}</h1>
-          <p className="mt-2 text-sm text-cream/50">{subtitle}</p>
+          <p className="mt-2 text-sm text-muted">{subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
@@ -621,11 +621,11 @@ export function MembersGrid({
         </p>
       )}
 
-      <div className="grid gap-3 rounded-md border border-white/10 bg-[#171b21] p-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-4">
         <div>
           <Label className="text-cream/70">Pesquisar</Label>
           <Input
-            className="mt-1 border-white/15 bg-[#0d0f12] text-cream"
+            className="mt-1 border-line-strong bg-ink text-cream"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Nome, email, telefone…"
@@ -634,7 +634,7 @@ export function MembersGrid({
         <div>
           <Label className="text-cream/70">Estado</Label>
           <select
-            className="mt-1 h-11 w-full rounded-md border border-white/15 bg-[#0d0f12] px-3 text-sm text-cream"
+            className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | MemberStatus)}
           >
@@ -649,7 +649,7 @@ export function MembersGrid({
         <div>
           <Label className="text-cream/70">Plano</Label>
           <select
-            className="mt-1 h-11 w-full rounded-md border border-white/15 bg-[#0d0f12] px-3 text-sm text-cream"
+            className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={planFilter}
             onChange={(e) => setPlanFilter(e.target.value)}
           >
@@ -662,15 +662,15 @@ export function MembersGrid({
           </select>
         </div>
         <div className="flex items-end">
-          <Button type="button" variant="outline" className="w-full border-white/20 text-cream" onClick={() => loadMembers()}>
+          <Button type="button" variant="outline" className="w-full border-line-strong text-cream" onClick={() => loadMembers()}>
             Actualizar lista
           </Button>
         </div>
       </div>
 
-      <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+      <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-ink text-cream">
+          <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
             <tr>
               {mode === "member" && <th className="px-3 py-2">N.º Sócio</th>}
               <th className="px-3 py-2">Nome</th>
@@ -688,8 +688,8 @@ export function MembersGrid({
               <tr
                 key={m.id}
                 data-highlighted={flashId === m.id || undefined}
-                className={`border-t border-ink/10 transition-colors duration-700 hover:bg-cream/30 ${
-                  flashId === m.id ? "bg-amber-100/70" : ""
+                className={`border-t border-line transition-colors duration-700 hover:bg-row-hover ${
+                  flashId === m.id ? "bg-amber-400/15" : ""
                 }`}
               >
                 {mode === "member" && (
@@ -698,7 +698,7 @@ export function MembersGrid({
                 <td className="px-3 py-3 font-medium">
                   {m.fullName}
                   {pinned?.created && pinned.row.id === m.id && (
-                    <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink/70">
+                    <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-cream/85">
                       Novo
                     </span>
                   )}
@@ -734,7 +734,7 @@ export function MembersGrid({
               <tr>
                 <td
                   colSpan={mode === "member" ? 7 : 6}
-                  className="px-3 py-8 text-center text-ink/50"
+                  className="px-3 py-8 text-center text-muted"
                 >
                   Sem registos.
                 </td>
@@ -759,7 +759,7 @@ export function MembersGrid({
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
           <ModalPanel className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
-            <form onSubmit={submitForm} className="space-y-3 text-ink">
+            <form onSubmit={submitForm} className="space-y-3 text-cream">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-2xl">
                   {editingId ? "Editar registo" : "Novo registo"}
@@ -812,7 +812,7 @@ export function MembersGrid({
                 <div>
                   <Label>Estado</Label>
                   <select
-                    className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                    className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.status}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, status: e.target.value as MemberStatus }))
@@ -839,7 +839,7 @@ export function MembersGrid({
                 <>
                   <Label>Plano de treino</Label>
                   <select
-                    className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                    className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.trainingPlanId}
                     onChange={(e) => setForm((f) => ({ ...f, trainingPlanId: e.target.value }))}
                     required={form.isAthlete}
@@ -848,7 +848,7 @@ export function MembersGrid({
                     {planOptions("TRAINING")}
                   </select>
                   {membershipEnabled && (
-                    <div className="space-y-2 rounded-md border border-ink/10 p-3">
+                    <div className="space-y-2 rounded-md border border-line p-3">
                       <label className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
@@ -871,7 +871,7 @@ export function MembersGrid({
                           />
                           <Label>Plano de quota</Label>
                           <select
-                            className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                            className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.membershipPlanId}
                             onChange={(e) =>
                               setForm((f) => ({ ...f, membershipPlanId: e.target.value }))
@@ -897,7 +897,7 @@ export function MembersGrid({
                   />
                   <Label>Plano de quota</Label>
                   <select
-                    className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                    className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.membershipPlanId}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, membershipPlanId: e.target.value }))
@@ -908,7 +908,7 @@ export function MembersGrid({
                     {planOptions("MEMBERSHIP")}
                   </select>
                   {paymentsEnabled && (
-                    <div className="space-y-2 rounded-md border border-ink/10 p-3">
+                    <div className="space-y-2 rounded-md border border-line p-3">
                       <label className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
@@ -923,7 +923,7 @@ export function MembersGrid({
                         <>
                           <Label>Plano de treino</Label>
                           <select
-                            className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                            className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.trainingPlanId}
                             onChange={(e) =>
                               setForm((f) => ({ ...f, trainingPlanId: e.target.value }))
@@ -946,17 +946,17 @@ export function MembersGrid({
                 rows={2}
               />
 
-              <div className="rounded-md border border-ink/10">
+              <div className="rounded-md border border-line">
                 <button
                   type="button"
                   className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-medium"
                   onClick={() => setForm((f) => ({ ...f, showGuardian: !f.showGuardian }))}
                 >
                   Encarregado de educação
-                  <span className="text-ink/50">{form.showGuardian ? "−" : "+"}</span>
+                  <span className="text-muted">{form.showGuardian ? "−" : "+"}</span>
                 </button>
                 {form.showGuardian && (
-                  <div className="space-y-2 border-t border-ink/10 p-3">
+                  <div className="space-y-2 border-t border-line p-3">
                     <Label>Nome</Label>
                     <Input
                       value={form.guardianName}
@@ -979,7 +979,7 @@ export function MembersGrid({
 
               <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => setFormOpen(false)} />
               {msg && formOpen && (
-                <p role="alert" className="text-sm text-ink/70">
+                <p role="alert" className="text-sm text-cream/85">
                   {msg}
                 </p>
               )}
@@ -990,8 +990,8 @@ export function MembersGrid({
 
       {detailId && detail && (
         <div className="fixed inset-0 z-40 flex justify-end bg-black/50">
-          <aside className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#171b21] text-cream shadow-xl">
-            <div className="flex items-center justify-between border-b border-white/10 p-4">
+          <aside className="flex h-full w-full max-w-md flex-col border-l border-line bg-panel text-cream shadow-xl">
+            <div className="flex items-center justify-between border-b border-line p-4">
               <h2 className="font-display text-2xl">{detail.fullName}</h2>
               <Button
                 type="button"
@@ -1015,7 +1015,7 @@ export function MembersGrid({
               <div
                 role="tablist"
                 aria-label="Secções do registo"
-                className="flex gap-1 rounded-md border border-white/10 bg-[#0d0f12] p-1"
+                className="flex gap-1 rounded-md border border-line bg-ink p-1"
               >
                 {(
                   [
@@ -1030,8 +1030,8 @@ export function MembersGrid({
                     aria-selected={drawerTab === tab}
                     className={`flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
                       drawerTab === tab
-                        ? "bg-accent text-ink"
-                        : "text-cream/55 hover:bg-white/5 hover:text-cream"
+                        ? "bg-accent text-white"
+                        : "text-muted hover:bg-white/5 hover:text-cream"
                     }`}
                     onClick={() => selectDrawerTab(tab)}
                   >
@@ -1050,14 +1050,14 @@ export function MembersGrid({
               <>
               <DetailMeta detail={detail} mode={mode} />
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-cream/45">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                   Cobranças
                 </p>
                 <ul className="space-y-2">
                   {detailCharges.map((c) => (
                     <li
                       key={c.id}
-                      className="rounded-md border border-white/10 bg-[#0d0f12] p-3"
+                      className="rounded-md border border-line bg-ink p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-medium">
@@ -1065,7 +1065,7 @@ export function MembersGrid({
                         </span>
                         <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
                       </div>
-                      <p className="text-xs text-cream/45">
+                      <p className="text-xs text-muted">
                         Vence a {formatDatePt(c.dueDate)}
                         {c.remainingCents > 0 && c.status !== "WAIVED" && (
                           <>
@@ -1079,7 +1079,7 @@ export function MembersGrid({
                       {(c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <select
-                            className="h-9 rounded-md border border-white/15 bg-[#161a20] px-2 text-xs"
+                            className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={payMethod}
                             onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
                           >
@@ -1101,31 +1101,31 @@ export function MembersGrid({
                     </li>
                   ))}
                   {!detailCharges.length && (
-                    <li className="text-cream/45">Sem cobranças.</li>
+                    <li className="text-muted">Sem cobranças.</li>
                   )}
                 </ul>
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-cream/45">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                   Pagamentos recentes
                 </p>
                 <ul className="space-y-2">
                   {(detail.recentPayments ?? []).map((p) => (
                     <li
                       key={p.id}
-                      className="rounded-md border border-white/10 bg-[#0d0f12] p-3"
+                      className="rounded-md border border-line bg-ink p-3"
                     >
                       <p className="font-medium">
                         {formatCentsAsEuros(p.amountCents)} € · {PAYMENT_METHOD_LABEL[p.method]}
                       </p>
-                      <p className="text-xs text-cream/45">
+                      <p className="text-xs text-muted">
                         {formatDatePt(p.paidAt.slice(0, 10))}
                         {p.reference ? ` · ref. ${p.reference}` : ""}
                       </p>
                     </li>
                   ))}
                   {!(detail.recentPayments ?? []).length && (
-                    <li className="text-cream/45">Sem pagamentos.</li>
+                    <li className="text-muted">Sem pagamentos.</li>
                   )}
                 </ul>
               </div>
@@ -1147,9 +1147,9 @@ export function MembersGrid({
       {genOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
           <ModalPanel className="w-full max-w-md">
-            <form onSubmit={runGenerate} className="space-y-3 text-ink">
+            <form onSubmit={runGenerate} className="space-y-3 text-cream">
               <h2 className="font-display text-2xl">{genLabel}</h2>
-              <p className="text-sm text-ink/55">{genHint}</p>
+              <p className="text-sm text-muted">{genHint}</p>
               <Label>Período</Label>
               <Input
                 value={genPeriod}
@@ -1165,7 +1165,7 @@ export function MembersGrid({
                   Fechar
                 </Button>
               </div>
-              {genResult && <p className="text-sm text-ink/70">{genResult}</p>}
+              {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
             </form>
           </ModalPanel>
         </div>
@@ -1183,7 +1183,7 @@ function ModalPanel({
 }) {
   return (
     <div
-      className={`border border-ink/10 bg-white p-5 shadow-lg ${className ?? ""}`}
+      className={`border border-line bg-panel p-5 shadow-lg ${className ?? ""}`}
     >
       {children}
     </div>
@@ -1232,18 +1232,18 @@ function DetailMeta({
       <OverdueBadge count={detail.overdueCount} />
       {detail.email && (
         <p>
-          <a className="text-accent underline" href={`mailto:${detail.email}`}>
+          <a className="text-accent-bright underline" href={`mailto:${detail.email}`}>
             {detail.email}
           </a>
         </p>
       )}
       {detail.phone && <p>{detail.phone}</p>}
-      {detail.nif && <p className="text-cream/55">NIF: {detail.nif}</p>}
+      {detail.nif && <p className="text-muted">NIF: {detail.nif}</p>}
       {detail.joinedAt && (
-        <p className="text-cream/45">Entrada: {formatDatePt(detail.joinedAt.slice(0, 10))}</p>
+        <p className="text-muted">Entrada: {formatDatePt(detail.joinedAt.slice(0, 10))}</p>
       )}
       {detail.notes && (
-        <p className="whitespace-pre-wrap rounded-md border border-white/10 bg-[#0d0f12] p-2 text-cream/80">
+        <p className="whitespace-pre-wrap rounded-md border border-line bg-ink p-2 text-cream/80">
           {detail.notes}
         </p>
       )}
@@ -1266,29 +1266,29 @@ function HistoryTimeline({
     return (
       <div role="alert" className="space-y-2 rounded-md border border-red-400/40 bg-red-500/10 p-3 text-red-200">
         <p>{error}</p>
-        <Button size="sm" variant="outline" className="border-white/20 text-cream" onClick={onRetry}>
+        <Button size="sm" variant="outline" className="border-line-strong text-cream" onClick={onRetry}>
           Tentar novamente
         </Button>
       </div>
     );
   }
   if (loading && !entries) {
-    return <p className="text-cream/45">A carregar o histórico…</p>;
+    return <p className="text-muted">A carregar o histórico…</p>;
   }
   if (!entries || entries.length === 0) {
-    return <p className="text-cream/45">Sem eventos registados para este registo.</p>;
+    return <p className="text-muted">Sem eventos registados para este registo.</p>;
   }
   return (
-    <ol aria-label="Histórico completo" className="relative space-y-3 border-l border-white/10 pl-4">
+    <ol aria-label="Histórico completo" className="relative space-y-3 border-l border-line pl-4">
       {entries.map((e) => {
         const amount = historyAmountLabel(e);
         return (
           <li key={e.id} className="relative">
             <span
               aria-hidden
-              className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border border-white/30 bg-[#171b21]"
+              className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border border-cream/30 bg-panel"
             />
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-cream/45">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
               <time dateTime={e.timestamp}>{formatHistoryDateTime(e.timestamp)}</time>
               <span
                 className={`rounded-sm border px-1.5 py-0.5 font-semibold uppercase tracking-wider ${historyBadgeClass(e.type)}`}
@@ -1308,7 +1308,7 @@ function HistoryTimeline({
                 </span>
               )}
             </div>
-            {e.detail && <p className="text-xs text-cream/55">{e.detail}</p>}
+            {e.detail && <p className="text-xs text-muted">{e.detail}</p>}
           </li>
         );
       })}

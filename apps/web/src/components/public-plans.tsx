@@ -21,7 +21,7 @@ export async function PublicPlansSection() {
       <section className="bg-ink">
         <div className="mx-auto max-w-6xl px-5 py-20">
           <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-          <p className="mt-4 max-w-xl text-cream/60">
+          <p className="mt-4 max-w-xl text-muted">
             Não foi possível carregar os planos de treino de momento. Volta a tentar mais tarde
             ou contacta o clube.
           </p>
@@ -35,7 +35,7 @@ export async function PublicPlansSection() {
       <section className="bg-ink">
         <div className="mx-auto max-w-6xl px-5 py-20">
           <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-          <p className="mt-4 max-w-xl text-cream/60">
+          <p className="mt-4 max-w-xl text-muted">
             Ainda não há planos de treino públicos. Contacta-nos para saberes as mensalidades.
           </p>
         </div>
@@ -47,24 +47,24 @@ export async function PublicPlansSection() {
     <section className="bg-ink">
       <div className="mx-auto max-w-6xl px-5 py-20">
         <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-        <p className="mt-3 max-w-xl text-cream/60">
+        <p className="mt-3 max-w-xl text-muted">
           Mensalidades de treino atualizadas. Escolhe o plano que se adequa à tua rotina.
         </p>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {plans.map((plan) => (
             <article
               key={plan.id}
-              className="flex flex-col border border-white/10 bg-panel p-6"
+              className="flex flex-col border border-line bg-panel p-6"
             >
               <h3 className="font-display text-3xl text-cream">{plan.name}</h3>
-              <p className="mt-4 font-display text-4xl tracking-wide text-accent">
+              <p className="mt-4 font-display text-4xl tracking-wide text-accent-bright">
                 {formatPlanPrice(plan.amountCents, plan.billingCycle)}
               </p>
-              <p className="mt-1 text-xs uppercase tracking-widest text-cream/40">
+              <p className="mt-1 text-xs uppercase tracking-widest text-muted">
                 Ciclo {billingCycleLabel(plan.billingCycle)}
               </p>
               {plan.description?.trim() && (
-                <p className="mt-4 flex-1 text-sm leading-relaxed text-cream/65">
+                <p className="mt-4 flex-1 text-sm leading-relaxed text-muted">
                   {plan.description}
                 </p>
               )}

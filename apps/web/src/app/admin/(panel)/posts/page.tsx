@@ -124,8 +124,8 @@ export default function AdminPostsPage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-2xl gap-3 border border-ink/10 bg-white text-ink p-5">
-        <p className="text-sm font-semibold text-ink/60">
+      <form onSubmit={onSubmit} className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <Label>Título</Label>
@@ -175,14 +175,14 @@ export default function AdminPostsPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {posts.map((p) => (
           <li
             key={p.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white text-ink p-4"
+            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4"
           >
             <div className="flex items-center gap-3">
               {mediaUrl(p.coverKey) ? (
@@ -191,8 +191,8 @@ export default function AdminPostsPage() {
               ) : null}
               <span>
                 {p.title}{" "}
-                <span className="text-ink/50">/{p.slug}</span>
-                {!p.published && <span className="ml-2 text-xs text-ink/45">rascunho</span>}
+                <span className="text-muted">/{p.slug}</span>
+                {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
               </span>
             </div>
             <div className="flex shrink-0 gap-2">

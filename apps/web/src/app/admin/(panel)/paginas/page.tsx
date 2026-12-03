@@ -94,7 +94,7 @@ export default function AdminPaginasPage() {
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
         <h1 className="font-display text-5xl">Páginas</h1>
-        <p className="mt-2 text-sm text-cream/50">
+        <p className="mt-2 text-sm text-muted">
           Textos editoriais e SEO das páginas públicas (sem código).
         </p>
       </div>
@@ -107,8 +107,8 @@ export default function AdminPaginasPage() {
             onClick={() => setSelectedKey(p.key)}
             className={`rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
               selectedKey === p.key
-                ? "border-accent bg-accent text-ink"
-                : "border-white/15 text-cream/70 hover:border-accent hover:text-cream"
+                ? "border-accent bg-accent text-white"
+                : "border-line-strong text-cream/70 hover:border-accent hover:text-cream"
             }`}
           >
             {p.label}
@@ -118,9 +118,9 @@ export default function AdminPaginasPage() {
 
       <form
         onSubmit={onSubmit}
-        className="space-y-3 border border-white/10 bg-white p-5 text-ink"
+        className="space-y-3 border border-line bg-panel p-5 text-cream"
       >
-        <p className="text-xs uppercase tracking-widest text-ink/45">Chave: {selectedKey}</p>
+        <p className="text-xs uppercase tracking-widest text-muted">Chave: {selectedKey}</p>
         <Label>Título</Label>
         <Input
           value={form.title}
@@ -153,7 +153,7 @@ export default function AdminPaginasPage() {
           <Button type="submit" disabled={busy}>
             {busy ? "A guardar..." : "Guardar página"}
           </Button>
-          {msg && <p className="text-sm text-ink/70">{msg}</p>}
+          {msg && <p className="text-sm text-cream/85">{msg}</p>}
         </div>
       </form>
     </div>

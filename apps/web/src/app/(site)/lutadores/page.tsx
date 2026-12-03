@@ -31,13 +31,13 @@ export default async function LutadoresPage() {
             {people.map((p) => {
               const photo = mediaUrl(p.photoKey);
               return (
-                <article key={p.id} className="overflow-hidden border border-white/10 bg-panel">
+                <article key={p.id} className="overflow-hidden border border-line bg-panel">
                   <div
-                    className="h-56 bg-cover bg-center"
+                    className="h-56 bg-panel-2 bg-cover bg-center"
                     style={{
                       backgroundImage: photo
                         ? `url(${photo})`
-                        : "linear-gradient(160deg,#2a2f38,#12151a)",
+                        : "none",
                     }}
                     role={photo ? "img" : undefined}
                     aria-label={photo ? p.name : undefined}
@@ -45,7 +45,7 @@ export default async function LutadoresPage() {
                   <div className="p-5">
                     <h2 className="font-display text-3xl text-cream">{p.name}</h2>
                     {p.weightKg != null && (
-                      <p className="mt-1 text-sm uppercase tracking-widest text-accent">
+                      <p className="mt-1 text-sm uppercase tracking-widest text-accent-bright">
                         {p.weightKg} kg
                       </p>
                     )}
@@ -53,7 +53,7 @@ export default async function LutadoresPage() {
                     {!!p.titles?.length && (
                       <ul className="mt-4 flex flex-wrap gap-2">
                         {p.titles.map((t) => (
-                          <li key={t} className="border border-white/15 px-2 py-1 text-xs text-cream/80">
+                          <li key={t} className="border border-line-strong px-2 py-1 text-xs text-cream/80">
                             {t}
                           </li>
                         ))}
@@ -65,7 +65,7 @@ export default async function LutadoresPage() {
             })}
           </div>
         ) : (
-          <p className="mt-12 text-cream/60">Em breve: perfis dos atletas da equipa.</p>
+          <p className="mt-12 text-muted">Em breve: perfis dos atletas da equipa.</p>
         )}
       </div>
     </div>

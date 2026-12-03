@@ -135,9 +135,9 @@ export default function AdminModalidadesPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
       >
-        <p className="text-sm font-semibold text-ink/60">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <Label>Nome</Label>
@@ -162,7 +162,7 @@ export default function AdminModalidadesPage() {
           maxLength={100}
           required
         />
-        <p className="-mt-1 text-xs text-ink/50">
+        <p className="-mt-1 text-xs text-muted">
           Gerado a partir do nome. Só letras minúsculas, números e hífens (ex.: muay-thai).
         </p>
         <Label>Descrição curta</Label>
@@ -210,14 +210,14 @@ export default function AdminModalidadesPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white p-4 text-sm text-ink"
+            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
           >
             <div className="flex min-w-0 items-center gap-3">
               {mediaUrl(item.imageUrl) ? (
@@ -230,7 +230,7 @@ export default function AdminModalidadesPage() {
               ) : null}
               <div className="min-w-0">
                 <p className="font-medium">{item.name}</p>
-                <p className="text-ink/50">
+                <p className="text-muted">
                   /{item.slug} · ordem {item.order}
                   {!item.published ? " · rascunho" : ""}
                 </p>

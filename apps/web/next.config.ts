@@ -66,7 +66,17 @@ function buildRemotePatterns(): RemotePattern[] {
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders(isProd) }];
+    return [
+      { source: "/:path*", headers: securityHeaders(isProd) },
+      // The service worker must always be revalidated, or clients could keep an old one.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
   },
   // Standalone precisa de symlinks (CI/Linux/Docker). No Windows local: NEXT_STANDALONE=false
   ...(process.env.NEXT_STANDALONE === "false" ? {} : { output: "standalone" as const }),

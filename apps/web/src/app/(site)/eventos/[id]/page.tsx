@@ -57,7 +57,7 @@ export default async function EventoDetailPage({
   return (
     <div className="bg-ink pt-10 md:pt-14">
       <div className="mx-auto max-w-3xl px-5 pb-20">
-        <Link href="/eventos" className="text-sm uppercase tracking-widest text-accent">
+        <Link href="/eventos" className="text-sm uppercase tracking-widest text-accent-bright">
           ← Eventos
         </Link>
         {img && (
@@ -69,7 +69,7 @@ export default async function EventoDetailPage({
           {new Date(event.date).toLocaleString("pt-PT")}
           {event.location ? ` · ${event.location}` : ""}
         </p>
-        {event.opponent && <p className="mt-2 text-sm text-accent">Adversário: {event.opponent}</p>}
+        {event.opponent && <p className="mt-2 text-sm text-accent-bright">Adversário: {event.opponent}</p>}
         {event.result && <p className="mt-1 text-sm text-cream/80">Resultado: {event.result}</p>}
         {event.description && (
           <p className="mt-8 whitespace-pre-wrap text-lg leading-relaxed text-cream/80">

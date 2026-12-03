@@ -230,7 +230,7 @@ export default function AdminPlanosPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-5xl">Planos</h1>
-            <p className="mt-2 text-sm text-cream/50">
+            <p className="mt-2 text-sm text-muted">
               Planos de mensalidade (atletas) e de quota (sócios).
             </p>
           </div>
@@ -257,9 +257,9 @@ export default function AdminPlanosPage() {
 
         <form
           onSubmit={onSubmit}
-          className="grid max-w-xl gap-3 border border-ink/10 bg-white p-5 text-ink"
+          className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
         >
-          <p className="text-sm font-semibold text-ink/60">
+          <p className="text-sm font-semibold text-muted">
             {editingId ? "A editar plano" : "Criar plano"}
           </p>
           <Label>Nome</Label>
@@ -277,10 +277,10 @@ export default function AdminPlanosPage() {
           />
           <Label>Tipo</Label>
           {editingId ? (
-            <Input value={PLAN_KIND_LABEL[form.kind]} disabled className="bg-ink/5" />
+            <Input value={PLAN_KIND_LABEL[form.kind]} disabled className="bg-white/5" />
           ) : (
             <select
-              className="h-11 w-full rounded-md border border-ink/20 bg-white px-3 text-sm"
+              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={form.kind}
               onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlanKind }))}
             >
@@ -293,7 +293,7 @@ export default function AdminPlanosPage() {
           )}
           <Label>Ciclo de facturação</Label>
           <select
-            className="h-11 w-full rounded-md border border-ink/20 bg-white px-3 text-sm"
+            className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={form.billingCycle}
             onChange={(e) =>
               setForm((f) => ({ ...f, billingCycle: e.target.value as BillingCycle }))
@@ -354,12 +354,12 @@ export default function AdminPlanosPage() {
               </Button>
             )}
           </div>
-          {msg && <p className="text-sm text-ink/70">{msg}</p>}
+          {msg && <p className="text-sm text-cream/85">{msg}</p>}
         </form>
 
-        <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-ink text-cream">
+            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-3 py-2">Nome</th>
                 <th className="px-3 py-2">Tipo</th>
@@ -371,10 +371,10 @@ export default function AdminPlanosPage() {
             </thead>
             <tbody>
               {visibleItems.map((plan) => (
-                <tr key={plan.id} className="border-t border-ink/10">
+                <tr key={plan.id} className="border-t border-line transition-colors hover:bg-row-hover">
                   <td className="px-3 py-3">
                     <p className="font-medium">{plan.name}</p>
-                    <p className="text-xs text-ink/45">
+                    <p className="text-xs text-muted">
                       {billingCycleLabel(plan.billingCycle)}
                       {plan.isPublic ? " · público" : ""}
                       {plan.sortOrder ? ` · ordem ${plan.sortOrder}` : ""}
@@ -387,9 +387,9 @@ export default function AdminPlanosPage() {
                   <td className="px-3 py-3">dia {plan.dueDay}</td>
                   <td className="px-3 py-3">
                     {plan.active ? (
-                      <span className="text-emerald-700">Activo</span>
+                      <span className="text-emerald-300">Activo</span>
                     ) : (
-                      <span className="text-ink/45">Inactivo</span>
+                      <span className="text-muted">Inactivo</span>
                     )}
                   </td>
                   <td className="px-3 py-3">
@@ -411,7 +411,7 @@ export default function AdminPlanosPage() {
               ))}
               {!visibleItems.length && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-8 text-center text-ink/50">
+                  <td colSpan={6} className="px-3 py-8 text-center text-muted">
                     Sem planos para mostrar.
                   </td>
                 </tr>

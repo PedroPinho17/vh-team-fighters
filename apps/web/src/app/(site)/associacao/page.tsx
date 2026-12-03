@@ -45,7 +45,7 @@ function PostCard({
     : null;
 
   return (
-    <article className="overflow-hidden border border-white/10 bg-ink/40">
+    <article className="overflow-hidden border border-line bg-ink/40">
       {image && (
         <div
           className="aspect-[4/3] bg-cover bg-center"
@@ -55,12 +55,12 @@ function PostCard({
         />
       )}
       <div className="p-5">
-        <p className="text-xs uppercase tracking-widest text-accent">
+        <p className="text-xs uppercase tracking-widest text-accent-bright">
           {ASSOCIATION_CATEGORY_LABEL[post.category]}
         </p>
         <h3 className="mt-2 font-display text-3xl text-cream">{post.title}</h3>
         {(dateLabel || post.eventTimeLabel) && (
-          <p className="mt-2 text-sm text-cream/55">
+          <p className="mt-2 text-sm text-muted">
             {[dateLabel, post.eventTimeLabel].filter(Boolean).join(" · ")}
           </p>
         )}
@@ -72,7 +72,7 @@ function PostCard({
             href={reserveUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-5 inline-flex h-11 items-center rounded-md bg-accent px-5 text-sm font-semibold text-ink transition hover:bg-accent-strong hover:text-cream"
+            className="mt-5 inline-flex h-11 items-center rounded-md bg-accent px-5 text-sm font-semibold text-white transition hover:bg-accent-strong hover:text-cream"
           >
             Reservar / Confirmar no WhatsApp
           </a>
@@ -107,8 +107,8 @@ export default async function AssociacaoPage() {
   return (
     <div className="bg-ink pb-20 pt-10 text-cream md:pt-14">
       <div className="mx-auto max-w-6xl px-5">
-        <p className="mb-6 text-sm text-cream/50">
-          <Link href="/" className="underline hover:text-accent">
+        <p className="mb-6 text-sm text-muted">
+          <Link href="/" className="underline hover:text-accent-bright">
             Voltar ao início
           </Link>
         </p>
@@ -119,33 +119,33 @@ export default async function AssociacaoPage() {
           <p className="mt-4 max-w-2xl text-lg text-cream/70">{page.intro}</p>
         )}
 
-        <div className="mt-12 grid gap-6 border border-white/10 bg-panel p-6 md:grid-cols-3">
+        <div className="mt-12 grid gap-6 border border-line bg-panel p-6 md:grid-cols-3">
           <div>
-            <p className="text-xs uppercase tracking-widest text-cream/40">Horário</p>
+            <p className="text-xs uppercase tracking-widest text-muted">Horário</p>
             <p className="mt-2 text-sm leading-relaxed text-cream/80">
               {association?.hours ?? "Consultar noites temáticas e ementas abaixo."}
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-widest text-cream/40">Morada</p>
+            <p className="text-xs uppercase tracking-widest text-muted">Morada</p>
             <p className="mt-2 text-sm leading-relaxed text-cream/80">
               {association?.address ?? "Rua São Roque 214, 4525-099 Várzea/Canedo"}
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-widest text-cream/40">Redes</p>
+            <p className="text-xs uppercase tracking-widest text-muted">Redes</p>
             <div className="mt-2 space-y-1 text-sm">
               {instagram ? (
                 <a
                   href={instagram.startsWith("http") ? instagram : `https://instagram.com/${instagram.replace(/^@/, "")}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-accent hover:underline"
+                  className="text-accent-bright hover:underline"
                 >
                   {instagramLabel || "@associacao_vhteamfighters"}
                 </a>
               ) : (
-                <span className="text-cream/60">@associacao_vhteamfighters</span>
+                <span className="text-muted">@associacao_vhteamfighters</span>
               )}
             </div>
           </div>
@@ -192,7 +192,7 @@ export default async function AssociacaoPage() {
         )}
 
         {!posts.length && (
-          <p className="mt-16 text-cream/55">
+          <p className="mt-16 text-muted">
             Em breve: noites temáticas, ementas e actividades da associação.
           </p>
         )}

@@ -114,8 +114,8 @@ export default function AdminGalleryPage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-ink/10 bg-white text-ink p-5">
-        <p className="text-sm font-semibold text-ink/60">
+      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+        <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <KrajeeFileInput
@@ -149,14 +149,14 @@ export default function AdminGalleryPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-ink/70">{msg}</p>}
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-center justify-between gap-4 border border-ink/10 bg-white text-ink p-4 text-sm"
+            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4 text-sm"
           >
             <div className="flex items-center gap-3 min-w-0">
               {mediaUrl(item.imageKey) ? (
@@ -169,7 +169,7 @@ export default function AdminGalleryPage() {
               ) : null}
               <div className="min-w-0">
                 <p className="truncate font-medium">{item.alt || item.imageKey}</p>
-                {item.album && <p className="text-ink/50">{item.album}</p>}
+                {item.album && <p className="text-muted">{item.album}</p>}
               </div>
             </div>
             <div className="flex shrink-0 gap-2">

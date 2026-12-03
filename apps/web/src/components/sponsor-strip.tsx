@@ -16,17 +16,17 @@ export function SponsorStrip({
   const dark = tone === "dark";
 
   return (
-    <section className={dark ? "border-t border-white/10 bg-ink" : "bg-cream text-ink"}>
+    <section className={dark ? "border-t border-line bg-ink" : "bg-panel text-cream"}>
       <div className="mx-auto max-w-6xl px-5 py-12">
         <div className="mb-8 flex items-end justify-between gap-4">
           <h2
-            className={`font-display text-3xl tracking-wide ${dark ? "text-cream" : "text-ink"}`}
+            className={`font-display text-3xl tracking-wide ${dark ? "text-cream" : "text-cream"}`}
           >
             {title}
           </h2>
           <a
             href="/patrocinadores"
-            className="text-sm uppercase tracking-widest text-accent"
+            className="text-sm uppercase tracking-widest text-accent-bright"
           >
             Ver todos
           </a>
@@ -42,7 +42,7 @@ export function SponsorStrip({
                 className="h-12 w-auto max-w-[140px] object-contain opacity-90 transition hover:opacity-100"
               />
             ) : (
-              <span className={`text-sm font-semibold ${dark ? "text-cream/70" : "text-ink/70"}`}>
+              <span className={`text-sm font-semibold ${dark ? "text-cream/70" : "text-cream/85"}`}>
                 {s.name}
               </span>
             );

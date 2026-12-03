@@ -222,7 +222,7 @@ export default function AdminEnrollmentsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-5xl">Inscrições</h1>
-        <p className="mt-2 text-sm text-cream/50">
+        <p className="mt-2 text-sm text-muted">
           Pedidos recebidos pelo formulário público. Marca como tratada quando contactares a pessoa.
         </p>
       </div>
@@ -232,7 +232,7 @@ export default function AdminEnrollmentsPage() {
           {msg === "__convert_ok__" ? (
             <>
               Atleta criado com sucesso.{" "}
-              <Link href="/admin/atletas" className="text-accent underline">
+              <Link href="/admin/atletas" className="text-accent-bright underline">
                 Ver atletas
               </Link>
               .
@@ -244,9 +244,9 @@ export default function AdminEnrollmentsPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="overflow-x-auto border border-ink/10 bg-white text-ink">
+        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full text-left text-sm">
-            <thead className="bg-ink text-cream">
+            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-3 py-2">Data</th>
                 <th className="px-3 py-2">Nome</th>
@@ -258,8 +258,8 @@ export default function AdminEnrollmentsPage() {
               {items.map((i) => (
                 <tr
                   key={i.id}
-                  className={`cursor-pointer border-t border-ink/10 hover:bg-cream/40 ${
-                    selected?.id === i.id ? "bg-cream/60" : ""
+                  className={`cursor-pointer border-t border-line hover:bg-row-hover ${
+                    selected?.id === i.id ? "bg-panel-2" : ""
                   }`}
                   onClick={() => setSelected(i)}
                 >
@@ -269,7 +269,7 @@ export default function AdminEnrollmentsPage() {
                   <td className="px-3 py-3 font-medium">
                     {i.name}
                     {canConvert && i.convertedMemberId && (
-                      <span className="ml-2 text-xs text-ink/50">(convertida)</span>
+                      <span className="ml-2 text-xs text-muted">(convertida)</span>
                     )}
                   </td>
                   <td className="px-3 py-3">{i.email}</td>
@@ -278,7 +278,7 @@ export default function AdminEnrollmentsPage() {
               ))}
               {!items.length && (
                 <tr>
-                  <td colSpan={4} className="px-3 py-8 text-center text-ink/50">
+                  <td colSpan={4} className="px-3 py-8 text-center text-muted">
                     Sem inscrições de momento.
                   </td>
                 </tr>
@@ -287,28 +287,28 @@ export default function AdminEnrollmentsPage() {
           </table>
         </div>
 
-        <aside className="border border-white/10 bg-[#171b21] p-5">
+        <aside className="border border-line bg-panel p-5">
           {selected ? (
             <div className="space-y-3 text-sm">
               <h2 className="font-display text-3xl text-cream">{selected.name}</h2>
               <p>
-                <a className="text-accent underline" href={`mailto:${selected.email}`}>
+                <a className="text-accent-bright underline" href={`mailto:${selected.email}`}>
                   {selected.email}
                 </a>
               </p>
               {selected.phone && (
                 <p>
-                  <a className="text-accent underline" href={`tel:${selected.phone.replace(/\s/g, "")}`}>
+                  <a className="text-accent-bright underline" href={`tel:${selected.phone.replace(/\s/g, "")}`}>
                     {selected.phone}
                   </a>
                 </p>
               )}
-              <p className="text-cream/45">
+              <p className="text-muted">
                 {new Date(selected.createdAt).toLocaleString("pt-PT")} ·{" "}
                 {statusLabel[selected.status] ?? selected.status}
               </p>
               {selected.message && (
-                <p className="whitespace-pre-wrap rounded-md border border-white/10 bg-ink/40 p-3 text-cream/80">
+                <p className="whitespace-pre-wrap rounded-md border border-line bg-ink/40 p-3 text-cream/80">
                   {selected.message}
                 </p>
               )}
@@ -319,7 +319,7 @@ export default function AdminEnrollmentsPage() {
                   </Button>
                 )}
                 {selectedConverted && (
-                  <p className="text-xs text-cream/50">Esta inscrição já foi convertida em atleta.</p>
+                  <p className="text-xs text-muted">Esta inscrição já foi convertida em atleta.</p>
                 )}
                 {selected.status !== "HANDLED" && (
                   <Button disabled={busy} onClick={() => setStatus(selected.id, "HANDLED")}>
@@ -349,7 +349,7 @@ export default function AdminEnrollmentsPage() {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-cream/45">Seleciona uma inscrição para ver detalhes.</p>
+            <p className="text-sm text-muted">Seleciona uma inscrição para ver detalhes.</p>
           )}
         </aside>
       </div>
@@ -358,13 +358,13 @@ export default function AdminEnrollmentsPage() {
         <div role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-ink/10 bg-white p-5 shadow-lg">
-            <form onSubmit={submitConvert} className="space-y-3 text-ink">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+            <form onSubmit={submitConvert} className="space-y-3 text-cream">
               <h2 className="font-display text-2xl">Converter em atleta</h2>
-              <p className="text-sm text-ink/60">{selected.name}</p>
+              <p className="text-sm text-muted">{selected.name}</p>
               <Label>Plano de treino</Label>
               <select
-                className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={convertPlanId}
                 onChange={(e) => setConvertPlanId(e.target.value)}
               >
@@ -382,7 +382,7 @@ export default function AdminEnrollmentsPage() {
                 rows={3}
               />
               {modules.membership && (
-                <div className="space-y-2 rounded-md border border-ink/10 p-3">
+                <div className="space-y-2 rounded-md border border-line p-3">
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -401,7 +401,7 @@ export default function AdminEnrollmentsPage() {
                       />
                       <Label>Plano de quota</Label>
                       <select
-                        className="h-11 w-full rounded-md border border-ink/20 px-3 text-sm"
+                        className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                         value={convertMembershipPlanId}
                         onChange={(e) => setConvertMembershipPlanId(e.target.value)}
                       >
@@ -417,7 +417,7 @@ export default function AdminEnrollmentsPage() {
                 </div>
               )}
               {convertError && (
-                <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-700">
+                <p role="alert" className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300">
                   {convertError}
                 </p>
               )}

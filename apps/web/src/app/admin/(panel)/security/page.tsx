@@ -56,21 +56,21 @@ export default function AdminSecurityPage() {
   }, [session, role]);
 
   if (isPending || !session) {
-    return <p className="text-cream/60">A carregar...</p>;
+    return <p className="text-muted">A carregar...</p>;
   }
 
   if (role !== "ADMIN") {
-    return <p className="text-cream/60">Apenas administradores podem gerir segurança.</p>;
+    return <p className="text-muted">Apenas administradores podem gerir segurança.</p>;
   }
 
   return (
     <div className="max-w-xl space-y-6">
       <h1 className="font-display text-5xl">Segurança · WebAuthn</h1>
-      <p className="text-cream/60">
+      <p className="text-muted">
         Regista uma passkey (Windows Hello, Touch ID, Face ID ou chave de segurança) para login sem
         password.
       </p>
-      <div className="space-y-3 border border-ink/10 bg-white text-ink p-5">
+      <div className="space-y-3 border border-line bg-panel text-cream p-5">
         <Label htmlFor="pk-name">Nome do dispositivo (opcional)</Label>
         <Input
           id="pk-name"
@@ -81,18 +81,18 @@ export default function AdminSecurityPage() {
         <Button type="button" onClick={registerPasskey}>
           Registar passkey
         </Button>
-        {msg && <p className="text-sm text-green-700">{msg}</p>}
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {msg && <p className="text-sm text-emerald-300">{msg}</p>}
+        {error && <p className="text-sm text-red-300">{error}</p>}
       </div>
       <ul className="space-y-2">
         {passkeys.map((pk) => (
           <li
             key={pk.id}
-            className="flex items-center justify-between border border-ink/10 bg-white text-ink p-4"
+            className="flex items-center justify-between border border-line bg-panel text-cream p-4"
           >
             <div>
               <p className="font-semibold">{pk.name || "Passkey"}</p>
-              <p className="text-xs text-ink/50">
+              <p className="text-xs text-muted">
                 {pk.deviceType ?? "device"}
                 {pk.createdAt ? ` · ${new Date(pk.createdAt).toLocaleString("pt-PT")}` : ""}
               </p>
@@ -109,7 +109,7 @@ export default function AdminSecurityPage() {
             </Button>
           </li>
         ))}
-        {!passkeys.length && <p className="text-sm text-cream/50">Ainda sem passkeys registadas.</p>}
+        {!passkeys.length && <p className="text-sm text-muted">Ainda sem passkeys registadas.</p>}
       </ul>
     </div>
   );

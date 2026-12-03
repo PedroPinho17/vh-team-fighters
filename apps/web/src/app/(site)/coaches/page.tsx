@@ -32,14 +32,14 @@ export default async function CoachesPage() {
               return (
                 <article
                   key={p.id}
-                  className="grid gap-0 border border-white/10 bg-panel md:grid-cols-[220px_1fr]"
+                  className="grid gap-0 border border-line bg-panel md:grid-cols-[220px_1fr]"
                 >
                   <div
-                    className="min-h-52 bg-cover bg-center"
+                    className="min-h-52 bg-panel-2 bg-cover bg-center"
                     style={{
                       backgroundImage: photo
                         ? `url(${photo})`
-                        : "linear-gradient(160deg,#2a2f38,#12151a)",
+                        : "none",
                     }}
                     role={photo ? "img" : undefined}
                     aria-label={photo ? p.name : undefined}
@@ -48,7 +48,7 @@ export default async function CoachesPage() {
                     <h2 className="font-display text-3xl text-cream">{p.name}</h2>
                     <p className="mt-3 text-sm leading-relaxed text-cream/70">{p.bio}</p>
                     {!!p.titles?.length && (
-                      <p className="mt-4 text-xs uppercase tracking-widest text-accent">
+                      <p className="mt-4 text-xs uppercase tracking-widest text-accent-bright">
                         {p.titles.join(" · ")}
                       </p>
                     )}
@@ -58,7 +58,7 @@ export default async function CoachesPage() {
             })}
           </div>
         ) : (
-          <p className="mt-12 text-cream/60">Em breve: conhece os coaches da equipa.</p>
+          <p className="mt-12 text-muted">Em breve: conhece os coaches da equipa.</p>
         )}
       </div>
     </div>

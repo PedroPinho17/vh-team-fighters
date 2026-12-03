@@ -60,7 +60,7 @@ export function EnrollmentForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="relative space-y-4 border border-ink/10 bg-white p-6">
+    <form onSubmit={onSubmit} className="relative space-y-4 rounded-lg border border-line bg-panel p-5 sm:p-6">
       <div className="space-y-2">
         <Label htmlFor="name">Nome</Label>
         <Input id="name" name="name" required autoComplete="name" maxLength={120} />
@@ -82,7 +82,7 @@ export function EnrollmentForm() {
           maxLength={2000}
         />
       </div>
-      <div className="flex items-start gap-2 text-sm text-ink/80">
+      <div className="flex items-start gap-2 text-sm text-cream/85">
         <input
           id="privacyConsent"
           name="privacyConsent"
@@ -92,7 +92,7 @@ export function EnrollmentForm() {
         />
         <Label htmlFor="privacyConsent" className="font-normal leading-snug">
           Li e aceito a{" "}
-          <Link href="/privacidade" className="underline hover:text-accent" target="_blank">
+          <Link href="/privacidade" className="underline hover:text-accent-bright" target="_blank">
             política de privacidade
           </Link>
           . Os dados serão usados apenas para contacto sobre a inscrição.
@@ -106,12 +106,12 @@ export function EnrollmentForm() {
         {status === "loading" ? "A enviar..." : "Enviar inscrição"}
       </Button>
       {status === "ok" && (
-        <p className="text-sm text-green-700" role="status">
+        <p className="text-sm text-emerald-300" role="status">
           Inscrição enviada. Entramos em contacto em breve.
         </p>
       )}
       {status === "error" && (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-red-300" role="alert">
           {error}
         </p>
       )}

@@ -34,14 +34,14 @@ export default async function EventosPage() {
               <Link
                 key={e.id}
                 href={`/eventos/${e.id}`}
-                className="grid gap-0 overflow-hidden border border-white/10 bg-panel transition hover:border-accent md:grid-cols-[200px_1fr]"
+                className="grid gap-0 overflow-hidden border border-line bg-panel transition hover:border-accent md:grid-cols-[200px_1fr]"
               >
                 <div
-                  className="min-h-36 bg-cover bg-center"
+                  className="min-h-36 bg-panel-2 bg-cover bg-center"
                   style={{
                     backgroundImage: img
                       ? `url(${img})`
-                      : "linear-gradient(160deg,#2a2f38,#12151a)",
+                      : "none",
                   }}
                   role={img ? "img" : undefined}
                   aria-label={img ? e.title : undefined}
@@ -49,7 +49,7 @@ export default async function EventosPage() {
                 <div className="p-6">
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <h2 className="font-display text-3xl text-cream">{e.title}</h2>
-                    <p className="text-sm text-cream/60">
+                    <p className="text-sm text-muted">
                       {new Date(e.date).toLocaleDateString("pt-PT", {
                         day: "2-digit",
                         month: "long",
@@ -57,14 +57,14 @@ export default async function EventosPage() {
                       })}
                     </p>
                   </div>
-                  {e.location && <p className="mt-2 text-sm text-accent">{e.location}</p>}
+                  {e.location && <p className="mt-2 text-sm text-accent-bright">{e.location}</p>}
                   {e.description && <p className="mt-3 text-sm text-cream/70">{e.description}</p>}
                 </div>
               </Link>
             );
           })}
           {!events.length && (
-            <p className="text-cream/60">Sem eventos publicados de momento. Segue as redes para novidades.</p>
+            <p className="text-muted">Sem eventos publicados de momento. Segue as redes para novidades.</p>
           )}
         </div>
       </div>
