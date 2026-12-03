@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   OneToMany,
   UpdateDateColumn,
 } from "typeorm";
@@ -12,11 +13,12 @@ import { Session } from "./session.entity";
 import { Passkey } from "./passkey.entity";
 
 @Entity({ name: "user" })
+@Index("user_email_key", ["email"], { unique: true })
 export class User extends BaseIdEntity {
   @Column({ type: "text" })
   name!: string;
 
-  @Column({ type: "text", unique: true })
+  @Column({ type: "text" })
   email!: string;
 
   @Column({ type: "boolean", default: false })
@@ -36,10 +38,10 @@ export class User extends BaseIdEntity {
   @Column({ type: "boolean", default: false })
   mustChangePassword!: boolean;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 
   @OneToMany(() => Session, (session) => session.user)

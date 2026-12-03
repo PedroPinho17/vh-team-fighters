@@ -18,27 +18,71 @@ describe("EventsService", () => {
     service = new EventsService(events as never, redis as never);
   });
 
-  it("getPublic throws when missing", async () => {
+  it("listPublic uses cache", async () => {
+    redis.getJson.mockResolvedValue([{ id: "ev1" }]);
+    await expect(service.listPublic()).resolves.toEqual([{ id: "ev1" }]);
+    expect(events.find).not.toHaveBeenCalled();
+  });
+
+  it("listPublic cache miss returns published events ordered by date and caches", async () => {
+    redis.getJson.mockResolvedValue(null);
+    const rows = [{ id: "ev1" }];
+    events.find.mockResolvedValue(rows);
+    await expect(service.listPublic()).resolves.toEqual(rows);
+    expect(events.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { date: "ASC" },
+    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:events", rows, 120);
+  });
+
+  it("getPublic throws when not found", async () => {
     events.findOneBy.mockResolvedValue(null);
     await expect(service.getPublic("x")).rejects.toBeInstanceOf(NotFoundException);
+    expect(events.findOneBy).toHaveBeenCalledWith({ id: "x", published: true });
   });
 
   it("create invalidates cache", async () => {
     events.save.mockResolvedValue({ id: "ev1" });
-    await service.create({ title: "T", date: new Date().toISOString() } as never);
+    await service.create({ title: "Fight", date: "2026-01-01", published: true } as never);
+    expect(events.create).toHaveBeenCalledWith(
+      expect.objectContaining({ date: new Date("2026-01-01") }),
+    );
     expect(redis.del).toHaveBeenCalledWith("public:events");
   });
 
-  it("listPublic filters published", async () => {
-    redis.getJson.mockResolvedValue(null);
-    events.find.mockResolvedValue([]);
-    await service.listPublic();
-    expect(events.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { published: true } }),
-    );
+  it("update keeps omitted fields and converts date", async () => {
+    events.findOneBy.mockResolvedValue({
+      id: "ev1",
+      title: "Gala",
+      date: new Date("2026-01-01T00:00:00Z"),
+      location: "Lobão",
+      imageKey: "events/gala.jpg",
+    });
+    events.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("ev1", {
+      title: "Gala VH",
+      date: "2026-02-01T20:00:00.000Z",
+      location: undefined,
+      imageKey: undefined,
+    } as never);
+    expect(result).toEqual({
+      id: "ev1",
+      title: "Gala VH",
+      date: new Date("2026-02-01T20:00:00.000Z"),
+      location: "Lobão",
+      imageKey: "events/gala.jpg",
+    });
+    expect(redis.del).toHaveBeenCalledWith("public:events");
   });
 
-  it("remove invalidates cache", async () => {
+  it("listAdmin orders by date desc", async () => {
+    events.find.mockResolvedValue([]);
+    await service.listAdmin();
+    expect(events.find).toHaveBeenCalledWith({ order: { date: "DESC" } });
+  });
+
+  it("remove deletes and invalidates", async () => {
     events.findOneBy.mockResolvedValue({ id: "ev1" });
     events.remove.mockResolvedValue({});
     await service.remove("ev1");

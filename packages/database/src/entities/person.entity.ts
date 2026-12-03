@@ -3,8 +3,8 @@ import { PersonRole } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Person" })
-@Index(["role", "published"])
-@Index(["sortOrder"])
+@Index("Person_role_published_idx", ["role", "published"])
+@Index("Person_sortOrder_idx", ["sortOrder"])
 export class Person extends BaseIdEntity {
   @Column({ type: "enum", enum: PersonRole, enumName: "PersonRole" })
   role!: PersonRole;
@@ -21,7 +21,7 @@ export class Person extends BaseIdEntity {
   @Column({ type: "double precision", nullable: true })
   weightKg!: number | null;
 
-  @Column({ type: "text", array: true, default: '{}' })
+  @Column({ type: "text", array: true, default: () => "ARRAY[]::text[]" })
   titles!: string[];
 
   @Column({ type: "int", default: 0 })
@@ -30,9 +30,9 @@ export class Person extends BaseIdEntity {
   @Column({ type: "boolean", default: true })
   published!: boolean;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { TrainingSlot } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertSlotDto } from "./schedule.dto";
 
 const CACHE_KEY = "public:schedule";
@@ -41,7 +42,7 @@ export class ScheduleService {
   async update(id: string, dto: UpsertSlotDto) {
     const existing = await this.slots.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const slot = await this.slots.save(Object.assign(existing, dto));
+    const slot = await this.slots.save(Object.assign(existing, stripUndefined(dto)));
     await this.redis.del(CACHE_KEY);
     return slot;
   }

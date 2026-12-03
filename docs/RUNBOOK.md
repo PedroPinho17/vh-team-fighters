@@ -63,6 +63,52 @@ pnpm db:deploy
 pnpm db:seed
 ```
 
+### Produção: baseline de uma base Prisma existente
+
+A migração TypeORM `InitialSchema1764750000000` detecta uma base criada pelo Prisma
+(tabela `"user"` já existe) e, em vez de criar o schema, faz **baseline**:
+
+- não executa `CREATE TYPE` / `CREATE TABLE`;
+- define `DEFAULT CURRENT_TIMESTAMP` em `"updatedAt"` nas 12 tabelas (o Prisma não tinha default
+  nessa coluna e o TypeORM depende dele nos `INSERT`);
+- fica registada na tabela `migrations` do TypeORM como aplicada.
+
+Procedimento:
+
+1. **Backup** antes do deploy (ver «Backups»): `pg_dump "$PG_URL" -Fc --no-owner --no-acl -f backups/pre-typeorm.dump`.
+2. Confirmar que a base está no estado final do Prisma (todas as migrações aplicadas):
+   ```sql
+   SELECT migration_name, finished_at, rolled_back_at
+   FROM "_prisma_migrations" ORDER BY started_at;
+   ```
+   A última deve ser `20261007121000_auth_gdpr_defaults`, com `finished_at` preenchido e sem `rolled_back_at`.
+   Se faltar alguma, aplicá-la **antes** de fazer deploy desta versão (a partir do commit anterior à migração para TypeORM).
+3. Recomendado: testar primeiro contra um restauro do dump numa base descartável
+   (`DATABASE_URL=… pnpm db:deploy`) e confirmar `Applied migration: InitialSchema1764750000000`.
+4. Fazer deploy da API. O entrypoint corre `node dist/migrate.js` antes de arrancar.
+5. Verificar:
+   ```sql
+   SELECT name FROM migrations;                       -- InitialSchema1764750000000
+   SELECT column_default FROM information_schema.columns
+   WHERE table_name = 'Enrollment' AND column_name = 'updatedAt';  -- CURRENT_TIMESTAMP
+   ```
+   e `GET /api/ready` → 200, login admin, criar/editar um conteúdo de teste.
+
+A tabela `_prisma_migrations` deixa de ser usada; pode ser removida depois de validado o deploy.
+
+Fuso horário: API, migrações e seed correm com `TZ=UTC` (colunas `timestamp` sem fuso, como no Prisma).
+
+### ⚠️ Não correr `pnpm db:seed` em produção sem intenção
+
+O seed **não** é só aditivo. Em cada execução:
+
+- **repõe a password do admin** (`ADMIN_EMAIL`) para `ADMIN_PASSWORD` e força `mustChangePassword=true`
+  (o admin é obrigado a trocar a password no próximo acesso);
+- **sobrescreve as definições de contacto** (morada, telefone, email, redes sociais, horário) com os valores do seed.
+
+Conteúdo (home, pessoas, horários, eventos, posts) só é criado se a tabela estiver vazia.
+Em produção, correr o seed apenas no primeiro arranque ou para recuperar o acesso admin, sabendo que o contacto será reposto.
+
 ## Auth
 
 - Registo público **desactivado** (`disableSignUp`).
@@ -126,8 +172,8 @@ Sem Active, o merge com CI vermelho volta a ser possível.
 
 | Sintoma | Verificar |
 |---------|-----------|
-| API não arranca em prod | `BETTER_AUTH_SECRET`, SMTP, `ENROLLMENT_NOTIFY_TO`, S3 HTTPS |
-| API não arranca (P3009) | ver secção «Migração antiga falhada» |
+| API não arranca em prod | `DATABASE_URL`, `BETTER_AUTH_SECRET`, SMTP, `ENROLLMENT_NOTIFY_TO`, S3 HTTPS |
+| API não arranca (migração falha) | ver «Produção: baseline de uma base Prisma existente» |
 | `/api/ready` 503 | Postgres, Redis, bucket S3/Garage |
 | Spam em inscrições | rate limit (5/15min/IP), honeypot; considerar Turnstile |
 | Login falha | cookies same-origin (proxy `/api` → API), `BETTER_AUTH_URL` |

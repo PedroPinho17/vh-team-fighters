@@ -3,7 +3,7 @@ import { EnrollmentStatus } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Enrollment" })
-@Index(["status", "createdAt"])
+@Index("Enrollment_status_createdAt_idx", ["status", "createdAt"])
 export class Enrollment extends BaseIdEntity {
   @Column({ type: "text" })
   name!: string;
@@ -28,15 +28,15 @@ export class Enrollment extends BaseIdEntity {
   @Column({ type: "boolean", default: false })
   privacyConsent!: boolean;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamp", precision: 3, nullable: true })
   consentAt!: Date | null;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamp", precision: 3, nullable: true })
   erasedAt!: Date | null;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

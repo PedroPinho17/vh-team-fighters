@@ -9,12 +9,12 @@ export class Verification extends BaseIdEntity {
   @Column({ type: "text" })
   value!: string;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamp", precision: 3 })
   expiresAt!: Date;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

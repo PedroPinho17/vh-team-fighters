@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   UpdateDateColumn,
@@ -10,17 +11,18 @@ import { BaseIdEntity } from "./base-id";
 import { User } from "./user.entity";
 
 @Entity({ name: "session" })
+@Index("session_token_key", ["token"], { unique: true })
 export class Session extends BaseIdEntity {
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamp", precision: 3 })
   expiresAt!: Date;
 
-  @Column({ type: "text", unique: true })
+  @Column({ type: "text" })
   token!: string;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 
   @Column({ type: "text", nullable: true })
@@ -32,7 +34,7 @@ export class Session extends BaseIdEntity {
   @Column({ type: "text" })
   userId!: string;
 
-  @ManyToOne(() => User, (user) => user.sessions, { onDelete: "CASCADE" })
+  @ManyToOne(() => User, (user) => user.sessions, { onDelete: "CASCADE", onUpdate: "CASCADE" })
   @JoinColumn({ name: "userId" })
   user!: User;
 }

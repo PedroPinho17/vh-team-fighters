@@ -1,13 +1,47 @@
 import type { MigrationInterface, QueryRunner } from "typeorm";
 
+/** Tables created by the former Prisma schema (all have an "updatedAt" column). */
+export const PRISMA_TABLES = [
+  "user",
+  "session",
+  "account",
+  "verification",
+  "SiteHome",
+  "Person",
+  "TrainingSlot",
+  "Event",
+  "Post",
+  "GalleryItem",
+  "ContactSettings",
+  "Enrollment",
+] as const;
+
 /**
  * Consolidated schema matching the former Prisma end-state (auth + CMS).
- * Safe for greenfield installs. Existing Prisma DBs should be reset or baselined.
+ *
+ * - Greenfield DB: creates every type, table, index and foreign key.
+ * - Existing Prisma DB (tables already present): baselines instead of creating.
+ *   Prisma's `@updatedAt` columns have no DB default, while TypeORM inserts
+ *   `DEFAULT` for `@UpdateDateColumn`, so the baseline adds that default.
+ *   TypeORM then records this migration as applied.
  */
 export class InitialSchema1764750000000 implements MigrationInterface {
   name = "InitialSchema1764750000000";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    const [{ present }] = (await queryRunner.query(
+      `SELECT to_regclass('public."user"') IS NOT NULL AS present`,
+    )) as Array<{ present: boolean }>;
+
+    if (present) {
+      for (const table of PRISMA_TABLES) {
+        await queryRunner.query(
+          `ALTER TABLE "${table}" ALTER COLUMN "updatedAt" SET DEFAULT CURRENT_TIMESTAMP`,
+        );
+      }
+      return;
+    }
+
     await queryRunner.query(
       `CREATE TYPE "UserRole" AS ENUM ('ADMIN', 'EDITOR', 'NONE')`,
     );

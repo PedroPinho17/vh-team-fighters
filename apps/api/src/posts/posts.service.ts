@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Post } from "@vh/database";
+import { isUniqueViolation } from "../common/db-errors";
+import { stripUndefined } from "../common/strip-undefined";
 import { RedisService } from "../redis/redis.service";
 import { UpsertPostDto } from "./posts.dto";
 
@@ -37,15 +39,8 @@ export class PostsService {
   }
 
   async create(dto: UpsertPostDto) {
-    const post = await this.posts.save(
-      this.posts.create({
-        ...dto,
-        publishedAt: dto.published
-          ? dto.publishedAt
-            ? new Date(dto.publishedAt)
-            : new Date()
-          : null,
-      }),
+    const post = await this.saveOrConflict(
+      this.posts.create({ ...dto, publishedAt: this.publishedAtFor(dto) }),
     );
     await this.redis.del(CACHE_KEY);
     return post;
@@ -54,15 +49,11 @@ export class PostsService {
   async update(id: string, dto: UpsertPostDto) {
     const existing = await this.posts.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const post = await this.posts.save(
-      Object.assign(existing, {
-        ...dto,
-        publishedAt: dto.published
-          ? dto.publishedAt
-            ? new Date(dto.publishedAt)
-            : new Date()
-          : null,
-      }),
+    const post = await this.saveOrConflict(
+      Object.assign(
+        existing,
+        stripUndefined({ ...dto, publishedAt: this.publishedAtFor(dto) }),
+      ),
     );
     await this.redis.del(CACHE_KEY);
     return post;
@@ -74,5 +65,22 @@ export class PostsService {
     await this.posts.remove(existing);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
+  }
+
+  private publishedAtFor(dto: UpsertPostDto): Date | null {
+    if (!dto.published) return null;
+    return dto.publishedAt ? new Date(dto.publishedAt) : new Date();
+  }
+
+  /** `Post.slug` is unique: map SQLSTATE 23505 to 409 instead of 500. */
+  private async saveOrConflict(post: Post): Promise<Post> {
+    try {
+      return await this.posts.save(post);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("Slug já existe.");
+      }
+      throw error;
+    }
   }
 }

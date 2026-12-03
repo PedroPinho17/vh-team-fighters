@@ -39,6 +39,7 @@ export function assertProductionEnv(): void {
   resolveAuthSecret();
 
   const required = [
+    "DATABASE_URL",
     "SMTP_HOST",
     "SMTP_FROM",
     "ENROLLMENT_NOTIFY_TO",

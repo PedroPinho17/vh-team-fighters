@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Event } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertEventDto } from "./events.dto";
 
 const CACHE_KEY = "public:events";
@@ -48,7 +49,7 @@ export class EventsService {
     const existing = await this.events.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     const event = await this.events.save(
-      Object.assign(existing, { ...dto, date: new Date(dto.date) }),
+      Object.assign(existing, stripUndefined({ ...dto, date: new Date(dto.date) })),
     );
     await this.redis.del(CACHE_KEY);
     return event;

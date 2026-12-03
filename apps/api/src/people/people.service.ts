@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Person, PersonRole } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertPersonDto } from "./people.dto";
 
 @Injectable()
@@ -50,7 +51,7 @@ export class PeopleService {
   async update(id: string, dto: UpsertPersonDto) {
     const existing = await this.people.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const person = await this.people.save(Object.assign(existing, dto));
+    const person = await this.people.save(Object.assign(existing, stripUndefined(dto)));
     await this.invalidate();
     return person;
   }

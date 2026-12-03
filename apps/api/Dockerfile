@@ -24,6 +24,7 @@ RUN pnpm --filter @vh/api build
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+ENV TZ=UTC
 ENV HUSKY=0
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 

@@ -1,21 +1,42 @@
 import type { DataSourceOptions } from "typeorm";
 import { entities } from "./entities";
 import { InitialSchema1764750000000 } from "./migrations/1764750000000-InitialSchema";
+import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
+
+const DEV_DATABASE_URL = "postgresql://vh:vhsecret@127.0.0.1:5435/vh_team";
+
+/**
+ * Resolve DATABASE_URL. In production a missing value is a hard error —
+ * never fall back to local development credentials.
+ */
+export function resolveDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL?.trim();
+  if (raw) return normalizeDatabaseUrl(raw);
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("DATABASE_URL é obrigatório em produção.");
+  }
+  return DEV_DATABASE_URL;
+}
+
+/** Parse a positive integer pool size from env, falling back to `fallback`. */
+export function poolSizeFromEnv(name: string, fallback: number): number {
+  const value = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
 
 export function createTypeOrmOptions(
   overrides: Partial<DataSourceOptions> = {},
 ): DataSourceOptions {
   const isProd = process.env.NODE_ENV === "production";
-  const rawUrl = process.env.DATABASE_URL;
   const base: DataSourceOptions = {
     type: "postgres",
-    url: rawUrl
-      ? normalizeDatabaseUrl(rawUrl)
-      : "postgresql://vh:vhsecret@127.0.0.1:5435/vh_team",
+    url: resolveDatabaseUrl(),
     entities: [...entities],
     migrations: [InitialSchema1764750000000],
     synchronize: false,
+    namingStrategy: new PrismaCompatibleNamingStrategy(),
+    extra: { max: poolSizeFromEnv("DATABASE_POOL_MAX", 10) },
     logging: isProd ? ["error"] : ["error", "warn"],
   };
   return { ...base, ...overrides } as DataSourceOptions;

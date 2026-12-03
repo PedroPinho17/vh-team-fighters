@@ -21,8 +21,18 @@ describe("ScheduleService", () => {
   it("listPublic caches on miss", async () => {
     redis.getJson.mockResolvedValue(null);
     slots.find.mockResolvedValue([]);
-    await service.listPublic();
-    expect(redis.setJson).toHaveBeenCalled();
+    await expect(service.listPublic()).resolves.toEqual([]);
+    expect(slots.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { sortOrder: "ASC", startTime: "ASC" },
+    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", [], 120);
+  });
+
+  it("listPublic returns cache hit without querying", async () => {
+    redis.getJson.mockResolvedValue([{ id: "s1" }]);
+    await expect(service.listPublic()).resolves.toEqual([{ id: "s1" }]);
+    expect(slots.find).not.toHaveBeenCalled();
   });
 
   it("get throws when missing", async () => {
@@ -36,16 +46,28 @@ describe("ScheduleService", () => {
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
-  it("update invalidates cache", async () => {
-    slots.findOneBy.mockResolvedValue({ id: "s1" });
-    slots.save.mockResolvedValue({ id: "s1" });
-    await service.update("s1", { day: "TUESDAY" } as never);
+  it("update invalidates cache and keeps omitted fields", async () => {
+    slots.findOneBy.mockResolvedValue({ id: "s1", day: "MONDAY", level: "Todos", note: "Trazer luvas" });
+    slots.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("s1", {
+      day: "TUESDAY",
+      level: undefined,
+      note: undefined,
+    } as never);
+    expect(result).toEqual({ id: "s1", day: "TUESDAY", level: "Todos", note: "Trazer luvas" });
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
-  it("listAdmin reads repository", async () => {
+  it("remove invalidates cache", async () => {
+    slots.findOneBy.mockResolvedValue({ id: "s1" });
+    slots.remove.mockResolvedValue({});
+    await expect(service.remove("s1")).resolves.toEqual({ ok: true });
+    expect(redis.del).toHaveBeenCalledWith("public:schedule");
+  });
+
+  it("listAdmin orders by sortOrder then day", async () => {
     slots.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(slots.find).toHaveBeenCalled();
+    expect(slots.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC", day: "ASC" } });
   });
 });

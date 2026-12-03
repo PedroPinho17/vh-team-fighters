@@ -2,13 +2,13 @@ import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeo
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "Event" })
-@Index(["date"])
-@Index(["published"])
+@Index("Event_date_idx", ["date"])
+@Index("Event_published_idx", ["published"])
 export class Event extends BaseIdEntity {
   @Column({ type: "text" })
   title!: string;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamp", precision: 3 })
   date!: Date;
 
   @Column({ type: "text", nullable: true })
@@ -29,9 +29,9 @@ export class Event extends BaseIdEntity {
   @Column({ type: "boolean", default: true })
   published!: boolean;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

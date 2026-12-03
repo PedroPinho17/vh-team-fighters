@@ -1,3 +1,5 @@
+process.env.TZ = "UTC";
+
 import "reflect-metadata";
 import { config as loadEnv } from "dotenv";
 import { existsSync } from "node:fs";

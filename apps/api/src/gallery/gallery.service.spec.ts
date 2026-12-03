@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NotFoundException } from "@nestjs/common";
 import { GalleryService } from "./gallery.service";
 
 describe("GalleryService", () => {
@@ -17,10 +18,29 @@ describe("GalleryService", () => {
     service = new GalleryService(items as never, redis as never);
   });
 
-  it("listAdmin reads repository", async () => {
+  it("listPublic cache hit", async () => {
+    const cached = [{ id: "g1" }];
+    redis.getJson.mockResolvedValue(cached);
+    await expect(service.listPublic()).resolves.toEqual(cached);
+    expect(items.find).not.toHaveBeenCalled();
+  });
+
+  it("listPublic cache miss returns published items and caches them", async () => {
+    redis.getJson.mockResolvedValue(null);
+    const rows = [{ id: "g1", published: true }];
+    items.find.mockResolvedValue(rows);
+    await expect(service.listPublic()).resolves.toEqual(rows);
+    expect(items.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { sortOrder: "ASC" },
+    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:gallery", rows, 120);
+  });
+
+  it("listAdmin reads all items ordered", async () => {
     items.find.mockResolvedValue([]);
     await service.listAdmin();
-    expect(items.find).toHaveBeenCalled();
+    expect(items.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC" } });
   });
 
   it("create invalidates cache", async () => {
@@ -29,10 +49,29 @@ describe("GalleryService", () => {
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
   });
 
-  it("update invalidates cache", async () => {
-    items.findOneBy.mockResolvedValue({ id: "g1" });
-    items.save.mockResolvedValue({ id: "g1" });
-    await service.update("g1", { imageKey: "k2" } as never);
+  it("update invalidates cache and keeps omitted fields", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", alt: "Treino", album: "2026" });
+    items.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("g1", {
+      imageKey: "k2",
+      alt: undefined,
+      album: undefined,
+    } as never);
+    expect(result).toEqual({ id: "g1", imageKey: "k2", alt: "Treino", album: "2026" });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
+  });
+
+  it("remove invalidates cache", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1" });
+    items.remove.mockResolvedValue({});
+    await service.remove("g1");
+    expect(items.remove).toHaveBeenCalledWith({ id: "g1" });
+    expect(redis.del).toHaveBeenCalledWith("public:gallery");
+  });
+
+  it("remove throws NotFound for unknown id", async () => {
+    items.findOneBy.mockResolvedValue(null);
+    await expect(service.remove("missing")).rejects.toBeInstanceOf(NotFoundException);
+    expect(redis.del).not.toHaveBeenCalled();
   });
 });

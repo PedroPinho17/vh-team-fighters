@@ -37,6 +37,26 @@ describe("HomeService", () => {
     expect(redis.del).toHaveBeenCalledWith("public:home");
   });
 
+  it("PUT keeps omitted optional fields (logo/favicon) in the response", async () => {
+    homes.find.mockResolvedValue([
+      { id: "h1", heroTitle: "VH", logoKey: "branding/logo.png", faviconKey: "branding/fav.png" },
+    ]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({
+      heroTitle: "VH Team",
+      logoKey: undefined,
+      faviconKey: undefined,
+      ctaSecondaryHref: null,
+    } as never);
+    expect(result).toEqual({
+      id: "h1",
+      heroTitle: "VH Team",
+      logoKey: "branding/logo.png",
+      faviconKey: "branding/fav.png",
+      ctaSecondaryHref: null,
+    });
+  });
+
   it("getAdmin reads first row", async () => {
     homes.find.mockResolvedValue([{ id: "h1" }]);
     await service.getAdmin();

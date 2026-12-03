@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { GalleryItem } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
 
 const CACHE_KEY = "public:gallery";
@@ -39,7 +40,7 @@ export class GalleryService {
   async update(id: string, dto: UpsertGalleryDto) {
     const existing = await this.items.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const item = await this.items.save(Object.assign(existing, dto));
+    const item = await this.items.save(Object.assign(existing, stripUndefined(dto)));
     await this.redis.del(CACHE_KEY);
     return item;
   }

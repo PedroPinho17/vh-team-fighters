@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { SiteHome } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpdateHomeDto } from "./home.dto";
 
 const CACHE_KEY = "public:home";
@@ -32,7 +33,7 @@ export class HomeService {
   async update(dto: UpdateHomeDto) {
     const existing = await this.homes.find({ order: { createdAt: "ASC" }, take: 1 });
     const home = existing[0]
-      ? await this.homes.save(Object.assign(existing[0], dto))
+      ? await this.homes.save(Object.assign(existing[0], stripUndefined(dto)))
       : await this.homes.save(this.homes.create(dto));
     await this.redis.del(CACHE_KEY);
     return home;

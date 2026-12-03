@@ -17,11 +17,11 @@ export class Passkey extends BaseIdEntity {
   @Column({ type: "text" })
   publicKey!: string;
 
-  @Index()
+  @Index("passkey_userId_idx")
   @Column({ type: "text" })
   userId!: string;
 
-  @ManyToOne(() => User, (user) => user.passkeys, { onDelete: "CASCADE" })
+  @ManyToOne(() => User, (user) => user.passkeys, { onDelete: "CASCADE", onUpdate: "CASCADE" })
   @JoinColumn({ name: "userId" })
   user!: User;
 
@@ -40,7 +40,12 @@ export class Passkey extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   transports!: string | null;
 
-  @CreateDateColumn({ type: "timestamp", nullable: true })
+  @CreateDateColumn({
+    type: "timestamp",
+    precision: 3,
+    nullable: true,
+    default: () => "CURRENT_TIMESTAMP",
+  })
   createdAt!: Date | null;
 
   @Column({ type: "text", nullable: true })

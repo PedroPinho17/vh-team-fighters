@@ -1,3 +1,5 @@
+process.env.TZ = "UTC";
+
 import "reflect-metadata";
 import "./env";
 import { NestFactory } from "@nestjs/core";
@@ -8,6 +10,7 @@ import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import * as Sentry from "@sentry/nestjs";
 import { AppModule } from "./app.module";
+import { QueryFailedExceptionFilter } from "./common/db-errors";
 import { auth } from "./auth/auth";
 import { assertProductionEnv } from "./env";
 import { SlidingWindowRateLimiter, clientIp } from "./common/rate-limit";
@@ -25,6 +28,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
+
+  // SIGTERM/SIGINT → onApplicationShutdown (TypeORM DataSource, Better Auth pool, BullMQ).
+  app.enableShutdownHooks();
 
   app.set("trust proxy", 1);
   app.use(helmet());
@@ -60,6 +66,8 @@ async function bootstrap() {
 
   expressApp.use(json({ limit: "100kb" }));
   expressApp.use(urlencoded({ extended: true, limit: "100kb" }));
+
+  app.useGlobalFilters(new QueryFailedExceptionFilter(app.getHttpAdapter()));
 
   app.useGlobalPipes(
     new ValidationPipe({

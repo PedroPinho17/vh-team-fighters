@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { passkey } from "@better-auth/passkey";
 import { Pool } from "pg";
-import { normalizeDatabaseUrl } from "@vh/database";
+import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
 import { authEmailPassword, authUserDefaults } from "./auth.config";
 
@@ -30,17 +30,29 @@ const trustedOrigins = isProd
 
 const globalForPool = globalThis as unknown as { authPgPool?: Pool };
 
-/** Native pg pool for Better Auth (sessions, passkeys, mustChangePassword). */
+/**
+ * Native pg pool for Better Auth (sessions, passkeys, mustChangePassword).
+ * Separate from the TypeORM pool, so its size is capped independently
+ * (AUTH_DATABASE_POOL_MAX, default 5).
+ */
 export const authPool =
   globalForPool.authPgPool ??
   new Pool({
-    connectionString: process.env.DATABASE_URL
-      ? normalizeDatabaseUrl(process.env.DATABASE_URL)
-      : "postgresql://vh:vhsecret@127.0.0.1:5435/vh_team",
+    connectionString: resolveDatabaseUrl(),
+    max: poolSizeFromEnv("AUTH_DATABASE_POOL_MAX", 5),
   });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPool.authPgPool = authPool;
+}
+
+/** Close the Better Auth pool once; safe to call more than once. */
+export async function closeAuthPool(pool: Pool = authPool): Promise<void> {
+  if (pool.ended || pool.ending) return;
+  await pool.end();
+  if (globalForPool.authPgPool === pool) {
+    delete globalForPool.authPgPool;
+  }
 }
 
 /**

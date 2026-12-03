@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { ContactSettings } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
 import { UpdateContactDto } from "./contact.dto";
 
 const CACHE_KEY = "public:contact";
@@ -44,8 +45,8 @@ export class ContactService {
       ...(dto.openingHours !== undefined ? { openingHours: dto.openingHours } : {}),
     };
     const contact = existing[0]
-      ? await this.contacts.save(Object.assign(existing[0], data))
-      : await this.contacts.save(this.contacts.create(data));
+      ? await this.contacts.save(Object.assign(existing[0], stripUndefined(data)))
+      : await this.contacts.save(this.contacts.create(stripUndefined(data)));
     await this.redis.del(CACHE_KEY);
     return contact;
   }

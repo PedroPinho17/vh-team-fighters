@@ -20,7 +20,7 @@ export class Account extends BaseIdEntity {
   @Column({ type: "text" })
   userId!: string;
 
-  @ManyToOne(() => User, (user) => user.accounts, { onDelete: "CASCADE" })
+  @ManyToOne(() => User, (user) => user.accounts, { onDelete: "CASCADE", onUpdate: "CASCADE" })
   @JoinColumn({ name: "userId" })
   user!: User;
 
@@ -33,10 +33,10 @@ export class Account extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   idToken!: string | null;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamp", precision: 3, nullable: true })
   accessTokenExpiresAt!: Date | null;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamp", precision: 3, nullable: true })
   refreshTokenExpiresAt!: Date | null;
 
   @Column({ type: "text", nullable: true })
@@ -45,9 +45,9 @@ export class Account extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   password!: string | null;
 
-  @CreateDateColumn({ type: "timestamp" })
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: "timestamp" })
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }
