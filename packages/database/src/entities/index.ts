@@ -26,6 +26,7 @@ export { Charge } from "./charge.entity";
 export { Payment } from "./payment.entity";
 export { AuditLog } from "./audit-log.entity";
 export { ReminderLog } from "./reminder-log.entity";
+export { TranslationCache } from "./translation-cache.entity";
 
 import { User } from "./user.entity";
 import { Session } from "./session.entity";
@@ -54,6 +55,7 @@ import { Charge } from "./charge.entity";
 import { Payment } from "./payment.entity";
 import { AuditLog } from "./audit-log.entity";
 import { ReminderLog } from "./reminder-log.entity";
+import { TranslationCache } from "./translation-cache.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -84,4 +86,5 @@ export const entities = [
   Payment,
   AuditLog,
   ReminderLog,
+  TranslationCache,
 ] as const;

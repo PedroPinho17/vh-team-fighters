@@ -1,28 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { isSafeHref } from "@vh/shared";
 import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
 import { DEFAULT_NAV_LINKS, type NavLink } from "@/lib/site-content";
-import { NAV_CLASSES, desktopNavBreakpoint } from "@/lib/nav-layout";
+import { LANGUAGE_SWITCHER_PX, NAV_CLASSES, desktopNavBreakpoint } from "@/lib/nav-layout";
+import { localeCookieValue, PUBLIC_LOCALES, type PublicLocale } from "@/lib/locale";
+import { navLabel, t } from "@/lib/i18n";
 
 type Props = {
   logoUrl?: string | null;
   clubName?: string | null;
   navLinks?: NavLink[];
   modules?: PublicModules;
+  locale?: PublicLocale;
 };
+
+function LanguageSwitcher({ locale }: { locale: PublicLocale }) {
+  const router = useRouter();
+  const copy = t(locale);
+  return (
+    <div
+      role="group"
+      aria-label={copy.language}
+      className="inline-flex h-11 shrink-0 items-stretch rounded-md border border-line bg-ink/80"
+    >
+      {PUBLIC_LOCALES.map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={locale === code}
+          className={cn(
+            "inline-flex min-h-11 items-center justify-center px-1.5 text-[11px] font-semibold uppercase tracking-wide",
+            locale === code ? "bg-accent text-white" : "text-cream/70 hover:text-cream",
+          )}
+          onClick={() => {
+            if (locale === code) return;
+            document.cookie = localeCookieValue(code);
+            router.refresh();
+          }}
+        >
+          {code}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function SiteHeader({
   logoUrl,
   clubName,
   navLinks = DEFAULT_NAV_LINKS,
   modules = PUBLIC_MODULE_DEFAULTS,
+  locale = "pt",
 }: Props) {
+  const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
   // Defence in depth: the API already validates nav links, but only ever render
   // same-site "/paths" or http(s) URLs (never javascript:, data: or "//host").
@@ -37,7 +73,12 @@ export function SiteHeader({
   const [src, setSrc] = useState(logoUrl || "/logo.png");
   const onHome = pathname === "/";
   const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
-  const layout = NAV_CLASSES[desktopNavBreakpoint(links.map((l) => l.label))];
+  const layout = NAV_CLASSES[
+    desktopNavBreakpoint(
+      links.map((link) => navLabel(link.href, link.label, locale)),
+      LANGUAGE_SWITCHER_PX,
+    )
+  ];
 
   useEffect(() => {
     setSrc(logoUrl || "/logo.png");
@@ -70,8 +111,8 @@ export function SiteHeader({
         onHome && !open ? "absolute" : "sticky border-b border-line bg-ink",
       )}
     >
-      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-8 px-5">
-        <Link href="/" className="flex shrink-0 items-center gap-3" aria-label={`${brand}: início`}>
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-2 px-5 sm:gap-8">
+        <Link href="/" className="flex min-w-0 shrink items-center gap-3" aria-label={`${brand}: ${copy.homeLink}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
@@ -79,11 +120,11 @@ export function SiteHeader({
             className="h-11 w-11 object-contain"
             onError={() => setSrc("/logo.png")}
           />
-          <span className="whitespace-nowrap font-display text-2xl leading-none tracking-wide text-cream">
+          <span className="max-w-[6.5rem] truncate font-display text-2xl leading-none tracking-wide text-cream sm:max-w-none">
             {brandShort}
           </span>
         </Link>
-        <nav className={cn("min-w-0 items-center gap-4", layout.nav)} aria-label="Principal">
+        <nav className={cn("min-w-0 items-center gap-2", layout.nav)} aria-label={copy.mainNav}>
           {links.map((link) => (
             <Link
               key={link.href}
@@ -95,23 +136,26 @@ export function SiteHeader({
                   "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
               )}
             >
-              {link.label}
+              {navLabel(link.href, link.label, locale)}
             </Link>
           ))}
         </nav>
-        <button
+        <div className="flex shrink-0 items-center gap-1">
+          <LanguageSwitcher locale={locale} />
+          <button
           type="button"
           className={cn(
             "-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5",
             layout.toggle,
           )}
           onClick={() => setOpen((v) => !v)}
-          aria-label={open ? "Fechar menu" : "Abrir menu"}
+          aria-label={open ? copy.menuClose : copy.menuOpen}
           aria-expanded={open}
           aria-controls="mobile-nav"
         >
           {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
+        </div>
       </div>
       {open && (
         <div
@@ -121,7 +165,10 @@ export function SiteHeader({
             layout.toggle,
           )}
         >
-          <nav className="mx-auto flex max-w-7xl flex-col px-5 py-4" aria-label="Menu móvel">
+          <nav className="mx-auto flex max-w-7xl flex-col px-5 py-4" aria-label={copy.mobileMenu}>
+            <div className="border-b border-line py-3">
+              <LanguageSwitcher locale={locale} />
+            </div>
             {links.map((link) => (
               <Link
                 key={link.href}
@@ -133,7 +180,7 @@ export function SiteHeader({
                   isActive(link.href) && "text-cream",
                 )}
               >
-                {link.label}
+                {navLabel(link.href, link.label, locale)}
                 {isActive(link.href) && <span aria-hidden className="h-2 w-2 rounded-full bg-accent" />}
               </Link>
             ))}

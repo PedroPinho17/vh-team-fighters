@@ -1,9 +1,7 @@
 import { publicGet } from "@/lib/api";
-import {
-  billingCycleLabel,
-  formatPlanPrice,
-  type PublicPlan,
-} from "@/lib/billing";
+import { formatPlanPrice, type PublicPlan } from "@/lib/billing";
+import { getRequestLocale } from "@/lib/locale-server";
+import { planCycleLabel, t } from "@/lib/i18n";
 
 async function getPublicPlans(): Promise<PublicPlan[] | null> {
   try {
@@ -14,17 +12,16 @@ async function getPublicPlans(): Promise<PublicPlan[] | null> {
 }
 
 export async function PublicPlansSection() {
+  const locale = await getRequestLocale();
+  const copy = t(locale).plans;
   const plans = await getPublicPlans();
 
   if (plans === null) {
     return (
       <section className="bg-ink">
         <div className="mx-auto max-w-6xl px-5 py-20">
-          <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-          <p className="mt-4 max-w-xl text-muted">
-            Não foi possível carregar os planos de treino de momento. Volta a tentar mais tarde
-            ou contacta o clube.
-          </p>
+          <h2 className="font-display text-5xl tracking-wide text-cream">{copy.title}</h2>
+          <p className="mt-4 max-w-xl text-muted">{copy.loadError}</p>
         </div>
       </section>
     );
@@ -34,10 +31,8 @@ export async function PublicPlansSection() {
     return (
       <section className="bg-ink">
         <div className="mx-auto max-w-6xl px-5 py-20">
-          <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-          <p className="mt-4 max-w-xl text-muted">
-            Ainda não há planos de treino públicos. Contacta-nos para saberes as mensalidades.
-          </p>
+          <h2 className="font-display text-5xl tracking-wide text-cream">{copy.title}</h2>
+          <p className="mt-4 max-w-xl text-muted">{copy.empty}</p>
         </div>
       </section>
     );
@@ -46,10 +41,8 @@ export async function PublicPlansSection() {
   return (
     <section className="bg-ink">
       <div className="mx-auto max-w-6xl px-5 py-20">
-        <h2 className="font-display text-5xl tracking-wide text-cream">Preços</h2>
-        <p className="mt-3 max-w-xl text-muted">
-          Mensalidades de treino atualizadas. Escolhe o plano que se adequa à tua rotina.
-        </p>
+        <h2 className="font-display text-5xl tracking-wide text-cream">{copy.title}</h2>
+        <p className="mt-3 max-w-xl text-muted">{copy.intro}</p>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {plans.map((plan) => (
             <article
@@ -61,7 +54,7 @@ export async function PublicPlansSection() {
                 {formatPlanPrice(plan.amountCents, plan.billingCycle)}
               </p>
               <p className="mt-1 text-xs uppercase tracking-widest text-muted">
-                Ciclo {billingCycleLabel(plan.billingCycle)}
+                {copy.cycleLabel} {planCycleLabel(plan.billingCycle, locale)}
               </p>
               {plan.description?.trim() && (
                 <p className="mt-4 flex-1 text-sm leading-relaxed text-muted">

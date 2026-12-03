@@ -1,0 +1,323 @@
+import { createHash, randomUUID } from "node:crypto";
+import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { In, Repository } from "typeorm";
+import { TranslationCache } from "@vh/database";
+import { DeepLClient, type TextResult } from "deepl-node";
+import {
+  DEEPL_TARGET,
+  normalizeSource,
+  parsePublicLocale,
+  type PublicLocale,
+} from "./public-locale";
+
+export const DEEPL_NOT_CONFIGURED =
+  "Tradução indisponível: configura DEEPL_API_KEY para usar o DeepL.";
+
+export const DEEPL_FAILED = "Não foi possível traduzir neste momento. Tenta novamente.";
+
+const CHUNK_CHARS = 5000;
+
+/** Identifiers and contact fields that must never be sent to DeepL, even by mistake. */
+const NEVER_TRANSLATE = new Set([
+  "id",
+  "slug",
+  "href",
+  "url",
+  "email",
+  "phone",
+  "nif",
+  "websiteUrl",
+  "imageUrl",
+  "logoUrl",
+  "photoKey",
+  "coverKey",
+  "imageKey",
+  "heroImageKey",
+  "logoKey",
+  "faviconKey",
+  "address",
+  "associationAddress",
+  "instagram",
+  "whatsapp",
+  "associationInstagram",
+  "associationWhatsapp",
+  "instagramUrl",
+  "facebookUrl",
+  "youtubeUrl",
+  "mapEmbedUrl",
+  "amountCents",
+  "date",
+  "createdAt",
+  "updatedAt",
+  "publishedAt",
+  "eventDate",
+  "memberNumber",
+  "citizenCardNumber",
+]);
+
+type CacheRow = {
+  id: string;
+  sourceHash: string;
+  sourceLang: string;
+  targetLang: string;
+  sourceText: string;
+  translatedText: string;
+};
+
+@Injectable()
+export class TranslateService implements OnModuleInit {
+  private readonly logger = new Logger(TranslateService.name);
+  private client: DeepLClient | null = null;
+
+  constructor(
+    @InjectRepository(TranslationCache)
+    private readonly cache: Repository<TranslationCache>,
+  ) {}
+
+  onModuleInit() {
+    const key = process.env.DEEPL_API_KEY?.trim() ?? "";
+    if (!key) {
+      this.logger.warn(
+        "DEEPL_API_KEY em falta. O site público mantém o texto em português.",
+      );
+      this.client = null;
+      return;
+    }
+    this.client = new DeepLClient(key, { maxRetries: 1, minTimeout: 8000 });
+  }
+
+  isConfigured(): boolean {
+    return this.client != null;
+  }
+
+  /**
+   * Public translation. Missing key, quota and DeepL errors return the Portuguese source.
+   */
+  async translateTexts(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
+    try {
+      return await this.doTranslate(texts, targetLocale, false);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      this.logger.warn(
+        `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
+      );
+      return texts.map((text) => (typeof text === "string" ? text : ""));
+    }
+  }
+
+  /** Admin preview. Missing key is a 503; DeepL failures do not fall back silently. */
+  async translateForAdmin(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
+    if (!this.isConfigured()) {
+      throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
+    }
+    return this.doTranslate(texts, targetLocale, true);
+  }
+
+  /** Copy `fields` on a JSON-like value. Portuguese and empty payloads are returned as-is. */
+  async localize<T>(value: T, rawLocale: unknown, fields: readonly string[]): Promise<T> {
+    const locale = parsePublicLocale(rawLocale);
+    if (locale === "pt" || value == null) return value;
+    let clone: T;
+    try {
+      clone = structuredClone(value);
+    } catch (error) {
+      this.logger.warn(
+        `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
+      );
+      return value;
+    }
+    const slots: string[] = [];
+    const writes: Array<(next: string) => void> = [];
+    collectText(clone, new Set(fields), slots, writes);
+    if (!slots.length) return clone;
+    const translated = await this.translateTexts(slots, locale);
+    translated.forEach((text, index) => writes[index]?.(text));
+    return clone;
+  }
+
+  private async doTranslate(
+    texts: string[],
+    targetLocale: PublicLocale,
+    strict: boolean,
+  ): Promise<string[]> {
+    const output = texts.map((text) => (typeof text === "string" ? text : ""));
+    if (targetLocale === "pt" || output.length === 0) return output;
+    const targetLang = DEEPL_TARGET[targetLocale];
+
+    const jobs: Array<{ index: number; normalized: string; hash: string }> = [];
+    for (let index = 0; index < output.length; index += 1) {
+      const normalized = normalizeSource(output[index]);
+      if (!normalized) continue;
+      jobs.push({ index, normalized, hash: sha256(normalized) });
+    }
+    if (!jobs.length) return output;
+
+    const cached = await this.lookup(
+      [...new Set(jobs.map((job) => job.hash))],
+      targetLang,
+    );
+    const misses = new Map<string, string>();
+    for (const job of jobs) {
+      if (!cached.has(job.hash)) misses.set(job.hash, job.normalized);
+    }
+
+    if (misses.size > 0) {
+      if (!this.client) {
+        if (strict) throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
+      } else {
+        try {
+          const fresh = await this.callDeepl([...misses.entries()], targetLang);
+          const rows: CacheRow[] = [];
+          for (const [hash, source] of misses) {
+            const translated = fresh.get(hash);
+            if (!translated) continue;
+            cached.set(hash, translated);
+            rows.push({
+              id: randomUUID(),
+              sourceHash: hash,
+              sourceLang: "pt",
+              targetLang,
+              sourceText: source,
+              translatedText: translated,
+            });
+          }
+          await this.upsert(rows);
+        } catch (error) {
+          this.logger.warn(
+            `DeepL falhou (${error instanceof Error ? error.name : "erro"}).`,
+          );
+          if (strict) throw new ServiceUnavailableException(DEEPL_FAILED);
+        }
+      }
+    }
+
+    for (const job of jobs) {
+      const hit = cached.get(job.hash);
+      if (hit) output[job.index] = hit;
+    }
+    return output;
+  }
+
+  private async lookup(hashes: string[], targetLang: string): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    try {
+      for (let offset = 0; offset < hashes.length; offset += 500) {
+        const slice = hashes.slice(offset, offset + 500);
+        const rows = await this.cache.find({
+          where: { targetLang, sourceHash: In(slice) },
+          select: ["sourceHash", "translatedText"],
+        });
+        for (const row of rows) found.set(row.sourceHash, row.translatedText);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Cache de tradução indisponível (${error instanceof Error ? error.name : "erro"}).`,
+      );
+    }
+    return found;
+  }
+
+  private async callDeepl(
+    misses: Array<[string, string]>,
+    targetLang: "en-GB" | "es" | "fr",
+  ): Promise<Map<string, string>> {
+    const client = this.client;
+    if (!client) return new Map();
+    const out = new Map<string, string>();
+    for (const chunk of chunkByChars(misses, CHUNK_CHARS)) {
+      const results = await client.translateText(
+        chunk.map((entry) => entry[1]),
+        "pt",
+        targetLang,
+        { preserveFormatting: true },
+      );
+      const list = (Array.isArray(results) ? results : [results]) as TextResult[];
+      if (list.length !== chunk.length) {
+        throw new Error("DeepLLengthMismatch");
+      }
+      chunk.forEach((entry, index) => {
+        const text = list[index]?.text;
+        if (typeof text === "string" && text.length > 0) out.set(entry[0], text);
+      });
+    }
+    return out;
+  }
+
+  private async upsert(rows: CacheRow[]): Promise<void> {
+    if (!rows.length) return;
+    try {
+      await this.cache
+        .createQueryBuilder()
+        .insert()
+        .into(TranslationCache)
+        .values(rows)
+        .orIgnore()
+        .execute();
+    } catch (error) {
+      this.logger.warn(
+        `Não foi possível gravar a cache de tradução (${error instanceof Error ? error.name : "erro"}).`,
+      );
+    }
+  }
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+function chunkByChars(entries: Array<[string, string]>, maxChars: number): Array<Array<[string, string]>> {
+  const chunks: Array<Array<[string, string]>> = [];
+  let current: Array<[string, string]> = [];
+  let size = 0;
+  for (const entry of entries) {
+    const length = entry[1].length;
+    if (current.length > 0 && size + length > maxChars) {
+      chunks.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(entry);
+    size += length;
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+function collectText(
+  node: unknown,
+  fields: Set<string>,
+  slots: string[],
+  writes: Array<(next: string) => void>,
+) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectText(item, fields, slots, writes);
+    return;
+  }
+  if (!node || typeof node !== "object" || node instanceof Date) return;
+  for (const [key, value] of Object.entries(node)) {
+    if (NEVER_TRANSLATE.has(key)) continue;
+    if (fields.has(key) && typeof value === "string") {
+      slots.push(value);
+      writes.push((next) => {
+        (node as Record<string, unknown>)[key] = next;
+      });
+      continue;
+    }
+    if (
+      key === "titles" &&
+      fields.has("titles") &&
+      Array.isArray(value) &&
+      value.every((item) => typeof item === "string")
+    ) {
+      value.forEach((text, index) => {
+        slots.push(text as string);
+        writes.push((next) => {
+          (value as string[])[index] = next;
+        });
+      });
+      continue;
+    }
+    if (value && typeof value === "object") collectText(value, fields, slots, writes);
+  }
+}

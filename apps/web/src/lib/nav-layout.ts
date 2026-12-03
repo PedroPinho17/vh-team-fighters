@@ -7,8 +7,11 @@
 export type NavBreakpoint = "lg" | "xl" | "never";
 
 const CHAR_PX = 9;
-const ITEM_GAP_PX = 18;
+/** Matches the header `gap-2` plus a little slack. */
+const ITEM_GAP_PX = 10;
 const BRAND_PX = 220;
+/** Compact PT | EN | ES | FR control reserved beside the nav. */
+export const LANGUAGE_SWITCHER_PX = 112;
 /** Usable header width (container max-w-7xl = 1280px, px-5) at each breakpoint. */
 const USABLE: Array<[NavBreakpoint, number]> = [
   ["lg", 1024 - 40],
@@ -20,10 +23,20 @@ export function estimateNavWidth(labels: string[]): number {
   return Math.ceil(chars * CHAR_PX + labels.length * ITEM_GAP_PX + BRAND_PX);
 }
 
-export function desktopNavBreakpoint(labels: string[]): NavBreakpoint {
-  const needed = estimateNavWidth(labels);
+export function desktopNavBreakpoint(labels: string[], reservedPx = 0): NavBreakpoint {
+  const needed = estimateNavWidth(labels) + reservedPx;
   for (const [bp, room] of USABLE) if (needed <= room) return bp;
   return "never";
+}
+
+/** Brand is truncated below `sm`, so the switcher and menu button fit a 375px screen. */
+export function mobileHeaderFits(viewport = 375): boolean {
+  const inner = viewport - 40;
+  const logo = 44;
+  const brand = 104;
+  const button = 44;
+  const gaps = 12 + 8 + 4;
+  return logo + brand + gaps + LANGUAGE_SWITCHER_PX + button <= inner;
 }
 
 /** Static class names per breakpoint (Tailwind only sees literal strings). */

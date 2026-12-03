@@ -6,6 +6,7 @@ import { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-Rol
 import { CmsAssociationSponsors1765000000000 } from "./migrations/1765000000000-CmsAssociationSponsors";
 import { MembersPaymentsCharges1765100000000 } from "./migrations/1765100000000-MembersPaymentsCharges";
 import { MemberModalitiesAndFicha1765200000000 } from "./migrations/1765200000000-MemberModalitiesAndFicha";
+import { TranslationCache1765300000000 } from "./migrations/1765300000000-TranslationCache";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -45,6 +46,7 @@ export function createTypeOrmOptions(
       CmsAssociationSponsors1765000000000,
       MembersPaymentsCharges1765100000000,
       MemberModalitiesAndFicha1765200000000,
+      TranslationCache1765300000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

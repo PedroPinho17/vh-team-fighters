@@ -13,6 +13,7 @@ import {
   SlidingWindowRateLimiter,
   redisIncrWithTtl,
 } from "../common/rate-limit";
+import { parsePublicLocale, type PublicLocale } from "../translate/public-locale";
 import { PublicChatContextService } from "./public-chat.context";
 import type { PublicChatDto } from "./public-chat.dto";
 
@@ -29,8 +30,15 @@ const IP_LIMIT = 10;
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const DAILY_TTL_MS = 48 * 60 * 60 * 1000;
 
+const LOCALE_LINE: Record<PublicLocale, string> = {
+  pt: "Responde SEMPRE em português europeu (pt-PT), de forma concisa e acolhedora. Sem emojis.",
+  en: "Reply ALWAYS in natural English (en-GB), concise and welcoming. No emojis.",
+  es: "Responde SIEMPRE en español natural, de forma breve y cercana. Sin emojis.",
+  fr: "Réponds TOUJOURS en français naturel, de façon concise et accueillante. Sans emojis.",
+};
+
 const SYSTEM_PROMPT = `És o assistente público do VH Team Fighters (clube de artes marciais em Portugal).
-Responde SEMPRE em português europeu (pt-PT), de forma concisa e acolhedora. Sem emojis.
+{{LOCALE}}
 
 Regras obrigatórias:
 - Responde APENAS com base no contexto público do clube fornecido abaixo. Não inventes horários, preços, contactos nem eventos.
@@ -79,6 +87,7 @@ export class PublicChatService implements OnModuleInit {
       throw new HttpException(PUBLIC_CHAT_DAILY_CAP, HttpStatus.TOO_MANY_REQUESTS);
     }
 
+    const locale = parsePublicLocale(dto.locale);
     const message = dto.message.trim();
     const history = (dto.history ?? [])
       .slice(-6)
@@ -94,7 +103,7 @@ export class PublicChatService implements OnModuleInit {
     const messages = [
       {
         role: "system" as const,
-        content: `${SYSTEM_PROMPT}\n\nContexto público do clube (JSON):\n${contextJson}`,
+        content: `${SYSTEM_PROMPT.replace("{{LOCALE}}", LOCALE_LINE[locale])}\n\nContexto público do clube (JSON):\n${contextJson}`,
       },
       ...history.map((h) => ({ role: h.role, content: h.content })),
       { role: "user" as const, content: message },

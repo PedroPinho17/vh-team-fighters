@@ -1,11 +1,7 @@
 import { publicGet } from "@/lib/api";
-import { dayLabels } from "@/lib/utils";
+import { getRequestLocale } from "@/lib/locale-server";
+import { t, weekdayLabel } from "@/lib/i18n";
 import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "Horários",
-  description: "Horários de treino semanais da VH Team Fighters.",
-};
 
 type Slot = {
   id: string;
@@ -27,7 +23,14 @@ const dayOrder = [
   "SUNDAY",
 ];
 
+export async function generateMetadata(): Promise<Metadata> {
+  const copy = t(await getRequestLocale()).schedule;
+  return { title: copy.title, description: copy.intro };
+}
+
 export default async function HorariosPage() {
+  const locale = await getRequestLocale();
+  const copy = t(locale).schedule;
   const slots = await publicGet<Slot[]>("/api/public/schedule").catch(() => [] as Slot[]);
   const sorted = [...slots].sort(
     (a, b) =>
@@ -45,15 +48,15 @@ export default async function HorariosPage() {
   return (
     <div className="bg-ink text-cream">
       <div className="mx-auto max-w-6xl px-5 pb-20 pt-10 md:pt-14">
-        <h1 className="font-display text-6xl tracking-wide">Horários</h1>
-        <p className="mt-3 max-w-2xl text-cream/85">Treinos semanais da VH Team Fighters.</p>
+        <h1 className="font-display text-6xl tracking-wide">{copy.title}</h1>
+        <p className="mt-3 max-w-2xl text-cream/85">{copy.intro}</p>
 
         {/* Mobile: cards por dia */}
         <div className="mt-12 space-y-6 md:hidden">
           {byDay.map((group) => (
             <section key={group.day} className="border border-line bg-panel">
               <h2 className="bg-ink px-4 py-3 font-display text-2xl tracking-wide text-cream">
-                {dayLabels[group.day] ?? group.day}
+                {weekdayLabel(group.day, locale)}
               </h2>
               <ul className="divide-y divide-line">
                 {group.items.map((s) => (
@@ -71,7 +74,7 @@ export default async function HorariosPage() {
           ))}
           {!slots.length && (
             <p className="border border-line bg-panel p-6 text-muted">
-              Horários em atualização. Contacta-nos para saberes as próximas sessões.
+              {copy.empty}
             </p>
           )}
         </div>
@@ -81,16 +84,16 @@ export default async function HorariosPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
-                <th className="px-4 py-3 font-medium">Dia</th>
-                <th className="px-4 py-3 font-medium">Hora</th>
-                <th className="px-4 py-3 font-medium">Modalidade</th>
-                <th className="px-4 py-3 font-medium">Nível</th>
+                <th className="px-4 py-3 font-medium">{copy.day}</th>
+                <th className="px-4 py-3 font-medium">{copy.time}</th>
+                <th className="px-4 py-3 font-medium">{copy.modality}</th>
+                <th className="px-4 py-3 font-medium">{copy.level}</th>
               </tr>
             </thead>
             <tbody>
               {sorted.map((s) => (
                 <tr key={s.id} className="border-t border-line">
-                  <td className="px-4 py-4 font-semibold">{dayLabels[s.day] ?? s.day}</td>
+                  <td className="px-4 py-4 font-semibold">{weekdayLabel(s.day, locale)}</td>
                   <td className="px-4 py-4">
                     {s.startTime} – {s.endTime}
                   </td>
@@ -102,7 +105,7 @@ export default async function HorariosPage() {
           </table>
           {!slots.length && (
             <p className="p-6 text-muted">
-              Horários em atualização. Contacta-nos para saberes as próximas sessões.
+              {copy.empty}
             </p>
           )}
         </div>

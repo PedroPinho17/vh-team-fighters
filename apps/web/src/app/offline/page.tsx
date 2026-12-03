@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-
-export const metadata: Metadata = {
-  title: "Sem ligação",
-  robots: { index: false, follow: false },
-};
+import { getRequestLocale } from "@/lib/locale-server";
+import { t } from "@/lib/i18n";
 
 /**
- * Offline fallback, precached by the service worker (public/sw.js). Static and
- * self-contained: no API calls, so it renders with no network at all.
+ * Offline fallback, precached by the service worker (public/sw.js). No API calls,
+ * so it still renders with no network. The cookie picks the language when present.
  */
-export default function OfflinePage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const copy = t(await getRequestLocale()).offline;
+  return { title: copy.metaTitle, robots: { index: false, follow: false } };
+}
+
+export default async function OfflinePage() {
+  const copy = t(await getRequestLocale()).offline;
   return (
     <main
       id="conteudo"
@@ -26,18 +29,14 @@ export default function OfflinePage() {
           className="mx-auto h-24 w-24 rounded-lg"
         />
         <span aria-hidden className="mx-auto mt-8 block h-1 w-12 bg-accent" />
-        <h1 className="mt-6 font-display text-5xl tracking-wide">Sem ligação à internet</h1>
-        <p className="mt-4 text-base leading-relaxed text-cream/85">
-          Não foi possível carregar esta página. Verifica a tua ligação e tenta novamente.
-        </p>
-        <p className="mt-2 text-sm text-muted">
-          Os horários e contactos voltam a estar disponíveis assim que estiveres online.
-        </p>
+        <h1 className="mt-6 font-display text-5xl tracking-wide">{copy.heading}</h1>
+        <p className="mt-4 text-base leading-relaxed text-cream/85">{copy.body}</p>
+        <p className="mt-2 text-sm text-muted">{copy.hint}</p>
         <Link
           href="/"
           className="mt-8 inline-flex h-12 items-center justify-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
         >
-          Tentar novamente
+          {copy.retry}
         </Link>
       </div>
     </main>
