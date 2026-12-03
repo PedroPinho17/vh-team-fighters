@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ENROLLMENTS_CLOSED_MESSAGE } from "@/components/enrollments-closed";
 import { Label } from "@/components/ui/label";
 
 export function EnrollmentForm() {
@@ -35,6 +36,10 @@ export function EnrollmentForm() {
           website: form.get("website") || "",
         }),
       });
+      if (res.status === 404) {
+        // «enrollments» module switched off (API answers 404 for disabled public modules).
+        throw new Error(ENROLLMENTS_CLOSED_MESSAGE);
+      }
       if (!res.ok) {
         let message = "Não foi possível enviar. Tenta novamente.";
         try {

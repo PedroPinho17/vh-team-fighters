@@ -25,7 +25,8 @@ export function middleware(request: NextRequest) {
   }
   if (!hasSessionCookie(request)) {
     const login = new URL("/admin/login", request.url);
-    login.searchParams.set("next", pathname);
+    // Honoured by the login form only via safeAdminNext (same-origin /admin paths).
+    login.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(login);
   }
   return NextResponse.next();

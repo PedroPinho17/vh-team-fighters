@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getPublicModules } from "@/lib/modules";
 import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
@@ -18,6 +20,7 @@ type Event = {
 };
 
 export default async function EventosPage() {
+  if (!(await getPublicModules()).events) notFound();
   const events = await publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]);
 
   return (

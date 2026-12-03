@@ -1,0 +1,41 @@
+import { publicGet } from "@/lib/api";
+
+/** Module flags the public site reacts to (see ModuleFlag / /admin/modulos). */
+export type PublicModuleKey = "enrollments" | "events" | "news" | "gallery";
+export type PublicModules = Record<PublicModuleKey, boolean>;
+
+/**
+ * Same defaults as the RolesAndModuleFlags migration. Used when the API cannot be
+ * reached, so a transient outage does not hide sections that are switched on.
+ */
+export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
+  enrollments: true,
+  events: true,
+  news: true,
+  gallery: true,
+};
+
+export async function getPublicModules(): Promise<PublicModules> {
+  const remote = await publicGet<Partial<Record<string, boolean>>>("/api/public/modules", 60).catch(
+    () => null,
+  );
+  const merged = { ...PUBLIC_MODULE_DEFAULTS };
+  if (remote) {
+    for (const key of Object.keys(merged) as PublicModuleKey[]) {
+      if (typeof remote[key] === "boolean") merged[key] = remote[key] as boolean;
+    }
+  }
+  return merged;
+}
+
+/** Nav / sitemap paths that belong to a module. */
+export const MODULE_PATHS: Record<string, PublicModuleKey> = {
+  "/eventos": "events",
+  "/noticias": "news",
+  "/galeria": "gallery",
+};
+
+export function isPathEnabled(path: string, modules: PublicModules): boolean {
+  const key = MODULE_PATHS[path];
+  return key ? modules[key] : true;
+}

@@ -22,6 +22,25 @@ export class RolesAndModuleFlags1764900000000 implements MigrationInterface {
         CONSTRAINT "ModuleFlag_pkey" PRIMARY KEY ("key")
       )
     `);
+
+    // Defaults as a frozen snapshot (do not import MODULE_FLAG_DEFAULTS: migrations must not
+    // change when app constants do). ON CONFLICT keeps flags already toggled by a Super Admin.
+    await queryRunner.query(`
+      INSERT INTO "ModuleFlag" ("key", "enabled") VALUES
+        ('payments', false),
+        ('membership', false),
+        ('email_reminders', false),
+        ('public_chat', false),
+        ('admin_assistant', false),
+        ('enrollments', true),
+        ('events', true),
+        ('news', true),
+        ('gallery', true),
+        ('faq', false),
+        ('association', false),
+        ('sponsors', false)
+      ON CONFLICT ("key") DO NOTHING
+    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

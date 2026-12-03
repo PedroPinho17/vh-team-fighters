@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getPublicModules } from "@/lib/modules";
 import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
@@ -18,6 +20,7 @@ type Post = {
 };
 
 export default async function NoticiasPage() {
+  if (!(await getPublicModules()).news) notFound();
   const posts = await publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]);
 
   return (

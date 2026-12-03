@@ -73,9 +73,19 @@ export default function AdminModulosPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   async function load() {
-    setRows(await adminFetch<ModuleFlagRow[]>("/api/admin/modules"));
+    setLoading(true);
+    setLoadError("");
+    try {
+      setRows(await adminFetch<ModuleFlagRow[]>("/api/admin/modules"));
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "Não foi possível carregar os módulos.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -85,9 +95,7 @@ export default function AdminModulosPage() {
   }, [isPending, session, role, router]);
 
   useEffect(() => {
-    if (session && isSuperAdmin(role)) {
-      load().catch((e: Error) => setError(e.message));
-    }
+    if (session && isSuperAdmin(role)) void load();
   }, [session, role]);
 
   async function toggle(key: string, enabled: boolean) {
@@ -132,6 +140,28 @@ export default function AdminModulosPage() {
       ) : null}
       {msg ? <p className="mt-4 text-sm text-accent">{msg}</p> : null}
 
+      {loadError ? (
+        <div
+          role="alert"
+          className="mt-8 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-4 text-sm text-red-200"
+        >
+          <p>Não foi possível carregar os módulos: {loadError}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 font-semibold text-ink transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
+          >
+            {loading ? "A carregar..." : "Tentar novamente"}
+          </button>
+        </div>
+      ) : null}
+
+      {loading && !rows.length && !loadError ? (
+        <p className="mt-8 text-cream/60">A carregar módulos...</p>
+      ) : null}
+
+      {rows.length > 0 ? (
       <ul className="mt-8 divide-y divide-white/10 rounded-lg border border-white/10 bg-[#171b21]">
         {rows.map((row) => {
           const copy = MODULE_COPY[row.key] ?? {
@@ -172,6 +202,7 @@ export default function AdminModulosPage() {
           );
         })}
       </ul>
+      ) : null}
     </div>
   );
 }

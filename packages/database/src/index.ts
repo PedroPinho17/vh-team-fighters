@@ -7,3 +7,4 @@ export { createTypeOrmOptions, poolSizeFromEnv, resolveDatabaseUrl } from "./typ
 export { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 export { normalizeDatabaseUrl } from "./utils";
 export { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
+export { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-RolesAndModuleFlags";

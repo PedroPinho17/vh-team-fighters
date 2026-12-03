@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Patch,
   Post,
@@ -23,7 +24,9 @@ import { clientIp } from "../common/rate-limit";
 
 @Controller()
 export class EnrollmentsController {
-  constructor(private readonly enrollmentsService: EnrollmentsService) {}
+  constructor(
+    @Inject(EnrollmentsService) private readonly enrollmentsService: EnrollmentsService,
+  ) {}
 
   @Post("api/public/enrollments")
   @UseGuards(ModuleFlagGuard)

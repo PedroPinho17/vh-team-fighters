@@ -15,7 +15,7 @@ import { ModulesService } from "./modules.service";
 export class ModuleFlagGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
-    private readonly modules: ModulesService,
+    @Inject(ModulesService) private readonly modules: ModulesService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {

@@ -1,5 +1,7 @@
 import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
+import { EnrollmentsClosed } from "@/components/enrollments-closed";
+import { getPublicModules } from "@/lib/modules";
 import { dayLabels } from "@/lib/utils";
 import type { Metadata } from "next";
 
@@ -37,7 +39,10 @@ const dayOrder = [
 ];
 
 export default async function ContactosPage() {
-  const contact = await publicGet<Contact>("/api/public/contact").catch(() => null);
+  const [contact, modules] = await Promise.all([
+    publicGet<Contact>("/api/public/contact").catch(() => null),
+    getPublicModules(),
+  ]);
   const hours = [...(contact?.openingHours ?? [])].sort(
     (a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day),
   );
@@ -141,7 +146,7 @@ export default async function ContactosPage() {
         <div>
           <h2 className="font-display text-4xl tracking-wide">Inscrição</h2>
           <div className="mt-6">
-            <EnrollmentForm />
+            {modules.enrollments ? <EnrollmentForm /> : <EnrollmentsClosed />}
           </div>
         </div>
       </div>

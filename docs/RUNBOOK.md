@@ -124,7 +124,29 @@ Em produção, correr o seed apenas no primeiro arranque ou para recuperar o ace
 - Contas admin só via seed / processo interno.
 - Papéis: `SUPER_ADMIN` (sistema + módulos), `ADMIN` (clube + conteúdo), `EDITOR` (conteúdo), `NONE` (sem backoffice).
 - O seed promove `ADMIN_EMAIL` a `SUPER_ADMIN` com `mustChangePassword=true`.
-- Feature flags: tabela `ModuleFlag` + `/admin/modulos` (só Super Admin). Defaults: `enrollments` / `events` / `news` / `gallery` activos; restantes futuros desactivados.
+- Feature flags: tabela `ModuleFlag` + `/admin/modulos` (só Super Admin). A migração `RolesAndModuleFlags`
+  cria os 12 módulos com os defaults: `enrollments` / `events` / `news` / `gallery` activos; restantes futuros desactivados.
+  Módulos desactivados: API pública responde 404, backoffice 403, e o site esconde a secção.
+
+### Promover um Super Admin em produção
+
+Em produção **não** usar o seed (repõe password e contactos). Promover o utilizador existente — só altera `role`:
+
+```bash
+# Dentro do contentor da API (Coolify → Terminal), em /app/packages/database:
+node dist/promote-super-admin.js admin@cliente.pt
+
+# Em desenvolvimento, a partir do repositório:
+pnpm db:promote-super-admin admin@cliente.pt
+```
+
+Alternativa SQL equivalente:
+
+```sql
+UPDATE "user" SET role = 'SUPER_ADMIN', "updatedAt" = CURRENT_TIMESTAMP WHERE lower(email) = lower('admin@cliente.pt');
+```
+
+O papel é lido da base em cada pedido: basta recarregar o backoffice (não é preciso novo login).
 - A nova password não pode ser igual à actual; após a troca, iniciar sessão de novo.
 
 ## Proxy e porta 3001
@@ -149,25 +171,57 @@ Teste real (após configurar Resend ou Brevo no `.env`):
 
 ### Postgres (script)
 
+`scripts/backup-db.sh` gera um dump **formato custom** (`pg_dump -Fc`, já comprimido) em `backups/`
+(ou `BACKUP_DIR`), com permissões `600` (`umask 077`). O ficheiro só aparece quando o dump termina
+sem erros (escreve em `.partial` e faz `mv` no fim). A password nunca vai na linha de comandos:
+o script cria um `.pgpass` temporário (`600`), apagado no fim.
+
+**Cliente Postgres 16.** O `pg_dump` tem de ser da mesma versão major do servidor (16). Um cliente mais
+novo (ex. 18) gera dumps que o servidor 16 recusa no restauro (`transaction_timeout`). O script aborta se
+as versões não coincidirem (`BACKUP_PG_MAJOR`, por omissão `16`). Sem cliente 16 instalado:
+`docker run --rm --network host -e DATABASE_URL -v "$PWD:/w" -w /w postgres:16-alpine sh -c 'apk add -q bash nodejs && bash scripts/backup-db.sh'`.
+
 ```bash
-# Dump comprimido local (usa DATABASE_URL; remove ?schema= automaticamente)
+# Dump local
 DATABASE_URL='postgresql://vh:vhsecret@127.0.0.1:5435/vh_team' bash scripts/backup-db.sh
-
-# Opcional: enviar para R2/Garage (AWS CLI + endpoint S3-compatível)
-BACKUP_UPLOAD=1 \
-  S3_ENDPOINT="$S3_ENDPOINT" S3_BUCKET="$S3_BUCKET" \
-  S3_ACCESS_KEY="$S3_ACCESS_KEY" S3_SECRET_KEY="$S3_SECRET_KEY" \
-  S3_REGION="${S3_REGION:-auto}" \
-  bash scripts/backup-db.sh
 ```
 
-Alternativa manual:
+#### ⚠️ Upload só para um bucket **privado** dedicado
+
+O dump contém hashes de passwords, sessões, passkeys e dados pessoais das inscrições.
+**Nunca** o enviar para o bucket de media (`S3_BUCKET`): esse bucket é público (R2 public URL / website Garage).
+
+O upload exige um bucket privado e credenciais próprias, sem fallback para as variáveis de media.
+O script aborta se `BACKUP_S3_BUCKET` estiver vazio ou for igual a `S3_BUCKET`.
+
+| Variável | Descrição |
+|----------|-----------|
+| `BACKUP_S3_BUCKET` | bucket **privado** (sem acesso público, sem domínio público) |
+| `BACKUP_S3_ENDPOINT` | endpoint S3 (R2: `https://<account>.r2.cloudflarestorage.com`) |
+| `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | token com permissão **só** nesse bucket |
+| `BACKUP_S3_REGION` | opcional (R2: `auto`) |
+| `BACKUP_S3_PREFIX` | opcional, por omissão `db` |
 
 ```bash
-pg_dump "$DATABASE_URL" -Fc --no-owner --no-acl -f "backups/vh-$(date +%Y%m%d).dump"
+BACKUP_UPLOAD=1 \
+  BACKUP_S3_BUCKET=vh-backups \
+  BACKUP_S3_ENDPOINT="https://<account>.r2.cloudflarestorage.com" \
+  BACKUP_S3_ACCESS_KEY_ID="…" BACKUP_S3_SECRET_ACCESS_KEY="…" BACKUP_S3_REGION=auto \
+  DATABASE_URL="…" bash scripts/backup-db.sh
 ```
 
-Restauro: `pg_restore -d "$DATABASE_URL" --clean --if-exists --no-owner --no-acl ficheiro.dump`
+**Encriptação (recomendada antes do upload).** Com `BACKUP_AGE_RECIPIENT=age1…` (ou
+`BACKUP_GPG_RECIPIENT=<key id>`) o dump é encriptado antes de sair da máquina (`.dump.age` / `.dump.gpg`).
+Guardar a chave privada fora do servidor e do bucket.
+
+#### Restauro
+
+```bash
+# (se encriptado) age --decrypt -i chave.txt -o vh_team_….dump vh_team_….dump.age
+pg_restore -d "$DATABASE_URL" --clean --if-exists --no-owner --no-acl vh_team_….dump
+```
+
+Usar `pg_restore` 16 (mesma regra de versão). Testar o restauro periodicamente numa base descartável.
 
 ### Bucket S3
 
