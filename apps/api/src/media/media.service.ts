@@ -1,4 +1,12 @@
-import { MEDIA_FOLDERS } from "./media-folders";
+import {
+  MEDIA_CONTENT_TYPES,
+  MEDIA_CONTENT_TYPE_MESSAGE,
+  MEDIA_EXT_BY_TYPE,
+  MEDIA_FOLDERS,
+  MEDIA_MAX_BYTES,
+  MEDIA_SIZE_MESSAGE,
+  type MediaContentType,
+} from "./media-folders";
 import { BadRequestException, Injectable, OnModuleInit } from "@nestjs/common";
 import {
   CreateBucketCommand,
@@ -11,19 +19,10 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
 
-const ALLOWED_CONTENT_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const ALLOWED_CONTENT_TYPES = new Set<string>(MEDIA_CONTENT_TYPES);
 
 const ALLOWED_FOLDERS = new Set<string>(MEDIA_FOLDERS);
 
-const EXT_BY_TYPE: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 /** Example / placeholder credentials that must never ship to real production. */
 export const FORBIDDEN_S3_ACCESS_KEYS = new Set([
@@ -153,12 +152,18 @@ export class MediaService implements OnModuleInit {
     }
   }
 
-  async createPresignedUpload(contentType: string, folder = "uploads") {
+  async createPresignedUpload(contentType: string, folder = "uploads", contentLength?: number) {
     const type = contentType.trim().toLowerCase();
     if (!ALLOWED_CONTENT_TYPES.has(type)) {
-      throw new BadRequestException(
-        "contentType inválido — use image/jpeg, image/png ou image/webp.",
-      );
+      throw new BadRequestException(MEDIA_CONTENT_TYPE_MESSAGE);
+    }
+    if (
+      typeof contentLength !== "number" ||
+      !Number.isInteger(contentLength) ||
+      contentLength < 1 ||
+      contentLength > MEDIA_MAX_BYTES
+    ) {
+      throw new BadRequestException(MEDIA_SIZE_MESSAGE);
     }
 
     const safeFolder = (folder ?? "uploads").trim().replace(/^\/+|\/+$/g, "");
@@ -168,17 +173,19 @@ export class MediaService implements OnModuleInit {
       );
     }
 
-    const ext = EXT_BY_TYPE[type] ?? "bin";
+    const ext = MEDIA_EXT_BY_TYPE[type as MediaContentType];
     const key = `${safeFolder}/${randomUUID()}.${ext}`;
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
       ContentType: type,
+      ContentLength: contentLength,
     });
-    // Bind Content-Type into the signature so PUT text/html is rejected (403 SignatureDoesNotMatch).
+    // Bind Content-Type and Content-Length into the signature: a PUT of text/html, or of
+    // a larger file than the one validated here, fails with 403 SignatureDoesNotMatch.
     const uploadUrl = await getSignedUrl(this.client, command, {
       expiresIn: 600,
-      signableHeaders: new Set(["content-type"]),
+      signableHeaders: new Set(["content-type", "content-length"]),
     });
     return {
       key,

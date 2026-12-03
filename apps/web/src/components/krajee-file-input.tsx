@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { uploadImage } from "@/lib/admin-api";
+import { UPLOAD_ACCEPT } from "@/lib/upload";
 import { Label } from "@/components/ui/label";
 import { cn, mediaUrl } from "@/lib/utils";
 
@@ -177,7 +178,7 @@ export function KrajeeFileInput({
         id={inputId}
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
+        accept={UPLOAD_ACCEPT}
         className="sr-only"
         disabled={uploading}
         onChange={(e) => void onFile(e.target.files?.[0])}

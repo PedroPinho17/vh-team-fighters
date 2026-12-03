@@ -3,7 +3,7 @@ import { passkey } from "@better-auth/passkey";
 import { Pool } from "pg";
 import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
-import { authEmailPassword, authUserDefaults } from "./auth.config";
+import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
 
 export { authEmailPassword, authUserDefaults } from "./auth.config";
 
@@ -67,12 +67,8 @@ export const auth = betterAuth({
   trustedOrigins,
   emailAndPassword: { ...authEmailPassword },
   advanced: {
-    defaultCookieAttributes: {
-      sameSite: "lax",
-      // Compose/CI smoke usa HTTP; ALLOW_INSECURE_S3 marca esse cenário.
-      secure: isProd && process.env.ALLOW_INSECURE_S3 !== "true",
-      path: "/",
-    },
+    // httpOnly + SameSite=Lax + Secure in production (see authCookieAttributes).
+    defaultCookieAttributes: authCookieAttributes({ ...process.env, authUrl }),
   },
   user: {
     additionalFields: {

@@ -14,6 +14,7 @@ import { QueryFailedExceptionFilter } from "./common/db-errors";
 import { auth } from "./auth/auth";
 import { assertProductionEnv } from "./env";
 import { SlidingWindowRateLimiter, clientIp } from "./common/rate-limit";
+import { API_HELMET_OPTIONS, permissionsPolicy, resolveCorsOrigins } from "./common/security";
 
 async function bootstrap() {
   assertProductionEnv();
@@ -33,16 +34,12 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   app.set("trust proxy", 1);
-  app.use(helmet());
+  app.use(helmet(API_HELMET_OPTIONS));
+  app.use(permissionsPolicy);
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const corsOrigins =
-    process.env.NODE_ENV === "production"
-      ? [appUrl]
-      : [appUrl, "http://localhost:3000", "http://localhost:3001"];
-
+  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
   app.enableCors({
-    origin: corsOrigins,
+    origin: resolveCorsOrigins(),
     credentials: true,
   });
 

@@ -42,6 +42,7 @@ import {
   type PublicModules,
 } from "@/lib/modules";
 import { filterAdminSections, type AdminNavSection } from "@/lib/admin-nav";
+import { ASSISTANT_PATH, showAssistantShortcut } from "@/lib/assistant-shortcut";
 
 type Section = AdminNavSection & {
   icon: typeof Home;
@@ -286,6 +287,19 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
           <main className="admin-surface flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
         </div>
       </div>
+
+      {showAssistantShortcut({ role, modules, pathname }) && (
+        // Below drawers (z-40) and modals (z-50), so it never covers a form.
+        <Link
+          href={ASSISTANT_PATH}
+          aria-label="Abrir o assistente de IA"
+          title="Assistente de IA"
+          className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0c0e12]/95 px-4 py-2.5 text-sm text-cream/80 shadow-lg shadow-black/40 backdrop-blur transition hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Bot className="h-4 w-4" aria-hidden />
+          <span className="hidden sm:inline">Assistente</span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -34,12 +34,29 @@ import {
 } from "@/lib/billing";
 import { formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
+import {
+  type MemberHistoryEntry,
+  type MemberHistoryResponse,
+  MEMBER_HISTORY_LIMIT,
+  formatHistoryDateTime,
+  historyAmountLabel,
+  historyBadgeClass,
+  historyTypeLabel,
+} from "@/lib/member-history";
+import {
+  HIGHLIGHT_MS,
+  type MembersGridMode,
+  pageAfterRemoval,
+  removalOutcome,
+  savedMessage,
+  withHighlightedRow,
+} from "@/lib/members-list";
 
 const PAGE_SIZE = 50;
 /** Charges shown in the detail drawer (newest due date first). */
 const DRAWER_CHARGES_LIMIT = 12;
 
-type MembersGridMode = "athlete" | "member";
+type DrawerTab = "summary" | "history";
 
 type MembersListResponse = {
   items: MemberListItem[];
@@ -186,7 +203,15 @@ export function MembersGrid({
   const [planFilter, setPlanFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  /** Success confirmation (pt-PT), shown as a banner above the table. */
+  const [notice, setNotice] = useState("");
   const [page, setPage] = useState(1);
+  /**
+   * Member just created / edited: kept visible (pinned first if it is not on the current
+   * page) until the admin changes page or filters, and flashed for a few seconds.
+   */
+  const [pinned, setPinned] = useState<{ row: MemberListItem; created: boolean } | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -200,6 +225,10 @@ export function MembersGrid({
   /** Error for the detail drawer, rendered inside it (the page message sits behind it). */
   const [drawerError, setDrawerError] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("summary");
+  const [history, setHistory] = useState<MemberHistoryEntry[] | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const [genOpen, setGenOpen] = useState(false);
   const [genPeriod, setGenPeriod] = useState(
@@ -256,10 +285,41 @@ export function MembersGrid({
     setTotal(data.total);
   }, [listType, statusFilter, planFilter, search, page]);
 
-  // Back to the first page whenever the filters change.
+  // Back to the first page whenever the filters change (and forget the pinned row).
   useEffect(() => {
     setPage(1);
+    setPinned(null);
   }, [listType, statusFilter, planFilter, search]);
+
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = setTimeout(() => setFlashId(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [flashId]);
+
+  const rows = useMemo(() => withHighlightedRow(items, pinned?.row ?? null), [items, pinned]);
+
+  /**
+   * Re-fetch the table right after a change. When the target page is already shown the
+   * effect would not fire, so load it directly.
+   */
+  async function refreshList(targetPage = page) {
+    if (targetPage !== page) setPage(targetPage);
+    else await loadMembers();
+  }
+
+  /** Pin + flash a member after a save, using the list-item shape of GET /members/:id. */
+  async function highlightMember(id: string, created: boolean) {
+    try {
+      const fresh = await adminFetch<MemberDetail>(`/api/admin/members/${id}`);
+      // A record that no longer has this grid's profile does not belong in its list.
+      if (mode === "athlete" ? !fresh.isAthlete : !fresh.isMember) return;
+      setPinned({ row: fresh, created });
+      setFlashId(id);
+    } catch {
+      // The save succeeded; a failed highlight only loses the visual cue.
+    }
+  }
 
   useEffect(() => {
     loadPlans().catch(console.error);
@@ -282,8 +342,37 @@ export function MembersGrid({
     setDetailId(id);
   }
 
+  async function loadHistory(id: string) {
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const data = await adminFetch<MemberHistoryResponse>(
+        `/api/admin/members/${encodeURIComponent(id)}/history?limit=${MEMBER_HISTORY_LIMIT}`,
+      );
+      setHistory(data.items);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : "Erro ao carregar o histórico.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  /** Reload whatever the open drawer shows (summary always, history when it was loaded). */
+  async function reloadDrawer(id: string) {
+    await loadDetail(id);
+    if (drawerTab === "history" || history) await loadHistory(id);
+  }
+
+  function selectDrawerTab(tab: DrawerTab) {
+    setDrawerTab(tab);
+    if (tab === "history" && detailId && !history && !historyLoading) void loadHistory(detailId);
+  }
+
   function openDetail(id: string) {
     setDrawerError("");
+    setDrawerTab("summary");
+    setHistory(null);
+    setHistoryError("");
     loadDetail(id).catch((err) =>
       setMsg(err instanceof Error ? err.message : "Erro ao carregar o detalhe."),
     );
@@ -294,6 +383,9 @@ export function MembersGrid({
     setDetail(null);
     setDetailCharges([]);
     setDrawerError("");
+    setDrawerTab("summary");
+    setHistory(null);
+    setHistoryError("");
   }
 
   /** Errors go inside the drawer while it is open, otherwise to the page message. */
@@ -371,26 +463,35 @@ export function MembersGrid({
     }
     setBusy(true);
     setMsg("");
+    setNotice("");
     try {
       const body = buildMemberBody();
+      const fullName = String(body.fullName);
       if (editingId) {
-        await adminFetch(`/api/admin/members/${editingId}`, {
+        const id = editingId;
+        await adminFetch(`/api/admin/members/${id}`, {
           method: "PATCH",
           body: JSON.stringify(body),
         });
-        setMsg("Registo atualizado.");
+        setNotice(savedMessage(mode, "updated", fullName));
+        setFormOpen(false);
+        setEditingId(null);
+        setEditingDetail(null);
+        await Promise.all([refreshList(), highlightMember(id, false)]);
       } else {
-        await adminFetch("/api/admin/members", {
+        const created = await adminFetch<{ id: string }>("/api/admin/members", {
           method: "POST",
           body: JSON.stringify(body),
         });
-        setMsg("Registo criado.");
+        setNotice(savedMessage(mode, "created", fullName));
+        setFormOpen(false);
+        setEditingId(null);
+        setEditingDetail(null);
+        // Back to the first page; the new record is pinned there even if, sorted by
+        // name or filtered, it would live elsewhere.
+        await Promise.all([refreshList(1), highlightMember(created.id, true)]);
       }
-      setFormOpen(false);
-      setEditingId(null);
-      setEditingDetail(null);
-      await loadMembers();
-      if (detailId) await loadDetail(detailId);
+      if (detailId) await reloadDrawer(detailId);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
     } finally {
@@ -407,11 +508,18 @@ export function MembersGrid({
       return;
     }
     setBusy(true);
+    setMsg("");
+    setNotice("");
     try {
-      await adminFetch(`/api/admin/members/${m.id}`, { method: "DELETE" });
+      const response = await adminFetch<unknown>(`/api/admin/members/${m.id}`, {
+        method: "DELETE",
+      });
+      const outcome = removalOutcome(response);
       if (detailId === m.id) closeDetail();
-      setMsg("Operação concluída.");
-      await loadMembers();
+      if (pinned?.row.id === m.id) setPinned(null);
+      setNotice(savedMessage(mode, outcome, m.fullName));
+      const rowsLeft = outcome === "deleted" ? items.filter((r) => r.id !== m.id).length : items.length;
+      await refreshList(pageAfterRemoval(page, rowsLeft));
     } catch (err) {
       showError(err instanceof Error ? err.message : "Erro.");
     } finally {
@@ -437,9 +545,9 @@ export function MembersGrid({
         method: "POST",
         body: JSON.stringify({ method: payMethod, amountCents }),
       });
-      if (detailId) await loadDetail(detailId);
+      if (detailId) await reloadDrawer(detailId);
       await loadMembers();
-      setMsg("Pagamento registado.");
+      setNotice("Pagamento registado.");
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : "Erro no pagamento.");
     } finally {
@@ -460,7 +568,7 @@ export function MembersGrid({
         `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s) (já existentes ou sem plano compatível).`,
       );
       await loadMembers();
-      if (detailId) await loadDetail(detailId);
+      if (detailId) await reloadDrawer(detailId);
     } catch (err) {
       setGenResult(err instanceof Error ? err.message : "Erro ao gerar.");
     } finally {
@@ -492,7 +600,26 @@ export function MembersGrid({
         </div>
       </div>
 
-      {msg && <p className="text-sm text-cream/70">{msg}</p>}
+      {notice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="text-xs text-emerald-100/70 underline hover:text-emerald-50"
+            onClick={() => setNotice("")}
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+      {msg && !formOpen && (
+        <p role="alert" className="text-sm text-red-200">
+          {msg}
+        </p>
+      )}
 
       <div className="grid gap-3 rounded-md border border-white/10 bg-[#171b21] p-4 md:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -557,12 +684,25 @@ export function MembersGrid({
             </tr>
           </thead>
           <tbody>
-            {items.map((m) => (
-              <tr key={m.id} className="border-t border-ink/10 hover:bg-cream/30">
+            {rows.map((m) => (
+              <tr
+                key={m.id}
+                data-highlighted={flashId === m.id || undefined}
+                className={`border-t border-ink/10 transition-colors duration-700 hover:bg-cream/30 ${
+                  flashId === m.id ? "bg-amber-100/70" : ""
+                }`}
+              >
                 {mode === "member" && (
                   <td className="px-3 py-3 font-mono text-xs">{m.memberNumber ?? "—"}</td>
                 )}
-                <td className="px-3 py-3 font-medium">{m.fullName}</td>
+                <td className="px-3 py-3 font-medium">
+                  {m.fullName}
+                  {pinned?.created && pinned.row.id === m.id && (
+                    <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink/70">
+                      Novo
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-3">
                   <MemberStatusBadge status={m.status} />
                 </td>
@@ -590,7 +730,7 @@ export function MembersGrid({
                 </td>
               </tr>
             ))}
-            {!items.length && (
+            {!rows.length && (
               <tr>
                 <td
                   colSpan={mode === "member" ? 7 : 6}
@@ -610,7 +750,10 @@ export function MembersGrid({
         total={total}
         shown={items.length}
         busy={busy}
-        onPageChange={setPage}
+        onPageChange={(next) => {
+          setPinned(null);
+          setPage(next);
+        }}
       />
 
       {formOpen && (
@@ -869,6 +1012,42 @@ export function MembersGrid({
                   {drawerError}
                 </p>
               )}
+              <div
+                role="tablist"
+                aria-label="Secções do registo"
+                className="flex gap-1 rounded-md border border-white/10 bg-[#0d0f12] p-1"
+              >
+                {(
+                  [
+                    ["summary", "Resumo"],
+                    ["history", "Histórico completo"],
+                  ] as const
+                ).map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={drawerTab === tab}
+                    className={`flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                      drawerTab === tab
+                        ? "bg-accent text-ink"
+                        : "text-cream/55 hover:bg-white/5 hover:text-cream"
+                    }`}
+                    onClick={() => selectDrawerTab(tab)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {drawerTab === "history" ? (
+                <HistoryTimeline
+                  entries={history}
+                  loading={historyLoading}
+                  error={historyError}
+                  onRetry={() => detailId && void loadHistory(detailId)}
+                />
+              ) : (
+              <>
               <DetailMeta detail={detail} mode={mode} />
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-cream/45">
@@ -950,6 +1129,8 @@ export function MembersGrid({
                   )}
                 </ul>
               </div>
+              </>
+              )}
               <div className="flex flex-wrap gap-2 pt-2">
                 <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
                   Editar
@@ -1067,6 +1248,71 @@ function DetailMeta({
         </p>
       )}
     </DetailBlock>
+  );
+}
+
+function HistoryTimeline({
+  entries,
+  loading,
+  error,
+  onRetry,
+}: {
+  entries: MemberHistoryEntry[] | null;
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+}) {
+  if (error) {
+    return (
+      <div role="alert" className="space-y-2 rounded-md border border-red-400/40 bg-red-500/10 p-3 text-red-200">
+        <p>{error}</p>
+        <Button size="sm" variant="outline" className="border-white/20 text-cream" onClick={onRetry}>
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  }
+  if (loading && !entries) {
+    return <p className="text-cream/45">A carregar o histórico…</p>;
+  }
+  if (!entries || entries.length === 0) {
+    return <p className="text-cream/45">Sem eventos registados para este registo.</p>;
+  }
+  return (
+    <ol aria-label="Histórico completo" className="relative space-y-3 border-l border-white/10 pl-4">
+      {entries.map((e) => {
+        const amount = historyAmountLabel(e);
+        return (
+          <li key={e.id} className="relative">
+            <span
+              aria-hidden
+              className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border border-white/30 bg-[#171b21]"
+            />
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-cream/45">
+              <time dateTime={e.timestamp}>{formatHistoryDateTime(e.timestamp)}</time>
+              <span
+                className={`rounded-sm border px-1.5 py-0.5 font-semibold uppercase tracking-wider ${historyBadgeClass(e.type)}`}
+              >
+                {historyTypeLabel(e.type)}
+              </span>
+            </div>
+            <div className="mt-1 flex items-start justify-between gap-3">
+              <p className="font-medium text-cream/90">{e.title}</p>
+              {amount && (
+                <span
+                  className={`shrink-0 font-mono text-xs ${
+                    e.type === "PAYMENT_VOIDED" ? "text-red-300" : "text-cream/80"
+                  }`}
+                >
+                  {amount}
+                </span>
+              )}
+            </div>
+            {e.detail && <p className="text-xs text-cream/55">{e.detail}</p>}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

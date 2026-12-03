@@ -11,9 +11,11 @@ import { IsString, MinLength } from "class-validator";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request } from "express";
 import { Repository } from "typeorm";
-import { User } from "@vh/database";
+import { User, UserRole } from "@vh/database";
 import { auth } from "./auth";
 import { AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import { Roles } from "./roles.decorator";
+import { RolesGuard } from "./roles.guard";
 
 class ChangePasswordDto {
   @IsString()
@@ -53,7 +55,8 @@ export class MeController {
 
   /** Change password even when mustChangePassword blocks AdminGuard. */
   @Post("change-password")
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   async changePassword(
     @CurrentUser() user: SessionUser,
     @Body() dto: ChangePasswordDto,

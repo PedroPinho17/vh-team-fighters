@@ -1,5 +1,6 @@
 import { apiErrorMessage } from "@vh/shared";
 import { getApiBase } from "@/lib/api";
+import { imageUploadError } from "@/lib/upload";
 
 /** API error with the HTTP status and the pt-PT message sent by the API. */
 export class ApiError extends Error {
@@ -29,17 +30,19 @@ export async function adminFetch<T>(path: string, options: RequestInit = {}): Pr
 }
 
 export async function uploadImage(file: File, folder = "uploads") {
+  const invalid = imageUploadError(file);
+  if (invalid) throw new Error(invalid);
   const { key, uploadUrl, publicUrl } = await adminFetch<{
     key: string;
     uploadUrl: string;
     publicUrl: string;
   }>("/api/admin/media/presign", {
     method: "POST",
-    body: JSON.stringify({ contentType: file.type || "image/jpeg", folder }),
+    body: JSON.stringify({ contentType: file.type, folder, contentLength: file.size }),
   });
   const put = await fetch(uploadUrl, {
     method: "PUT",
-    headers: { "Content-Type": file.type || "image/jpeg" },
+    headers: { "Content-Type": file.type },
     body: file,
   });
   if (!put.ok) throw new Error("Não foi possível enviar a imagem. Tenta novamente.");

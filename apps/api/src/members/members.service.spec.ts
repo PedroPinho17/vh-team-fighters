@@ -53,6 +53,8 @@ describe("MembersService", () => {
   const payments = { count: vi.fn(), find: vi.fn(), createQueryBuilder: vi.fn() };
   const enrollments = { findOneBy: vi.fn() };
   const people = { exists: vi.fn() };
+  const reminderLogs = { createQueryBuilder: vi.fn() };
+  const auditLogs = { createQueryBuilder: vi.fn() };
   // Transactional repositories used by remove().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
   const txCharges = { count: vi.fn() };
@@ -99,6 +101,8 @@ describe("MembersService", () => {
       modules as never,
       audit as never,
       people as never,
+      reminderLogs as never,
+      auditLogs as never,
     );
   });
 
@@ -226,6 +230,53 @@ describe("MembersService", () => {
       await expect(service.patch("m1", { memberNumber: "8" })).rejects.toBeInstanceOf(
         ConflictException,
       );
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("audits MEMBER_UPDATED with field names, status and plan ids — never personal values", async () => {
+      members.findOneBy.mockResolvedValue(existing());
+      await service.patch(
+        "m1",
+        { status: MemberStatus.PAUSED, email: "rui@example.com", phone: "912000000" },
+        { id: "admin-1", role: "ADMIN" },
+      );
+      expect(audit.record).toHaveBeenCalledTimes(1);
+      const entry = audit.record.mock.calls[0][0];
+      expect(entry).toMatchObject({
+        actorUserId: "admin-1",
+        actorRole: "ADMIN",
+        action: "MEMBER_UPDATED",
+        entityType: "Member",
+        entityId: "m1",
+        metadata: {
+          fields: expect.arrayContaining(["status", "email", "phone"]),
+          statusFrom: MemberStatus.ACTIVE,
+          statusTo: MemberStatus.PAUSED,
+        },
+      });
+      expect(JSON.stringify(entry)).not.toMatch(/rui@example\.com|912000000/);
+    });
+
+    it("records plan changes with the old and new plan ids", async () => {
+      members.findOneBy.mockResolvedValue({ ...existing(), membershipPlanId: null });
+      await service.patch("m1", { membershipPlanId: "plan-m" });
+      expect(audit.record.mock.calls[0][0].metadata).toEqual({
+        fields: ["membershipPlanId"],
+        membershipPlanFrom: null,
+        membershipPlanTo: "plan-m",
+      });
+    });
+
+    it("no audit row when nothing changed (full-form resubmission)", async () => {
+      members.findOneBy.mockResolvedValue(existing());
+      await service.patch("m1", { fullName: "Rui", status: MemberStatus.ACTIVE });
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("a failed audit write does not fail the saved change", async () => {
+      members.findOneBy.mockResolvedValue(existing());
+      audit.record.mockRejectedValueOnce(new Error("db down"));
+      await expect(service.patch("m1", { notes: "x" })).resolves.toMatchObject({ notes: "x" });
     });
   });
 
@@ -246,6 +297,21 @@ describe("MembersService", () => {
       expect(res).toMatchObject({ status: MemberStatus.LEFT });
       expect(txMembers.save).toHaveBeenCalledWith(expect.objectContaining({ status: MemberStatus.LEFT }));
       expect(txMembers.delete).not.toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "MEMBER_ARCHIVED",
+          entityId: "m1",
+          metadata: { statusFrom: MemberStatus.ACTIVE, statusTo: MemberStatus.LEFT },
+        }),
+      );
+    });
+
+    it("archiving an already-LEFT member writes no audit row", async () => {
+      lockMember({ id: "m1", isAthlete: true, isMember: false, status: MemberStatus.LEFT });
+      txCharges.count.mockResolvedValue(1);
+      txPayments.count.mockResolvedValue(0);
+      await service.remove("m1");
+      expect(audit.record).not.toHaveBeenCalled();
     });
 
     it("deletes when there is no billing history (counts read inside the transaction)", async () => {

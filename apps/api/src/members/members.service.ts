@@ -4,11 +4,13 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
 import {
+  AuditLog,
   Charge,
   ChargeStatus,
   Enrollment,
@@ -19,8 +21,9 @@ import {
   Person,
   Plan,
   PlanKind,
+  ReminderLog,
 } from "@vh/database";
-import { AuditService } from "../billing/audit.service";
+import { type AuditInput, AuditService } from "../billing/audit.service";
 import { todayUtcDateString } from "../billing/billing.utils";
 import {
   assertAthleteMemberFlags,
@@ -32,7 +35,15 @@ import { escapeLike, parsePagination } from "../billing/pagination";
 import { isUniqueViolation } from "../common/db-errors";
 import { stripUndefined } from "../common/strip-undefined";
 import { ModulesService } from "../modules/modules.service";
+import {
+  MEMBER_AUDIT_ACTIONS,
+  MEMBER_FIELD_LABEL,
+  buildMemberHistory,
+  parseHistoryLimit,
+} from "./member-history";
 import { ConvertEnrollmentDto, PatchMemberDto, UpsertMemberDto } from "./members.dto";
+
+export type MemberActor = { id?: string | null; role?: string | null };
 
 export type MemberTypeFilter = "athlete" | "member" | "both";
 
@@ -113,6 +124,8 @@ export function assertMemberVisible(
 
 @Injectable()
 export class MembersService {
+  private readonly logger = new Logger(MembersService.name);
+
   constructor(
     @InjectRepository(Member) private readonly members: Repository<Member>,
     @InjectRepository(Plan) private readonly plans: Repository<Plan>,
@@ -123,6 +136,8 @@ export class MembersService {
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
     @InjectRepository(Person) private readonly people: Repository<Person>,
+    @InjectRepository(ReminderLog) private readonly reminderLogs: Repository<ReminderLog>,
+    @InjectRepository(AuditLog) private readonly auditLogs: Repository<AuditLog>,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -210,6 +225,81 @@ export class MembersService {
     };
   }
 
+  /**
+   * Full chronological timeline of a member (newest first). Same access rules as get():
+   * the member must be visible through an enabled module, and only charges / payments /
+   * reminders of enabled kinds are included.
+   */
+  async history(id: string, rawLimit?: string | number) {
+    const flags = await assertBillingEnabled(this.modules);
+    const member = await this.requireMember(id);
+    assertMemberVisible(member, flags);
+    const limit = parseHistoryLimit(rawLimit);
+    const kinds = enabledKinds(flags);
+
+    // Every charge of an enabled kind: their ids scope the payment / reminder / audit
+    // queries, so data of a disabled module never leaks in through a related record.
+    const charges = await this.charges.find({
+      where: { memberId: id, kind: In(kinds) },
+      order: { createdAt: "DESC" },
+    });
+    const chargeIds = charges.map((c) => c.id);
+
+    const [payments, reminders, audits] = await Promise.all([
+      chargeIds.length === 0
+        ? Promise.resolve([] as Payment[])
+        : this.payments
+            .createQueryBuilder("p")
+            .where("p.memberId = :id", { id })
+            .andWhere("p.chargeId IN (:...chargeIds)", { chargeIds })
+            .orderBy("p.paidAt", "DESC")
+            .addOrderBy("p.id", "ASC")
+            .take(limit)
+            .getMany(),
+      chargeIds.length === 0
+        ? Promise.resolve([] as ReminderLog[])
+        : this.reminderLogs
+            .createQueryBuilder("r")
+            .select(["r.id", "r.chargeId", "r.type", "r.status", "r.sentAt"])
+            .where("r.chargeId IN (:...chargeIds)", { chargeIds })
+            .orderBy("r.sentAt", "DESC")
+            .addOrderBy("r.id", "ASC")
+            .take(limit)
+            .getMany(),
+      this.memberAudits(id, chargeIds, limit),
+    ]);
+
+    const planIds = new Set<string>(charges.map((c) => c.planId));
+    for (const a of audits) {
+      for (const key of [
+        "trainingPlanFrom",
+        "trainingPlanTo",
+        "membershipPlanFrom",
+        "membershipPlanTo",
+      ]) {
+        const value = a.metadata?.[key];
+        if (typeof value === "string" && value) planIds.add(value);
+      }
+    }
+    const plans = planIds.size ? await this.plans.find({ where: { id: In([...planIds]) } }) : [];
+
+    return {
+      memberId: member.id,
+      limit,
+      items: buildMemberHistory(
+        {
+          member,
+          charges,
+          payments,
+          reminders,
+          audits,
+          planNames: new Map(plans.map((p) => [p.id, p.name])),
+        },
+        limit,
+      ),
+    };
+  }
+
   async create(dto: UpsertMemberDto) {
     const data = this.normalize(dto);
     const isAthlete = Boolean(data.isAthlete);
@@ -248,7 +338,7 @@ export class MembersService {
     return this.saveMember(entity);
   }
 
-  async patch(id: string, dto: PatchMemberDto) {
+  async patch(id: string, dto: PatchMemberDto, actor: MemberActor = {}) {
     const flags = await assertBillingEnabled(this.modules);
     const existing = await this.requireMember(id);
     assertMemberVisible(existing, flags);
@@ -291,6 +381,7 @@ export class MembersService {
       validateMembership: changes("membershipPlanId", data.membershipPlanId),
     });
 
+    const before = { ...existing };
     Object.assign(existing, data, {
       isAthlete,
       isMember,
@@ -301,7 +392,9 @@ export class MembersService {
     // Drop relation objects that could override the foreign keys on save.
     delete existing.trainingPlan;
     delete existing.membershipPlan;
-    return this.saveMember(existing);
+    const saved = await this.saveMember(existing);
+    await this.recordMemberUpdate(id, before, existing, actor);
+    return saved;
   }
 
   /**
@@ -310,7 +403,7 @@ export class MembersService {
    * concurrent charge INSERT takes on it, so the history check cannot race generate().
    * (Charge/Payment → Member are ON DELETE RESTRICT: history is never cascaded away.)
    */
-  async remove(id: string) {
+  async remove(id: string, actor: MemberActor = {}) {
     const flags = await assertBillingEnabled(this.modules);
     return this.dataSource.transaction(async (manager) => {
       const memberRepo = manager.getRepository(Member);
@@ -327,8 +420,20 @@ export class MembersService {
         manager.getRepository(Payment).count({ where: { memberId: id } }),
       ]);
       if (chargeCount > 0 || paymentCount > 0) {
+        const statusFrom = existing.status;
         existing.status = MemberStatus.LEFT;
-        return memberRepo.save(existing);
+        const saved = await memberRepo.save(existing);
+        if (statusFrom !== MemberStatus.LEFT) {
+          await this.safeAudit({
+            actorUserId: actor.id ?? null,
+            actorRole: actor.role ?? null,
+            action: MEMBER_AUDIT_ACTIONS.ARCHIVED,
+            entityType: "Member",
+            entityId: id,
+            metadata: { statusFrom, statusTo: MemberStatus.LEFT },
+          });
+        }
+        return saved;
       }
       await memberRepo.delete({ id });
       return { ok: true };
@@ -414,6 +519,88 @@ export class MembersService {
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
+
+  /**
+   * Audit rows about this member: its own record, its charges (waives), and voided
+   * payments of its charges. PAYMENT_RECORDED is skipped: the Payment row itself is
+   * already in the timeline.
+   */
+  private async memberAudits(memberId: string, chargeIds: string[], limit: number) {
+    const scope = [`(a.entityType = 'Member' AND a.entityId = :memberId)`];
+    if (chargeIds.length > 0) {
+      scope.push(`(a.entityType = 'Charge' AND a.entityId IN (:...chargeIds))`);
+      scope.push(
+        `(a.action = 'PAYMENT_VOIDED' AND a.metadata ->> 'chargeId' IN (:...chargeIds))`,
+      );
+    }
+    return this.auditLogs
+      .createQueryBuilder("a")
+      .select([
+        "a.id",
+        "a.action",
+        "a.entityType",
+        "a.entityId",
+        "a.actorRole",
+        "a.metadata",
+        "a.createdAt",
+      ])
+      .where(`(${scope.join(" OR ")})`, { memberId, chargeIds })
+      .andWhere(`a.action <> 'PAYMENT_RECORDED'`)
+      .orderBy("a.createdAt", "DESC")
+      .addOrderBy("a.id", "ASC")
+      .take(limit)
+      .getMany();
+  }
+
+  /**
+   * MEMBER_UPDATED with the *names* of the changed fields (never their values, which can
+   * be personal data); status and plan ids are kept so the timeline can describe them.
+   */
+  private async recordMemberUpdate(
+    id: string,
+    before: Partial<Member>,
+    after: Partial<Member>,
+    actor: MemberActor,
+  ) {
+    const fields = Object.keys(MEMBER_FIELD_LABEL).filter((key) => {
+      const a = before[key as keyof Member];
+      const b = after[key as keyof Member];
+      return (a ?? null) !== (b ?? null);
+    });
+    if (fields.length === 0) return;
+    const metadata: Record<string, unknown> = { fields };
+    if (fields.includes("status")) {
+      metadata.statusFrom = before.status;
+      metadata.statusTo = after.status;
+    }
+    if (fields.includes("trainingPlanId")) {
+      metadata.trainingPlanFrom = before.trainingPlanId ?? null;
+      metadata.trainingPlanTo = after.trainingPlanId ?? null;
+    }
+    if (fields.includes("membershipPlanId")) {
+      metadata.membershipPlanFrom = before.membershipPlanId ?? null;
+      metadata.membershipPlanTo = after.membershipPlanId ?? null;
+    }
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: MEMBER_AUDIT_ACTIONS.UPDATED,
+      entityType: "Member",
+      entityId: id,
+      metadata,
+    });
+  }
+
+  /** Profile-change audit is informative: a failed write must not fail the saved change. */
+  private async safeAudit(input: AuditInput) {
+    try {
+      await this.audit.record(input);
+    } catch (error) {
+      this.logger.warn(
+        `Falha ao registar auditoria ${input.action}: ${error instanceof Error ? error.name : "erro"}`,
+      );
+    }
+  }
 
   private normalize<T extends MemberInput>(dto: T): T {
     const data = normalizeStrings({ ...dto }) as T;

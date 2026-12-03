@@ -133,6 +133,7 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "delete", path: "/api/admin/plans/x" },
     { method: "get", path: "/api/admin/members" },
     { method: "get", path: "/api/admin/members/x" },
+    { method: "get", path: "/api/admin/members/x/history" },
     { method: "post", path: "/api/admin/members" },
     { method: "patch", path: "/api/admin/members/x" },
     { method: "delete", path: "/api/admin/members/x" },

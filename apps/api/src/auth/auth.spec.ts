@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authEmailPassword, authUserDefaults } from "./auth.config";
+import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
 
 describe("auth hardening (runtime config)", () => {
   it("disables public email/password sign-up", () => {
@@ -13,5 +13,41 @@ describe("auth hardening (runtime config)", () => {
 
   it("requires min password length of 12", () => {
     expect(authEmailPassword.minPasswordLength).toBe(12);
+  });
+});
+
+describe("authCookieAttributes", () => {
+  it("production over HTTPS: httpOnly, SameSite=Lax and Secure", () => {
+    expect(authCookieAttributes({ NODE_ENV: "production", authUrl: "https://vh.pt" })).toEqual({
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+    });
+  });
+
+  it("the CI smoke flag never disables Secure on an HTTPS site", () => {
+    expect(
+      authCookieAttributes({
+        NODE_ENV: "production",
+        ALLOW_INSECURE_S3: "true",
+        authUrl: "https://vh.pt",
+      }).secure,
+    ).toBe(true);
+  });
+
+  it("CI smoke (production build on plain HTTP) keeps httpOnly but drops Secure", () => {
+    const attrs = authCookieAttributes({
+      NODE_ENV: "production",
+      ALLOW_INSECURE_S3: "true",
+      authUrl: "http://localhost:3000",
+    });
+    expect(attrs.secure).toBe(false);
+    expect(attrs.httpOnly).toBe(true);
+  });
+
+  it("development: not Secure (http://localhost), still httpOnly + Lax", () => {
+    const attrs = authCookieAttributes({ NODE_ENV: "development", authUrl: "http://localhost:3000" });
+    expect(attrs).toMatchObject({ httpOnly: true, sameSite: "lax", secure: false });
   });
 });

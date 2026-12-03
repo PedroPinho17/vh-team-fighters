@@ -10,6 +10,9 @@ import {
 } from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
 import { UpsertSlotDto } from "./schedule.dto";
+import { Roles } from "../auth/roles.decorator";
+import { RolesGuard } from "../auth/roles.guard";
+import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 
 @Controller()
@@ -22,25 +25,29 @@ export class ScheduleController {
   }
 
   @Get("api/admin/schedule")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   listAdmin() {
     return this.scheduleService.listAdmin();
   }
 
   @Post("api/admin/schedule")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   create(@Body() dto: UpsertSlotDto) {
     return this.scheduleService.create(dto);
   }
 
   @Put("api/admin/schedule/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   update(@Param("id") id: string, @Body() dto: UpsertSlotDto) {
     return this.scheduleService.update(id, dto);
   }
 
   @Delete("api/admin/schedule/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   remove(@Param("id") id: string) {
     return this.scheduleService.remove(id);
   }
