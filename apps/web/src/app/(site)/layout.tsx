@@ -1,5 +1,6 @@
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
+import { PublicChatWidget } from "@/components/public-chat-widget";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
@@ -34,6 +35,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         modules={modules}
         sponsors={sponsors}
       />
+      <PublicChatWidget enabled={modules.public_chat} />
     </>
   );
 }

@@ -29,6 +29,7 @@ import { RemindersModule } from "./reminders/reminders.module";
 import { AuditModule } from "./audit/audit.module";
 import { LlmModule } from "./llm/llm.module";
 import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
+import { PublicChatModule } from "./public-chat/public-chat.module";
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
     AuditModule,
     LlmModule,
     AdminAssistantModule,
+    PublicChatModule,
   ],
 })
 export class AppModule {}

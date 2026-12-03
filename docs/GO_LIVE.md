@@ -1,0 +1,86 @@
+# Go-Live — VH Team Fighters
+
+Checklist prático para colocar o monorepo em produção (VPS + Coolify / Docker). Sem credenciais neste documento.
+
+## 1. Variáveis de ambiente obrigatórias
+
+Copiar de `.env.example` e preencher **no servidor** (nunca commitar `.env`).
+
+| Área | Variáveis |
+|------|-----------|
+| App | `NODE_ENV=production`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL` (em prod: same-origin / proxy `/api`) |
+| Postgres | `DATABASE_URL` **ou** `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` |
+| Redis | `REDIS_URL` (ou host/porta alinhados com o compose) |
+| Better Auth | `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL` (= URL pública do site), `WEBAUTHN_RP_ID` (= domínio) |
+| Media R2 (público) | `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_PUBLIC_URL`, `S3_CORS_ORIGINS` (origens HTTPS; sem `*`) |
+| Backup R2 (privado) | `BACKUP_S3_BUCKET` (≠ `S3_BUCKET`), `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, opcional `BACKUP_S3_REGION=auto`, `BACKUP_AGE_RECIPIENT` |
+| Email (Resend SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ENROLLMENT_NOTIFY_TO` (email real do clube) |
+| Groq / LLM (€0 Free Tier) | `LLM_API_KEY`, `LLM_MODEL_ADMIN` (ex. `openai/gpt-oss-120b`), `LLM_MODEL_PUBLIC` (ex. `openai/gpt-oss-20b`), `PUBLIC_CHAT_DAILY_LIMIT` (omissão `300`) |
+| Seed admin | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (≥12), `ADMIN_NAME` |
+
+Opcional: `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`.
+
+## 2. Deploy Docker / Coolify na VPS
+
+1. Clonar o repositório na VPS e configurar o `.env` de produção.
+2. Subir com o compose de produção:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+No Coolify: apontar o stack ao mesmo ficheiro (`docker-compose.prod.yml`), injectar as env vars, e garantir que **só** a web fica exposta (API na rede interna em `:3001` via proxy `/api`).
+
+3. Aplicar schema, seed e promover o primeiro SUPER_ADMIN (a partir da máquina com `DATABASE_URL` apontando à base de prod, ou num one-off do contentor API):
+
+```bash
+pnpm db:deploy
+pnpm db:seed
+pnpm db:promote-super-admin
+```
+
+4. Verificar: `GET /api/health` e `GET /api/ready` → 200; login em `/admin`; toggles em `/admin/modulos` (activar `public_chat` só quando o Groq estiver configurado).
+
+## 3. DNS e email
+
+1. **Domínio do site:** registo A (e AAAA se IPv6) para o IP da VPS / Coolify. TLS via Coolify ou proxy reverso.
+2. **Cloudflare R2 — media pública:** domínio custom no bucket público (ou URL `pub-….r2.dev`). CORS com a origem HTTPS do site. `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_PUBLIC_URL` **sem** `/bucket` no path.
+3. **Cloudflare R2 — backups:** bucket **privado** separado; sem website público.
+4. **Resend:** verificar o domínio e publicar SPF, DKIM e DMARC no DNS. Confirmar envio de teste (inscrição ou lembrete) com `ENROLLMENT_NOTIFY_TO` real.
+
+## 4. Backup diário da base e teste de restauro
+
+Script: `scripts/backup-db.sh` (exige cliente `pg_dump` major 16, alinhado com Postgres do projeto).
+
+```bash
+# Dump local (sem upload)
+DATABASE_URL='postgresql://…' bash scripts/backup-db.sh
+
+# Dump + upload para bucket privado (nunca para S3_BUCKET de media)
+BACKUP_UPLOAD=1 \
+  BACKUP_S3_BUCKET=vh-backups \
+  BACKUP_S3_ENDPOINT="https://<account>.r2.cloudflarestorage.com" \
+  BACKUP_S3_ACCESS_KEY_ID="…" BACKUP_S3_SECRET_ACCESS_KEY="…" BACKUP_S3_REGION=auto \
+  DATABASE_URL="…" bash scripts/backup-db.sh
+```
+
+Agendar diariamente (cron / Coolify scheduled task), de preferência com `BACKUP_AGE_RECIPIENT` para encriptar antes do upload.
+
+**Teste de restauro (obrigatório antes do go-live e periodicamente):**
+
+```bash
+# Se .dump.age: age --decrypt -i chave.txt -o restore.dump ficheiro.dump.age
+createdb vh_restore_test
+pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dump
+# Validar login + /api/ready numa instância descartável; depois dropar vh_restore_test
+```
+
+## 5. Checklist rápido no dia D
+
+- [ ] `.env` de prod completo (Auth, R2 público + privado, SMTP, LLM)
+- [ ] Compose prod a correr; `/api/ready` OK
+- [ ] `db:deploy` + `db:seed` + `db:promote-super-admin`
+- [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC
+- [ ] Backup diário agendado + **um** restauro de teste feito
+- [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
+- [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal

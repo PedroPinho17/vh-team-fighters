@@ -1,0 +1,37 @@
+import { Type } from "class-transformer";
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateNested,
+} from "class-validator";
+
+export class PublicChatHistoryTurnDto {
+  @IsIn(["user", "assistant"], {
+    message: "Cada mensagem do histórico tem de ter role «user» ou «assistant».",
+  })
+  role!: "user" | "assistant";
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500, { message: "Cada mensagem do histórico não pode exceder 500 caracteres." })
+  content!: string;
+}
+
+export class PublicChatDto {
+  @IsString()
+  @MinLength(2, { message: "A mensagem deve ter pelo menos 2 caracteres." })
+  @MaxLength(400, { message: "A mensagem não pode exceder 400 caracteres." })
+  message!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6, { message: "O histórico não pode ter mais de 6 mensagens." })
+  @ValidateNested({ each: true })
+  @Type(() => PublicChatHistoryTurnDto)
+  history?: PublicChatHistoryTurnDto[];
+}

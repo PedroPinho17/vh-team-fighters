@@ -18,19 +18,19 @@ type ModuleFlagRow = {
 const MODULE_COPY: Record<string, { title: string; description: string }> = {
   payments: {
     title: "Pagamentos",
-    description: "Cobranças e histórico de pagamentos (módulo futuro).",
+    description: "Cobranças, planos públicos e histórico de pagamentos.",
   },
   membership: {
     title: "Mensalidades",
-    description: "Gestão de sócios e mensalidades (módulo futuro).",
+    description: "Gestão de sócios e mensalidades.",
   },
   email_reminders: {
     title: "Lembretes por email",
-    description: "Avisos automáticos de treino e eventos (módulo futuro).",
+    description: "Avisos automáticos de cobranças e vencimentos.",
   },
   public_chat: {
     title: "Chat público",
-    description: "Canal de mensagens no site (módulo futuro).",
+    description: "Widget no site com respostas só a partir de conteúdo público (Groq Free Tier).",
   },
   admin_assistant: {
     title: "Assistente admin",
