@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { isSafeHref, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
 import type { NavLink, SiteSettings } from "@/lib/site-content";
 
 export default function AdminDefinicoesPage() {
@@ -15,6 +16,7 @@ export default function AdminDefinicoesPage() {
   const [navLinks, setNavLinks] = useState<NavLink[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [formVersion, setFormVersion] = useState(0);
 
   useEffect(() => {
     if (!session) return;
@@ -50,19 +52,30 @@ export default function AdminDefinicoesPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setMsg("");
     const form = new FormData(e.currentTarget);
+    const links = navLinks
+      .map((l) => ({ href: l.href.trim(), label: l.label.trim() }))
+      .filter((l) => l.href && l.label);
+    const badLink = links.find((l) => !isSafeHref(l.href));
+    if (badLink) {
+      setMsg(
+        `Link inválido em «${badLink.label}»: usa um caminho do site (ex.: /eventos) ou um URL https://.`,
+      );
+      return;
+    }
+    setBusy(true);
     const payload = {
       clubName: String(form.get("clubName") || "").trim(),
       footerSlogan: String(form.get("footerSlogan") || "") || null,
       defaultSeoTitle: String(form.get("defaultSeoTitle") || "") || null,
       defaultSeoDescription: String(form.get("defaultSeoDescription") || "") || null,
-      navigationLinks: navLinks.filter((l) => l.href && l.label),
+      navigationLinks: links,
       associationHours: String(form.get("associationHours") || "") || null,
       associationAddress: String(form.get("associationAddress") || "") || null,
-      associationInstagram: String(form.get("associationInstagram") || "") || null,
-      associationWhatsapp: String(form.get("associationWhatsapp") || "") || null,
+      // The API stores full URLs: "@handle" → instagram.com URL, phone → wa.me link.
+      associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
+      associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
     try {
       const saved = await adminFetch<SiteSettings>("/api/admin/site-settings", {
@@ -71,6 +84,7 @@ export default function AdminDefinicoesPage() {
       });
       setSettings(saved);
       setNavLinks(saved.navigationLinks ?? []);
+      setFormVersion((v) => v + 1);
       setMsg("Guardado.");
     } catch (err) {
       setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro ao guardar.");
@@ -85,7 +99,8 @@ export default function AdminDefinicoesPage() {
   if (!settings) return null;
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
+    // key: remount after a save so the inputs show the stored (normalised) values.
+    <form key={formVersion} onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
       <div>
         <h1 className="font-display text-5xl">Definições do site</h1>
         <p className="mt-2 text-sm text-cream/50">
@@ -169,18 +184,28 @@ export default function AdminDefinicoesPage() {
           defaultValue={settings.associationAddress ?? ""}
           placeholder="Rua São Roque 214, 4525-099 Várzea/Canedo"
         />
-        <Label>Instagram (URL ou @)</Label>
+        <Label htmlFor="associationInstagram">Instagram da associação</Label>
         <Input
+          id="associationInstagram"
           name="associationInstagram"
           defaultValue={settings.associationInstagram ?? ""}
-          placeholder="https://www.instagram.com/associacao_vhteamfighters"
+          placeholder="@associacao_vhteamfighters"
         />
-        <Label>WhatsApp (número com indicativo, ex. 3519…)</Label>
+        <p className="-mt-1 text-xs text-ink/50">
+          Escreve o @utilizador ou o link completo — é guardado como link do Instagram.
+        </p>
+        <Label htmlFor="associationWhatsapp">WhatsApp da associação</Label>
         <Input
+          id="associationWhatsapp"
           name="associationWhatsapp"
           defaultValue={settings.associationWhatsapp ?? ""}
-          placeholder="3519XXXXXXXX"
+          placeholder="+351 912 345 678"
+          inputMode="tel"
         />
+        <p className="-mt-1 text-xs text-ink/50">
+          Número com indicativo do país (ex.: +351 912 345 678) ou link wa.me — é guardado como
+          link https://wa.me/… usado no botão «Reservar no WhatsApp».
+        </p>
       </div>
 
       <div className="flex items-center gap-3">

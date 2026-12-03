@@ -13,6 +13,7 @@ import { getPublicModules } from "@/lib/modules";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { SPONSOR_TIER_LABEL, type PublicSponsor } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
+import { formatCentsAsEuros, parseEurosToCents, parseNonNegativeInt } from "@vh/shared";
 
 type SponsorAdmin = PublicSponsor & {
   active?: boolean;
@@ -36,18 +37,7 @@ const empty = {
   endsAt: "",
 };
 
-function eurosToCents(value: string): number | null {
-  const trimmed = value.trim().replace(",", ".");
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n)) return null;
-  return Math.round(n * 100);
-}
-
-function centsToEuros(cents?: number | null): string {
-  if (cents == null) return "";
-  return (cents / 100).toFixed(2);
-}
+const centsToEuros = formatCentsAsEuros;
 
 export default function AdminPatrocinadoresPage() {
   const router = useRouter();
@@ -61,6 +51,7 @@ export default function AdminPatrocinadoresPage() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [amountError, setAmountError] = useState("");
 
   useEffect(() => {
     getPublicModules()
@@ -81,6 +72,7 @@ export default function AdminPatrocinadoresPage() {
     setForm(empty);
     setLogoUrl(null);
     setMsg("");
+    setAmountError("");
   }
 
   function startEdit(item: SponsorAdmin) {
@@ -107,17 +99,31 @@ export default function AdminPatrocinadoresPage() {
       setMsg("Escolhe um logótipo.");
       return;
     }
+    const order = parseNonNegativeInt(form.order);
+    if (!order.ok) {
+      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      return;
+    }
+    // Only ADMIN / SUPER_ADMIN see or send the amount; an invalid value is never sent
+    // (and never silently turned into "no amount").
+    const amount = canManageInternal ? parseEurosToCents(form.amountEuros) : null;
+    if (amount && !amount.ok) {
+      setAmountError("Valor inválido.");
+      setMsg("");
+      return;
+    }
+    setAmountError("");
     setBusy(true);
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
       logoUrl,
-      websiteUrl: form.websiteUrl || null,
+      websiteUrl: form.websiteUrl.trim() || null,
       tier: form.tier,
-      order: Number(form.order) || 0,
+      order: order.value,
       active: form.active,
     };
-    if (canManageInternal) {
-      payload.amountCents = eurosToCents(form.amountEuros);
+    if (canManageInternal && amount?.ok) {
+      payload.amountCents = amount.value;
       payload.counterpartNotes = form.counterpartNotes || null;
       payload.startsAt = form.startsAt ? new Date(form.startsAt).toISOString() : null;
       payload.endsAt = form.endsAt ? new Date(form.endsAt).toISOString() : null;
@@ -148,9 +154,14 @@ export default function AdminPatrocinadoresPage() {
   async function remove(id: string) {
     if (!canManageInternal) return;
     if (!confirm("Apagar este patrocinador?")) return;
-    await adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    try {
+      await adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" });
+      if (editingId === id) resetForm();
+      setMsg("Apagado.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+    }
   }
 
   if (enabled === null) {
@@ -234,6 +245,9 @@ export default function AdminPatrocinadoresPage() {
         <Label>Ordem</Label>
         <Input
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={form.order}
           onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
         />
@@ -251,13 +265,26 @@ export default function AdminPatrocinadoresPage() {
             <p className="text-xs font-semibold uppercase tracking-widest text-ink/45">
               Interno (só Admin)
             </p>
-            <Label>Valor (€)</Label>
+            <Label htmlFor="sponsor-amount">Valor (€)</Label>
             <Input
+              id="sponsor-amount"
               value={form.amountEuros}
-              onChange={(e) => setForm((f) => ({ ...f, amountEuros: e.target.value }))}
-              placeholder="0.00"
+              onChange={(e) => {
+                setAmountError("");
+                setForm((f) => ({ ...f, amountEuros: e.target.value }));
+              }}
+              placeholder="1.234,56"
               inputMode="decimal"
+              aria-invalid={amountError ? true : undefined}
+              aria-describedby="sponsor-amount-help"
             />
+            <p
+              id="sponsor-amount-help"
+              className={amountError ? "text-xs text-red-600" : "text-xs text-ink/50"}
+              role={amountError ? "alert" : undefined}
+            >
+              {amountError || "Ex.: 250 ou 1.234,56. Deixa vazio para sem valor."}
+            </p>
             <Label>Contrapartidas / Notas</Label>
             <Textarea
               value={form.counterpartNotes}

@@ -260,6 +260,35 @@ describe("sponsors HTTP", () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
+    it("creates a sponsor whose logo is a presign storage key (201)", async () => {
+      // Exactly what /api/admin/media/presign returns for folder "sponsors".
+      const key = "sponsors/3f2b8c1e-9d4a-4c7e-8b1f-2a6d5e7c9f01.png";
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/sponsors")
+        .send({ name: "Ginásio Parceiro", logoUrl: key, tier: SponsorTier.PRATA });
+      expect(res.status).toBe(201);
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ logoUrl: key }));
+    });
+
+    it.each([
+      ["sponsors/../secret.png"],
+      ["secret/logo.png"],
+      ["sponsors/a b.png"],
+      ["sponsors/"],
+    ])("rejects malformed storage key %j", async (logoUrl) => {
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/sponsors")
+        .send({ ...validBody, logoUrl });
+      expect(res.status).toBe(400);
+    });
+
+    it("websiteUrl never accepts a storage key", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/sponsors")
+        .send({ ...validBody, websiteUrl: "sponsors/x.png" });
+      expect(res.status).toBe(400);
+    });
+
     it("accepts https URLs, site paths, ISO dates and integer amounts", async () => {
       const res = await request(app.getHttpServer())
         .post("/api/admin/sponsors")

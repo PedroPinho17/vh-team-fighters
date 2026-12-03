@@ -8,17 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
+import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
 import type { Modality } from "@/lib/site-content";
 
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
+/** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
+const SLUG_INPUT_PATTERN = SLUG_PATTERN.source.replace(/^\^/, "").replace(/\$$/, "");
 
 const empty = {
   name: "",
@@ -70,14 +65,26 @@ export default function AdminModalidadesPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const slug = form.slug.trim() || slugify(form.name);
+    if (!SLUG_PATTERN.test(slug)) {
+      setMsg(
+        "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.",
+      );
+      return;
+    }
+    const order = parseNonNegativeInt(form.order);
+    if (!order.ok) {
+      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      return;
+    }
     setBusy(true);
     const payload = {
       name: form.name.trim(),
-      slug: form.slug.trim() || slugify(form.name),
+      slug,
       shortDescription: form.shortDescription || null,
       description: form.description || null,
       imageUrl: imageUrl || null,
-      order: Number(form.order) || 0,
+      order: order.value,
       published: form.published,
     };
     try {
@@ -105,9 +112,14 @@ export default function AdminModalidadesPage() {
 
   async function remove(id: string) {
     if (!confirm("Apagar esta modalidade?")) return;
-    await adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    try {
+      await adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" });
+      if (editingId === id) resetForm();
+      setMsg("Apagado.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+    }
   }
 
   return (
@@ -141,12 +153,18 @@ export default function AdminModalidadesPage() {
           }}
           required
         />
-        <Label>Slug</Label>
+        <Label>Slug (endereço)</Label>
         <Input
           value={form.slug}
-          onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
+          onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }))}
+          pattern={SLUG_INPUT_PATTERN}
+          title="Letras minúsculas, números e hífens (ex.: muay-thai)."
+          maxLength={100}
           required
         />
+        <p className="-mt-1 text-xs text-ink/50">
+          Gerado a partir do nome. Só letras minúsculas, números e hífens (ex.: muay-thai).
+        </p>
         <Label>Descrição curta</Label>
         <Input
           value={form.shortDescription}
@@ -168,6 +186,9 @@ export default function AdminModalidadesPage() {
         <Label>Ordem</Label>
         <Input
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={form.order}
           onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
         />

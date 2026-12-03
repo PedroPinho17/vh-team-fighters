@@ -1,3 +1,4 @@
+import { MEDIA_FOLDERS } from "./media-folders";
 import { BadRequestException, Injectable, OnModuleInit } from "@nestjs/common";
 import {
   CreateBucketCommand,
@@ -16,15 +17,7 @@ const ALLOWED_CONTENT_TYPES = new Set([
   "image/webp",
 ]);
 
-const ALLOWED_FOLDERS = new Set([
-  "uploads",
-  "gallery",
-  "people",
-  "posts",
-  "events",
-  "branding",
-  "home",
-]);
+const ALLOWED_FOLDERS = new Set<string>(MEDIA_FOLDERS);
 
 const EXT_BY_TYPE: Record<string, string> = {
   "image/jpeg": "jpg",

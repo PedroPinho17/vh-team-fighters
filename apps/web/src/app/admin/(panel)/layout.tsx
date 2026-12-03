@@ -37,7 +37,9 @@ import {
 } from "@/lib/roles";
 import {
   getPublicModules,
+  MODULES_CHANGED_EVENT,
   PUBLIC_MODULE_DEFAULTS,
+  type ModulesChangedDetail,
   type PublicModules,
 } from "@/lib/modules";
 
@@ -98,6 +100,16 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     getPublicModules()
       .then(setModules)
       .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
+
+    // /admin/modulos announces each saved toggle; apply it to the sidebar immediately.
+    function onModulesChanged(event: Event) {
+      const { key, enabled } = (event as CustomEvent<ModulesChangedDetail>).detail ?? {};
+      if (typeof key === "string" && typeof enabled === "boolean") {
+        setModules((current) => (key in current ? { ...current, [key]: enabled } : current));
+      }
+    }
+    window.addEventListener(MODULES_CHANGED_EVENT, onModulesChanged);
+    return () => window.removeEventListener(MODULES_CHANGED_EVENT, onModulesChanged);
   }, []);
 
   useEffect(() => {

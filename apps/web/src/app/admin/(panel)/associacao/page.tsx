@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
+import { parseNonNegativeInt } from "@vh/shared";
 import { getPublicModules } from "@/lib/modules";
 import {
   ASSOCIATION_CATEGORY_LABEL,
@@ -84,6 +85,11 @@ export default function AdminAssociacaoPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const order = parseNonNegativeInt(form.order);
+    if (!order.ok) {
+      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      return;
+    }
     setBusy(true);
     const payload = {
       title: form.title.trim(),
@@ -92,7 +98,7 @@ export default function AdminAssociacaoPage() {
       eventTimeLabel: form.eventTimeLabel || null,
       description: form.description || null,
       imageUrl: imageUrl || null,
-      order: Number(form.order) || 0,
+      order: order.value,
       published: form.published,
       whatsappReservationEnabled: form.whatsappReservationEnabled,
     };
@@ -121,9 +127,14 @@ export default function AdminAssociacaoPage() {
 
   async function remove(id: string) {
     if (!confirm("Apagar esta publicação?")) return;
-    await adminFetch(`/api/admin/associacao/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    try {
+      await adminFetch(`/api/admin/associacao/${id}`, { method: "DELETE" });
+      if (editingId === id) resetForm();
+      setMsg("Apagado.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+    }
   }
 
   if (enabled === null) {
@@ -219,6 +230,9 @@ export default function AdminAssociacaoPage() {
         <Label>Ordem</Label>
         <Input
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={form.order}
           onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
         />

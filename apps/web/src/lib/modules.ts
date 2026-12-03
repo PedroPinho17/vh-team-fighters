@@ -52,3 +52,13 @@ export function isPathEnabled(path: string, modules: PublicModules): boolean {
   const key = MODULE_PATHS[path];
   return key ? modules[key] : true;
 }
+
+/** Browser event fired by /admin/modulos after a flag is saved (detail: key + enabled). */
+export const MODULES_CHANGED_EVENT = "vh:modules-changed";
+
+export type ModulesChangedDetail = { key: string; enabled: boolean };
+
+export function notifyModulesChanged(detail: ModulesChangedDetail): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<ModulesChangedDetail>(MODULES_CHANGED_EVENT, { detail }));
+}

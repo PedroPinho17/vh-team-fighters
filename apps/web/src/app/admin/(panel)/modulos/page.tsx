@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { notifyModulesChanged } from "@/lib/modules";
 import { isSuperAdmin, normalizeRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -108,6 +109,8 @@ export default function AdminModulosPage() {
         body: JSON.stringify({ enabled }),
       });
       setRows((prev) => prev.map((r) => (r.key === key ? updated : r)));
+      // Let the admin sidebar show / hide the module right away (no reload needed).
+      notifyModulesChanged({ key, enabled: updated.enabled });
       setMsg(enabled ? "Módulo activado." : "Módulo desactivado.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível actualizar o módulo.");

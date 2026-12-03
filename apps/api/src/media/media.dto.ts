@@ -1,4 +1,5 @@
 import { IsIn, IsOptional, IsString } from "class-validator";
+import { MEDIA_FOLDERS } from "./media-folders";
 
 export class PresignDto {
   @IsString()
@@ -9,7 +10,7 @@ export class PresignDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(["uploads", "gallery", "people", "posts", "events", "branding", "home"], {
+  @IsIn([...MEDIA_FOLDERS], {
     message: "folder inválido",
   })
   folder?: string;

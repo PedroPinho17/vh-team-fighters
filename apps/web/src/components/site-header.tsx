@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
+import { isSafeHref } from "@vh/shared";
 import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
 import { DEFAULT_NAV_LINKS, type NavLink } from "@/lib/site-content";
@@ -22,7 +23,12 @@ export function SiteHeader({
   modules = PUBLIC_MODULE_DEFAULTS,
 }: Props) {
   const brand = clubName?.trim() || "VH Team Fighters";
-  const links = (navLinks?.length ? navLinks : DEFAULT_NAV_LINKS).filter((link) =>
+  // Defence in depth: the API already validates nav links, but only ever render
+  // same-site "/paths" or http(s) URLs (never javascript:, data: or "//host").
+  const safeLinks = (navLinks ?? []).filter(
+    (link) => isSafeHref(link.href) && link.label?.trim(),
+  );
+  const links = (safeLinks.length ? safeLinks : DEFAULT_NAV_LINKS).filter((link) =>
     isPathEnabled(link.href, modules),
   );
   const pathname = usePathname();
