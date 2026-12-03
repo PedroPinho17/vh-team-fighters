@@ -45,6 +45,7 @@ vi.mock("crypto", async (importOriginal) => {
 });
 
 import { MediaService } from "./media.service";
+import { isMediaKey } from "./media-folders";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 
 describe("MediaService", () => {
@@ -92,6 +93,17 @@ describe("MediaService", () => {
       /contentType/i,
     );
   });
+
+  it.each(["sponsors", "associacao", "modalities"])(
+    "presigns the Phase 1B folder %j with a key the DTO validators accept",
+    async (folder) => {
+      getSignedUrl.mockResolvedValue("https://signed/upload");
+      const service = new MediaService();
+      const { key } = await service.createPresignedUpload("image/webp", folder);
+      expect(key).toBe(`${folder}/00000000-0000-4000-8000-000000000001.webp`);
+      expect(isMediaKey(key)).toBe(true);
+    },
+  );
 
   it("rejects path-traversal folders", async () => {
     const service = new MediaService();

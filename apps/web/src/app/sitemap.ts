@@ -19,14 +19,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/eventos",
     "/noticias",
     "/galeria",
+    "/associacao",
+    "/patrocinadores",
     "/contactos",
+    "/privacidade",
   ]
     .filter((path) => isPathEnabled(path, modules))
     .map((path) => ({
-    url: `${siteUrl}${path}`,
-    changeFrequency: path === "" ? "weekly" : "weekly",
-    priority: path === "" ? 1 : 0.7,
-  }));
+      url: `${siteUrl}${path}`,
+      changeFrequency: path === "" ? "weekly" : "weekly",
+      priority: path === "" ? 1 : 0.7,
+    }));
 
   const [posts, events] = await Promise.all([
     modules.news

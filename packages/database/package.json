@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@paralleldrive/cuid2": "^2.2.2",
+    "@vh/shared": "workspace:*",
     "better-auth": "^1.7.29",
     "dotenv": "^17.4.2",
     "pg": "^8.16.3",

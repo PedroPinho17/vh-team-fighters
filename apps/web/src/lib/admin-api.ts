@@ -1,4 +1,16 @@
+import { apiErrorMessage } from "@vh/shared";
 import { getApiBase } from "@/lib/api";
+
+/** API error with the HTTP status and the pt-PT message sent by the API. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 export async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${getApiBase()}${path}`, {
@@ -10,7 +22,8 @@ export async function adminFetch<T>(path: string, options: RequestInit = {}): Pr
     },
   });
   if (!res.ok) {
-    throw new Error(await res.text());
+    // Nest sends { message: string | string[] }; show that text, never raw JSON.
+    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text().catch(() => "")));
   }
   return res.json() as Promise<T>;
 }
@@ -29,6 +42,6 @@ export async function uploadImage(file: File, folder = "uploads") {
     headers: { "Content-Type": file.type || "image/jpeg" },
     body: file,
   });
-  if (!put.ok) throw new Error("Upload failed");
+  if (!put.ok) throw new Error("Não foi possível enviar a imagem. Tenta novamente.");
   return { key, publicUrl };
 }

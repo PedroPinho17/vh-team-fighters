@@ -4,9 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Building2,
   CalendarDays,
+  CircleHelp,
   Contact,
   FileText,
+  Handshake,
   Home,
   Images,
   Inbox,
@@ -15,10 +18,13 @@ import {
   LogOut,
   Menu,
   Newspaper,
+  Settings2,
   SlidersHorizontal,
   Users,
   ExternalLink,
   X,
+  Dumbbell,
+  Files,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -29,15 +35,43 @@ import {
   normalizeRole,
   roleLabel,
 } from "@/lib/roles";
+import {
+  getPublicModules,
+  MODULES_CHANGED_EVENT,
+  PUBLIC_MODULE_DEFAULTS,
+  type ModulesChangedDetail,
+  type PublicModules,
+} from "@/lib/modules";
 
-const sections = [
+type Section = {
+  href: string;
+  label: string;
+  icon: typeof Home;
+  exact?: boolean;
+  adminOnly?: boolean;
+  superAdminOnly?: boolean;
+  moduleKey?: keyof PublicModules;
+};
+
+const sections: Section[] = [
   { href: "/admin", label: "Painel", icon: LayoutDashboard, exact: true },
   { href: "/admin/home", label: "Página inicial", icon: Home },
+  { href: "/admin/definicoes", label: "Definições", icon: Settings2 },
+  { href: "/admin/paginas", label: "Páginas", icon: Files },
+  { href: "/admin/modalidades", label: "Modalidades", icon: Dumbbell },
   { href: "/admin/people", label: "Lutadores / Coaches", icon: Users },
   { href: "/admin/schedule", label: "Horários", icon: CalendarDays },
   { href: "/admin/events", label: "Eventos", icon: FileText },
   { href: "/admin/posts", label: "Notícias", icon: Newspaper },
   { href: "/admin/gallery", label: "Galeria", icon: Images },
+  { href: "/admin/faq", label: "FAQ", icon: CircleHelp, moduleKey: "faq" },
+  { href: "/admin/associacao", label: "Associação", icon: Building2, moduleKey: "association" },
+  {
+    href: "/admin/patrocinadores",
+    label: "Patrocinadores",
+    icon: Handshake,
+    moduleKey: "sponsors",
+  },
   { href: "/admin/contact", label: "Contactos", icon: Contact },
   { href: "/admin/enrollments", label: "Inscrições", icon: Inbox, adminOnly: true },
   { href: "/admin/security", label: "Segurança", icon: Lock, adminOnly: true },
@@ -49,6 +83,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
   const user = session?.user as
     | { role?: string; mustChangePassword?: boolean }
     | undefined;
@@ -57,8 +92,25 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const visibleSections = sections.filter((s) => {
     if (s.superAdminOnly) return isSuperAdmin(role);
     if (s.adminOnly) return isAdminOrAbove(role);
+    if (s.moduleKey && !modules[s.moduleKey]) return false;
     return true;
   });
+
+  useEffect(() => {
+    getPublicModules()
+      .then(setModules)
+      .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
+
+    // /admin/modulos announces each saved toggle; apply it to the sidebar immediately.
+    function onModulesChanged(event: Event) {
+      const { key, enabled } = (event as CustomEvent<ModulesChangedDetail>).detail ?? {};
+      if (typeof key === "string" && typeof enabled === "boolean") {
+        setModules((current) => (key in current ? { ...current, [key]: enabled } : current));
+      }
+    }
+    window.addEventListener(MODULES_CHANGED_EVENT, onModulesChanged);
+    return () => window.removeEventListener(MODULES_CHANGED_EVENT, onModulesChanged);
+  }, []);
 
   useEffect(() => {
     if (!isPending && !session) {

@@ -54,6 +54,13 @@ describe("DTO validation", () => {
     ).toHaveLength(0);
   });
 
+  it.each(["sponsors", "associacao", "modalities"])(
+    "PresignDto accepts the Phase 1B upload folder %j",
+    async (folder) => {
+      expect(await errorsOf(PresignDto, { contentType: "image/png", folder })).toHaveLength(0);
+    },
+  );
+
   it("UpsertGalleryDto requires imageKey", async () => {
     expect(await errorsOf(UpsertGalleryDto, {})).not.toHaveLength(0);
     expect(

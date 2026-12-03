@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bebas_Neue, DM_Sans } from "next/font/google";
 import { getBranding } from "@/lib/branding";
+import { getSiteContent } from "@/lib/site-content";
 import "./globals.css";
 
 const display = Bebas_Neue({
@@ -15,28 +16,35 @@ const body = DM_Sans({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { faviconUrl } = await getBranding();
+  const [{ faviconUrl }, content] = await Promise.all([getBranding(), getSiteContent()]);
+  const settings = content.settings;
+  const clubName = settings?.clubName ?? "VH Team Fighters";
+  const description =
+    settings?.defaultSeoDescription ??
+    "Kickboxing team — treinos, eventos e competição em Lobão.";
+  const ogDescription =
+    settings?.footerSlogan ?? "Kickboxing com atitude, disciplina e resultados.";
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   // Always keep local /logo.png as fallback — CMS/S3 favicons can 404 if storage is down.
   const icon = faviconUrl && !faviconUrl.includes(":9010") ? faviconUrl : "/logo.png";
   return {
     metadataBase: new URL(siteUrl),
     title: {
-      default: "VH Team Fighters",
-      template: "%s · VH Team Fighters",
+      default: settings?.defaultSeoTitle ?? clubName,
+      template: `%s · ${clubName}`,
     },
-    description: "Kickboxing team — treinos, eventos e competição em Lobão.",
+    description,
     openGraph: {
       type: "website",
       locale: "pt_PT",
-      siteName: "VH Team Fighters",
-      title: "VH Team Fighters",
-      description: "Kickboxing com atitude, disciplina e resultados.",
+      siteName: clubName,
+      title: clubName,
+      description: ogDescription,
     },
     twitter: {
       card: "summary_large_image",
-      title: "VH Team Fighters",
-      description: "Kickboxing com atitude, disciplina e resultados.",
+      title: clubName,
+      description: ogDescription,
     },
     icons: {
       icon: [
@@ -48,7 +56,6 @@ export async function generateMetadata(): Promise<Metadata> {
     },
   };
 }
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt">

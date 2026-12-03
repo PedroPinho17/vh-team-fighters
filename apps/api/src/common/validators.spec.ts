@@ -50,3 +50,26 @@ describe("isSafeUrl", () => {
     expect(isSafeUrl("https://a.pt/" + "x".repeat(URL_MAX_LENGTH))).toBe(false);
   });
 });
+
+describe("isSafeUrl({ allowMediaKey })", () => {
+  it.each([
+    "sponsors/3f2b8c1e-9d4a-4c7e-8b1f-2a6d5e7c9f01.png",
+    "associacao/abc.webp",
+    "modalities/kick_boxing-1.jpg",
+    "gallery/x.jpeg",
+  ])("accepts presign key %j only when allowMediaKey is set", (key) => {
+    expect(isSafeUrl(key, { allowRelative: true, allowMediaKey: true })).toBe(true);
+    expect(isSafeUrl(key, { allowRelative: true })).toBe(false);
+  });
+
+  it.each([
+    "sponsors/../x.png",
+    "secret/x.png",
+    "sponsors/sub/x.png",
+    "sponsors/x y.png",
+    "Sponsors/x.png",
+    "sponsors/",
+  ])("rejects malformed key %j", (key) => {
+    expect(isSafeUrl(key, { allowRelative: true, allowMediaKey: true })).toBe(false);
+  });
+});

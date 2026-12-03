@@ -1,4 +1,5 @@
 import { ValidateBy, type ValidationOptions } from "class-validator";
+import { isMediaKey } from "../media/media-folders";
 
 /** Max length for any stored URL / path. */
 export const URL_MAX_LENGTH = 2048;
@@ -14,18 +15,25 @@ const UNSAFE_CHARS = /[\s\u0000-\u001f\u007f\\]/;
 export type SafeUrlOptions = {
   /** Also accept same-site paths starting with "/" (never "//"). */
   allowRelative?: boolean;
+  /**
+   * Also accept storage keys returned by /api/admin/media/presign
+   * ("sponsors/<uuid>.png"), rendered by the web via mediaUrl().
+   */
+  allowMediaKey?: boolean;
 };
 
 /**
- * Accept only absolute http(s) URLs with a host, or (optionally) same-site paths.
- * Rejects javascript:, data:, vbscript:, mailto:, protocol-relative "//host",
- * backslashes, whitespace/control characters and anything malformed.
+ * Accept only absolute http(s) URLs with a host, or (optionally) same-site paths
+ * and media storage keys. Rejects javascript:, data:, vbscript:, mailto:,
+ * protocol-relative "//host", backslashes, whitespace/control characters and
+ * anything malformed.
  */
 export function isSafeUrl(value: unknown, options: SafeUrlOptions = {}): boolean {
   if (typeof value !== "string" || value.length === 0 || value.length > URL_MAX_LENGTH) {
     return false;
   }
   if (UNSAFE_CHARS.test(value)) return false;
+  if (options.allowMediaKey && isMediaKey(value)) return true;
 
   if (value.startsWith("/")) {
     if (!options.allowRelative || value.startsWith("//")) return false;
@@ -53,9 +61,11 @@ export function IsSafeUrl(options: SafeUrlOptions = {}, validationOptions?: Vali
       validator: {
         validate: (value: unknown) => isSafeUrl(value, options),
         defaultMessage: () =>
-          options.allowRelative
-            ? "$property tem de ser um URL http(s) ou um caminho do site começado por /."
-            : "$property tem de ser um URL http(s) válido.",
+          options.allowMediaKey
+            ? "$property tem de ser uma imagem carregada no backoffice ou um URL http(s)."
+            : options.allowRelative
+              ? "$property tem de ser um URL http(s) ou um caminho do site começado por /."
+              : "$property tem de ser um URL http(s) válido.",
       },
     },
     validationOptions,

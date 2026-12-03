@@ -19,7 +19,7 @@ export class UpsertSponsorDto {
   name!: string;
 
   /** Uploaded media path or absolute http(s) URL. */
-  @IsSafeUrl({ allowRelative: true })
+  @IsSafeUrl({ allowRelative: true, allowMediaKey: true })
   @MaxLength(URL_MAX_LENGTH)
   logoUrl!: string;
 

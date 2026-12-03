@@ -12,11 +12,11 @@
     "test": "pnpm --filter @vh/api test",
     "typecheck": "pnpm --filter @vh/api typecheck && pnpm --filter web exec tsc --noEmit",
     "env:sync": "node scripts/env-sync.mjs",
-    "db:generate": "pnpm --filter @vh/database generate",
-    "db:migrate": "pnpm env:sync && pnpm --filter @vh/database migrate:dev",
-    "db:deploy": "pnpm env:sync && pnpm --filter @vh/database build && pnpm --filter @vh/database migrate:deploy",
-    "db:seed": "pnpm --filter @vh/database seed",
-    "db:promote-super-admin": "pnpm --filter @vh/database promote-super-admin"
+    "db:generate": "pnpm --filter @vh/shared build && pnpm --filter @vh/database generate",
+    "db:migrate": "pnpm env:sync && pnpm --filter @vh/shared build && pnpm --filter @vh/database migrate:dev",
+    "db:deploy": "pnpm env:sync && pnpm --filter @vh/shared build && pnpm --filter @vh/database build && pnpm --filter @vh/database migrate:deploy",
+    "db:seed": "pnpm --filter @vh/shared build && pnpm --filter @vh/database seed",
+    "db:promote-super-admin": "pnpm --filter @vh/shared build && pnpm --filter @vh/database promote-super-admin"
   },
   "devDependencies": {
     "turbo": "^2.5.4",
