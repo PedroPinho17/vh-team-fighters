@@ -13,6 +13,12 @@ export { ContactSettings } from "./contact-settings.entity";
 export type { OpeningHourEntry } from "./contact-settings.entity";
 export { Enrollment } from "./enrollment.entity";
 export { ModuleFlag } from "./module-flag.entity";
+export { SiteSettings } from "./site-settings.entity";
+export { PageContent } from "./page-content.entity";
+export { Modality } from "./modality.entity";
+export { FaqItem } from "./faq-item.entity";
+export { AssociationPost } from "./association-post.entity";
+export { Sponsor } from "./sponsor.entity";
 
 import { User } from "./user.entity";
 import { Session } from "./session.entity";
@@ -28,6 +34,12 @@ import { GalleryItem } from "./gallery-item.entity";
 import { ContactSettings } from "./contact-settings.entity";
 import { Enrollment } from "./enrollment.entity";
 import { ModuleFlag } from "./module-flag.entity";
+import { SiteSettings } from "./site-settings.entity";
+import { PageContent } from "./page-content.entity";
+import { Modality } from "./modality.entity";
+import { FaqItem } from "./faq-item.entity";
+import { AssociationPost } from "./association-post.entity";
+import { Sponsor } from "./sponsor.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -45,4 +57,10 @@ export const entities = [
   ContactSettings,
   Enrollment,
   ModuleFlag,
+  SiteSettings,
+  PageContent,
+  Modality,
+  FaqItem,
+  AssociationPost,
+  Sponsor,
 ] as const;

@@ -1,0 +1,39 @@
+import { Column, CreateDateColumn, Entity, UpdateDateColumn } from "typeorm";
+import type { NavLink } from "../enums";
+import { BaseIdEntity } from "./base-id";
+
+@Entity({ name: "SiteSettings" })
+export class SiteSettings extends BaseIdEntity {
+  @Column({ type: "text" })
+  clubName!: string;
+
+  @Column({ type: "text", nullable: true })
+  footerSlogan!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  defaultSeoTitle!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  defaultSeoDescription!: string | null;
+
+  @Column({ type: "jsonb", default: () => "'[]'::jsonb" })
+  navigationLinks!: NavLink[];
+
+  @Column({ type: "text", nullable: true })
+  associationHours!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  associationAddress!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  associationInstagram!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  associationWhatsapp!: string | null;
+
+  @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
+  updatedAt!: Date;
+
+  @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
+  createdAt!: Date;
+}

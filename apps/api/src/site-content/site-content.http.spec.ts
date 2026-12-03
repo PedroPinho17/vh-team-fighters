@@ -1,0 +1,134 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { INestApplication } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
+import { getRepositoryToken } from "@nestjs/typeorm";
+import request from "supertest";
+import { FaqItem, Modality, PageContent, SiteSettings, UserRole } from "@vh/database";
+import { AdminGuard } from "../auth/auth.guard";
+import { RolesGuard } from "../auth/roles.guard";
+import { ModulesService } from "../modules/modules.service";
+import { RedisService } from "../redis/redis.service";
+import { BodyValidationPipe } from "../testing/body-validation.pipe";
+import { SiteContentController } from "./site-content.controller";
+import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
+import { SiteContentService } from "./site-content.service";
+
+const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+
+vi.mock("../auth/auth", () => ({ auth: { api: { getSession } } }));
+vi.mock("better-auth/node", () => ({ fromNodeHeaders: (headers: unknown) => headers }));
+
+function asRole(role: string) {
+  getSession.mockResolvedValue({
+    user: { id: `${role}-1`, role, mustChangePassword: false },
+    session: {},
+  });
+}
+
+const settings = { find: vi.fn(), save: vi.fn(), create: vi.fn((x) => x) };
+const pages = { find: vi.fn(), findOneBy: vi.fn(), save: vi.fn(), create: vi.fn((x) => x) };
+const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+
+/** One app per body DTO: Vitest has no decorator metadata (see BodyValidationPipe). */
+async function createApp(dto: typeof UpdatePageContentDto | typeof UpdateSiteSettingsDto) {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [SiteContentController],
+    providers: [
+      Reflector,
+      AdminGuard,
+      RolesGuard,
+      SiteContentService,
+      { provide: getRepositoryToken(SiteSettings), useValue: settings },
+      { provide: getRepositoryToken(PageContent), useValue: pages },
+      { provide: getRepositoryToken(Modality), useValue: { find: vi.fn() } },
+      { provide: getRepositoryToken(FaqItem), useValue: { find: vi.fn() } },
+      { provide: RedisService, useValue: redis },
+      { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(false) } },
+    ],
+  }).compile();
+  const app = moduleRef.createNestApplication();
+  app.useGlobalPipes(new BodyValidationPipe(dto));
+  await app.init();
+  return app;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  redis.del.mockResolvedValue(undefined);
+  pages.findOneBy.mockResolvedValue({ key: "sobre", title: "Sobre" });
+  pages.save.mockImplementation(async (x) => x);
+  settings.find.mockResolvedValue([{ id: "s1", clubName: "VH Team Fighters" }]);
+  settings.save.mockImplementation(async (x) => x);
+});
+
+describe("PUT /api/admin/pages/:key", () => {
+  let app: INestApplication;
+  beforeAll(async () => {
+    app = await createApp(UpdatePageContentDto);
+  });
+  afterAll(async () => app.close());
+
+  it("unknown key → 404 and nothing is written", async () => {
+    asRole(UserRole.EDITOR);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/pages/qualquer-coisa")
+      .send({ title: "x" });
+    expect(res.status).toBe(404);
+    expect(res.body.message).toMatch(/Página desconhecida/);
+    expect(pages.save).not.toHaveBeenCalled();
+  });
+
+  it("known key → 200 for EDITOR", async () => {
+    asRole(UserRole.EDITOR);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/pages/sobre")
+      .send({ title: "Sobre nós" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ key: "sobre", title: "Sobre nós" });
+  });
+
+  it("NONE → 403", async () => {
+    asRole(UserRole.NONE);
+    const res = await request(app.getHttpServer()).put("/api/admin/pages/sobre").send({ title: "x" });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("PUT /api/admin/site-settings", () => {
+  let app: INestApplication;
+  beforeAll(async () => {
+    app = await createApp(UpdateSiteSettingsDto);
+  });
+  afterAll(async () => app.close());
+
+  it.each([
+    ["nav href javascript:", { navigationLinks: [{ href: "javascript:alert(1)", label: "x" }] }],
+    ["nav href protocol-relative", { navigationLinks: [{ href: "//evil.example", label: "x" }] }],
+    ["nav href data:", { navigationLinks: [{ href: "data:text/html,hi", label: "x" }] }],
+    ["Instagram javascript:", { associationInstagram: "javascript:alert(1)" }],
+    ["Instagram relative path", { associationInstagram: "/instagram" }],
+    ["WhatsApp data:", { associationWhatsapp: "data:text/html,hi" }],
+  ])("rejects %s with 400", async (_label, body) => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer()).put("/api/admin/site-settings").send(body);
+    expect(res.status).toBe(400);
+    expect(settings.save).not.toHaveBeenCalled();
+  });
+
+  it("accepts site paths and https links, and clears both public caches", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({
+        navigationLinks: [
+          { href: "/eventos", label: "Eventos" },
+          { href: "https://loja.example.pt", label: "Loja" },
+        ],
+        associationInstagram: "https://www.instagram.com/associacao_vhteamfighters",
+        associationWhatsapp: "https://wa.me/351912345678",
+      });
+    expect(res.status).toBe(200);
+    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+  });
+});

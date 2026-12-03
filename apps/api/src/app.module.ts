@@ -15,6 +15,11 @@ import { ContactModule } from "./contact/contact.module";
 import { EnrollmentsModule } from "./enrollments/enrollments.module";
 import { MediaModule } from "./media/media.module";
 import { ModulesModule } from "./modules/modules.module";
+import { SiteContentModule } from "./site-content/site-content.module";
+import { ModalitiesModule } from "./modalities/modalities.module";
+import { FaqModule } from "./faq/faq.module";
+import { AssociacaoModule } from "./associacao/associacao.module";
+import { SponsorsModule } from "./sponsors/sponsors.module";
 
 @Module({
   imports: [
@@ -38,6 +43,11 @@ import { ModulesModule } from "./modules/modules.module";
     ContactModule,
     EnrollmentsModule,
     MediaModule,
+    SiteContentModule,
+    ModalitiesModule,
+    FaqModule,
+    AssociacaoModule,
+    SponsorsModule,
   ],
 })
 export class AppModule {}

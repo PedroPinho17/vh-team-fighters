@@ -3,6 +3,7 @@ import { entities } from "./entities";
 import { InitialSchema1764750000000 } from "./migrations/1764750000000-InitialSchema";
 import { CredentialAccountIdIsUserId1764800000000 } from "./migrations/1764800000000-CredentialAccountIdIsUserId";
 import { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-RolesAndModuleFlags";
+import { CmsAssociationSponsors1765000000000 } from "./migrations/1765000000000-CmsAssociationSponsors";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -39,6 +40,7 @@ export function createTypeOrmOptions(
       InitialSchema1764750000000,
       CredentialAccountIdIsUserId1764800000000,
       RolesAndModuleFlags1764900000000,
+      CmsAssociationSponsors1765000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

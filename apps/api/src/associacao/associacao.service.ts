@@ -1,0 +1,94 @@
+import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { AssociationPost, SiteSettings } from "@vh/database";
+import { RedisService } from "../redis/redis.service";
+import { stripUndefined } from "../common/strip-undefined";
+import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
+import { PUBLIC_ASSOCIACAO_CACHE_KEY } from "../common/cache-keys";
+import { UpsertAssociationPostDto } from "./associacao.dto";
+
+const CACHE_KEY = PUBLIC_ASSOCIACAO_CACHE_KEY;
+const CACHE_TTL = 120;
+
+@Injectable()
+export class AssociacaoService {
+  private readonly logger = new Logger(AssociacaoService.name);
+
+  constructor(
+    @InjectRepository(AssociationPost)
+    private readonly posts: Repository<AssociationPost>,
+    @InjectRepository(SiteSettings)
+    private readonly settings: Repository<SiteSettings>,
+    @Inject(RedisService) private readonly redis: RedisService,
+  ) {}
+
+  async getPublic() {
+    const cached = await cacheGet<unknown>(this.redis, this.logger, CACHE_KEY);
+    if (cached) return cached;
+
+    const [settingsRows, posts] = await Promise.all([
+      this.settings.find({ order: { createdAt: "ASC" }, take: 1 }),
+      this.posts.find({
+        where: { published: true },
+        order: { order: "ASC", eventDate: "ASC", title: "ASC" },
+      }),
+    ]);
+    const settings = settingsRows[0];
+    const payload = {
+      association: settings
+        ? {
+            hours: settings.associationHours,
+            address: settings.associationAddress,
+            instagram: settings.associationInstagram,
+            whatsapp: settings.associationWhatsapp,
+            clubName: settings.clubName,
+          }
+        : null,
+      posts,
+    };
+    await cacheSet(this.redis, this.logger, CACHE_KEY, payload, CACHE_TTL);
+    return payload;
+  }
+
+  listAdmin() {
+    return this.posts.find({ order: { order: "ASC", createdAt: "DESC" } });
+  }
+
+  async create(dto: UpsertAssociationPostDto) {
+    const saved = await this.posts.save(
+      this.posts.create({
+        ...dto,
+        eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
+      }),
+    );
+    await this.invalidate();
+    return saved;
+  }
+
+  async update(id: string, dto: UpsertAssociationPostDto) {
+    const existing = await this.posts.findOneBy({ id });
+    if (!existing) throw new NotFoundException("Publicação não encontrada");
+    const data = stripUndefined(dto);
+    if (data.eventDate !== undefined) {
+      (data as { eventDate: Date | null }).eventDate = data.eventDate
+        ? new Date(data.eventDate)
+        : null;
+    }
+    const saved = await this.posts.save(Object.assign(existing, data));
+    await this.invalidate();
+    return saved;
+  }
+
+  async remove(id: string) {
+    const existing = await this.posts.findOneBy({ id });
+    if (!existing) throw new NotFoundException("Publicação não encontrada");
+    await this.posts.remove(existing);
+    await this.invalidate();
+    return { ok: true };
+  }
+
+  private async invalidate() {
+    await cacheDel(this.redis, this.logger, CACHE_KEY);
+  }
+}

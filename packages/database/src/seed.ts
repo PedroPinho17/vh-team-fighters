@@ -4,19 +4,26 @@ import "reflect-metadata";
 import { config as loadEnv } from "dotenv";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { createId } from "@paralleldrive/cuid2";
 import { hashPassword } from "better-auth/crypto";
 import { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
 import { AppDataSource } from "./data-source";
 import { Account } from "./entities/account.entity";
+import { AssociationPost } from "./entities/association-post.entity";
 import { ContactSettings } from "./entities/contact-settings.entity";
 import { Event } from "./entities/event.entity";
+import { FaqItem } from "./entities/faq-item.entity";
+import { Modality } from "./entities/modality.entity";
 import { ModuleFlag } from "./entities/module-flag.entity";
+import { PageContent } from "./entities/page-content.entity";
 import { Person } from "./entities/person.entity";
 import { Post } from "./entities/post.entity";
 import { SiteHome } from "./entities/site-home.entity";
+import { SiteSettings } from "./entities/site-settings.entity";
 import { TrainingSlot } from "./entities/training-slot.entity";
 import { User } from "./entities/user.entity";
 import {
+  AssociationPostCategory,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
   PersonRole,
@@ -59,6 +66,11 @@ async function main() {
   const posts = ds.getRepository(Post);
   const contacts = ds.getRepository(ContactSettings);
   const moduleFlags = ds.getRepository(ModuleFlag);
+  const siteSettings = ds.getRepository(SiteSettings);
+  const pageContents = ds.getRepository(PageContent);
+  const modalities = ds.getRepository(Modality);
+  const faqItems = ds.getRepository(FaqItem);
+  const associationPosts = ds.getRepository(AssociationPost);
 
   try {
     const passwordHash = await hashPassword(password);
@@ -228,6 +240,224 @@ async function main() {
           }),
         );
       }
+    }
+
+    if ((await siteSettings.count()) === 0) {
+      await siteSettings.save(
+        siteSettings.create({
+          clubName: "VH Team Fighters",
+          footerSlogan: "Kickboxing com atitude, disciplina e resultados",
+          defaultSeoTitle: "VH Team Fighters",
+          defaultSeoDescription:
+            "Kickboxing com atitude — treinos, lutadores e eventos da VH Team Fighters.",
+          navigationLinks: [
+            { href: "/", label: "Início" },
+            { href: "/lutadores", label: "Lutadores" },
+            { href: "/coaches", label: "Coaches" },
+            { href: "/horarios", label: "Horários" },
+            { href: "/eventos", label: "Eventos" },
+            { href: "/noticias", label: "Notícias" },
+            { href: "/galeria", label: "Galeria" },
+            { href: "/associacao", label: "Associação" },
+            { href: "/patrocinadores", label: "Patrocinadores" },
+            { href: "/contactos", label: "Contactos" },
+          ],
+          associationHours: "Consultar horários das noites temáticas e ementas na página da associação.",
+          associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+          associationInstagram: "https://www.instagram.com/associacao_vhteamfighters",
+          associationWhatsapp: null,
+        }),
+      );
+    }
+
+    // One INSERT … ON CONFLICT DO NOTHING per key: keys added later are seeded on the
+    // next run, and rows that already exist (maybe edited in the backoffice) are never touched.
+    {
+      const defaultPages = [
+        pageContents.create({
+          key: "home.team",
+          title: "A equipa",
+          intro: "Lutadores",
+          bodyMarkdown: "Em breve: conhece os atletas da equipa.",
+          seoTitle: null,
+          seoDescription: null,
+        }),
+        pageContents.create({
+          key: "home.events",
+          title: "Próximos eventos",
+          intro: null,
+          bodyMarkdown: "Sem eventos publicados de momento.",
+          seoTitle: null,
+          seoDescription: null,
+        }),
+        pageContents.create({
+          key: "contactos",
+          title: "Contactos",
+          intro: "Fala connosco ou deixa a tua inscrição para treinar.",
+          bodyMarkdown: null,
+          seoTitle: "Contactos — VH Team Fighters",
+          seoDescription: "Morada, telefone e inscrição na VH Team Fighters.",
+        }),
+        pageContents.create({
+          key: "privacidade",
+          title: "Política de privacidade",
+          intro: "Última atualização: outubro de 2026",
+          bodyMarkdown: [
+            "## 1. Responsável pelo tratamento",
+            "",
+            "VH Team Fighters (Lobão) é responsável pelo tratamento dos dados pessoais recolhidos através deste site, em especial pelo formulário de inscrição / contacto.",
+            "",
+            "## 2. Dados tratados",
+            "",
+            "Nome, email, telefone (opcional) e mensagem (opcional), bem como metadados técnicos necessários à segurança (ex.: endereço IP para limitação de pedidos abusivos).",
+            "",
+            "## 3. Finalidade e base legal",
+            "",
+            "Os dados são tratados para responder ao pedido de inscrição ou contacto, com base no consentimento prestado no formulário (RGPD art. 6.º, n.º 1, alínea a)).",
+            "",
+            "## 4. Conservação",
+            "",
+            "As inscrições são conservadas enquanto forem necessárias para o contacto e gestão interna, tipicamente até 24 meses após o último tratamento, ou até pedido de apagamento. O administrador pode anonimizar / apagar um registo no backoffice (RGPD).",
+            "",
+            "## 5. Direitos",
+            "",
+            "Pode solicitar acesso, retificação, apagamento ou limitação do tratamento contactando o email indicado na página de contactos, ou através do responsável do ginásio.",
+            "",
+            "## 6. Destinatários",
+            "",
+            "Os dados não são vendidos. Podem ser processados por prestadores técnicos (alojamento, email transacional, armazenamento de ficheiros) sob contrato e apenas para operar o site.",
+            "",
+            "## 7. Contacto",
+            "",
+            "Questões sobre privacidade: use os contactos em [/contactos](/contactos).",
+          ].join("\n"),
+          seoTitle: "Política de privacidade — VH Team Fighters",
+          seoDescription:
+            "Informação sobre o tratamento de dados pessoais no site VH Team Fighters.",
+        }),
+        pageContents.create({
+          key: "sobre",
+          title: "Sobre a VH Team Fighters",
+          intro: "Kickboxing com atitude, disciplina e resultados.",
+          bodyMarkdown:
+            "Treina com uma equipa focada em técnica, condição física e mentalidade de combate. Do iniciante ao atleta de competição.",
+          seoTitle: "Sobre — VH Team Fighters",
+          seoDescription: "Conhece a VH Team Fighters.",
+        }),
+        pageContents.create({
+          key: "associacao",
+          title: "Associação VH Team Fighters",
+          intro: "Noites temáticas, ementas e actividades da associação.",
+          bodyMarkdown: null,
+          seoTitle: "Associação — VH Team Fighters",
+          seoDescription: "Eventos e ementas da Associação VH Team Fighters.",
+        }),
+        pageContents.create({
+          key: "patrocinadores",
+          title: "Patrocinadores",
+          intro: "Parceiros que apoiam a VH Team Fighters.",
+          bodyMarkdown: null,
+          seoTitle: "Patrocinadores — VH Team Fighters",
+          seoDescription: "Patrocinadores oficiais da VH Team Fighters.",
+        }),
+      ];
+      for (const page of defaultPages) {
+        await pageContents
+          .createQueryBuilder()
+          .insert()
+          .into(PageContent)
+          .values({ ...page, id: createId() })
+          .orIgnore()
+          .execute();
+      }
+    }
+
+    if ((await modalities.count()) === 0) {
+      await modalities.save([
+        modalities.create({
+          slug: "boxe",
+          name: "Boxe",
+          shortDescription: "Técnica de mãos, ritmo e condicionamento.",
+          description:
+            "Treinos de boxe focados em técnica de mãos, trabalho de saco, shadow boxing e preparação física.",
+          order: 1,
+          published: true,
+        }),
+        modalities.create({
+          slug: "kickboxing",
+          name: "Kickboxing",
+          shortDescription: "Punhos e pernas com atitude de combate.",
+          description:
+            "Kickboxing com ênfase em combinações, defesa, sparring controlado e mentalidade de competitividade.",
+          order: 2,
+          published: true,
+        }),
+      ]);
+    }
+
+    if ((await faqItems.count()) === 0) {
+      await faqItems.save([
+        faqItems.create({
+          question: "Preciso de experiência para começar?",
+          answer:
+            "Não. Temos níveis para iniciantes e atletas de competição. O importante é constância e vontade de evoluir.",
+          category: "Treinos",
+          order: 1,
+          published: true,
+        }),
+        faqItems.create({
+          question: "O que devo trazer no primeiro treino?",
+          answer:
+            "Roupa confortável para treinar, água e, se tiveres, luvas. No ginásio orientamos o restante equipamento.",
+          category: "Treinos",
+          order: 2,
+          published: true,
+        }),
+        faqItems.create({
+          question: "Como faço a inscrição?",
+          answer:
+            "Podes usar o formulário na página de contactos ou falar directamente connosco por telefone / Instagram.",
+          category: "Inscrições",
+          order: 3,
+          published: true,
+        }),
+      ]);
+    }
+
+    if ((await associationPosts.count()) === 0) {
+      await associationPosts.save([
+        associationPosts.create({
+          title: "Noite da Francesinha",
+          category: AssociationPostCategory.NOITE_TEMATICA,
+          eventDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14),
+          eventTimeLabel: "20h",
+          description:
+            "Noite temática com francesinhas. Reserva pelo WhatsApp da associação quando disponível.",
+          whatsappReservationEnabled: true,
+          published: true,
+          order: 1,
+        }),
+        associationPosts.create({
+          title: "Noite das Papas de Sarrabulho",
+          category: AssociationPostCategory.NOITE_TEMATICA,
+          eventDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 28),
+          eventTimeLabel: "20h",
+          description: "Tradicional noite das papas de sarrabulho na associação.",
+          whatsappReservationEnabled: true,
+          published: true,
+          order: 2,
+        }),
+        associationPosts.create({
+          title: "Ementa semanal",
+          category: AssociationPostCategory.EMENTA,
+          eventDate: null,
+          eventTimeLabel: null,
+          description: "Consulta a ementa actualizada nas redes da associação.",
+          whatsappReservationEnabled: false,
+          published: true,
+          order: 3,
+        }),
+      ]);
     }
 
     console.log("Seed complete. Super Admin:", email);

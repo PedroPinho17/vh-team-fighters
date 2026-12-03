@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SiteContentService } from "./site-content.service";
+
+describe("SiteContentService", () => {
+  const settings = {
+    find: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+  };
+  const pages = {
+    find: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+  };
+  const modalities = { find: vi.fn() };
+  const faq = { find: vi.fn() };
+  const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const modules = { isEnabled: vi.fn() };
+  let service: SiteContentService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new SiteContentService(
+      settings as never,
+      pages as never,
+      modalities as never,
+      faq as never,
+      redis as never,
+      modules as never,
+    );
+  });
+
+  it("getPublicBundle falls back to Postgres when Redis fails", async () => {
+    redis.getJson.mockRejectedValue(new Error("down"));
+    settings.find.mockResolvedValue([{ id: "1", clubName: "VH" }]);
+    pages.find.mockResolvedValue([{ key: "sobre", title: "Sobre" }]);
+    modalities.find.mockResolvedValue([]);
+    modules.isEnabled.mockResolvedValue(false);
+    const bundle = await service.getPublicBundle();
+    expect(bundle).toMatchObject({
+      settings: { clubName: "VH" },
+      pages: { sobre: { title: "Sobre" } },
+      faq: [],
+    });
+    expect(faq.find).not.toHaveBeenCalled();
+  });
+
+  it("includes published FAQ when faq module is enabled", async () => {
+    redis.getJson.mockResolvedValue(null);
+    settings.find.mockResolvedValue([]);
+    pages.find.mockResolvedValue([]);
+    modalities.find.mockResolvedValue([]);
+    modules.isEnabled.mockResolvedValue(true);
+    faq.find.mockResolvedValue([{ id: "f1", question: "Q?" }]);
+    const bundle = (await service.getPublicBundle()) as {
+      faq: unknown[];
+      settings: unknown;
+    };
+    expect(bundle.faq).toHaveLength(1);
+    expect(bundle.settings).toBeNull();
+  });
+
+  it("updateSettings preserves omitted fields via stripUndefined", async () => {
+    settings.find.mockResolvedValue([
+      {
+        id: "1",
+        clubName: "VH Team Fighters",
+        footerSlogan: "Kickboxing com atitude",
+        associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+      },
+    ]);
+    settings.save.mockImplementation(async (entity) => entity);
+    const saved = await service.updateSettings({
+      clubName: "VH Team Fighters",
+      footerSlogan: undefined,
+    } as never);
+    expect(saved).toMatchObject({
+      clubName: "VH Team Fighters",
+      footerSlogan: "Kickboxing com atitude",
+      associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+    });
+    // Settings feed both the site bundle and the association page.
+    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+  });
+
+  describe("upsertPage", () => {
+    it("rejects keys outside PAGE_CONTENT_KEYS with 404 and writes nothing", async () => {
+      await expect(service.upsertPage("anything", { title: "x" } as never)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(pages.findOneBy).not.toHaveBeenCalled();
+      expect(pages.save).not.toHaveBeenCalled();
+      expect(redis.del).not.toHaveBeenCalled();
+    });
+
+    it("updates a known key, keeps omitted fields and clears the public bundle", async () => {
+      pages.findOneBy.mockResolvedValue({ key: "sobre", title: "Sobre", intro: "Mantém" });
+      pages.save.mockImplementation(async (x) => x);
+      const saved = await service.upsertPage("sobre", { title: "Sobre nós", intro: undefined } as never);
+      expect(saved).toMatchObject({ key: "sobre", title: "Sobre nós", intro: "Mantém" });
+      expect(redis.del).toHaveBeenCalledWith("public:site-content");
+    });
+
+    it("creates a missing known key", async () => {
+      pages.findOneBy.mockResolvedValue(null);
+      pages.save.mockImplementation(async (x) => x);
+      await service.upsertPage("patrocinadores", { title: "Patrocinadores" } as never);
+      expect(pages.create).toHaveBeenCalledWith(
+        expect.objectContaining({ key: "patrocinadores", title: "Patrocinadores" }),
+      );
+    });
+  });
+
+  it("updateSettings still succeeds when Redis invalidation fails", async () => {
+    settings.find.mockResolvedValue([{ id: "s1", clubName: "VH" }]);
+    settings.save.mockImplementation(async (x) => x);
+    redis.del.mockRejectedValue(new Error("ECONNREFUSED"));
+    await expect(service.updateSettings({ clubName: "VH Team" } as never)).resolves.toMatchObject({
+      clubName: "VH Team",
+    });
+  });
+});
