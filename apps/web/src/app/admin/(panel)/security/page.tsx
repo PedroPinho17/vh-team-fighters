@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 
 type PasskeyItem = {
   id: string;
@@ -21,7 +22,7 @@ export default function AdminSecurityPage() {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const role = (session?.user as { role?: string } | undefined)?.role ?? "NONE";
+  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
 
   async function load() {
     const { data, error: err } = await authClient.passkey.listUserPasskeys();
@@ -45,13 +46,13 @@ export default function AdminSecurityPage() {
   }
 
   useEffect(() => {
-    if (!isPending && session && role !== "ADMIN") {
+    if (!isPending && session && !isAdminOrAbove(role)) {
       router.replace("/admin");
     }
   }, [isPending, session, role, router]);
 
   useEffect(() => {
-    if (session && role === "ADMIN") load().catch((e) => setError(e.message));
+    if (session && isAdminOrAbove(role)) load().catch((e) => setError(e.message));
   }, [session, role]);
 
   if (isPending || !session) {

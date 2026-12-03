@@ -14,6 +14,7 @@ import { GalleryModule } from "./gallery/gallery.module";
 import { ContactModule } from "./contact/contact.module";
 import { EnrollmentsModule } from "./enrollments/enrollments.module";
 import { MediaModule } from "./media/media.module";
+import { ModulesModule } from "./modules/modules.module";
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { MediaModule } from "./media/media.module";
     }),
     DatabaseModule,
     RedisModule,
+    ModulesModule,
     AuthModule,
     HealthModule,
     HomeModule,

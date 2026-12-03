@@ -1,8 +1,10 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AdminGuard, AuthGuard } from "./auth.guard";
+import { RolesGuard } from "./roles.guard";
 import { MediaController } from "../media/media.controller";
 import { MediaService } from "../media/media.service";
 import { EnrollmentsController } from "../enrollments/enrollments.controller";
@@ -21,6 +23,9 @@ import { HomeController } from "../home/home.controller";
 import { HomeService } from "../home/home.service";
 import { ContactController } from "../contact/contact.controller";
 import { ContactService } from "../contact/contact.service";
+import { ModulesController } from "../modules/modules.controller";
+import { ModulesService } from "../modules/modules.service";
+import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
 import { MeController } from "./me.controller";
@@ -77,6 +82,8 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "put", path: "/api/admin/home" },
     { method: "get", path: "/api/admin/contact" },
     { method: "put", path: "/api/admin/contact" },
+    { method: "get", path: "/api/admin/modules" },
+    { method: "patch", path: "/api/admin/modules/events" },
   ];
 
 describe("admin routes HTTP guards", () => {
@@ -97,10 +104,15 @@ describe("admin routes HTTP guards", () => {
         ScheduleController,
         HomeController,
         ContactController,
+        ModulesController,
       ],
       providers: [
+        Reflector,
         AuthGuard,
         AdminGuard,
+        RolesGuard,
+        ModuleFlagGuard,
+        { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(true) } },
         { provide: MediaService, useValue: { createPresignedUpload: stub } },
         { provide: EnrollmentsService, useValue: { listAdmin: stub, create: stub } },
         { provide: PeopleService, useValue: { listAdmin: stub, get: stub, create: stub, update: stub, remove: stub } },

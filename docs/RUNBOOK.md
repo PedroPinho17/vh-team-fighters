@@ -111,19 +111,20 @@ Fuso horário: API, migrações e seed correm com `TZ=UTC` (colunas `timestamp` 
 
 O seed **não** é só aditivo. Em cada execução:
 
-- **repõe a password do admin** (`ADMIN_EMAIL`) para `ADMIN_PASSWORD` e força `mustChangePassword=true`
+- **repõe a password do admin** (`ADMIN_EMAIL`) para `ADMIN_PASSWORD`, promove a `SUPER_ADMIN` e força `mustChangePassword=true`
   (o admin é obrigado a trocar a password no próximo acesso);
 - **sobrescreve as definições de contacto** (morada, telefone, email, redes sociais, horário) com os valores do seed.
 
 Conteúdo (home, pessoas, horários, eventos, posts) só é criado se a tabela estiver vazia.
 Em produção, correr o seed apenas no primeiro arranque ou para recuperar o acesso admin, sabendo que o contacto será reposto.
 
-## Auth
+## Auth e papéis
 
 - Registo público **desactivado** (`disableSignUp`).
 - Contas admin só via seed / processo interno.
-- Papel por omissão: `NONE` (sem backoffice).
-- Após seed, `mustChangePassword=true` — alterar password no primeiro acesso administrativo.
+- Papéis: `SUPER_ADMIN` (sistema + módulos), `ADMIN` (clube + conteúdo), `EDITOR` (conteúdo), `NONE` (sem backoffice).
+- O seed promove `ADMIN_EMAIL` a `SUPER_ADMIN` com `mustChangePassword=true`.
+- Feature flags: tabela `ModuleFlag` + `/admin/modulos` (só Super Admin). Defaults: `enrollments` / `events` / `news` / `gallery` activos; restantes futuros desactivados.
 - A nova password não pode ser igual à actual; após a troca, iniciar sessão de novo.
 
 ## Proxy e porta 3001
@@ -146,14 +147,27 @@ Teste real (após configurar Resend ou Brevo no `.env`):
 
 ## Backups
 
-### Postgres
+### Postgres (script)
 
 ```bash
-# Dump (substituir URL; sem ?schema=… para pg_dump)
-pg_dump "$PG_URL" -Fc --no-owner --no-acl -f "backups/vh-$(date +%Y%m%d).dump"
+# Dump comprimido local (usa DATABASE_URL; remove ?schema= automaticamente)
+DATABASE_URL='postgresql://vh:vhsecret@127.0.0.1:5435/vh_team' bash scripts/backup-db.sh
+
+# Opcional: enviar para R2/Garage (AWS CLI + endpoint S3-compatível)
+BACKUP_UPLOAD=1 \
+  S3_ENDPOINT="$S3_ENDPOINT" S3_BUCKET="$S3_BUCKET" \
+  S3_ACCESS_KEY="$S3_ACCESS_KEY" S3_SECRET_KEY="$S3_SECRET_KEY" \
+  S3_REGION="${S3_REGION:-auto}" \
+  bash scripts/backup-db.sh
 ```
 
-Restauro: `pg_restore -d "$PG_URL" --clean --if-exists --no-owner --no-acl ficheiro.dump`
+Alternativa manual:
+
+```bash
+pg_dump "$DATABASE_URL" -Fc --no-owner --no-acl -f "backups/vh-$(date +%Y%m%d).dump"
+```
+
+Restauro: `pg_restore -d "$DATABASE_URL" --clean --if-exists --no-owner --no-acl ficheiro.dump`
 
 ### Bucket S3
 

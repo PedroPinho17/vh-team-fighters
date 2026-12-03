@@ -11,41 +11,51 @@ import {
 import { PostsService } from "./posts.service";
 import { UpsertPostDto } from "./posts.dto";
 import { AdminGuard } from "../auth/auth.guard";
+import { RequireModule } from "../modules/module.decorator";
+import { ModuleFlagGuard } from "../modules/module-flag.guard";
 
 @Controller()
 export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
   @Get("api/public/posts")
+  @UseGuards(ModuleFlagGuard)
+  @RequireModule("news")
   listPublic() {
     return this.postsService.listPublic();
   }
 
   @Get("api/public/posts/:slug")
+  @UseGuards(ModuleFlagGuard)
+  @RequireModule("news")
   getBySlug(@Param("slug") slug: string) {
     return this.postsService.getBySlug(slug);
   }
 
   @Get("api/admin/posts")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("news")
   listAdmin() {
     return this.postsService.listAdmin();
   }
 
   @Post("api/admin/posts")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("news")
   create(@Body() dto: UpsertPostDto) {
     return this.postsService.create(dto);
   }
 
   @Put("api/admin/posts/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("news")
   update(@Param("id") id: string, @Body() dto: UpsertPostDto) {
     return this.postsService.update(id, dto);
   }
 
   @Delete("api/admin/posts/:id")
-  @UseGuards(AdminGuard)
+  @UseGuards(AdminGuard, ModuleFlagGuard)
+  @RequireModule("news")
   remove(@Param("id") id: string) {
     return this.postsService.remove(id);
   }

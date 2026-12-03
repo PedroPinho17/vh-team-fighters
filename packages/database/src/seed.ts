@@ -10,12 +10,19 @@ import { AppDataSource } from "./data-source";
 import { Account } from "./entities/account.entity";
 import { ContactSettings } from "./entities/contact-settings.entity";
 import { Event } from "./entities/event.entity";
+import { ModuleFlag } from "./entities/module-flag.entity";
 import { Person } from "./entities/person.entity";
 import { Post } from "./entities/post.entity";
 import { SiteHome } from "./entities/site-home.entity";
 import { TrainingSlot } from "./entities/training-slot.entity";
 import { User } from "./entities/user.entity";
-import { PersonRole, UserRole, WeekDay } from "./enums";
+import {
+  MODULE_FLAG_DEFAULTS,
+  MODULE_FLAG_KEYS,
+  PersonRole,
+  UserRole,
+  WeekDay,
+} from "./enums";
 
 for (const path of [
   resolve(process.cwd(), "../../.env"),
@@ -51,6 +58,7 @@ async function main() {
   const events = ds.getRepository(Event);
   const posts = ds.getRepository(Post);
   const contacts = ds.getRepository(ContactSettings);
+  const moduleFlags = ds.getRepository(ModuleFlag);
 
   try {
     const passwordHash = await hashPassword(password);
@@ -62,14 +70,14 @@ async function main() {
           email,
           name,
           emailVerified: true,
-          role: UserRole.ADMIN,
+          role: UserRole.SUPER_ADMIN,
           mustChangePassword: true,
         }),
       );
       await accounts.save(accounts.create(credentialAccountFields(admin.id, passwordHash)));
     } else {
       admin.name = name;
-      admin.role = UserRole.ADMIN;
+      admin.role = UserRole.SUPER_ADMIN;
       admin.mustChangePassword = true;
       await users.save(admin);
 
@@ -209,9 +217,22 @@ async function main() {
       await contacts.save(contact[0]);
     }
 
-    console.log("Seed complete. Admin:", email);
+    for (const key of MODULE_FLAG_KEYS) {
+      const existing = await moduleFlags.findOneBy({ key });
+      if (!existing) {
+        await moduleFlags.save(
+          moduleFlags.create({
+            key,
+            enabled: MODULE_FLAG_DEFAULTS[key],
+            updatedBy: admin.id,
+          }),
+        );
+      }
+    }
+
+    console.log("Seed complete. Super Admin:", email);
     console.log(
-      "Password: valor de ADMIN_PASSWORD no .env (não commitada). mustChangePassword=true",
+      "Password: valor de ADMIN_PASSWORD no .env (não commitada). mustChangePassword=true role=SUPER_ADMIN",
     );
   } finally {
     await ds.destroy();

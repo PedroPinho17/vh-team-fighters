@@ -2,6 +2,7 @@ import type { DataSourceOptions } from "typeorm";
 import { entities } from "./entities";
 import { InitialSchema1764750000000 } from "./migrations/1764750000000-InitialSchema";
 import { CredentialAccountIdIsUserId1764800000000 } from "./migrations/1764800000000-CredentialAccountIdIsUserId";
+import { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-RolesAndModuleFlags";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -34,7 +35,11 @@ export function createTypeOrmOptions(
     type: "postgres",
     url: resolveDatabaseUrl(),
     entities: [...entities],
-    migrations: [InitialSchema1764750000000, CredentialAccountIdIsUserId1764800000000],
+    migrations: [
+      InitialSchema1764750000000,
+      CredentialAccountIdIsUserId1764800000000,
+      RolesAndModuleFlags1764900000000,
+    ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),
     extra: { max: poolSizeFromEnv("DATABASE_POOL_MAX", 10) },

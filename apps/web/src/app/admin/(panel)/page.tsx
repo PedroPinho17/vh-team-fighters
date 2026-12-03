@@ -11,8 +11,10 @@ import {
   Users,
   Home,
   Inbox,
+  SlidersHorizontal,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { isAdminOrAbove, isSuperAdmin, normalizeRole } from "@/lib/roles";
 
 const cards = [
   { href: "/admin/home", label: "Página inicial", desc: "Hero, logo e favicon", icon: Home },
@@ -22,14 +24,25 @@ const cards = [
   { href: "/admin/posts", label: "Notícias", desc: "Publicações", icon: Newspaper },
   { href: "/admin/gallery", label: "Galeria", desc: "Fotos", icon: Images },
   { href: "/admin/contact", label: "Contactos", desc: "Morada e redes", icon: Contact },
-  { href: "/admin/enrollments", label: "Inscrições", desc: "Pedidos recebidos", icon: Inbox },
-  { href: "/admin/security", label: "Segurança", desc: "Passkeys / WebAuthn", icon: Lock },
+  { href: "/admin/enrollments", label: "Inscrições", desc: "Pedidos recebidos", icon: Inbox, adminOnly: true },
+  { href: "/admin/security", label: "Segurança", desc: "Passkeys / WebAuthn", icon: Lock, adminOnly: true },
+  {
+    href: "/admin/modulos",
+    label: "Módulos",
+    desc: "Feature flags do sistema",
+    icon: SlidersHorizontal,
+    superAdminOnly: true,
+  },
 ];
 
 export default function AdminDashboardPage() {
   const { data: session } = authClient.useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role ?? "EDITOR";
-  const visible = cards.filter((c) => c.href !== "/admin/security" || role === "ADMIN");
+  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
+  const visible = cards.filter((c) => {
+    if (c.superAdminOnly) return isSuperAdmin(role);
+    if (c.adminOnly) return isAdminOrAbove(role);
+    return true;
+  });
 
   return (
     <div className="mx-auto max-w-5xl">

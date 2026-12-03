@@ -118,4 +118,13 @@ describe("AdminGuard", () => {
     await expect(guard.canActivate(fakeContext(req))).resolves.toBe(true);
     expect(req.user).toEqual(user);
   });
+
+  it("allows SUPER_ADMIN without mustChangePassword", async () => {
+    const user = { id: "u1", role: "SUPER_ADMIN", mustChangePassword: false };
+    getSession.mockResolvedValue({ user, session: {} });
+    const req: Record<string, unknown> = { headers: {} };
+    await expect(guard.canActivate(fakeContext(req))).resolves.toBe(true);
+    expect(req.user).toEqual(user);
+  });
 });
+
