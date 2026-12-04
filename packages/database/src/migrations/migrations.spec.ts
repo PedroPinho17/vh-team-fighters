@@ -9,6 +9,7 @@ import { TrainingSlotModalityCanonical1765900000000 } from "./1765900000000-Trai
 import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePosition";
 import { UserActive1766100000000 } from "./1766100000000-UserActive";
 import { NavItem1766200000000 } from "./1766200000000-NavItem";
+import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualLabels";
 import { DEFAULT_NAV_SEED } from "../nav-seed";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
@@ -493,5 +494,76 @@ describe("NavItem1766200000000", () => {
     expect(joined).toContain('DROP INDEX IF EXISTS "NavItem_key_key"');
     expect(joined).toContain('DROP TABLE IF EXISTS "NavItem"');
     expect(find(sql, "DROP INDEX")).toBeLessThan(find(sql, "DROP TABLE"));
+  });
+});
+
+describe("NavItemManualLabels1766300000000", () => {
+  const migration = new NavItemManualLabels1766300000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("NavItemManualLabels1766300000000");
+  });
+
+  it("up inserts manual en/es/fr label rows for seeded nav keys with ON CONFLICT DO NOTHING", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(42);
+    expect(sql.every((s) => s.startsWith('INSERT INTO "ContentTranslation"'))).toBe(true);
+    expect(sql.every((s) => s.includes(`'nav_item'`))).toBe(true);
+    expect(sql.every((s) => s.includes(`'label'`))).toBe(true);
+    expect(sql.every((s) => s.includes(`'manual'`))).toBe(true);
+    expect(sql.every((s) => s.includes(`ON CONFLICT ("entityType", "entityId", "field", "locale") DO NOTHING`))).toBe(
+      true,
+    );
+  });
+
+  it("up uses deterministic ids and locale-specific labels from the navigation copy", async () => {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const queryRunner = {
+      query: async (sql: string, params?: unknown[]) => {
+        calls.push({ sql: sql.replace(/\s+/g, " ").trim(), params });
+        return [];
+      },
+    } as unknown as QueryRunner;
+    await migration.up(queryRunner);
+    const rows = calls.map((c) => c.params as [string, "en" | "es" | "fr", string, string]);
+
+    expect(rows).toContainEqual(["nav_item_label_home_en", "en", "Home", "home"]);
+    expect(rows).toContainEqual(["nav_item_label_news_group_en", "en", "Newsroom", "news_group"]);
+    expect(rows).toContainEqual(["nav_item_label_modalities_en", "en", "Classes", "modalities"]);
+    expect(rows).toContainEqual(["nav_item_label_club_fr", "fr", "Le Club", "club"]);
+    expect(rows).toContainEqual(["nav_item_label_events_fr", "fr", "Événements", "events"]);
+    expect(rows).toContainEqual(["nav_item_label_association_es", "es", "Asociación", "association"]);
+    expect(new Set(rows.map((r) => `${r[3]}:${r[1]}`)).size).toBe(42);
+  });
+
+  it("down removes only the manual seeded en/es/fr nav_item labels", async () => {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const queryRunner = {
+      query: async (sql: string, params?: unknown[]) => {
+        calls.push({ sql: sql.replace(/\s+/g, " ").trim(), params });
+        return [];
+      },
+    } as unknown as QueryRunner;
+    await migration.down(queryRunner);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sql).toContain('DELETE FROM "ContentTranslation" ct USING "NavItem" ni');
+    expect(calls[0].sql).toContain(`ct."source" = 'manual'`);
+    expect(calls[0].sql).toContain(`ct."locale" IN ('en', 'es', 'fr')`);
+    expect(calls[0].params?.[0]).toEqual([
+      "home",
+      "club",
+      "history",
+      "coaches",
+      "fighters",
+      "sponsors",
+      "modalities",
+      "schedule",
+      "news_group",
+      "news",
+      "events",
+      "gallery",
+      "association",
+      "contact",
+    ]);
   });
 });

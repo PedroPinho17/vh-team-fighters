@@ -16,6 +16,7 @@ import { TrainingSlotModalityCanonical1765900000000 } from "./migrations/1765900
 import { HeroImagePosition1766000000000 } from "./migrations/1766000000000-HeroImagePosition";
 import { UserActive1766100000000 } from "./migrations/1766100000000-UserActive";
 import { NavItem1766200000000 } from "./migrations/1766200000000-NavItem";
+import { NavItemManualLabels1766300000000 } from "./migrations/1766300000000-NavItemManualLabels";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -65,6 +66,7 @@ export function createTypeOrmOptions(
       HeroImagePosition1766000000000,
       UserActive1766100000000,
       NavItem1766200000000,
+      NavItemManualLabels1766300000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),
