@@ -13,3 +13,4 @@ export { MembersPaymentsCharges1765100000000 } from "./migrations/1765100000000-
 export { MemberModalitiesAndFicha1765200000000 } from "./migrations/1765200000000-MemberModalitiesAndFicha";
 export { TranslationCache1765300000000 } from "./migrations/1765300000000-TranslationCache";
 export { ClubHistory1765400000000 } from "./migrations/1765400000000-ClubHistory";
+export { HomeSections1765500000000 } from "./migrations/1765500000000-HomeSections";

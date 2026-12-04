@@ -41,7 +41,7 @@ export function SponsorStrip({
               <img
                 src={logo}
                 alt={s.name}
-                className="h-12 w-auto max-w-[140px] object-contain opacity-90 transition hover:opacity-100"
+                className="h-12 w-auto max-w-[140px] object-contain opacity-80 grayscale transition hover:opacity-100 hover:grayscale-0"
               />
             ) : (
               <span className={`text-sm font-semibold ${dark ? "text-cream/70" : "text-cream/85"}`}>

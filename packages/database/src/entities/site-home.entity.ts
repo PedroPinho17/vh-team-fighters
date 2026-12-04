@@ -33,6 +33,30 @@ export class SiteHome extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   faviconKey!: string | null;
 
+  /** Short “O clube” blurb under the hero (falls back to bodyText). */
+  @Column({ type: "text", nullable: true })
+  clubIntro!: string | null;
+
+  /** Label for the quick-info strip CTA (e.g. aula experimental). */
+  @Column({ type: "text", nullable: true })
+  quickInfoCtaLabel!: string | null;
+
+  /** Ordered homepage section keys (hero is always first and not listed). */
+  @Column({
+    type: "jsonb",
+    default: () =>
+      `'["club","modalities","schedule","people","plans","newsEvents","sponsors","faq","contact"]'::jsonb`,
+  })
+  sectionOrder!: string[];
+
+  /** Per-section visibility toggles (module flags still apply on top). */
+  @Column({
+    type: "jsonb",
+    default: () =>
+      `'{"club":true,"modalities":true,"schedule":true,"people":true,"plans":true,"newsEvents":true,"sponsors":true,"faq":true,"contact":true}'::jsonb`,
+  })
+  sectionVisibility!: Record<string, boolean>;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 

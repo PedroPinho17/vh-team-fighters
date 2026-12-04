@@ -12,6 +12,8 @@ export const HOME_TEXT_FIELDS = [
   "bodyText",
   "ctaPrimaryLabel",
   "ctaSecondaryLabel",
+  "clubIntro",
+  "quickInfoCtaLabel",
 ] as const;
 
 export const SITE_TEXT_FIELDS = [

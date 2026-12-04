@@ -1,4 +1,4 @@
-import { IsOptional, IsString, ValidateIf } from "class-validator";
+import { IsArray, IsObject, IsOptional, IsString, ValidateIf } from "class-validator";
 
 export class UpdateHomeDto {
   @IsString()
@@ -40,4 +40,23 @@ export class UpdateHomeDto {
   @ValidateIf((_, v) => v != null)
   @IsString()
   faviconKey?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  clubIntro?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  quickInfoCtaLabel?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  sectionOrder?: string[];
+
+  @IsOptional()
+  @IsObject()
+  sectionVisibility?: Record<string, boolean>;
 }

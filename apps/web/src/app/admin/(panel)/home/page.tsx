@@ -13,6 +13,13 @@ import { saveButtonState } from "@/lib/admin-feedback";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import {
+  HOME_SECTION_LABELS_PT,
+  moveHomeSection,
+  normalizeHomeSectionOrder,
+  normalizeHomeSectionVisibility,
+  type HomeSectionKey,
+} from "@/lib/home-sections";
 
 type Home = {
   heroTitle: string;
@@ -25,6 +32,10 @@ type Home = {
   heroImageKey?: string | null;
   logoKey?: string | null;
   faviconKey?: string | null;
+  clubIntro?: string | null;
+  quickInfoCtaLabel?: string | null;
+  sectionOrder?: string[] | null;
+  sectionVisibility?: Record<string, boolean> | null;
   updatedAt?: string | null;
 };
 
@@ -36,6 +47,8 @@ type FormFields = {
   ctaPrimaryHref: string;
   ctaSecondaryLabel: string;
   ctaSecondaryHref: string;
+  clubIntro: string;
+  quickInfoCtaLabel: string;
 };
 
 function fieldsFromHome(data: Home): FormFields {
@@ -47,6 +60,8 @@ function fieldsFromHome(data: Home): FormFields {
     ctaPrimaryHref: data.ctaPrimaryHref ?? "",
     ctaSecondaryLabel: data.ctaSecondaryLabel ?? "",
     ctaSecondaryHref: data.ctaSecondaryHref ?? "",
+    clubIntro: data.clubIntro ?? data.bodyText ?? "",
+    quickInfoCtaLabel: data.quickInfoCtaLabel ?? "",
   };
 }
 
@@ -58,7 +73,18 @@ export default function AdminHomeContentPage() {
   const [logoKey, setLogoKey] = useState<string | null>(null);
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
-  const { dirty, markClean } = useDirtyState({ fields, logoKey, faviconKey, heroImageKey });
+  const [sectionOrder, setSectionOrder] = useState<HomeSectionKey[]>([]);
+  const [sectionVisibility, setSectionVisibility] = useState<Record<HomeSectionKey, boolean>>(
+    normalizeHomeSectionVisibility(null),
+  );
+  const { dirty, markClean } = useDirtyState({
+    fields,
+    logoKey,
+    faviconKey,
+    heroImageKey,
+    sectionOrder,
+    sectionVisibility,
+  });
 
   const applyHome = useCallback(
     (data: Home) => {
@@ -67,12 +93,16 @@ export default function AdminHomeContentPage() {
         logoKey: data.logoKey ?? null,
         faviconKey: data.faviconKey ?? null,
         heroImageKey: data.heroImageKey ?? null,
+        sectionOrder: normalizeHomeSectionOrder(data.sectionOrder),
+        sectionVisibility: normalizeHomeSectionVisibility(data.sectionVisibility),
       };
       setHome(data);
       setFields(next.fields);
       setLogoKey(next.logoKey);
       setFaviconKey(next.faviconKey);
       setHeroImageKey(next.heroImageKey);
+      setSectionOrder(next.sectionOrder);
+      setSectionVisibility(next.sectionVisibility);
       markClean(next);
     },
     [markClean],
@@ -99,6 +129,10 @@ export default function AdminHomeContentPage() {
       ctaPrimaryHref: fields.ctaPrimaryHref,
       ctaSecondaryLabel: fields.ctaSecondaryLabel || null,
       ctaSecondaryHref: fields.ctaSecondaryHref || null,
+      clubIntro: fields.clubIntro || null,
+      quickInfoCtaLabel: fields.quickInfoCtaLabel || null,
+      sectionOrder,
+      sectionVisibility,
       heroImageKey,
       logoKey,
       faviconKey,
@@ -183,7 +217,7 @@ export default function AdminHomeContentPage() {
             </div>
           ))}
           <div className="space-y-2">
-            <Label htmlFor="bodyText">Texto</Label>
+            <Label htmlFor="bodyText">Texto (legado / fallback)</Label>
             <Textarea
               id="bodyText"
               name="bodyText"
@@ -200,6 +234,84 @@ export default function AdminHomeContentPage() {
             optional
             hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
           />
+        </section>
+
+        <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
+          <div>
+            <h2 className="font-display text-3xl tracking-wide">Faixa rápida e O clube</h2>
+            <p className="mt-1 text-sm text-muted">
+              CTA da faixa sob o hero e texto curto da secção «O clube».
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="quickInfoCtaLabel">CTA faixa rápida (label)</Label>
+            <Input
+              id="quickInfoCtaLabel"
+              name="quickInfoCtaLabel"
+              value={fields.quickInfoCtaLabel}
+              onChange={(e) => patchField("quickInfoCtaLabel", e.target.value)}
+              placeholder="Aula experimental grátis"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="clubIntro">Introdução «O clube»</Label>
+            <Textarea
+              id="clubIntro"
+              name="clubIntro"
+              value={fields.clubIntro}
+              onChange={(e) => patchField("clubIntro", e.target.value)}
+              rows={4}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
+          <div>
+            <h2 className="font-display text-3xl tracking-wide">Secções da página</h2>
+            <p className="mt-1 text-sm text-muted">
+              Liga/desliga e reordena (setas). O hero fica sempre no topo. Secções sem conteúdo
+              continuam ocultas no site público.
+            </p>
+          </div>
+          <ul className="divide-y divide-line border border-line">
+            {sectionOrder.map((key, index) => (
+              <li key={key} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <label className="flex flex-1 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sectionVisibility[key]}
+                    onChange={(e) =>
+                      setSectionVisibility((prev) => ({ ...prev, [key]: e.target.checked }))
+                    }
+                    className="size-4 accent-[var(--accent)]"
+                  />
+                  <span>{HOME_SECTION_LABELS_PT[key]}</span>
+                </label>
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={index === 0}
+                    onClick={() => setSectionOrder((prev) => moveHomeSection(prev, key, -1))}
+                    aria-label={`Subir ${HOME_SECTION_LABELS_PT[key]}`}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={index === sectionOrder.length - 1}
+                    onClick={() => setSectionOrder((prev) => moveHomeSection(prev, key, 1))}
+                    aria-label={`Descer ${HOME_SECTION_LABELS_PT[key]}`}
+                  >
+                    ↓
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <Button type="submit" disabled={button.disabled}>
