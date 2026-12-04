@@ -20,6 +20,11 @@ export class Payment extends BaseIdEntity {
   @Column({ type: "text" })
   chargeId!: string;
 
+  /**
+   * TypeORM maps the charge by id only. The database also enforces
+   * Payment(chargeId, memberId) → Charge(id, memberId) via Payment_charge_member_fkey
+   * (see PaymentChargeMemberFk1765800000000) so memberId cannot drift from the charge.
+   */
   @ManyToOne(() => Charge, { onDelete: "CASCADE" })
   @JoinColumn({ name: "chargeId" })
   charge?: Charge;

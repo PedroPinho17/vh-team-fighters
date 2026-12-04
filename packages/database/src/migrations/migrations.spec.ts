@@ -4,6 +4,7 @@ import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
 import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
 import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-ContentTranslationUpdatedByFk";
+import { PaymentChargeMemberFk1765800000000 } from "./1765800000000-PaymentChargeMemberFk";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -227,5 +228,55 @@ describe("ContentTranslationUpdatedByFk1765700000000", () => {
     expect(sql).toEqual([
       'ALTER TABLE "ContentTranslation" DROP CONSTRAINT IF EXISTS "ContentTranslation_updatedBy_fkey"',
     ]);
+  });
+});
+
+describe("PaymentChargeMemberFk1765800000000", () => {
+  const migration = new PaymentChargeMemberFk1765800000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PaymentChargeMemberFk1765800000000");
+  });
+
+  it("up pre-checks mismatches, then adds Charge UNIQUE (id, memberId) and composite FK", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(find(sql, 'FROM "Payment" p')).toBeGreaterThanOrEqual(0);
+    expect(find(sql, 'FROM "Payment" p')).toBeLessThan(find(sql, "Charge_id_memberId_key"));
+    expect(joined).toContain('ADD CONSTRAINT "Charge_id_memberId_key" UNIQUE ("id", "memberId")');
+    expect(joined).toContain('DROP CONSTRAINT IF EXISTS "Payment_chargeId_fkey"');
+    expect(joined).toContain('ADD CONSTRAINT "Payment_charge_member_fkey"');
+    expect(joined).toContain('FOREIGN KEY ("chargeId", "memberId") REFERENCES "Charge"("id", "memberId")');
+    expect(joined).toContain("ON DELETE CASCADE");
+  });
+
+  it("up throws a clear error listing payment ids when mismatches exist", async () => {
+    const queryRunner = {
+      query: async (sql: string) => {
+        if (sql.includes('FROM "Payment" p')) {
+          return [
+            {
+              paymentId: "pay-bad",
+              chargeId: "c1",
+              paymentMemberId: "m-wrong",
+              chargeMemberId: "m1",
+            },
+          ];
+        }
+        return [];
+      },
+    } as unknown as QueryRunner;
+    await expect(migration.up(queryRunner)).rejects.toThrow(/pay-bad/);
+    await expect(migration.up(queryRunner)).rejects.toThrow(/Cannot add Payment_charge_member_fkey/);
+  });
+
+  it("down restores Payment_chargeId_fkey then drops Charge_id_memberId_key", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(find(sql, "Payment_charge_member_fkey")).toBeLessThan(find(sql, "Payment_chargeId_fkey"));
+    expect(find(sql, "Payment_chargeId_fkey")).toBeLessThan(find(sql, "Charge_id_memberId_key"));
+    expect(joined).toContain('DROP CONSTRAINT IF EXISTS "Payment_charge_member_fkey"');
+    expect(joined).toContain('ADD CONSTRAINT "Payment_chargeId_fkey"');
+    expect(joined).toContain('DROP CONSTRAINT IF EXISTS "Charge_id_memberId_key"');
   });
 });

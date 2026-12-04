@@ -38,6 +38,16 @@ export class RecordPaymentDto {
   @IsEnum(PaymentMethod)
   method!: PaymentMethod;
 
+  /**
+   * Optional. If sent, must equal the charge's memberId; the service always
+   * persists Charge.memberId and never trusts a divergent client value.
+   */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(64)
+  memberId?: string | null;
+
   /** Defaults to the remaining amount of the charge. */
   @IsOptional()
   @IsInt()

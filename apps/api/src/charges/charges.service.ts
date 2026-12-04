@@ -451,10 +451,20 @@ export class ChargesService {
         );
       }
 
+      // Always derive memberId from the locked charge. A client-supplied value is only
+      // accepted when it matches; never persist a divergent memberId (P2 integrity).
+      const memberId = locked.memberId;
+      const clientMemberId = dto.memberId?.trim();
+      if (clientMemberId && clientMemberId !== memberId) {
+        throw new BadRequestException(
+          `memberId do pagamento (${clientMemberId}) não corresponde ao da cobrança (${memberId}).`,
+        );
+      }
+
       const saved = await paymentRepo.save(
         paymentRepo.create({
           chargeId: locked.id,
-          memberId: locked.memberId,
+          memberId,
           amountCents: amount,
           method: dto.method,
           paidAt,

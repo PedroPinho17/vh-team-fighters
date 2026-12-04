@@ -248,6 +248,36 @@ describe("ChargesService", () => {
       );
     });
 
+    it("always persists Charge.memberId even when the client omits memberId", async () => {
+      lock(makeCharge({ memberId: "m-charge" }), 0);
+      await service.recordPayment("c1", { method: PaymentMethod.CASH, amountCents: 500 });
+      expect(txPayments.save).toHaveBeenCalledWith(
+        expect.objectContaining({ memberId: "m-charge", chargeId: "c1" }),
+      );
+    });
+
+    it("accepts a matching client memberId and still stores the charge's memberId", async () => {
+      lock(makeCharge({ memberId: "m1" }), 0);
+      await service.recordPayment("c1", {
+        method: PaymentMethod.TRANSFER,
+        amountCents: 500,
+        memberId: "m1",
+      });
+      expect(txPayments.save).toHaveBeenCalledWith(expect.objectContaining({ memberId: "m1" }));
+    });
+
+    it("rejects a client memberId that differs from the charge with 400", async () => {
+      lock(makeCharge({ memberId: "m1" }), 0);
+      await expect(
+        service.recordPayment("c1", {
+          method: PaymentMethod.CASH,
+          amountCents: 500,
+          memberId: "m-other",
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(txPayments.save).not.toHaveBeenCalled();
+    });
+
     it("an audit failure fails the payment (same transaction) and queues no receipt", async () => {
       lock(makeCharge(), 0);
       audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
