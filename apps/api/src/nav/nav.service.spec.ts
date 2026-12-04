@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { QueryFailedError } from "typeorm";
 import { PUBLIC_NAV_CACHE_KEY } from "../common/cache-keys";
@@ -81,7 +81,10 @@ function makeStore(initial: Row[]) {
       return item;
     }),
   };
-  const manager = { getRepository: vi.fn(() => repo) };
+  const manager = {
+    getRepository: vi.fn(() => repo),
+    query: vi.fn(async () => []),
+  };
   const dataSource = {
     transaction: vi.fn(async (work: (m: typeof manager) => Promise<unknown>) => {
       const snapshot = rows.map((r) => ({ ...r }));
@@ -94,7 +97,6 @@ function makeStore(initial: Row[]) {
     }),
   };
   manager.getRepository.mockImplementation(() => repo);
-  (manager as { query: ReturnType<typeof vi.fn> }).query = vi.fn(async () => []);
   return { repo, manager, dataSource, rows: () => rows };
 }
 
@@ -369,7 +371,7 @@ describe("NavService.create", () => {
       }),
       ctx.store.manager,
     );
-    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+    expect(ctx.store.manager.query).toHaveBeenCalledWith(
       `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
     );
   });
@@ -450,7 +452,7 @@ describe("NavService.update", () => {
     );
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
     expect(ctx.translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("nav_item", "nav_coaches");
-    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+    expect(ctx.store.manager.query).toHaveBeenCalledWith(
       `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
     );
   });
@@ -528,7 +530,7 @@ describe("NavService.remove", () => {
     );
     expect(ctx.translations.deleteForEntity).toHaveBeenCalledWith("nav_item", "nav_news");
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
-    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+    expect(ctx.store.manager.query).toHaveBeenCalledWith(
       `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
     );
   });
@@ -580,7 +582,7 @@ describe("NavService.reorder", () => {
       ctx.store.manager,
     );
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
-    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+    expect(ctx.store.manager.query).toHaveBeenCalledWith(
       `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
     );
   });

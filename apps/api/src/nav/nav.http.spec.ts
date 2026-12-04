@@ -161,6 +161,7 @@ describe("nav HTTP", () => {
       ["empty label", { key: "k", label: "   " }],
       ["label too long", { key: "k", label: "x".repeat(121) }],
       ["javascript href", { key: "k", label: "L", href: "javascript:alert(1)" }],
+      ["data href", { key: "k", label: "L", href: "data:text/html,<script>alert(1)</script>" }],
       ["protocol-relative href", { key: "k", label: "L", href: "//evil.example" }],
       ["relative href without slash", { key: "k", label: "L", href: "faq" }],
       ["mailto href", { key: "k", label: "L", href: "mailto:a@b.pt" }],
@@ -199,7 +200,7 @@ describe("nav HTTP", () => {
     });
 
     it("400 for an invalid body", async () => {
-      for (const body of [{ label: "" }, { href: "javascript:x" }, { key: "Bad Key" }, { id: "x" }]) {
+      for (const body of [{ label: "" }, { href: "javascript:alert(1)" }, { key: "Bad Key" }, { id: "x" }]) {
         const res = await request(apps.update.getHttpServer()).patch("/api/admin/nav/n1").send(body);
         expect(res.status).toBe(400);
       }
@@ -223,6 +224,7 @@ describe("nav HTTP", () => {
         { items: [{ id: "a", parentId: null, sortOrder: 0 }, { id: "a", parentId: null, sortOrder: 1 }] },
         { items: [{ id: "a", parentId: null, sortOrder: -2 }] },
         { items: [{ id: "", parentId: null, sortOrder: 0 }] },
+        { items: [{ id: "a", sortOrder: 0 }] },
         { items: Array.from({ length: 501 }, (_, i) => ({ id: `n${i}`, parentId: null, sortOrder: i })) },
         {},
       ];

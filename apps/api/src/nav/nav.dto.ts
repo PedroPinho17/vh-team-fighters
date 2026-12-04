@@ -5,6 +5,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsDefined,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -128,7 +129,8 @@ export class ReorderNavItemDto {
   id!: string;
 
   @emptyToNull
-  @IsOptional()
+  @IsDefined()
+  @ValidateIf((_, v) => v !== null)
   @IsString()
   @MaxLength(128)
   parentId!: string | null;

@@ -231,8 +231,8 @@ export default function AdminMenuPage() {
           required
         />
         <p className="-mt-2 text-xs text-muted">
-          Identificador estável (minúsculas, números, «-» e «_»). As chaves história, coaches, lutadores,
-          patrocinadores, notícias, eventos, galeria e associação ligam o item às regras do site.
+          Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais: history, coaches,
+          fighters, sponsors, news, events, gallery e association.
         </p>
         <Label htmlFor="menu-href">Link</Label>
         <Input
