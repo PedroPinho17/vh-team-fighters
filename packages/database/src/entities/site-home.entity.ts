@@ -27,6 +27,10 @@ export class SiteHome extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   heroImageKey!: string | null;
 
+  /** CSS background-position for the hero image (keywords or `x% y%`). */
+  @Column({ type: "text", nullable: true })
+  heroImagePosition!: string | null;
+
   @Column({ type: "text", nullable: true })
   logoKey!: string | null;
 

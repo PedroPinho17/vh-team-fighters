@@ -24,6 +24,23 @@ import {
   normalizeHomeSectionVisibility,
   type HomeSectionKey,
 } from "@/lib/home-sections";
+import { buildHomeUpdatePayload } from "@/lib/home-admin-payload";
+import { mediaUrl } from "@/lib/utils";
+import { normalizeHeroImagePosition } from "@vh/shared";
+
+const HERO_POSITION_OPTIONS: { value: string; label: string }[] = [
+  { value: "center", label: "Centro" },
+  { value: "top", label: "Topo" },
+  { value: "bottom", label: "Fundo" },
+  { value: "left", label: "Esquerda" },
+  { value: "right", label: "Direita" },
+  { value: "top left", label: "Canto superior esquerdo" },
+  { value: "top right", label: "Canto superior direito" },
+  { value: "bottom left", label: "Canto inferior esquerdo" },
+  { value: "bottom right", label: "Canto inferior direito" },
+  { value: "50% 20%", label: "Rosto / topo (50% 20%)" },
+  { value: "50% 30%", label: "Peito / meio-alto (50% 30%)" },
+];
 
 type Home = {
   id?: string;
@@ -35,6 +52,7 @@ type Home = {
   ctaSecondaryLabel?: string | null;
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
+  heroImagePosition?: string | null;
   logoKey?: string | null;
   faviconKey?: string | null;
   clubIntro?: string | null;
@@ -78,6 +96,7 @@ export default function AdminHomeContentPage() {
   const [logoKey, setLogoKey] = useState<string | null>(null);
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
+  const [heroImagePosition, setHeroImagePosition] = useState("center");
   const [sectionOrder, setSectionOrder] = useState<HomeSectionKey[]>([]);
   const [sectionVisibility, setSectionVisibility] = useState<Record<HomeSectionKey, boolean>>(
     normalizeHomeSectionVisibility(null),
@@ -87,6 +106,7 @@ export default function AdminHomeContentPage() {
     logoKey,
     faviconKey,
     heroImageKey,
+    heroImagePosition,
     sectionOrder,
     sectionVisibility,
   });
@@ -98,6 +118,7 @@ export default function AdminHomeContentPage() {
         logoKey: data.logoKey ?? null,
         faviconKey: data.faviconKey ?? null,
         heroImageKey: data.heroImageKey ?? null,
+        heroImagePosition: normalizeHeroImagePosition(data.heroImagePosition),
         sectionOrder: normalizeHomeSectionOrder(data.sectionOrder),
         sectionVisibility: normalizeHomeSectionVisibility(data.sectionVisibility),
       };
@@ -106,6 +127,7 @@ export default function AdminHomeContentPage() {
       setLogoKey(next.logoKey);
       setFaviconKey(next.faviconKey);
       setHeroImageKey(next.heroImageKey);
+      setHeroImagePosition(next.heroImagePosition);
       setSectionOrder(next.sectionOrder);
       setSectionVisibility(next.sectionVisibility);
       markClean(next);
@@ -128,22 +150,15 @@ export default function AdminHomeContentPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!fields || !dirty || saving) return;
-    const payload = {
-      heroTitle: fields.heroTitle,
-      heroSubtitle: fields.heroSubtitle,
-      bodyText: fields.bodyText,
-      ctaPrimaryLabel: fields.ctaPrimaryLabel,
-      ctaPrimaryHref: fields.ctaPrimaryHref,
-      ctaSecondaryLabel: fields.ctaSecondaryLabel || null,
-      ctaSecondaryHref: fields.ctaSecondaryHref || null,
-      clubIntro: fields.clubIntro || null,
-      quickInfoCtaLabel: fields.quickInfoCtaLabel || null,
+    const payload = buildHomeUpdatePayload({
+      fields,
       sectionOrder,
       sectionVisibility,
       heroImageKey,
+      heroImagePosition,
       logoKey,
       faviconKey,
-    };
+    });
     await run(
       async () => {
         const updated = await adminFetch<Home>("/api/admin/home", {
@@ -241,6 +256,40 @@ export default function AdminHomeContentPage() {
             optional
             hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
           />
+          <div className="space-y-2">
+            <Label htmlFor="heroImagePosition">Zona da imagem a mostrar</Label>
+            <p className="text-xs text-muted">
+              Define o ponto focal do recorte (`background-position`). Útil quando o herói corta
+              a cara ou mostra só o tronco.
+            </p>
+            <select
+              id="heroImagePosition"
+              className="flex h-10 w-full rounded-md border border-line bg-ink px-3 text-sm text-cream"
+              value={heroImagePosition}
+              onChange={(e) => setHeroImagePosition(e.target.value)}
+            >
+              {HERO_POSITION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+              {/* Keep a saved custom value selectable even if not in the preset list. */}
+              {!HERO_POSITION_OPTIONS.some((o) => o.value === heroImagePosition) && (
+                <option value={heroImagePosition}>{heroImagePosition}</option>
+              )}
+            </select>
+            <div
+              className="mt-2 h-28 overflow-hidden rounded-md border border-line bg-ink bg-cover"
+              style={{
+                backgroundImage: heroImageKey
+                  ? `url(${mediaUrl(heroImageKey, home.updatedAt) ?? ""})`
+                  : undefined,
+                backgroundPosition: heroImagePosition,
+              }}
+              aria-hidden
+            />
+            <p className="text-xs text-muted">Pré-visualização do recorte (proporção ilustrativa).</p>
+          </div>
         </section>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">

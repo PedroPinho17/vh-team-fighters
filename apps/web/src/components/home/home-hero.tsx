@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { normalizeHeroImagePosition } from "@vh/shared";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import type { HomeData } from "./types";
@@ -13,11 +14,16 @@ type Props = {
 
 export function HomeHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
   const copy = t(locale);
+  const backgroundPosition = normalizeHeroImagePosition(home?.heroImagePosition);
   return (
     <section className="relative min-h-[100svh] overflow-hidden">
       <div
-        className="absolute inset-0 bg-ink bg-cover bg-center"
-        style={heroImage ? { backgroundImage: `url(${heroImage})` } : undefined}
+        className="absolute inset-0 bg-ink bg-cover"
+        style={
+          heroImage
+            ? { backgroundImage: `url(${heroImage})`, backgroundPosition }
+            : undefined
+        }
         role={heroImage ? "img" : undefined}
         aria-label={heroImage ? home?.heroTitle ?? "VH Team Fighters" : undefined}
       />

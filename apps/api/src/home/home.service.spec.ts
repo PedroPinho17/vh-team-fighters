@@ -56,6 +56,14 @@ describe("HomeService", () => {
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
   });
 
+  it("update persists heroImagePosition and invalidates cache", async () => {
+    homes.find.mockResolvedValue([{ id: "h1", heroImagePosition: null }]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({ heroImagePosition: "top left" } as never);
+    expect(result).toMatchObject({ id: "h1", heroImagePosition: "top left" });
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
   it("invalidatePublicCache deletes Redis key", async () => {
     await service.invalidatePublicCache();
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);

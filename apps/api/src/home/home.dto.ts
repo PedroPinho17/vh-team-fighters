@@ -10,7 +10,7 @@ import {
   ValidateIf,
   type ValidationOptions,
 } from "class-validator";
-import { HOME_SECTION_KEYS } from "@vh/shared";
+import { HOME_SECTION_KEYS, isHeroImagePosition } from "@vh/shared";
 
 const KNOWN_SECTION_KEYS: readonly string[] = HOME_SECTION_KEYS;
 
@@ -30,6 +30,20 @@ export function IsHomeSectionVisibility(validationOptions?: ValidationOptions) {
         validate: (value: unknown) => isHomeSectionVisibility(value),
         defaultMessage: () =>
           `$property tem de ser um objeto apenas com secções conhecidas (${HOME_SECTION_KEYS.join(", ")}) e valores booleanos.`,
+      },
+    },
+    validationOptions,
+  );
+}
+
+export function IsHeroImagePosition(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isHeroImagePosition",
+      validator: {
+        validate: (value: unknown) => isHeroImagePosition(value),
+        defaultMessage: () =>
+          `$property tem de ser uma palavra-chave CSS (ex. center, top left) ou "x% y%" com 0–100.`,
       },
     },
     validationOptions,
@@ -66,6 +80,12 @@ export class UpdateHomeDto {
   @ValidateIf((_, v) => v != null)
   @IsString()
   heroImageKey?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null && v !== "")
+  @IsString()
+  @IsHeroImagePosition()
+  heroImagePosition?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)

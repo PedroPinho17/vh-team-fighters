@@ -13,6 +13,7 @@ import { ContentTranslations1765600000000 } from "./migrations/1765600000000-Con
 import { ContentTranslationUpdatedByFk1765700000000 } from "./migrations/1765700000000-ContentTranslationUpdatedByFk";
 import { PaymentChargeMemberFk1765800000000 } from "./migrations/1765800000000-PaymentChargeMemberFk";
 import { TrainingSlotModalityCanonical1765900000000 } from "./migrations/1765900000000-TrainingSlotModalityCanonical";
+import { HeroImagePosition1766000000000 } from "./migrations/1766000000000-HeroImagePosition";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -59,6 +60,7 @@ export function createTypeOrmOptions(
       ContentTranslationUpdatedByFk1765700000000,
       PaymentChargeMemberFk1765800000000,
       TrainingSlotModalityCanonical1765900000000,
+      HeroImagePosition1766000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

@@ -7,6 +7,8 @@ export type HomeData = {
   ctaSecondaryLabel?: string | null;
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
+  /** CSS background-position; keywords or `x% y%`. */
+  heroImagePosition?: string | null;
   clubIntro?: string | null;
   quickInfoCtaLabel?: string | null;
   sectionOrder?: string[] | null;

@@ -32,6 +32,14 @@ export {
   normalizeHomeSectionVisibility,
   type HomeSectionKey,
 } from "./home-sections";
+export {
+  HERO_IMAGE_POSITION_KEYWORDS,
+  isHeroImagePosition,
+  isHeroImagePositionPercentToken,
+  isPercentHeroImagePosition,
+  normalizeHeroImagePosition,
+  type HeroImagePositionKeyword,
+} from "./hero-image-position";
 export { escapeHtml, markdownToHtml } from "./markdown";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {

@@ -86,6 +86,7 @@ const NEVER_TRANSLATE = new Set([
   "coverKey",
   "imageKey",
   "heroImageKey",
+  "heroImagePosition",
   "logoKey",
   "faviconKey",
   "address",

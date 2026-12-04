@@ -108,6 +108,10 @@ SELECT count(*) FROM account WHERE "providerId" = 'credential' AND "accountId" <
 
 Fuso horário: API, migrações e seed correm com `TZ=UTC` (colunas `timestamp` sem fuso, como no Prisma).
 
+### Hero — ponto focal da imagem
+
+Em **Admin → Página inicial → Hero**, o select «Zona da imagem a mostrar» grava `SiteHome.heroImagePosition` (CSS `background-position`: keywords como `top` / `top left`, ou `x% y%` com 0–100). Por omissão usa `center`. Migração: `HeroImagePosition1766000000000`.
+
 ### Mapa (home + /contactos)
 
 Configuração em **Admin → Contactos** (`mapEmbedUrl`):

@@ -289,6 +289,7 @@ describe("TranslateService", () => {
         id: "h1",
         heroTitle: "Treina connosco",
         heroImageKey: "home/f522ea1e.jpg",
+        heroImagePosition: "top left",
         logoKey: "branding/logo.png",
         faviconKey: "branding/fav.png",
         updatedAt: "2026-12-04T09:00:00.000Z",
@@ -297,6 +298,7 @@ describe("TranslateService", () => {
       const localized = await service.localize(home, locale, [
         ...publicTextFields("/api/public/home")!,
         "heroImageKey",
+        "heroImagePosition",
         "logoKey",
         "faviconKey",
         "updatedAt",
@@ -304,7 +306,7 @@ describe("TranslateService", () => {
       expect(localized).toEqual({ ...home, heroTitle: `[${locale}] Treina connosco` });
       expect(home.heroTitle).toBe("Treina connosco");
       const sent = translateText.mock.calls.flatMap((call) => call[0] as string[]);
-      expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04/);
+      expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04|top left/);
     },
   );
 

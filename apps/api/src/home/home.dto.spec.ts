@@ -109,4 +109,18 @@ describe("UpdateHomeDto", () => {
       );
     });
   });
+
+  describe("heroImagePosition", () => {
+    it("accepts keywords, corners, percent pairs, null and empty", async () => {
+      for (const value of ["center", "top", "top left", "50% 20%", "0% 100%", null, ""]) {
+        expect(await failingProps({ heroImagePosition: value })).not.toContain("heroImagePosition");
+      }
+    });
+
+    it("rejects invalid positions", async () => {
+      for (const value of ["middle", "101% 50%", "-1% 0%", "50%", "leftish", "50% 50% 50%"]) {
+        expect(await failingProps({ heroImagePosition: value })).toContain("heroImagePosition");
+      }
+    });
+  });
 });

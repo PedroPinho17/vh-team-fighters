@@ -18,3 +18,4 @@ export { ContentTranslations1765600000000 } from "./migrations/1765600000000-Con
 export { ContentTranslationUpdatedByFk1765700000000 } from "./migrations/1765700000000-ContentTranslationUpdatedByFk";
 export { PaymentChargeMemberFk1765800000000 } from "./migrations/1765800000000-PaymentChargeMemberFk";
 export { TrainingSlotModalityCanonical1765900000000 } from "./migrations/1765900000000-TrainingSlotModalityCanonical";
+export { HeroImagePosition1766000000000 } from "./migrations/1766000000000-HeroImagePosition";

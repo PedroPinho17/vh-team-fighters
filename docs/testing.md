@@ -127,6 +127,16 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 | `/contactos` + `PublicContactMap` | `contactos-map.spec.tsx`, `public-contact-map.spec.tsx` |
 | CSP `frame-src` | `apps/web/src/lib/security-headers.spec.ts` |
 
+## 8c. Hero image position
+
+| Área | Spec |
+| --- | --- |
+| DTO (`heroImagePosition`) | `apps/api/src/home/home.dto.spec.ts` |
+| `HomeService` update | `apps/api/src/home/home.service.spec.ts` |
+| `HomeHero` style / fallback | `apps/web/src/components/home/home-hero.spec.tsx` |
+| Admin form payload | `apps/web/src/lib/home-admin-payload.spec.ts` |
+| Migração | `packages/database/src/migrations/migrations.spec.ts` (`HeroImagePosition1766000000000`) |
+
 ---
 
 ## 9. Referências

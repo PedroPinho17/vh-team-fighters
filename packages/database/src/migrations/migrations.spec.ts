@@ -6,6 +6,7 @@ import { ContentTranslations1765600000000 } from "./1765600000000-ContentTransla
 import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-ContentTranslationUpdatedByFk";
 import { PaymentChargeMemberFk1765800000000 } from "./1765800000000-PaymentChargeMemberFk";
 import { TrainingSlotModalityCanonical1765900000000 } from "./1765900000000-TrainingSlotModalityCanonical";
+import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePosition";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -330,5 +331,24 @@ describe("TrainingSlotModalityCanonical1765900000000", () => {
   it("down is a no-op (data-only)", async () => {
     const sql = await run(migration, "down");
     expect(sql).toEqual([]);
+  });
+});
+
+describe("HeroImagePosition1766000000000", () => {
+  const migration = new HeroImagePosition1766000000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HeroImagePosition1766000000000");
+  });
+
+  it("up adds nullable heroImagePosition on SiteHome", async () => {
+    const sql = await run(migration, "up");
+    const alter = sql.find((s) => s.startsWith('ALTER TABLE "SiteHome"'));
+    expect(alter).toContain('ADD COLUMN IF NOT EXISTS "heroImagePosition" TEXT NULL');
+  });
+
+  it("down drops heroImagePosition", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "heroImagePosition"');
   });
 });
