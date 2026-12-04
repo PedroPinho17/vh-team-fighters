@@ -82,7 +82,6 @@ async function main() {
   const faqItems = ds.getRepository(FaqItem);
   const associationPosts = ds.getRepository(AssociationPost);
   const plans = ds.getRepository(Plan);
-
   try {
     const passwordHash = await hashPassword(password);
 
@@ -257,6 +256,9 @@ async function main() {
       await siteSettings.save(
         siteSettings.create({
           clubName: "VH Team Fighters",
+          // History facts are filled in at the backoffice; never seeded.
+          historyFoundedYear: null,
+          historyFounderName: null,
           footerSlogan: "Kickboxing com atitude, disciplina e resultados",
           defaultSeoTitle: "VH Team Fighters",
           defaultSeoDescription:
@@ -342,6 +344,14 @@ async function main() {
           seoTitle: "Patrocinadores — VH Team Fighters",
           seoDescription: "Patrocinadores oficiais da VH Team Fighters.",
         }),
+        pageContents.create({
+          key: "historia",
+          title: "A nossa história",
+          intro: "Texto de exemplo - substituir no backoffice.",
+          bodyMarkdown: "Texto de exemplo - substituir no backoffice.",
+          seoTitle: "História — VH Team Fighters",
+          seoDescription: "A história da VH Team Fighters em Lobão.",
+        }),
       ];
       for (const page of defaultPages) {
         await pageContents
@@ -353,6 +363,9 @@ async function main() {
           .execute();
       }
     }
+
+    // No HistoryMilestone rows are seeded: milestones and the founding year/founder
+    // (historyFoundedYear / historyFounderName stay null) are entered at the backoffice.
 
     if ((await modalities.count()) === 0) {
       await modalities.save([

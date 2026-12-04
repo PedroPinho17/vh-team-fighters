@@ -1,0 +1,195 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { ResolvedNavLink } from "@/lib/public-nav";
+import { pathIsActive } from "@/lib/public-nav";
+import {
+  DISCLOSURE_CLOSED,
+  disclosureTransition,
+  focusLeftRoot,
+  isHoverPointer,
+  type DisclosureEvent,
+  type DisclosureState,
+} from "@/lib/nav-disclosure";
+
+type Props = {
+  id: string;
+  label: string;
+  items: ResolvedNavLink[];
+  pathname: string;
+  labelFor: (link: ResolvedNavLink) => string;
+  /** Accessible name for the list of links. */
+  submenuLabel: string;
+  active: boolean;
+};
+
+const HOVER_OPEN_MS = 120;
+const HOVER_CLOSE_MS = 180;
+
+type ListProps = {
+  id: string;
+  items: ResolvedNavLink[];
+  pathname: string;
+  labelFor: (link: ResolvedNavLink) => string;
+  submenuLabel: string;
+  onLinkClick?: () => void;
+};
+
+/** The open list: plain links, all in the Tab order (disclosure pattern, not role=menu). */
+export function NavDropdownList({ id, items, pathname, labelFor, submenuLabel, onLinkClick }: ListProps) {
+  return (
+    <ul
+      id={id}
+      aria-label={submenuLabel}
+      className="absolute left-0 top-full z-50 mt-2 min-w-[12rem] border border-line bg-panel py-1 shadow-lg shadow-black/40"
+    >
+      {items.map((child) => {
+        const childActive = pathIsActive(pathname, child.href);
+        return (
+          <li key={child.href}>
+            <Link
+              href={child.href}
+              aria-current={childActive ? "page" : undefined}
+              onClick={onLinkClick}
+              className={cn(
+                "block px-4 py-2.5 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:bg-white/5 hover:text-cream",
+                childActive && "bg-accent-soft text-cream",
+              )}
+            >
+              {labelFor(child)}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function NavDropdown({
+  id,
+  label,
+  items,
+  pathname,
+  labelFor,
+  submenuLabel,
+  active,
+}: Props) {
+  const [state, setState] = useState<DisclosureState>(DISCLOSURE_CLOSED);
+  const stateRef = useRef(state);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { open } = state;
+
+  function clearTimer() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  }
+
+  function send(event: DisclosureEvent, opts: { focusInside?: boolean } = {}) {
+    const next = disclosureTransition(stateRef.current, event);
+    stateRef.current = next.state;
+    setState(next.state);
+    if (next.focusButton && opts.focusInside !== false) buttonRef.current?.focus();
+    if (next.focusFirstLink) {
+      // The list mounts on the next render.
+      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLAnchorElement>("ul a")?.focus());
+    }
+  }
+
+  function schedule(event: DisclosureEvent, delay: number) {
+    clearTimer();
+    timer.current = setTimeout(() => send(event), delay);
+  }
+
+  useEffect(() => clearTimer, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: PointerEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) {
+        clearTimer();
+        send("outside");
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      clearTimer();
+      // Return focus to the button only when focus was inside; hover-opened menus keep it where it is.
+      send("escape", { focusInside: Boolean(rootRef.current?.contains(document.activeElement)) });
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative"
+      onPointerEnter={(e) => {
+        if (isHoverPointer(e.pointerType)) schedule("hover-open", HOVER_OPEN_MS);
+      }}
+      onPointerLeave={(e) => {
+        if (isHoverPointer(e.pointerType)) schedule("hover-close", HOVER_CLOSE_MS);
+      }}
+      onBlur={(e) => {
+        if (focusLeftRoot(rootRef.current, e.relatedTarget)) {
+          clearTimer();
+          send("focus-out");
+        }
+      }}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        id={`nav-${id}`}
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => {
+          clearTimer();
+          send("click");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            clearTimer();
+            send("arrow-down");
+          }
+        }}
+        className={cn(
+          "relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
+          (open || active) && "text-cream",
+          active && "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
+        )}
+      >
+        {label}
+        <ChevronDown
+          className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+      {open && (
+        <NavDropdownList
+          id={listId}
+          items={items}
+          pathname={pathname}
+          labelFor={labelFor}
+          submenuLabel={submenuLabel}
+          onLinkClick={() => {
+            clearTimer();
+            send("link-click");
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -12,6 +12,8 @@ export const HOME_TEXT_FIELDS = [
   "bodyText",
   "ctaPrimaryLabel",
   "ctaSecondaryLabel",
+  "clubIntro",
+  "quickInfoCtaLabel",
 ] as const;
 
 export const SITE_TEXT_FIELDS = [
@@ -52,6 +54,17 @@ export const PLAN_TEXT_FIELDS = ["name", "description"] as const;
 /** Photo descriptions (alt text). Album names stay as typed: they group photos. */
 export const GALLERY_TEXT_FIELDS = ["alt"] as const;
 
+/** Titles and body copy only — years and founder/coach names stay as typed. */
+export const HISTORY_TEXT_FIELDS = [
+  "page.title",
+  "page.intro",
+  "page.bodyMarkdown",
+  "page.seoTitle",
+  "page.seoDescription",
+  "milestones.title",
+  "milestones.body",
+] as const;
+
 /** Pathname (no query) of a public CMS route, or null when the payload must stay untouched. */
 export function publicTextFields(path: string): readonly string[] | null {
   const pathname = path.split("?")[0];
@@ -68,5 +81,6 @@ export function publicTextFields(path: string): readonly string[] | null {
   if (pathname === "/api/public/associacao") return ASSOCIACAO_TEXT_FIELDS;
   if (pathname === "/api/public/plans") return PLAN_TEXT_FIELDS;
   if (pathname === "/api/public/gallery") return GALLERY_TEXT_FIELDS;
+  if (pathname === "/api/public/history") return HISTORY_TEXT_FIELDS;
   return null;
 }

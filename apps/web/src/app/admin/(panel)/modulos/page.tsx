@@ -66,6 +66,10 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     title: "Patrocinadores",
     description: "Logótipos e página /patrocinadores.",
   },
+  history: {
+    title: "História",
+    description: "Página pública /historia — intro e linha temporal do clube.",
+  },
 };
 
 export default function AdminModulosPage() {

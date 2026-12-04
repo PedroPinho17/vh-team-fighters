@@ -9,6 +9,7 @@ export type PublicModuleKey =
   | "faq"
   | "association"
   | "sponsors"
+  | "history"
   | "payments"
   | "membership"
   | "email_reminders"
@@ -29,6 +30,7 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   faq: false,
   association: false,
   sponsors: false,
+  history: true,
   payments: false,
   membership: false,
   email_reminders: false,
@@ -56,6 +58,7 @@ export const MODULE_PATHS: Record<string, PublicModuleKey> = {
   "/galeria": "gallery",
   "/associacao": "association",
   "/patrocinadores": "sponsors",
+  "/historia": "history",
 };
 
 export function isPathEnabled(path: string, modules: PublicModules): boolean {

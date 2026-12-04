@@ -5,9 +5,14 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
+  MaxLength,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+
+export const MAP_EMBED_URL_PATTERN = /^https:\/\/www\.google\.com\/maps\/embed(?:[/?][^\s"'<>]*)?$/;
 
 class OpeningHourDto {
   @IsString()
@@ -31,9 +36,16 @@ export class UpdateContactDto {
   @IsString()
   address?: string;
 
+  // Optional; null or "" clears it. Otherwise it must be a Google Maps embed URL
+  // (the only origin allowed by the web CSP frame-src).
   @IsOptional()
+  @ValidateIf((_, v) => v != null && v !== "")
   @IsString()
-  mapEmbedUrl?: string;
+  @MaxLength(2048)
+  @Matches(MAP_EMBED_URL_PATTERN, {
+    message: "mapEmbedUrl tem de começar por https://www.google.com/maps/embed",
+  })
+  mapEmbedUrl?: string | null;
 
   @IsOptional()
   @IsNumber()

@@ -9,7 +9,6 @@ import {
   parseLocale,
   readLocaleFromCookieHeader,
 } from "./locale";
-import { DEFAULT_NAV_LINKS } from "./site-content";
 import {
   LANGUAGE_SWITCHER_PX,
   LANGUAGE_TOUCH_PX,
@@ -80,18 +79,20 @@ describe("header language switcher", () => {
     expect(header + select).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/u);
   });
 
-  it("keeps the default nav inside 1280px and 1440px and the bar inside 375px", () => {
+  it("keeps the compact top-level nav (≤6 items) inside xl and the bar inside 375px", () => {
     for (const locale of PUBLIC_LOCALES) {
-      const labels = DEFAULT_NAV_LINKS.map((link) => navLabel(link.href, link.label, locale));
-      const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX;
-      const breakpoint = desktopNavBreakpoint(labels, LANGUAGE_SWITCHER_PX);
-      const room = breakpoint === "lg" ? 1024 - 40 : 1280 - 40;
-      if (breakpoint === "never") {
-        expect(needed).toBeGreaterThan(1280 - 40);
-      } else {
-        expect(needed).toBeLessThanOrEqual(room);
-        expect(needed).toBeLessThanOrEqual(1440 - 40);
-      }
+      const labels = [
+        t(locale).nav["/"],
+        t(locale).nav["group.clube"],
+        t(locale).nav["/modalidades"],
+        t(locale).nav["/horarios"],
+        t(locale).nav["group.novidades"],
+        t(locale).nav["/contactos"],
+      ];
+      const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX + 120;
+      expect(needed).toBeLessThanOrEqual(1280 - 40);
+      expect(needed).toBeLessThanOrEqual(1440 - 40);
+      expect(desktopNavBreakpoint(labels, LANGUAGE_SWITCHER_PX)).not.toBe("never");
     }
     expect(mobileHeaderFits(375)).toBe(true);
   });
@@ -100,10 +101,10 @@ describe("header language switcher", () => {
     expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
     expect(select).toMatch(/min-h-11/);
     expect(select).toMatch(/h-12 w-full/);
-    // The compact selector in the bar follows the desktop-nav breakpoint only.
-    expect(header).toMatch(/<div className=\{layout\.nav\}>\s*<LanguageSelect locale=\{locale\} \/>/);
+    expect(header).toMatch(/hidden xl:block/);
+    expect(header).toContain("copy.cta.enroll");
     const drawer = header.slice(header.indexOf('id="mobile-nav"'));
     expect(drawer.indexOf('variant="full"')).toBeGreaterThan(0);
-    expect(drawer.indexOf('variant="full"')).toBeLessThan(drawer.indexOf("links.map"));
+    expect(header).toContain("resolvePublicNav");
   });
 });

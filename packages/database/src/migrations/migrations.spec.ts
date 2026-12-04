@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import type { MigrationInterface, QueryRunner } from "typeorm";
+import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
+import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
+
+/** Records every SQL statement a migration issues, whitespace-normalised. */
+function recorder() {
+  const statements: string[] = [];
+  const queryRunner = {
+    query: async (sql: string) => {
+      statements.push(sql.replace(/\s+/g, " ").trim());
+      return [];
+    },
+  } as unknown as QueryRunner;
+  return { statements, queryRunner };
+}
+
+async function run(migration: MigrationInterface, direction: "up" | "down") {
+  const { statements, queryRunner } = recorder();
+  await migration[direction](queryRunner);
+  return statements;
+}
+
+const find = (statements: string[], fragment: string) =>
+  statements.findIndex((s) => s.includes(fragment));
+
+describe("ClubHistory1765400000000", () => {
+  const migration = new ClubHistory1765400000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("ClubHistory1765400000000");
+  });
+
+  it("up adds the SiteSettings columns, the milestone table, its index and the history module flag", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain('ALTER TABLE "SiteSettings"');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "historyFoundedYear" INTEGER NULL');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "historyFounderName" TEXT NULL');
+
+    const create = sql.find((s) => s.startsWith('CREATE TABLE "HistoryMilestone"'));
+    expect(create).toBeDefined();
+    for (const column of [
+      '"id" TEXT NOT NULL',
+      '"year" INTEGER NOT NULL',
+      '"title" TEXT NOT NULL',
+      '"body" TEXT NOT NULL',
+      '"imageKey" TEXT NULL',
+      '"sortOrder" INTEGER NOT NULL DEFAULT 0',
+      '"createdAt"',
+      '"updatedAt"',
+      'CONSTRAINT "HistoryMilestone_pkey" PRIMARY KEY ("id")',
+    ]) {
+      expect(create).toContain(column);
+    }
+
+    expect(joined).toContain(
+      'CREATE INDEX "HistoryMilestone_sortOrder_idx" ON "HistoryMilestone" ("sortOrder")',
+    );
+
+    const flag = sql.find((s) => s.includes('INSERT INTO "ModuleFlag"'));
+    expect(flag).toContain("'history'");
+    expect(flag).toContain("true");
+    expect(flag).toContain('ON CONFLICT ("key") DO NOTHING');
+  });
+
+  it("up creates the table before the index that depends on it", async () => {
+    const sql = await run(migration, "up");
+    expect(find(sql, 'CREATE TABLE "HistoryMilestone"')).toBeGreaterThanOrEqual(0);
+    expect(find(sql, 'CREATE TABLE "HistoryMilestone"')).toBeLessThan(
+      find(sql, 'CREATE INDEX "HistoryMilestone_sortOrder_idx"'),
+    );
+  });
+
+  it("down drops the index, table, columns and module flag (idempotently)", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain('DROP INDEX IF EXISTS "HistoryMilestone_sortOrder_idx"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "HistoryMilestone"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "historyFoundedYear"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "historyFounderName"');
+    expect(joined).toContain(`DELETE FROM "ModuleFlag" WHERE "key" = 'history'`);
+
+    expect(find(sql, "DROP INDEX")).toBeLessThan(find(sql, "DROP TABLE"));
+  });
+
+  it("down does not touch other module flags or tables", async () => {
+    const joined = (await run(migration, "down")).join("\n");
+    expect(joined).not.toMatch(/DROP TABLE IF EXISTS "(?!HistoryMilestone")/);
+    expect(joined).not.toMatch(/DELETE FROM "ModuleFlag"(?! WHERE "key" = 'history')/);
+  });
+});
+
+describe("HomeSections1765500000000", () => {
+  const migration = new HomeSections1765500000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HomeSections1765500000000");
+  });
+
+  it("up adds the new SiteHome columns with safe defaults", async () => {
+    const sql = await run(migration, "up");
+    const alter = sql.find((s) => s.startsWith('ALTER TABLE "SiteHome"'));
+    expect(alter).toBeDefined();
+
+    expect(alter).toContain('ADD COLUMN IF NOT EXISTS "clubIntro" TEXT NULL');
+    expect(alter).toContain('ADD COLUMN IF NOT EXISTS "quickInfoCtaLabel" TEXT NULL');
+    expect(alter).toMatch(/"sectionOrder" JSONB NOT NULL DEFAULT '\[.*\]'::jsonb/);
+    expect(alter).toMatch(/"sectionVisibility" JSONB NOT NULL DEFAULT '\{.*\}'::jsonb/);
+
+    for (const key of [
+      "club",
+      "modalities",
+      "schedule",
+      "people",
+      "plans",
+      "newsEvents",
+      "sponsors",
+      "faq",
+      "contact",
+    ]) {
+      expect(alter).toContain(`"${key}"`);
+      expect(alter).toContain(`"${key}":true`);
+    }
+  });
+
+  it("up backfills clubIntro from bodyText only where clubIntro is empty and bodyText is non-empty", async () => {
+    const sql = await run(migration, "up");
+    const update = sql.find((s) => s.startsWith('UPDATE "SiteHome"'));
+    expect(update).toBeDefined();
+    expect(update).toContain('SET "clubIntro" = "bodyText"');
+    expect(update).toContain('"clubIntro" IS NULL');
+    expect(update).toContain('"bodyText" IS NOT NULL');
+    expect(update).toContain(`"bodyText" <> ''`);
+  });
+
+  it("up adds the columns before backfilling", async () => {
+    const sql = await run(migration, "up");
+    expect(find(sql, 'ALTER TABLE "SiteHome"')).toBeLessThan(find(sql, 'UPDATE "SiteHome"'));
+  });
+
+  it("down drops every column added by up", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('ALTER TABLE "SiteHome"');
+    for (const column of ["clubIntro", "quickInfoCtaLabel", "sectionOrder", "sectionVisibility"]) {
+      expect(joined).toContain(`DROP COLUMN IF EXISTS "${column}"`);
+    }
+    expect(joined).not.toContain("UPDATE");
+    expect(joined).not.toContain("DROP TABLE");
+  });
+});

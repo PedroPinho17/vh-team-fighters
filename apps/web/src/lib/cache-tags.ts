@@ -21,6 +21,7 @@ export const SITE_TAGS = [
   "schedule",
   "modalities",
   "pages",
+  "history",
 ] as const;
 
 export type SiteTag = (typeof SITE_TAGS)[number];
@@ -52,6 +53,7 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   ["/api/public/gallery", ["gallery"]],
   // Slots show modality names.
   ["/api/public/schedule", ["schedule", "modalities"]],
+  ["/api/public/history", ["history"]],
 ];
 
 /** Tags for a public GET path (query and locale ignored). Unknown paths get none. */
@@ -79,6 +81,7 @@ export const ADMIN_AREA_TAGS = {
   associacao: ["associacao"],
   gallery: ["gallery"],
   schedule: ["schedule"],
+  history: ["history"],
   // Module flags hide/show whole sections, nav links and footer blocks.
   modules: [...SITE_TAGS],
 } as const satisfies Record<string, readonly SiteTag[]>;

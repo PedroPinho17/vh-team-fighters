@@ -55,6 +55,7 @@ describe("public ?lang= routes", () => {
     expect(publicTextFields("/api/public/associacao")).toContain("description");
     expect(publicTextFields("/api/public/sponsors")).toBeNull();
     expect(publicTextFields("/api/public/plans")).toContain("description");
+    expect(publicTextFields("/api/public/history")).toContain("milestones.body");
     expect(publicTextFields("/api/public/contact")).toBeNull();
     expect(publicTextFields("/api/public/modules")).toBeNull();
     expect(publicTextFields("/api/public/site-content")).not.toContain("slug");
@@ -254,6 +255,74 @@ describe("TranslateService", () => {
       expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04/);
     },
   );
+
+  it.each(["en", "es", "fr"] as const)(
+    "translates only title/body text on the history payload and keeps year, founder, imageKey and updatedAt (%s)",
+    async (locale) => {
+      process.env.DEEPL_API_KEY = "unit-test-key";
+      service.onModuleInit();
+      translateText.mockImplementation(async (chunk: string[]) =>
+        chunk.map((text) => ({ text: `[${locale}] ${text}` })),
+      );
+      const history = {
+        page: {
+          key: "historia",
+          title: "A nossa história",
+          intro: "Desde sempre",
+          bodyMarkdown: "Fundado há anos",
+          seoTitle: "História do clube",
+          seoDescription: "Conheça o clube",
+          updatedAt: "2026-12-04T09:00:00.000Z",
+        },
+        foundedYear: 2008,
+        founderName: "Mestre Silva",
+        milestones: [
+          {
+            id: "m1",
+            year: 2010,
+            title: "Primeiro título",
+            body: "Ganhámos o campeonato",
+            imageKey: "history/m1.jpg",
+            sortOrder: 0,
+            updatedAt: "2026-12-04T09:00:00.000Z",
+          },
+        ],
+      };
+      const snapshot = structuredClone(history);
+
+      const fields = publicTextFields("/api/public/history")!;
+      const localized = (await service.localize(history, locale, fields)) as typeof history;
+
+      expect(localized.page.title).toBe(`[${locale}] A nossa história`);
+      expect(localized.page.bodyMarkdown).toBe(`[${locale}] Fundado há anos`);
+      expect(localized.milestones[0].title).toBe(`[${locale}] Primeiro título`);
+      expect(localized.milestones[0].body).toBe(`[${locale}] Ganhámos o campeonato`);
+
+      expect(localized.foundedYear).toBe(2008);
+      expect(localized.founderName).toBe("Mestre Silva");
+      expect(localized.milestones[0].year).toBe(2010);
+      expect(localized.milestones[0].imageKey).toBe("history/m1.jpg");
+      expect(localized.milestones[0].updatedAt).toBe("2026-12-04T09:00:00.000Z");
+      expect(localized.page.updatedAt).toBe("2026-12-04T09:00:00.000Z");
+      expect(localized.milestones[0].id).toBe("m1");
+
+      // The input is never mutated, and none of the protected values reach DeepL.
+      expect(history).toEqual(snapshot);
+      const sent = translateText.mock.calls.flatMap((call) => call[0] as string[]);
+      expect(sent.join(" ")).not.toMatch(/Mestre Silva|history\/m1|2026-12-04|2008|2010/);
+    },
+  );
+
+  it("never lists founder name, year or image keys among the history text fields", () => {
+    const fields = publicTextFields("/api/public/history")!;
+    for (const protectedField of ["founderName", "foundedYear", "year", "imageKey", "updatedAt", "id"]) {
+      expect(fields).not.toContain(protectedField);
+      expect(fields).not.toContain(`milestones.${protectedField}`);
+    }
+    expect(fields).toEqual(
+      expect.arrayContaining(["page.title", "milestones.title", "milestones.body"]),
+    );
+  });
 
   it("admin previews call DeepL but never write TranslationCache", async () => {
     process.env.DEEPL_API_KEY = "unit-test-key";

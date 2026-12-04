@@ -14,6 +14,7 @@ export const MEDIA_FOLDERS = [
   "associacao",
   "modalities",
   "members",
+  "history",
 ] as const;
 
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
