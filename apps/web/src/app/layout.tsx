@@ -36,8 +36,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const ogDescription =
     settings?.footerSlogan ?? "Kickboxing com atitude, disciplina e resultados.";
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  // Always keep local /logo.png as fallback — CMS/S3 favicons can 404 if storage is down.
-  const icon = faviconUrl && !faviconUrl.includes(":9010") ? faviconUrl : "/logo.png";
+  // Prefer CMS favicon (with ?v= bust from getBranding). Keep static PWA icons as fallback.
+  const cmsIcon = faviconUrl && !faviconUrl.includes(":9010") ? faviconUrl : null;
+  const icon = cmsIcon ?? "/logo.png";
   return {
     metadataBase: new URL(siteUrl),
     title: {
@@ -66,12 +67,19 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     formatDetection: { telephone: false },
     icons: {
-      icon: [
-        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { url: icon, type: "image/png" },
-      ],
-      shortcut: "/icons/icon-192.png",
-      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+      icon: cmsIcon
+        ? [
+            { url: cmsIcon },
+            { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          ]
+        : [
+            { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+            { url: icon, type: "image/png" },
+          ],
+      shortcut: cmsIcon ?? "/icons/icon-192.png",
+      apple: cmsIcon
+        ? [{ url: cmsIcon }]
+        : [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
     },
   };
 }

@@ -1,23 +1,27 @@
 import { publicGet } from "@/lib/api";
+import { SITE_HOME_TAG } from "@/lib/cache-tags";
 import { mediaUrl } from "@/lib/utils";
 
 type HomeBranding = {
   logoKey?: string | null;
   faviconKey?: string | null;
+  updatedAt?: string | Date | null;
 };
 
 const FALLBACK_LOGO = "/logo.png";
 
 export async function getBranding() {
   try {
-    const home = await publicGet<HomeBranding>("/api/public/home", 30);
+    const home = await publicGet<HomeBranding>("/api/public/home", {
+      tags: [SITE_HOME_TAG],
+    });
+    const version = home.updatedAt ?? null;
     return {
-      logoUrl: mediaUrl(home.logoKey) || FALLBACK_LOGO,
-      // Prefer local logo for tab icon — CMS/S3 favicons often 404 in local/dev
-      // and break the browser tab icon entirely.
-      faviconUrl: mediaUrl(home.faviconKey) || FALLBACK_LOGO,
+      logoUrl: mediaUrl(home.logoKey, version) || FALLBACK_LOGO,
+      faviconUrl: mediaUrl(home.faviconKey, version) || FALLBACK_LOGO,
       hasCmsLogo: Boolean(home.logoKey),
       hasCmsFavicon: Boolean(home.faviconKey),
+      updatedAt: version,
     };
   } catch {
     return {
@@ -25,6 +29,7 @@ export async function getBranding() {
       faviconUrl: FALLBACK_LOGO,
       hasCmsLogo: false,
       hasCmsFavicon: false,
+      updatedAt: null as string | Date | null,
     };
   }
 }

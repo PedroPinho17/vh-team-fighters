@@ -34,6 +34,13 @@ describe("publicGet (server)", () => {
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/public\/home\?lang=en$/);
   });
 
+  it("passes site-home tags without a long revalidate TTL", async () => {
+    await publicGet("/api/public/home", { tags: ["site-home"] });
+    const init = fetchMock.mock.calls[0][1] as { next?: { tags?: string[]; revalidate?: number } };
+    expect(init.next?.tags).toEqual(["site-home"]);
+    expect(init.next?.revalidate).toBeUndefined();
+  });
+
   it("appends lang to paths that already have a query string", async () => {
     cookieValue.current = "fr";
     await publicGet("/api/public/people?role=FIGHTER");

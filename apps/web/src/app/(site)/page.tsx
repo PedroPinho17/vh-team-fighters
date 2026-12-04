@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
+import { SITE_HOME_TAG } from "@/lib/cache-tags";
 import { mediaUrl } from "@/lib/utils";
 import { getPublicModules } from "@/lib/modules";
 import {
@@ -24,6 +25,7 @@ type Home = {
   ctaSecondaryLabel?: string | null;
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
+  updatedAt?: string | Date | null;
 };
 
 type Person = {
@@ -37,7 +39,7 @@ type Event = { id: string; title: string; date: string; location?: string | null
 
 async function getHome(): Promise<Home | null> {
   try {
-    return await publicGet<Home>("/api/public/home");
+    return await publicGet<Home>("/api/public/home", { tags: [SITE_HOME_TAG] });
   } catch {
     return null;
   }
@@ -71,7 +73,7 @@ export default async function HomePage() {
   ]);
   const sponsors = modules.sponsors ? await getPublicSponsors() : [];
 
-  const heroImage = mediaUrl(home?.heroImageKey) ?? null;
+  const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   const teamPage = pageOf(content, "home.team");
   const eventsPage = pageOf(content, "home.events");
   const modalities = content.modalities;

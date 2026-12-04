@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dayLabels } from "@/lib/utils";
+import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { revalidateSiteCache } from "@/lib/revalidate-site";
+import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 
 type OpeningHour = {
   day: string;
@@ -45,9 +48,11 @@ function normalizeHours(hours?: OpeningHour[] | null): OpeningHour[] {
 
 export default function AdminContactPage() {
   const { data: session } = authClient.useSession();
+  const { toast, showSuccess, showError, dismiss } = useAdminToast();
   const [contact, setContact] = useState<Contact | null>(null);
   const [hours, setHours] = useState<OpeningHour[]>([]);
-  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
 
   useEffect(() => {
     if (!session) return;
@@ -61,6 +66,7 @@ export default function AdminContactPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setBusy(true);
     const form = new FormData(e.currentTarget);
     const payload = {
       address: String(form.get("address") || "") || undefined,
@@ -72,13 +78,25 @@ export default function AdminContactPage() {
       mapEmbedUrl: String(form.get("mapEmbedUrl") || "") || undefined,
       openingHours: hours,
     };
-    const updated = await adminFetch<Contact>("/api/admin/contact", {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    });
-    setContact(updated);
-    setHours(normalizeHours(updated.openingHours));
-    setMsg("Guardado.");
+    try {
+      const updated = await adminFetch<Contact>("/api/admin/contact", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      setContact(updated);
+      setHours(normalizeHours(updated.openingHours));
+      setFormVersion((v) => v + 1);
+      try {
+        await revalidateSiteCache([SITE_SETTINGS_TAG]);
+      } catch (revalidateErr) {
+        console.error(revalidateErr);
+      }
+      showSuccess();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function updateHour(day: string, patch: Partial<OpeningHour>) {
@@ -88,69 +106,77 @@ export default function AdminContactPage() {
   if (!contact) return <p className="text-muted">A carregar...</p>;
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-2xl space-y-4">
-      <h1 className="font-display text-5xl">Contactos</h1>
-      <p className="text-sm text-muted">
-        Estes dados alimentam a página pública e o rodapé do site.
-      </p>
+    <>
+      <form
+        key={formVersion}
+        onSubmit={onSubmit}
+        className="mx-auto max-w-2xl space-y-4"
+      >
+        <h1 className="font-display text-5xl">Contactos</h1>
+        <p className="text-sm text-muted">
+          Estes dados alimentam a página pública e o rodapé do site.
+        </p>
 
-      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-        <Label>Morada</Label>
-        <Input name="address" defaultValue={contact.address ?? ""} />
-        <Label>Telefone</Label>
-        <Input name="phone" defaultValue={contact.phone ?? ""} />
-        <Label>Email</Label>
-        <Input name="email" type="email" defaultValue={contact.email ?? ""} />
-        <Label>Instagram URL</Label>
-        <Input name="instagramUrl" defaultValue={contact.instagramUrl ?? ""} />
-        <Label>Facebook URL</Label>
-        <Input name="facebookUrl" defaultValue={contact.facebookUrl ?? ""} />
-        <Label>YouTube URL</Label>
-        <Input name="youtubeUrl" defaultValue={contact.youtubeUrl ?? ""} />
-        <Label>URL embed do mapa (Google Maps → Partilhar → Incorporar)</Label>
-        <Input
-          name="mapEmbedUrl"
-          defaultValue={contact.mapEmbedUrl ?? ""}
-          placeholder="https://www.google.com/maps/embed?..."
-        />
-      </div>
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <Label>Morada</Label>
+          <Input name="address" defaultValue={contact.address ?? ""} />
+          <Label>Telefone</Label>
+          <Input name="phone" defaultValue={contact.phone ?? ""} />
+          <Label>Email</Label>
+          <Input name="email" type="email" defaultValue={contact.email ?? ""} />
+          <Label>Instagram URL</Label>
+          <Input name="instagramUrl" defaultValue={contact.instagramUrl ?? ""} />
+          <Label>Facebook URL</Label>
+          <Input name="facebookUrl" defaultValue={contact.facebookUrl ?? ""} />
+          <Label>YouTube URL</Label>
+          <Input name="youtubeUrl" defaultValue={contact.youtubeUrl ?? ""} />
+          <Label>URL embed do mapa (Google Maps → Partilhar → Incorporar)</Label>
+          <Input
+            name="mapEmbedUrl"
+            defaultValue={contact.mapEmbedUrl ?? ""}
+            placeholder="https://www.google.com/maps/embed?..."
+          />
+        </div>
 
-      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-        <h2 className="font-display text-2xl">Horário de abertura</h2>
-        <ul className="space-y-3">
-          {hours.map((h) => (
-            <li
-              key={h.day}
-              className="grid gap-2 border-b border-line pb-3 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center"
-            >
-              <span className="font-semibold">{dayLabels[h.day] ?? h.day}</span>
-              <Input
-                type="time"
-                value={h.open ?? ""}
-                disabled={!!h.closed}
-                onChange={(e) => updateHour(h.day, { open: e.target.value })}
-              />
-              <Input
-                type="time"
-                value={h.close ?? ""}
-                disabled={!!h.closed}
-                onChange={(e) => updateHour(h.day, { close: e.target.value })}
-              />
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={!!h.closed}
-                  onChange={(e) => updateHour(h.day, { closed: e.target.checked })}
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-display text-2xl">Horário de abertura</h2>
+          <ul className="space-y-3">
+            {hours.map((h) => (
+              <li
+                key={h.day}
+                className="grid gap-2 border-b border-line pb-3 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center"
+              >
+                <span className="font-semibold">{dayLabels[h.day] ?? h.day}</span>
+                <Input
+                  type="time"
+                  value={h.open ?? ""}
+                  disabled={!!h.closed}
+                  onChange={(e) => updateHour(h.day, { open: e.target.value })}
                 />
-                Encerrado
-              </label>
-            </li>
-          ))}
-        </ul>
-      </div>
+                <Input
+                  type="time"
+                  value={h.close ?? ""}
+                  disabled={!!h.closed}
+                  onChange={(e) => updateHour(h.day, { close: e.target.value })}
+                />
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!!h.closed}
+                    onChange={(e) => updateHour(h.day, { closed: e.target.checked })}
+                  />
+                  Encerrado
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-      <Button type="submit">Guardar</Button>
-      {msg && <p className="text-sm text-green-400">{msg}</p>}
-    </form>
+        <Button type="submit" disabled={busy}>
+          {busy ? "A guardar…" : "Guardar"}
+        </Button>
+      </form>
+      <AdminToast toast={toast} onDismiss={dismiss} />
+    </>
   );
 }

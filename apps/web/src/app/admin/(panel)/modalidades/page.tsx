@@ -10,6 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
+import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { revalidateSiteCache } from "@/lib/revalidate-site";
+import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 import type { Modality } from "@/lib/site-content";
 
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
@@ -26,12 +29,12 @@ const empty = {
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
+  const { toast, showSuccess, showError, dismiss } = useAdminToast();
   const [items, setItems] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
 
   async function load() {
     setItems(await adminFetch<Modality[]>("/api/admin/modalities"));
@@ -45,7 +48,6 @@ export default function AdminModalidadesPage() {
     setEditingId(null);
     setForm(empty);
     setImageUrl(null);
-    setMsg("");
   }
 
   function startEdit(item: Modality) {
@@ -59,22 +61,29 @@ export default function AdminModalidadesPage() {
       published: item.published,
     });
     setImageUrl(item.imageUrl ?? null);
-    setMsg("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function publishSite() {
+    try {
+      await revalidateSiteCache([SITE_SETTINGS_TAG]);
+    } catch (revalidateErr) {
+      console.error(revalidateErr);
+    }
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const slug = form.slug.trim() || slugify(form.name);
     if (!SLUG_PATTERN.test(slug)) {
-      setMsg(
+      showError(
         "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.",
       );
       return;
     }
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
       return;
     }
     setBusy(true);
@@ -93,18 +102,18 @@ export default function AdminModalidadesPage() {
           method: "PUT",
           body: JSON.stringify(payload),
         });
-        setMsg("Atualizado.");
       } else {
         await adminFetch("/api/admin/modalities", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        setMsg("Criado.");
       }
+      await publishSite();
+      showSuccess();
       resetForm();
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
+      showError(err instanceof Error ? err.message : null);
     } finally {
       setBusy(false);
     }
@@ -115,10 +124,11 @@ export default function AdminModalidadesPage() {
     try {
       await adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" });
       if (editingId === id) resetForm();
-      setMsg("Apagado.");
+      await publishSite();
+      showSuccess("Modalidade apagada e publicada no site.");
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+      showError(err instanceof Error ? err.message : "Não foi possível apagar. Tenta novamente.");
     }
   }
 
@@ -202,7 +212,7 @@ export default function AdminModalidadesPage() {
         </label>
         <div className="flex gap-2">
           <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+            {busy ? "A guardar…" : editingId ? "Guardar alterações" : "Criar"}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -210,7 +220,6 @@ export default function AdminModalidadesPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -247,6 +256,7 @@ export default function AdminModalidadesPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { revalidateSiteCache } from "@/lib/revalidate-site";
+import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 import type { PageContent } from "@/lib/site-content";
 
 const PAGE_KEYS = [
@@ -22,6 +25,7 @@ const PAGE_KEYS = [
 
 export default function AdminPaginasPage() {
   const { data: session } = authClient.useSession();
+  const { toast, showSuccess, showError, dismiss } = useAdminToast();
   const [pages, setPages] = useState<PageContent[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
   const [form, setForm] = useState({
@@ -32,7 +36,6 @@ export default function AdminPaginasPage() {
     seoDescription: "",
   });
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
 
   async function load() {
     const list = await adminFetch<PageContent[]>("/api/admin/pages");
@@ -63,13 +66,11 @@ export default function AdminPaginasPage() {
       seoTitle: current?.seoTitle ?? "",
       seoDescription: current?.seoDescription ?? "",
     });
-    setMsg("");
   }, [selectedKey, pages]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setMsg("");
     try {
       await adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
         method: "PUT",
@@ -81,10 +82,15 @@ export default function AdminPaginasPage() {
           seoDescription: form.seoDescription || null,
         }),
       });
-      setMsg("Guardado.");
+      try {
+        await revalidateSiteCache([SITE_SETTINGS_TAG]);
+      } catch (revalidateErr) {
+        console.error(revalidateErr);
+      }
+      showSuccess();
       await load();
     } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro ao guardar.");
+      showError(err instanceof Error ? err.message : null);
     } finally {
       setBusy(false);
     }
@@ -151,11 +157,11 @@ export default function AdminPaginasPage() {
         />
         <div className="flex items-center gap-3 pt-2">
           <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : "Guardar página"}
+            {busy ? "A guardar…" : "Guardar página"}
           </Button>
-          {msg && <p className="text-sm text-cream/85">{msg}</p>}
         </div>
       </form>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

@@ -26,12 +26,20 @@ export async function requestLocale(): Promise<PublicLocale> {
 /** Browser: same-origin (Next rewrite). Server: hit Nest directly. */
 export function getApiBase() {
   if (typeof window === "undefined") {
-    return process.env.INTERNAL_API_URL ?? "http://localhost:3001";
+    return process.env.INTERNAL_API_URL ?? "http://127.0.0.1:3001";
   }
   return "";
 }
 
-type FetchOptions = RequestInit & { next?: { revalidate?: number } };
+export type PublicGetOptions = {
+  /** Time-based revalidate in seconds. Prefer tags for CMS content that must publish immediately. */
+  revalidate?: number | false;
+  tags?: string[];
+};
+
+type FetchOptions = RequestInit & {
+  next?: { revalidate?: number | false; tags?: string[] };
+};
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const res = await fetch(`${getApiBase()}${path}`, {
@@ -49,7 +57,25 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   return res.json() as Promise<T>;
 }
 
-export async function publicGet<T>(path: string, revalidate = 60): Promise<T> {
+/**
+ * Public GET with optional Data Cache tags / revalidate.
+ * Pass a number for legacy TTL-only caching, or `{ tags }` for on-demand revalidation.
+ */
+export async function publicGet<T>(
+  path: string,
+  revalidateOrOpts: number | PublicGetOptions = 60,
+): Promise<T> {
   const lang = await requestLocale();
-  return apiFetch<T>(appendPublicLang(path, lang), { next: { revalidate } });
+  const opts: PublicGetOptions =
+    typeof revalidateOrOpts === "number"
+      ? { revalidate: revalidateOrOpts }
+      : revalidateOrOpts;
+
+  const next: { revalidate?: number | false; tags?: string[] } = {};
+  if (opts.tags?.length) next.tags = opts.tags;
+  // Only set revalidate when explicitly provided — omit so tag-only caches wait for revalidateTag.
+  if (opts.revalidate !== undefined) next.revalidate = opts.revalidate;
+  else if (!opts.tags?.length) next.revalidate = 60;
+
+  return apiFetch<T>(appendPublicLang(path, lang), { next });
 }

@@ -1,4 +1,5 @@
 import { publicGet } from "@/lib/api";
+import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 
 export type NavLink = { href: string; label: string };
 
@@ -72,10 +73,10 @@ export const EMPTY_SITE_CONTENT: SiteContentBundle = {
   faq: [],
 };
 
-export async function getSiteContent(revalidate = 60): Promise<SiteContentBundle> {
-  const remote = await publicGet<SiteContentBundle>("/api/public/site-content", revalidate).catch(
-    () => null,
-  );
+export async function getSiteContent(): Promise<SiteContentBundle> {
+  const remote = await publicGet<SiteContentBundle>("/api/public/site-content", {
+    tags: [SITE_SETTINGS_TAG],
+  }).catch(() => null);
   if (!remote) return EMPTY_SITE_CONTENT;
   return {
     settings: remote.settings ?? null,

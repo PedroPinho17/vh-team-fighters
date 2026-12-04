@@ -8,14 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { isSafeHref, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
+import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { revalidateSiteCache } from "@/lib/revalidate-site";
+import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 import type { NavLink, SiteSettings } from "@/lib/site-content";
 
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
+  const { toast, showSuccess, showError, dismiss } = useAdminToast();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [navLinks, setNavLinks] = useState<NavLink[]>([]);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
   const [formVersion, setFormVersion] = useState(0);
 
   useEffect(() => {
@@ -52,14 +55,13 @@ export default function AdminDefinicoesPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setMsg("");
     const form = new FormData(e.currentTarget);
     const links = navLinks
       .map((l) => ({ href: l.href.trim(), label: l.label.trim() }))
       .filter((l) => l.href && l.label);
     const badLink = links.find((l) => !isSafeHref(l.href));
     if (badLink) {
-      setMsg(
+      showError(
         `Link inválido em «${badLink.label}»: usa um caminho do site (ex.: /eventos) ou um URL https://.`,
       );
       return;
@@ -85,9 +87,14 @@ export default function AdminDefinicoesPage() {
       setSettings(saved);
       setNavLinks(saved.navigationLinks ?? []);
       setFormVersion((v) => v + 1);
-      setMsg("Guardado.");
+      try {
+        await revalidateSiteCache([SITE_SETTINGS_TAG]);
+      } catch (revalidateErr) {
+        console.error(revalidateErr);
+      }
+      showSuccess();
     } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro ao guardar.");
+      showError(err instanceof Error ? err.message : null);
     } finally {
       setBusy(false);
     }
@@ -99,121 +106,123 @@ export default function AdminDefinicoesPage() {
   if (!settings) return null;
 
   return (
-    // key: remount after a save so the inputs show the stored (normalised) values.
-    <form key={formVersion} onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
-      <div>
-        <h1 className="font-display text-5xl">Definições do site</h1>
-        <p className="mt-2 text-sm text-muted">
-          Nome, SEO, navegação e dados da associação usados em todo o site.
-        </p>
-      </div>
+    <>
+      {/* key: remount after a save so the inputs show the stored (normalised) values. */}
+      <form key={formVersion} onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
+        <div>
+          <h1 className="font-display text-5xl">Definições do site</h1>
+          <p className="mt-2 text-sm text-muted">
+            Nome, SEO, navegação e dados da associação usados em todo o site.
+          </p>
+        </div>
 
-      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-        <h2 className="font-semibold">Geral e SEO</h2>
-        <Label>Nome do clube</Label>
-        <Input name="clubName" defaultValue={settings.clubName} required />
-        <Label>Slogan (rodapé)</Label>
-        <Input name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
-        <Label>Título SEO predefinido</Label>
-        <Input name="defaultSeoTitle" defaultValue={settings.defaultSeoTitle ?? ""} />
-        <Label>Descrição SEO predefinida</Label>
-        <Textarea
-          name="defaultSeoDescription"
-          defaultValue={settings.defaultSeoDescription ?? ""}
-          rows={3}
-        />
-      </div>
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Geral e SEO</h2>
+          <Label>Nome do clube</Label>
+          <Input name="clubName" defaultValue={settings.clubName} required />
+          <Label>Slogan (rodapé)</Label>
+          <Input name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
+          <Label>Título SEO predefinido</Label>
+          <Input name="defaultSeoTitle" defaultValue={settings.defaultSeoTitle ?? ""} />
+          <Label>Descrição SEO predefinida</Label>
+          <Textarea
+            name="defaultSeoDescription"
+            defaultValue={settings.defaultSeoDescription ?? ""}
+            rows={3}
+          />
+        </div>
 
-      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Links de navegação</h2>
-          <Button type="button" variant="outline" size="sm" onClick={addLink}>
-            Adicionar
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">Links de navegação</h2>
+            <Button type="button" variant="outline" size="sm" onClick={addLink}>
+              Adicionar
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            A ordem aqui define o menu. Links de módulos desactivados são ocultados no site.
+          </p>
+          <ul className="space-y-2">
+            {navLinks.map((link, index) => (
+              <li key={`${link.href}-${index}`} className="flex flex-wrap items-end gap-2">
+                <div className="min-w-[8rem] flex-1">
+                  <Label>Etiqueta</Label>
+                  <Input
+                    value={link.label}
+                    onChange={(e) => updateLink(index, { label: e.target.value })}
+                  />
+                </div>
+                <div className="min-w-[10rem] flex-1">
+                  <Label>URL</Label>
+                  <Input
+                    value={link.href}
+                    onChange={(e) => updateLink(index, { href: e.target.value })}
+                  />
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => moveLink(index, -1)}>
+                  ↑
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => moveLink(index, 1)}>
+                  ↓
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => removeLink(index)}
+                >
+                  Remover
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Associação</h2>
+          <Label>Horário / notas</Label>
+          <Textarea
+            name="associationHours"
+            defaultValue={settings.associationHours ?? ""}
+            rows={2}
+          />
+          <Label>Morada</Label>
+          <Input
+            name="associationAddress"
+            defaultValue={settings.associationAddress ?? ""}
+            placeholder="Rua São Roque 214, 4525-099 Várzea/Canedo"
+          />
+          <Label htmlFor="associationInstagram">Instagram da associação</Label>
+          <Input
+            id="associationInstagram"
+            name="associationInstagram"
+            defaultValue={settings.associationInstagram ?? ""}
+            placeholder="@associacao_vhteamfighters"
+          />
+          <p className="-mt-1 text-xs text-muted">
+            Escreve o @utilizador ou o link completo — é guardado como link do Instagram.
+          </p>
+          <Label htmlFor="associationWhatsapp">WhatsApp da associação</Label>
+          <Input
+            id="associationWhatsapp"
+            name="associationWhatsapp"
+            defaultValue={settings.associationWhatsapp ?? ""}
+            placeholder="+351 912 345 678"
+            inputMode="tel"
+          />
+          <p className="-mt-1 text-xs text-muted">
+            Número com indicativo do país (ex.: +351 912 345 678) ou link wa.me — é guardado como
+            link https://wa.me/… usado no botão «Reservar no WhatsApp».
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={busy}>
+            {busy ? "A guardar…" : "Guardar definições"}
           </Button>
         </div>
-        <p className="text-xs text-muted">
-          A ordem aqui define o menu. Links de módulos desactivados são ocultados no site.
-        </p>
-        <ul className="space-y-2">
-          {navLinks.map((link, index) => (
-            <li key={`${link.href}-${index}`} className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[8rem] flex-1">
-                <Label>Etiqueta</Label>
-                <Input
-                  value={link.label}
-                  onChange={(e) => updateLink(index, { label: e.target.value })}
-                />
-              </div>
-              <div className="min-w-[10rem] flex-1">
-                <Label>URL</Label>
-                <Input
-                  value={link.href}
-                  onChange={(e) => updateLink(index, { href: e.target.value })}
-                />
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => moveLink(index, -1)}>
-                ↑
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => moveLink(index, 1)}>
-                ↓
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => removeLink(index)}
-              >
-                Remover
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-        <h2 className="font-semibold">Associação</h2>
-        <Label>Horário / notas</Label>
-        <Textarea
-          name="associationHours"
-          defaultValue={settings.associationHours ?? ""}
-          rows={2}
-        />
-        <Label>Morada</Label>
-        <Input
-          name="associationAddress"
-          defaultValue={settings.associationAddress ?? ""}
-          placeholder="Rua São Roque 214, 4525-099 Várzea/Canedo"
-        />
-        <Label htmlFor="associationInstagram">Instagram da associação</Label>
-        <Input
-          id="associationInstagram"
-          name="associationInstagram"
-          defaultValue={settings.associationInstagram ?? ""}
-          placeholder="@associacao_vhteamfighters"
-        />
-        <p className="-mt-1 text-xs text-muted">
-          Escreve o @utilizador ou o link completo — é guardado como link do Instagram.
-        </p>
-        <Label htmlFor="associationWhatsapp">WhatsApp da associação</Label>
-        <Input
-          id="associationWhatsapp"
-          name="associationWhatsapp"
-          defaultValue={settings.associationWhatsapp ?? ""}
-          placeholder="+351 912 345 678"
-          inputMode="tel"
-        />
-        <p className="-mt-1 text-xs text-muted">
-          Número com indicativo do país (ex.: +351 912 345 678) ou link wa.me — é guardado como
-          link https://wa.me/… usado no botão «Reservar no WhatsApp».
-        </p>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={busy}>
-          {busy ? "A guardar..." : "Guardar definições"}
-        </Button>
-        {msg && <p className="text-sm text-cream/70">{msg}</p>}
-      </div>
-    </form>
+      </form>
+      <AdminToast toast={toast} onDismiss={dismiss} />
+    </>
   );
 }
