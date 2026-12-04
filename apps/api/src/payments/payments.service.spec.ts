@@ -127,10 +127,9 @@ describe("PaymentsService", () => {
       await expect(service.list({ to: "2026/03/10" })).rejects.toThrow(/to/);
     });
 
-    it("rejects invalid kind filter", async () => {
-      // Kind is validated after the query builder is created (service order).
-      payments.createQueryBuilder.mockReturnValue(mockQb({ getManyAndCount: [[], 0] }));
+    it("rejects invalid kind filter before creating the query builder", async () => {
       await expect(service.list({ kind: "OTHER" })).rejects.toBeInstanceOf(BadRequestException);
+      expect(payments.createQueryBuilder).not.toHaveBeenCalled();
     });
 
     it("filters by kind and asserts the matching module", async () => {

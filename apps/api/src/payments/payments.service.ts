@@ -52,22 +52,29 @@ export class PaymentsService {
       }
     }
 
+    // Validate kind before building the query (fail-fast 400; same order as method/dates).
+    let kindFilter: PlanKind | null = null;
+    const kinds: PlanKind[] = [];
+    if (filters.kind) {
+      if (!(Object.values(PlanKind) as string[]).includes(filters.kind)) {
+        throw new BadRequestException("Filtro «kind» inválido (TRAINING ou MEMBERSHIP).");
+      }
+      kindFilter = filters.kind as PlanKind;
+      await assertKindModule(this.modules, kindFilter);
+    } else {
+      if (paymentsOn) kinds.push(PlanKind.TRAINING);
+      if (membership) kinds.push(PlanKind.MEMBERSHIP);
+    }
+
     const qb = this.payments
       .createQueryBuilder("p")
       .leftJoinAndSelect("p.member", "m")
       .leftJoinAndSelect("p.charge", "c")
       .leftJoinAndSelect("c.plan", "pl");
 
-    if (filters.kind) {
-      if (!(Object.values(PlanKind) as string[]).includes(filters.kind)) {
-        throw new BadRequestException("Filtro «kind» inválido (TRAINING ou MEMBERSHIP).");
-      }
-      await assertKindModule(this.modules, filters.kind as PlanKind);
-      qb.andWhere("c.kind = :kind", { kind: filters.kind });
+    if (kindFilter) {
+      qb.andWhere("c.kind = :kind", { kind: kindFilter });
     } else {
-      const kinds: PlanKind[] = [];
-      if (paymentsOn) kinds.push(PlanKind.TRAINING);
-      if (membership) kinds.push(PlanKind.MEMBERSHIP);
       qb.andWhere("c.kind IN (:...kinds)", { kinds });
     }
     if (filters.chargeId) qb.andWhere("p.chargeId = :chargeId", { chargeId: filters.chargeId });
