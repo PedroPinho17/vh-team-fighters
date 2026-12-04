@@ -13,6 +13,7 @@ describe("web security headers", () => {
     expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(h["content-security-policy"]).toContain("frame-src https://www.google.com");
     expect(h["permissions-policy"]).toContain("camera=()");
     expect(h["permissions-policy"]).toContain("geolocation=()");
     expect(h["strict-transport-security"]).toBeUndefined();

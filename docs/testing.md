@@ -118,6 +118,15 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 | Hierarquia API | `apps/api/src/auth/role-hierarchy.spec.ts` |
 | `RolesGuard` unitário / HTTP | `roles.guard.spec.ts`, `roles-http.spec.ts` |
 
+## 8b. Mapa público
+
+| Área | Spec |
+| --- | --- |
+| URLs embed / morada / extracção iframe | `apps/web/src/lib/maps.spec.ts` |
+| Home contact (3 estados) | `apps/web/src/components/home/home-contact-section.spec.tsx` |
+| `/contactos` + `PublicContactMap` | `contactos-map.spec.tsx`, `public-contact-map.spec.tsx` |
+| CSP `frame-src` | `apps/web/src/lib/security-headers.spec.ts` |
+
 ---
 
 ## 9. Referências

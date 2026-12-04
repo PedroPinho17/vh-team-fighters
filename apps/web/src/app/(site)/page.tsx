@@ -25,7 +25,7 @@ import type {
 } from "@/components/home/types";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
-import { isGoogleMapsEmbedUrl } from "@/lib/maps";
+import { resolveMapEmbedUrl } from "@/lib/maps";
 import {
   normalizeHomeSectionOrder,
   normalizeHomeSectionVisibility,
@@ -91,7 +91,7 @@ export default async function HomePage() {
   const email = contact?.email?.trim() || null;
   const waDigits = whatsappDigits(content.settings?.associationWhatsapp) || whatsappDigits(phone);
   const clubIntro = home?.clubIntro?.trim() || home?.bodyText?.trim() || copy.home.teamBody;
-  const hasMap = isGoogleMapsEmbedUrl(contact?.mapEmbedUrl);
+  const hasMap = Boolean(resolveMapEmbedUrl(contact?.mapEmbedUrl, address));
 
   const show = (key: HomeSectionKey, hasContent: boolean) =>
     shouldRenderHomeSection(visibility, key, hasContent);

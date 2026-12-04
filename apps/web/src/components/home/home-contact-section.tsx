@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { LazyMap } from "@/components/lazy-map";
+import { PublicContactMap } from "@/components/public-contact-map";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel } from "@/lib/i18n";
-import { isGoogleMapsEmbedUrl, mapsSearchUrl } from "@/lib/maps";
+import { mapsSearchUrl } from "@/lib/maps";
 import { WEEK_DAY_ORDER } from "@/lib/schedule-week";
 import type { HomeContact } from "./types";
 
@@ -24,8 +24,6 @@ function SocialLink({ href, label }: { href: string; label: string }) {
 
 export function HomeContactSection({ locale, contact, address, phone, email }: Props) {
   const copy = t(locale);
-  // CMS value: only a Google Maps embed may be framed.
-  const embedUrl = isGoogleMapsEmbedUrl(contact?.mapEmbedUrl) ? contact?.mapEmbedUrl?.trim() : null;
   const hours = [...(contact?.openingHours ?? [])].sort(
     (a, b) =>
       WEEK_DAY_ORDER.indexOf(a.day as (typeof WEEK_DAY_ORDER)[number]) -
@@ -105,25 +103,15 @@ export function HomeContactSection({ locale, contact, address, phone, email }: P
           </Link>
         </div>
         <div>
-          {embedUrl && address ? (
-            <LazyMap
-              embedUrl={embedUrl}
-              title={copy.contact.mapTitle}
-              fallbackHref={mapsSearchUrl(address)}
-              fallbackLabel={copy.home.openMapExternal}
-              privacyHint={copy.home.mapPrivacy}
-              loadLabel={copy.home.loadMap}
-            />
-          ) : address ? (
-            <a
-              href={mapsSearchUrl(address)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex h-64 items-center justify-center border border-line bg-ink text-sm uppercase tracking-widest text-accent-bright md:h-72"
-            >
-              {copy.footer.map}
-            </a>
-          ) : null}
+          <PublicContactMap
+            mapEmbedUrl={contact?.mapEmbedUrl}
+            address={address}
+            title={copy.contact.mapTitle}
+            privacyHint={copy.home.mapPrivacy}
+            loadLabel={copy.home.loadMap}
+            openMapExternalLabel={copy.home.openMapExternal}
+            externalMapLabel={copy.footer.map}
+          />
         </div>
       </div>
     </section>

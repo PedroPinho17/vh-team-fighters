@@ -108,6 +108,17 @@ SELECT count(*) FROM account WHERE "providerId" = 'credential' AND "accountId" <
 
 Fuso horário: API, migrações e seed correm com `TZ=UTC` (colunas `timestamp` sem fuso, como no Prisma).
 
+### Mapa (home + /contactos)
+
+Configuração em **Admin → Contactos** (`mapEmbedUrl`):
+
+1. **Opcional.** Sem URL, o site gera um embed gratuito a partir da **morada**:
+   `https://www.google.com/maps?q=<morada>&output=embed` (sem chave de API).
+2. Para um embed oficial: Google Maps → Partilhar → Incorporar um mapa → copiar só o `src` do iframe
+   (`https://www.google.com/maps/embed…`). Se colares o iframe inteiro, o admin extrai o `src`.
+3. Precedência pública: URL CMS válido → embed da morada → link externo “Ver no mapa” → nada.
+4. Home e `/contactos` usam `LazyMap` (click-to-load). CSP `frame-src` permite `https://www.google.com`.
+
 ### ⚠️ Não correr `pnpm db:seed` em produção sem intenção
 
 O seed **não** é só aditivo. Em cada execução:

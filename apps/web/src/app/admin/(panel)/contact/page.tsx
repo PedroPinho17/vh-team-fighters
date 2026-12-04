@@ -6,6 +6,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { extractGoogleMapsEmbedSrc } from "@/lib/maps";
 import { dayLabels } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { useAdminSave } from "@/hooks/use-admin-save";
@@ -54,6 +55,7 @@ export default function AdminContactPage() {
   const [contact, setContact] = useState<Contact | null>(null);
   const [hours, setHours] = useState<OpeningHour[]>([]);
   const [formVersion, setFormVersion] = useState(0);
+  const [mapEmbedError, setMapEmbedError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const { dirty, onFormInput } = useFormElementDirty(
     formRef,
@@ -77,6 +79,19 @@ export default function AdminContactPage() {
     e.preventDefault();
     if (!dirty || saving) return;
     const form = new FormData(e.currentTarget);
+    const rawMap = String(form.get("mapEmbedUrl") || "").trim();
+    let mapEmbedUrl: string | null = null;
+    if (rawMap) {
+      const extracted = extractGoogleMapsEmbedSrc(rawMap);
+      if (!extracted) {
+        setMapEmbedError(
+          "URL inválida. Usa só o src do iframe (https://www.google.com/maps/embed…), ou deixa vazio para gerar a partir da morada.",
+        );
+        return;
+      }
+      mapEmbedUrl = extracted;
+    }
+    setMapEmbedError("");
     const payload = {
       address: String(form.get("address") || "") || undefined,
       phone: String(form.get("phone") || "") || undefined,
@@ -84,7 +99,7 @@ export default function AdminContactPage() {
       instagramUrl: String(form.get("instagramUrl") || "") || undefined,
       facebookUrl: String(form.get("facebookUrl") || "") || undefined,
       youtubeUrl: String(form.get("youtubeUrl") || "") || undefined,
-      mapEmbedUrl: String(form.get("mapEmbedUrl") || "") || undefined,
+      mapEmbedUrl,
       openingHours: hours,
     };
     await run(
@@ -135,12 +150,25 @@ export default function AdminContactPage() {
           <Input name="facebookUrl" defaultValue={contact.facebookUrl ?? ""} />
           <Label>YouTube URL</Label>
           <Input name="youtubeUrl" defaultValue={contact.youtubeUrl ?? ""} />
-          <Label>URL embed do mapa (Google Maps → Partilhar → Incorporar)</Label>
+          <Label htmlFor="mapEmbedUrl">URL embed do mapa</Label>
+          <p className="text-xs text-muted">
+            Opcional. Só o URL do atributo <code className="text-cream/80">src</code> do iframe
+            (Google Maps → Partilhar → Incorporar um mapa). Tem de começar por{" "}
+            <code className="text-cream/80">https://www.google.com/maps/embed</code>. Se colares o
+            iframe inteiro, extraímos o <code className="text-cream/80">src</code> automaticamente.
+            Em branco, o mapa público é gerado a partir da morada (sem chave de API).
+          </p>
           <Input
+            id="mapEmbedUrl"
             name="mapEmbedUrl"
             defaultValue={contact.mapEmbedUrl ?? ""}
             placeholder="https://www.google.com/maps/embed?..."
+            aria-invalid={mapEmbedError ? true : undefined}
+            onChange={() => {
+              if (mapEmbedError) setMapEmbedError("");
+            }}
           />
+          {mapEmbedError && <p className="text-sm text-red-300">{mapEmbedError}</p>}
         </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">

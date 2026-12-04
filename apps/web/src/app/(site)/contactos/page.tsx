@@ -1,7 +1,9 @@
 import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { EnrollmentsClosed } from "@/components/enrollments-closed";
+import { PublicContactMap } from "@/components/public-contact-map";
 import { getPublicModules } from "@/lib/modules";
+import { resolveMapEmbedUrl } from "@/lib/maps";
 import { getSiteContent, pageOf } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
@@ -56,6 +58,11 @@ export default async function ContactosPage() {
   const page = pageOf(content, "contactos");
   const hours = [...(contact?.openingHours ?? [])].sort(
     (a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day),
+  );
+  const homeCopy = t(locale).home;
+  const footerCopy = t(locale).footer;
+  const showMap = Boolean(
+    resolveMapEmbedUrl(contact?.mapEmbedUrl, contact?.address) || contact?.address?.trim(),
   );
 
   return (
@@ -146,14 +153,16 @@ export default async function ContactosPage() {
             </div>
           )}
 
-          {contact?.mapEmbedUrl && (
-            <div className="mt-10 overflow-hidden border border-line">
-              <iframe
+          {showMap && (
+            <div className="mt-10">
+              <PublicContactMap
+                mapEmbedUrl={contact?.mapEmbedUrl}
+                address={contact?.address}
                 title={copy.mapTitle}
-                src={contact.mapEmbedUrl}
-                className="h-64 w-full"
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
+                privacyHint={homeCopy.mapPrivacy}
+                loadLabel={homeCopy.loadMap}
+                openMapExternalLabel={homeCopy.openMapExternal}
+                externalMapLabel={footerCopy.map}
               />
             </div>
           )}
