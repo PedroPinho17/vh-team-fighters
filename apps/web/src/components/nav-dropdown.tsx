@@ -166,7 +166,7 @@ export function NavDropdown({
           }
         }}
         className={cn(
-          "relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
+          "relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
           (open || active) && "text-cream",
           active && "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
         )}

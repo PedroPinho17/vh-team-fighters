@@ -79,7 +79,7 @@ describe("header language switcher", () => {
     expect(header + select).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/u);
   });
 
-  it("keeps the compact top-level nav (≤6 items) inside xl and the bar inside 375px", () => {
+  it("keeps the compact top-level nav (7 items incl. Associação) inside 1280 and the bar inside 375px", () => {
     for (const locale of PUBLIC_LOCALES) {
       const labels = [
         t(locale).nav["/"],
@@ -87,6 +87,7 @@ describe("header language switcher", () => {
         t(locale).nav["/modalidades"],
         t(locale).nav["/horarios"],
         t(locale).nav["group.novidades"],
+        t(locale).nav["/associacao"],
         t(locale).nav["/contactos"],
       ];
       const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX + 120;
@@ -101,7 +102,7 @@ describe("header language switcher", () => {
     expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
     expect(select).toMatch(/min-h-11/);
     expect(select).toMatch(/h-12 w-full/);
-    expect(header).toMatch(/hidden xl:block/);
+    expect(header).toMatch(/hidden min-\[1200px\]:block/);
     expect(header).toContain("copy.cta.enroll");
     const drawer = header.slice(header.indexOf('id="mobile-nav"'));
     expect(drawer.indexOf('variant="full"')).toBeGreaterThan(0);
