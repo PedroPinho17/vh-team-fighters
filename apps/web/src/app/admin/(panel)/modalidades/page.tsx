@@ -10,6 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import type { Modality } from "@/lib/site-content";
 
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
@@ -26,12 +31,18 @@ const empty = {
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
   const [items, setItems] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const { dirty, markClean } = useDirtyState({ form, imageUrl });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Criar",
+  });
 
   async function load() {
     setItems(await adminFetch<Modality[]>("/api/admin/modalities"));
@@ -45,39 +56,41 @@ export default function AdminModalidadesPage() {
     setEditingId(null);
     setForm(empty);
     setImageUrl(null);
-    setMsg("");
+    markClean({ form: empty, imageUrl: null });
   }
 
   function startEdit(item: Modality) {
-    setEditingId(item.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       name: item.name,
       slug: item.slug,
       shortDescription: item.shortDescription ?? "",
       description: item.description ?? "",
       order: String(item.order ?? 0),
       published: item.published,
-    });
+    };
+    setEditingId(item.id);
+    setForm(next);
     setImageUrl(item.imageUrl ?? null);
-    setMsg("");
+    markClean({ form: next, imageUrl: item.imageUrl ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const slug = form.slug.trim() || slugify(form.name);
     if (!SLUG_PATTERN.test(slug)) {
-      setMsg(
+      showError(
         "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.",
       );
       return;
     }
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
       return;
     }
-    setBusy(true);
     const payload = {
       name: form.name.trim(),
       slug,
@@ -87,38 +100,35 @@ export default function AdminModalidadesPage() {
       order: order.value,
       published: form.published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/modalities/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/modalities", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/modalities/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/modalities", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.modalities },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar esta modalidade?")) return;
-    try {
-      await adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" });
+    const ok = await run(() => adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.modalities,
+      kind: "delete",
+      message: "Modalidade apagada e retirada do site.",
+    });
+    if (ok) {
       if (editingId === id) resetForm();
-      setMsg("Apagado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+      await load().catch(console.error);
     }
   }
 
@@ -201,8 +211,8 @@ export default function AdminModalidadesPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -210,7 +220,6 @@ export default function AdminModalidadesPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -247,6 +256,7 @@ export default function AdminModalidadesPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

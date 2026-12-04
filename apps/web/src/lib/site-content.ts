@@ -72,10 +72,8 @@ export const EMPTY_SITE_CONTENT: SiteContentBundle = {
   faq: [],
 };
 
-export async function getSiteContent(revalidate = 60): Promise<SiteContentBundle> {
-  const remote = await publicGet<SiteContentBundle>("/api/public/site-content", revalidate).catch(
-    () => null,
-  );
+export async function getSiteContent(): Promise<SiteContentBundle> {
+  const remote = await publicGet<SiteContentBundle>("/api/public/site-content").catch(() => null);
   if (!remote) return EMPTY_SITE_CONTENT;
   return {
     settings: remote.settings ?? null,
@@ -98,8 +96,8 @@ export type PublicSponsor = {
   order: number;
 };
 
-export async function getPublicSponsors(revalidate = 60): Promise<PublicSponsor[]> {
-  return publicGet<PublicSponsor[]>("/api/public/sponsors", revalidate).catch(() => []);
+export async function getPublicSponsors(): Promise<PublicSponsor[]> {
+  return publicGet<PublicSponsor[]>("/api/public/sponsors").catch(() => []);
 }
 
 export type AssociationInfo = {
@@ -128,8 +126,8 @@ export type AssociacaoPayload = {
   posts: AssociationPost[];
 };
 
-export async function getPublicAssociacao(revalidate = 60): Promise<AssociacaoPayload | null> {
-  return publicGet<AssociacaoPayload>("/api/public/associacao", revalidate).catch(() => null);
+export async function getPublicAssociacao(): Promise<AssociacaoPayload | null> {
+  return publicGet<AssociacaoPayload>("/api/public/associacao").catch(() => null);
 }
 
 /** Digits-only WhatsApp number for wa.me links. */
@@ -142,10 +140,11 @@ export function whatsappDigits(raw?: string | null): string | null {
 export function whatsappReserveUrl(
   phone: string | null | undefined,
   postTitle: string,
+  greeting = "Olá! Gostaria de reservar / confirmar presença em:",
 ): string | null {
   const digits = whatsappDigits(phone);
   if (!digits) return null;
-  const text = `Olá! Gostaria de reservar / confirmar presença em: ${postTitle}`;
+  const text = `${greeting} ${postTitle}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 

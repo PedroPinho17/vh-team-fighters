@@ -8,7 +8,30 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import type { PageContent } from "@/lib/site-content";
+
+type PageForm = {
+  title: string;
+  intro: string;
+  bodyMarkdown: string;
+  seoTitle: string;
+  seoDescription: string;
+};
+
+function pageToForm(page?: PageContent | null): PageForm {
+  return {
+    title: page?.title ?? "",
+    intro: page?.intro ?? "",
+    bodyMarkdown: page?.bodyMarkdown ?? "",
+    seoTitle: page?.seoTitle ?? "",
+    seoDescription: page?.seoDescription ?? "",
+  };
+}
 
 const PAGE_KEYS = [
   { key: "home.team", label: "Início — equipa / lutadores" },
@@ -22,71 +45,55 @@ const PAGE_KEYS = [
 
 export default function AdminPaginasPage() {
   const { data: session } = authClient.useSession();
+  const { toast, dismiss, saving, run } = useAdminSave();
   const [pages, setPages] = useState<PageContent[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
-  const [form, setForm] = useState({
-    title: "",
-    intro: "",
-    bodyMarkdown: "",
-    seoTitle: "",
-    seoDescription: "",
-  });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [form, setForm] = useState<PageForm>(() => pageToForm(null));
+  const { dirty, markClean } = useDirtyState(form);
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({ saving, dirty, idleLabel: "Guardar página" });
 
   async function load() {
-    const list = await adminFetch<PageContent[]>("/api/admin/pages");
-    setPages(list);
-    const current = list.find((p) => p.key === selectedKey);
-    if (current) {
-      setForm({
-        title: current.title,
-        intro: current.intro ?? "",
-        bodyMarkdown: current.bodyMarkdown ?? "",
-        seoTitle: current.seoTitle ?? "",
-        seoDescription: current.seoDescription ?? "",
-      });
-    }
+    setPages(await adminFetch<PageContent[]>("/api/admin/pages"));
   }
 
   useEffect(() => {
     if (session) load().catch(console.error);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
+  // Loaded or switched page: show it as the clean state.
   useEffect(() => {
-    const current = pages.find((p) => p.key === selectedKey);
-    setForm({
-      title: current?.title ?? "",
-      intro: current?.intro ?? "",
-      bodyMarkdown: current?.bodyMarkdown ?? "",
-      seoTitle: current?.seoTitle ?? "",
-      seoDescription: current?.seoDescription ?? "",
-    });
-    setMsg("");
-  }, [selectedKey, pages]);
+    const next = pageToForm(pages.find((p) => p.key === selectedKey));
+    setForm(next);
+    markClean(next);
+  }, [selectedKey, pages, markClean]);
+
+  function selectPage(key: string) {
+    if (key === selectedKey) return;
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    setSelectedKey(key);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setMsg("");
-    try {
-      await adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          title: form.title.trim() || selectedKey,
-          intro: form.intro || null,
-          bodyMarkdown: form.bodyMarkdown || null,
-          seoTitle: form.seoTitle || null,
-          seoDescription: form.seoDescription || null,
+    if (!dirty || saving) return;
+    const ok = await run(
+      () =>
+        adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            title: form.title.trim() || selectedKey,
+            intro: form.intro || null,
+            bodyMarkdown: form.bodyMarkdown || null,
+            seoTitle: form.seoTitle || null,
+            seoDescription: form.seoDescription || null,
+          }),
         }),
-      });
-      setMsg("Guardado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro ao guardar.");
-    } finally {
-      setBusy(false);
+      { tags: ADMIN_AREA_TAGS.pages },
+    );
+    if (ok) {
+      // Reloading resets the form (and its clean baseline) to what is stored.
+      await load().catch(console.error);
     }
   }
 
@@ -104,7 +111,7 @@ export default function AdminPaginasPage() {
           <button
             key={p.key}
             type="button"
-            onClick={() => setSelectedKey(p.key)}
+            onClick={() => selectPage(p.key)}
             className={`rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
               selectedKey === p.key
                 ? "border-accent bg-accent text-white"
@@ -150,12 +157,12 @@ export default function AdminPaginasPage() {
           rows={2}
         />
         <div className="flex items-center gap-3 pt-2">
-          <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : "Guardar página"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
-          {msg && <p className="text-sm text-cream/85">{msg}</p>}
         </div>
       </form>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

@@ -24,6 +24,7 @@ type Home = {
   ctaSecondaryLabel?: string | null;
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
+  updatedAt?: string | Date | null;
 };
 
 type Person = {
@@ -71,7 +72,7 @@ export default async function HomePage() {
   ]);
   const sponsors = modules.sponsors ? await getPublicSponsors() : [];
 
-  const heroImage = mediaUrl(home?.heroImageKey) ?? null;
+  const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   const teamPage = pageOf(content, "home.team");
   const eventsPage = pageOf(content, "home.events");
   const modalities = content.modalities;

@@ -1,13 +1,15 @@
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
+import { getRequestLocale } from "@/lib/locale-server";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Coaches",
-  description: "Equipa técnica da VH Team Fighters.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const copy = t(await getRequestLocale()).coaches;
+  return { title: copy.title, description: copy.metaDescription };
+}
 
 type Person = {
   id: string;
@@ -18,13 +20,14 @@ type Person = {
 };
 
 export default async function CoachesPage() {
+  const copy = t(await getRequestLocale()).coaches;
   const people = await publicGet<Person[]>("/api/public/people?role=COACH").catch(() => [] as Person[]);
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
       <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">Coaches</h1>
-        <p className="mt-3 max-w-2xl text-cream/70">A equipa técnica por detrás dos treinos.</p>
+        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
+        <p className="mt-3 max-w-2xl text-cream/70">{copy.intro}</p>
         {people.length ? (
           <div className="mt-12 grid gap-6 md:grid-cols-2">
             {people.map((p) => {
@@ -58,7 +61,7 @@ export default async function CoachesPage() {
             })}
           </div>
         ) : (
-          <p className="mt-12 text-muted">Em breve: conhece os coaches da equipa.</p>
+          <p className="mt-12 text-muted">{copy.empty}</p>
         )}
       </div>
     </div>

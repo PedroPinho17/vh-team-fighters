@@ -3,15 +3,15 @@ import type { PublicSponsor } from "@/lib/site-content";
 
 type Props = {
   sponsors: PublicSponsor[];
-  title?: string;
-  seeAll?: string;
+  title: string;
+  seeAll: string;
   tone?: "dark" | "light";
 };
 
 export function SponsorStrip({
   sponsors,
-  title = "Patrocinadores",
-  seeAll = "Ver todos",
+  title,
+  seeAll,
   tone = "dark",
 }: Props) {
   if (!sponsors.length) return null;

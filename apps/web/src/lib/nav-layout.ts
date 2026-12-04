@@ -10,11 +10,13 @@ const CHAR_PX = 9;
 /** Matches the header `gap-2` plus a little slack. */
 const ITEM_GAP_PX = 10;
 const BRAND_PX = 220;
-/** Compact PT | EN | ES | FR control reserved beside the desktop nav (pointer use). */
-export const LANGUAGE_SWITCHER_PX = 112;
-/** Each language button in the mobile drawer is a full 44x44px touch target. */
+/**
+ * Language selector button beside the desktop nav: px-3 (24) + flag (20) + code (~22)
+ * + chevron (16) + two gap-2 (16) + border (2), rounded up.
+ */
+export const LANGUAGE_SWITCHER_PX = 104;
+/** Height of the selector button and of each option: at least a 44px touch target. */
 export const LANGUAGE_TOUCH_PX = 44;
-const LANGUAGE_TOUCH_GAP_PX = 8;
 /** Usable header width (container max-w-7xl = 1280px, px-5) at each breakpoint. */
 const USABLE: Array<[NavBreakpoint, number]> = [
   ["lg", 1024 - 40],
@@ -43,11 +45,6 @@ export function mobileHeaderFits(viewport = 375): boolean {
   const button = 44;
   const gaps = 12 + 8;
   return logo + brand + gaps + button <= inner;
-}
-
-/** Width of the drawer row with four 44px language buttons. */
-export function drawerLanguageRowPx(count = 4): number {
-  return count * LANGUAGE_TOUCH_PX + (count - 1) * LANGUAGE_TOUCH_GAP_PX;
 }
 
 /** Static class names per breakpoint (Tailwind only sees literal strings). */

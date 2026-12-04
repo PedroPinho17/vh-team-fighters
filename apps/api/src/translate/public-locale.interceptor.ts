@@ -11,6 +11,15 @@ import { parsePublicLocale } from "./public-locale";
 import { publicTextFields } from "./public-text-fields";
 import { TranslateService } from "./translate.service";
 
+/**
+ * Set on a public response whose translation is incomplete (DeepL configured but down or
+ * out of quota). The web app never keeps such a response in its long-lived cache.
+ */
+export const TRANSLATION_STATUS_HEADER = "X-VH-Translation";
+export const TRANSLATION_FALLBACK = "fallback";
+
+type HeaderTarget = { setHeader?: (name: string, value: string) => unknown; headersSent?: boolean };
+
 @Injectable()
 export class PublicLocaleInterceptor implements NestInterceptor {
   private readonly logger = new Logger(PublicLocaleInterceptor.name);
@@ -18,7 +27,8 @@ export class PublicLocaleInterceptor implements NestInterceptor {
   constructor(@Inject(TranslateService) private readonly translate: TranslateService) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const req = context.switchToHttp().getRequest<{
+    const http = context.switchToHttp();
+    const req = http.getRequest<{
       path?: string;
       url?: string;
       query?: Record<string, unknown>;
@@ -28,14 +38,23 @@ export class PublicLocaleInterceptor implements NestInterceptor {
     if (!fields) return next.handle();
     const locale = parsePublicLocale(req.query?.lang);
     if (locale === "pt") return next.handle();
+    const res = http.getResponse<HeaderTarget | undefined>();
+    const markFallback = () => {
+      if (res?.setHeader && !res.headersSent) {
+        res.setHeader(TRANSLATION_STATUS_HEADER, TRANSLATION_FALLBACK);
+      }
+    };
     return next.handle().pipe(
       mergeMap(async (data) => {
         try {
-          return await this.translate.localize(data, locale, fields);
+          const result = await this.translate.localizeWithStatus(data, locale, fields);
+          if (!result.complete) markFallback();
+          return result.value;
         } catch (error) {
           this.logger.warn(
             `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
           );
+          markFallback();
           return data;
         }
       }),

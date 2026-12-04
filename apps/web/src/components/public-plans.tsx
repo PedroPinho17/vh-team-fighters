@@ -5,7 +5,7 @@ import { planCycleLabel, t } from "@/lib/i18n";
 
 async function getPublicPlans(): Promise<PublicPlan[] | null> {
   try {
-    return await publicGet<PublicPlan[]>("/api/public/plans", 60);
+    return await publicGet<PublicPlan[]>("/api/public/plans");
   } catch {
     return null;
   }

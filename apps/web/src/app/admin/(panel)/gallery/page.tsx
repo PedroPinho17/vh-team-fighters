@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -27,8 +32,14 @@ export default function AdminGalleryPage() {
   const [album, setAlbum] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const [published, setPublished] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ imageKey, alt, album, sortOrder, published });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Adicionar à galeria",
+  });
 
   async function load() {
     setItems(await adminFetch<Item[]>("/api/admin/gallery"));
@@ -38,34 +49,46 @@ export default function AdminGalleryPage() {
     if (session) load().catch(console.error);
   }, [session]);
 
+  function applyForm(next: {
+    imageKey: string | null;
+    alt: string;
+    album: string;
+    sortOrder: string;
+    published: boolean;
+  }) {
+    setImageKey(next.imageKey);
+    setAlt(next.alt);
+    setAlbum(next.album);
+    setSortOrder(next.sortOrder);
+    setPublished(next.published);
+    markClean(next);
+  }
+
   function resetForm() {
     setEditingId(null);
-    setImageKey(null);
-    setAlt("");
-    setAlbum("");
-    setSortOrder("0");
-    setPublished(true);
-    setMsg("");
+    applyForm({ imageKey: null, alt: "", album: "", sortOrder: "0", published: true });
   }
 
   function startEdit(item: Item) {
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     setEditingId(item.id);
-    setImageKey(item.imageKey);
-    setAlt(item.alt ?? "");
-    setAlbum(item.album ?? "");
-    setSortOrder(String(item.sortOrder ?? 0));
-    setPublished(item.published ?? true);
-    setMsg("");
+    applyForm({
+      imageKey: item.imageKey,
+      alt: item.alt ?? "",
+      album: item.album ?? "",
+      sortOrder: String(item.sortOrder ?? 0),
+      published: item.published ?? true,
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     if (!imageKey) {
-      setMsg("Escolhe uma imagem.");
+      showError("Escolhe uma imagem.");
       return;
     }
-    setBusy(true);
     const payload = {
       imageKey,
       alt: alt || null,
@@ -73,34 +96,35 @@ export default function AdminGalleryPage() {
       sortOrder: Number(sortOrder) || 0,
       published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/gallery/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/gallery", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/gallery/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/gallery", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.gallery },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar esta imagem?")) return;
-    await adminFetch(`/api/admin/gallery/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    const ok = await run(() => adminFetch(`/api/admin/gallery/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.gallery,
+      kind: "delete",
+    });
+    if (ok) {
+      if (editingId === id) resetForm();
+      await load().catch(console.error);
+    }
   }
 
   return (
@@ -140,8 +164,8 @@ export default function AdminGalleryPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit" disabled={busy || !imageKey}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Adicionar à galeria"}
+          <Button type="submit" disabled={button.disabled || !imageKey}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -149,7 +173,6 @@ export default function AdminGalleryPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -183,6 +206,7 @@ export default function AdminGalleryPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

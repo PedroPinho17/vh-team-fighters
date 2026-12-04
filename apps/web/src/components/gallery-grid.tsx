@@ -10,7 +10,16 @@ type Item = {
   album?: string | null;
 };
 
-export function GalleryGrid({ items }: { items: Item[] }) {
+export type GalleryLabels = {
+  empty: string;
+  photoAlt: string;
+  enlarged: string;
+  close: string;
+  previous: string;
+  next: string;
+};
+
+export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryLabels }) {
   const [active, setActive] = useState<number | null>(null);
 
   const close = useCallback(() => setActive(null), []);
@@ -34,7 +43,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
 
   if (!items.length) {
     return (
-      <p className="mt-8 text-muted">Ainda sem fotos publicadas. Volta em breve.</p>
+      <p className="mt-8 text-muted">{labels.empty}</p>
     );
   }
 
@@ -57,7 +66,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={src}
-                alt={item.alt ?? "Foto VH Team Fighters"}
+                alt={item.alt ?? labels.photoAlt}
                 className="w-full object-cover"
                 loading="lazy"
               />
@@ -71,7 +80,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink/90 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={current.alt ?? "Foto ampliada"}
+          aria-label={current.alt ?? labels.enlarged}
           onClick={close}
         >
           <button
@@ -79,7 +88,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
             className="absolute right-4 top-4 text-sm uppercase tracking-widest text-cream/80 hover:text-accent-bright"
             onClick={close}
           >
-            Fechar
+            {labels.close}
           </button>
           {items.length > 1 && (
             <>
@@ -90,7 +99,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
                   e.stopPropagation();
                   prev();
                 }}
-                aria-label="Anterior"
+                aria-label={labels.previous}
               >
                 ←
               </button>
@@ -101,7 +110,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
                   e.stopPropagation();
                   next();
                 }}
-                aria-label="Seguinte"
+                aria-label={labels.next}
               >
                 →
               </button>
@@ -110,7 +119,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={currentSrc}
-            alt={current.alt ?? "Foto VH Team Fighters"}
+            alt={current.alt ?? labels.photoAlt}
             className="max-h-[90vh] max-w-full object-contain"
             onClick={(e) => e.stopPropagation()}
           />

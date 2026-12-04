@@ -4,11 +4,14 @@ import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
+import { getRequestLocale } from "@/lib/locale-server";
+import { DATE_LOCALE } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Notícias",
-  description: "Novidades e artigos da VH Team Fighters.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const copy = t(await getRequestLocale()).news;
+  return { title: copy.title, description: copy.metaDescription };
+}
 
 type Post = {
   id: string;
@@ -21,12 +24,14 @@ type Post = {
 
 export default async function NoticiasPage() {
   if (!(await getPublicModules()).news) notFound();
+  const locale = await getRequestLocale();
+  const copy = t(locale).news;
   const posts = await publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]);
 
   return (
     <div className="bg-ink pt-10 text-cream md:pt-14">
       <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide">Notícias</h1>
+        <h1 className="font-display text-6xl tracking-wide">{copy.title}</h1>
         {posts.length ? (
           <div className="mt-12 grid gap-6 md:grid-cols-2">
             {posts.map((p) => {
@@ -49,7 +54,7 @@ export default async function NoticiasPage() {
                   />
                   <div className="p-6">
                     <p className="text-xs uppercase tracking-widest text-muted">
-                      {p.publishedAt ? new Date(p.publishedAt).toLocaleDateString("pt-PT") : ""}
+                      {p.publishedAt ? new Date(p.publishedAt).toLocaleDateString(DATE_LOCALE[locale]) : ""}
                     </p>
                     <h2 className="mt-2 font-display text-3xl">{p.title}</h2>
                     {p.excerpt && <p className="mt-3 text-sm text-cream/85">{p.excerpt}</p>}
@@ -59,7 +64,7 @@ export default async function NoticiasPage() {
             })}
           </div>
         ) : (
-          <p className="mt-12 text-muted">Ainda sem notícias publicadas.</p>
+          <p className="mt-12 text-muted">{copy.empty}</p>
         )}
       </div>
     </div>

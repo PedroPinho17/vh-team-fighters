@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
+import { getRequestLocale } from "@/lib/locale-server";
+import { DATE_LOCALE } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
 type Post = {
   title: string;
@@ -15,7 +18,7 @@ type Post = {
 
 async function loadPost(slug: string) {
   try {
-    return await publicGet<Post>(`/api/public/posts/${slug}`, 30);
+    return await publicGet<Post>(`/api/public/posts/${slug}`);
   } catch {
     return null;
   }
@@ -28,7 +31,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const post = await loadPost(slug);
-  if (!post) return { title: "Notícia" };
+  if (!post) return { title: t(await getRequestLocale()).news.fallbackTitle };
   return {
     title: post.title,
     description: post.excerpt ?? undefined,
@@ -49,6 +52,8 @@ export default async function NoticiaDetailPage({
   const post = await loadPost(slug);
   if (!post) notFound();
 
+  const locale = await getRequestLocale();
+  const copy = t(locale).news;
   const cover = mediaUrl(post.coverKey);
   const html = markdownToHtml(post.body);
 
@@ -56,7 +61,7 @@ export default async function NoticiaDetailPage({
     <div className="bg-ink pt-10 text-cream md:pt-14">
       <article className="mx-auto max-w-3xl px-5 pb-20">
         <Link href="/noticias" className="text-sm uppercase tracking-widest text-accent-bright">
-          ← Notícias
+          <span aria-hidden>←</span> {copy.back}
         </Link>
         {cover && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -65,7 +70,7 @@ export default async function NoticiaDetailPage({
         <h1 className="mt-6 font-display text-6xl tracking-wide">{post.title}</h1>
         {post.publishedAt && (
           <p className="mt-3 text-sm text-muted">
-            {new Date(post.publishedAt).toLocaleDateString("pt-PT")}
+            {new Date(post.publishedAt).toLocaleDateString(DATE_LOCALE[locale])}
           </p>
         )}
         <div

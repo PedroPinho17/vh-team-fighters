@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicModules } from "@/lib/modules";
 import {
-  ASSOCIATION_CATEGORY_LABEL,
   getPublicAssociacao,
   getSiteContent,
   pageOf,
@@ -12,32 +11,39 @@ import {
 } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
+import { getRequestLocale } from "@/lib/locale-server";
+import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
+import { t } from "@/lib/i18n";
+
+type AssociationCopy = ReturnType<typeof t>["association"];
 
 export async function generateMetadata(): Promise<Metadata> {
-  const content = await getSiteContent();
+  const [content, locale] = await Promise.all([getSiteContent(), getRequestLocale()]);
+  const copy = t(locale).association;
   const page = pageOf(content, "associacao");
   return {
-    title: page?.seoTitle ?? page?.title ?? "Associação",
-    description:
-      page?.seoDescription ??
-      page?.intro ??
-      "Noites temáticas, ementas e actividades da Associação VH Team Fighters.",
+    title: page?.seoTitle ?? page?.title ?? copy.metaTitle,
+    description: page?.seoDescription ?? page?.intro ?? copy.metaDescription,
   };
 }
 
 function PostCard({
   post,
   whatsapp,
+  locale,
+  copy,
 }: {
   post: AssociationPost;
   whatsapp?: string | null;
+  locale: PublicLocale;
+  copy: AssociationCopy;
 }) {
   const image = mediaUrl(post.imageUrl);
   const reserveUrl = post.whatsappReservationEnabled
-    ? whatsappReserveUrl(whatsapp, post.title)
+    ? whatsappReserveUrl(whatsapp, post.title, copy.whatsappMessage)
     : null;
   const dateLabel = post.eventDate
-    ? new Date(post.eventDate).toLocaleDateString("pt-PT", {
+    ? new Date(post.eventDate).toLocaleDateString(DATE_LOCALE[locale], {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -56,7 +62,7 @@ function PostCard({
       )}
       <div className="p-5">
         <p className="text-xs uppercase tracking-widest text-accent-bright">
-          {ASSOCIATION_CATEGORY_LABEL[post.category]}
+          {copy.categories[post.category]}
         </p>
         <h3 className="mt-2 font-display text-3xl text-cream">{post.title}</h3>
         {(dateLabel || post.eventTimeLabel) && (
@@ -74,7 +80,7 @@ function PostCard({
             rel="noopener noreferrer"
             className="mt-5 inline-flex h-11 items-center rounded-md bg-accent px-5 text-sm font-semibold text-white transition hover:bg-accent-strong hover:text-cream"
           >
-            Reservar / Confirmar no WhatsApp
+            {copy.reserve}
           </a>
         )}
       </div>
@@ -85,6 +91,9 @@ function PostCard({
 export default async function AssociacaoPage() {
   const modules = await getPublicModules();
   if (!modules.association) notFound();
+  const locale = await getRequestLocale();
+  const messages = t(locale);
+  const copy = messages.association;
 
   const [payload, content] = await Promise.all([
     getPublicAssociacao(),
@@ -109,11 +118,11 @@ export default async function AssociacaoPage() {
       <div className="mx-auto max-w-6xl px-5">
         <p className="mb-6 text-sm text-muted">
           <Link href="/" className="underline hover:text-accent-bright">
-            Voltar ao início
+            {messages.common.backHome}
           </Link>
         </p>
         <h1 className="font-display text-6xl tracking-wide md:text-7xl">
-          {page?.title ?? "Associação VH Team Fighters"}
+          {page?.title ?? copy.fallbackTitle}
         </h1>
         {page?.intro && (
           <p className="mt-4 max-w-2xl text-lg text-cream/70">{page.intro}</p>
@@ -121,19 +130,19 @@ export default async function AssociacaoPage() {
 
         <div className="mt-12 grid gap-6 border border-line bg-panel p-6 md:grid-cols-3">
           <div>
-            <p className="text-xs uppercase tracking-widest text-muted">Horário</p>
+            <p className="text-xs uppercase tracking-widest text-muted">{copy.hours}</p>
             <p className="mt-2 text-sm leading-relaxed text-cream/80">
-              {association?.hours ?? "Consultar noites temáticas e ementas abaixo."}
+              {association?.hours ?? copy.hoursFallback}
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-widest text-muted">Morada</p>
+            <p className="text-xs uppercase tracking-widest text-muted">{copy.address}</p>
             <p className="mt-2 text-sm leading-relaxed text-cream/80">
               {association?.address ?? "Rua São Roque 214, 4525-099 Várzea/Canedo"}
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-widest text-muted">Redes</p>
+            <p className="text-xs uppercase tracking-widest text-muted">{copy.social}</p>
             <div className="mt-2 space-y-1 text-sm">
               {instagram ? (
                 <a
@@ -160,10 +169,16 @@ export default async function AssociacaoPage() {
 
         {nights.length > 0 && (
           <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">Noites temáticas</h2>
+            <h2 className="font-display text-4xl tracking-wide">{copy.nights}</h2>
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {nights.map((post) => (
-                <PostCard key={post.id} post={post} whatsapp={association?.whatsapp} />
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  whatsapp={association?.whatsapp}
+                  locale={locale}
+                  copy={copy}
+                />
               ))}
             </div>
           </section>
@@ -171,10 +186,16 @@ export default async function AssociacaoPage() {
 
         {menus.length > 0 && (
           <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">Ementa</h2>
+            <h2 className="font-display text-4xl tracking-wide">{copy.menu}</h2>
             <div className="mt-8 grid gap-6 sm:grid-cols-2">
               {menus.map((post) => (
-                <PostCard key={post.id} post={post} whatsapp={association?.whatsapp} />
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  whatsapp={association?.whatsapp}
+                  locale={locale}
+                  copy={copy}
+                />
               ))}
             </div>
           </section>
@@ -182,10 +203,16 @@ export default async function AssociacaoPage() {
 
         {activities.length > 0 && (
           <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">Actividades</h2>
+            <h2 className="font-display text-4xl tracking-wide">{copy.activities}</h2>
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {activities.map((post) => (
-                <PostCard key={post.id} post={post} whatsapp={association?.whatsapp} />
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  whatsapp={association?.whatsapp}
+                  locale={locale}
+                  copy={copy}
+                />
               ))}
             </div>
           </section>
@@ -193,7 +220,7 @@ export default async function AssociacaoPage() {
 
         {!posts.length && (
           <p className="mt-16 text-muted">
-            Em breve: noites temáticas, ementas e actividades da associação.
+            {copy.empty}
           </p>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundException } from "@nestjs/common";
 import { HomeService } from "./home.service";
+import { PUBLIC_HOME_CACHE_KEY } from "../common/cache-keys";
 
 describe("HomeService", () => {
   const homes = {
@@ -21,7 +22,7 @@ describe("HomeService", () => {
     const home = { id: "h1", heroTitle: "VH" };
     homes.find.mockResolvedValue([home]);
     await expect(service.getPublic()).resolves.toEqual(home);
-    expect(redis.setJson).toHaveBeenCalledWith("public:home", home, 120);
+    expect(redis.setJson).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY, home, 120);
   });
 
   it("getPublic throws when homepage missing", async () => {
@@ -32,9 +33,64 @@ describe("HomeService", () => {
 
   it("update on existing row invalidates cache", async () => {
     homes.find.mockResolvedValue([{ id: "h1" }]);
-    homes.save.mockResolvedValue({ id: "h1" });
+    homes.save.mockResolvedValue({ id: "h1", logoKey: "branding/a.png" });
     await service.update({ heroTitle: "New" } as never);
-    expect(redis.del).toHaveBeenCalledWith("public:home");
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("update with logo/favicon/hero keys invalidates public:home", async () => {
+    homes.find.mockResolvedValue([{ id: "h1", logoKey: null }]);
+    homes.save.mockResolvedValue({
+      id: "h1",
+      logoKey: "branding/logo.png",
+      faviconKey: "branding/fav.png",
+      heroImageKey: "home/hero.jpg",
+    });
+    await service.update({
+      logoKey: "branding/logo.png",
+      faviconKey: "branding/fav.png",
+      heroImageKey: "home/hero.jpg",
+    } as never);
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("invalidatePublicCache deletes Redis key", async () => {
+    await service.invalidatePublicCache();
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("after invalidate, getPublic does not serve the previous Redis payload", async () => {
+    const stale = { id: "h1", heroImageKey: "home/old.jpg" };
+    const fresh = { id: "h1", heroImageKey: "home/new.jpg" };
+    redis.getJson.mockResolvedValueOnce(stale).mockResolvedValueOnce(null);
+    homes.find.mockResolvedValue([fresh]);
+
+    await expect(service.getPublic()).resolves.toEqual(stale);
+
+    await service.invalidatePublicCache();
+    await expect(service.getPublic()).resolves.toEqual(fresh);
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+    expect(redis.setJson).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY, fresh, 120);
+  });
+
+  it("save succeeds and returns the stored row when Redis del fails", async () => {
+    const saved = { id: "h1", heroImageKey: "home/new.jpg" };
+    homes.find.mockResolvedValue([{ id: "h1", heroImageKey: "home/old.jpg" }]);
+    homes.save.mockResolvedValue(saved);
+    redis.del.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+
+    await expect(service.update({ heroImageKey: "home/new.jpg" } as never)).resolves.toEqual(saved);
+    expect(homes.save).toHaveBeenCalledTimes(1);
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("getPublic falls back to Postgres when Redis is down", async () => {
+    const home = { id: "h1", heroImageKey: "home/new.jpg" };
+    redis.getJson.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    redis.setJson.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    homes.find.mockResolvedValue([home]);
+
+    await expect(service.getPublic()).resolves.toEqual(home);
   });
 
   it("PUT keeps omitted optional fields (logo/favicon) in the response", async () => {

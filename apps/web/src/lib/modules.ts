@@ -37,7 +37,7 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
 };
 
 export async function getPublicModules(): Promise<PublicModules> {
-  const remote = await publicGet<Partial<Record<string, boolean>>>("/api/public/modules", 60).catch(
+  const remote = await publicGet<Partial<Record<string, boolean>>>("/api/public/modules").catch(
     () => null,
   );
   const merged = { ...PUBLIC_MODULE_DEFAULTS };

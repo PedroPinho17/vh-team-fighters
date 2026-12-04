@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ENROLLMENTS_CLOSED_MESSAGE } from "@/components/enrollments-closed";
 import { Label } from "@/components/ui/label";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
@@ -41,16 +40,19 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
       });
       if (res.status === 404) {
         // «enrollments» module switched off (API answers 404 for disabled public modules).
-        throw new Error(ENROLLMENTS_CLOSED_MESSAGE);
+        throw new Error(copy.closed);
       }
       if (!res.ok) {
-        let message = "Não foi possível enviar. Tenta novamente.";
-        try {
-          const data = await res.json();
-          if (typeof data?.message === "string") message = data.message;
-          else if (Array.isArray(data?.message)) message = data.message.join(", ");
-        } catch {
-          /* ignore */
+        let message = copy.error;
+        // API validation messages are written in Portuguese: only show them on the PT site.
+        if (locale === "pt") {
+          try {
+            const data = await res.json();
+            if (typeof data?.message === "string") message = data.message;
+            else if (Array.isArray(data?.message)) message = data.message.join(", ");
+          } catch {
+            /* ignore */
+          }
         }
         throw new Error(message);
       }

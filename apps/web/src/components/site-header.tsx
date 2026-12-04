@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { isSafeHref } from "@vh/shared";
@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
 import { DEFAULT_NAV_LINKS, type NavLink } from "@/lib/site-content";
 import { LANGUAGE_SWITCHER_PX, NAV_CLASSES, desktopNavBreakpoint } from "@/lib/nav-layout";
-import { localeCookieValue, PUBLIC_LOCALES, type PublicLocale } from "@/lib/locale";
+import type { PublicLocale } from "@/lib/locale";
+import { LanguageSelect } from "@/components/language-select";
 import { navLabel, t } from "@/lib/i18n";
 
 type Props = {
@@ -19,58 +20,6 @@ type Props = {
   modules?: PublicModules;
   locale?: PublicLocale;
 };
-
-/**
- * `compact`: desktop header bar (mouse), sized to LANGUAGE_SWITCHER_PX.
- * `touch`: mobile drawer, every button a full 44x44px target.
- */
-function LanguageSwitcher({
-  locale,
-  variant = "compact",
-}: {
-  locale: PublicLocale;
-  variant?: "compact" | "touch";
-}) {
-  const router = useRouter();
-  const copy = t(locale);
-  const touch = variant === "touch";
-  return (
-    <div
-      role="group"
-      aria-label={copy.language}
-      className={cn(
-        "shrink-0",
-        touch
-          ? "flex flex-wrap gap-2"
-          : "inline-flex h-11 items-stretch rounded-md border border-line bg-ink/80",
-      )}
-    >
-      {PUBLIC_LOCALES.map((code) => (
-        <button
-          key={code}
-          type="button"
-          aria-pressed={locale === code}
-          className={cn(
-            "inline-flex items-center justify-center font-semibold uppercase tracking-wide",
-            touch
-              ? "h-11 min-w-11 rounded-md border border-line px-3 text-sm"
-              : "min-h-11 px-1.5 text-[11px]",
-            locale === code
-              ? "border-accent bg-accent text-white"
-              : "text-cream/70 hover:text-cream",
-          )}
-          onClick={() => {
-            if (locale === code) return;
-            document.cookie = localeCookieValue(code);
-            router.refresh();
-          }}
-        >
-          {code}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function SiteHeader({
   logoUrl,
@@ -164,7 +113,7 @@ export function SiteHeader({
         <div className="flex shrink-0 items-center gap-1">
           {/* Desktop only (same breakpoint as the nav); on mobile it lives in the drawer. */}
           <div className={layout.nav}>
-            <LanguageSwitcher locale={locale} />
+            <LanguageSelect locale={locale} />
           </div>
           <button
           type="button"
@@ -190,8 +139,8 @@ export function SiteHeader({
           )}
         >
           <nav className="mx-auto flex max-w-7xl flex-col px-5 py-4" aria-label={copy.mobileMenu}>
-            <div className="border-b border-line py-3">
-              <LanguageSwitcher locale={locale} variant="touch" />
+            <div className="border-b border-line pb-4 pt-1">
+              <LanguageSelect locale={locale} variant="full" />
             </div>
             {links.map((link) => (
               <Link

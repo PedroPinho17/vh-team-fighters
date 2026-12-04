@@ -9,6 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type EventItem = {
   id: string;
@@ -44,7 +49,14 @@ export default function AdminEventsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageKey, setImageKey] = useState<string | null>(null);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ form, imageKey });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Adicionar",
+  });
 
   async function load() {
     setEvents(await adminFetch<EventItem[]>("/api/admin/events"));
@@ -58,12 +70,12 @@ export default function AdminEventsPage() {
     setEditingId(null);
     setForm(empty);
     setImageKey(null);
-    setMsg("");
+    markClean({ form: empty, imageKey: null });
   }
 
   function startEdit(e: EventItem) {
-    setEditingId(e.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       title: e.title,
       date: toLocalInput(e.date),
       location: e.location ?? "",
@@ -71,14 +83,17 @@ export default function AdminEventsPage() {
       opponent: e.opponent ?? "",
       result: e.result ?? "",
       published: e.published ?? true,
-    });
+    };
+    setEditingId(e.id);
+    setForm(next);
     setImageKey(e.imageKey ?? null);
-    setMsg("");
+    markClean({ form: next, imageKey: e.imageKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const payload = {
       title: form.title,
       date: new Date(form.date).toISOString(),
@@ -89,32 +104,35 @@ export default function AdminEventsPage() {
       imageKey: imageKey,
       published: form.published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/events/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/events", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/events/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/events", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.events },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar este evento?")) return;
-    await adminFetch(`/api/admin/events/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    const ok = await run(() => adminFetch(`/api/admin/events/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.events,
+      kind: "delete",
+    });
+    if (ok) {
+      if (editingId === id) resetForm();
+      await load().catch(console.error);
+    }
   }
 
   return (
@@ -181,14 +199,15 @@ export default function AdminEventsPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit">{editingId ? "Guardar alterações" : "Adicionar"}</Button>
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
+          </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
               Cancelar
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -217,6 +236,7 @@ export default function AdminEventsPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

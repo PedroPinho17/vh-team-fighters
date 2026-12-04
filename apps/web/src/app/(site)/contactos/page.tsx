@@ -8,14 +8,12 @@ import { t, weekdayLabel } from "@/lib/i18n";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const content = await getSiteContent();
+  const [content, locale] = await Promise.all([getSiteContent(), getRequestLocale()]);
+  const copy = t(locale).contact;
   const page = pageOf(content, "contactos");
   return {
-    title: page?.seoTitle ?? page?.title ?? "Contactos",
-    description:
-      page?.seoDescription ??
-      page?.intro ??
-      "Morada, horários e inscrição na VH Team Fighters em Lobão.",
+    title: page?.seoTitle ?? page?.title ?? copy.fallbackTitle,
+    description: page?.seoDescription ?? page?.intro ?? copy.metaDescription,
   };
 }
 

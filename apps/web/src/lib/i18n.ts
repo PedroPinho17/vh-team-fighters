@@ -187,6 +187,12 @@ export const UI_COPY = {
   },
   contact: {
     fallbackTitle: pack("Contactos", "Contact", "Contacto", "Contact"),
+    metaDescription: pack(
+      "Morada, horários e inscrição na VH Team Fighters em Lobão.",
+      "Address, schedule and sign-up at VH Team Fighters in Lobão.",
+      "Dirección, horarios e inscripción en VH Team Fighters en Lobão.",
+      "Adresse, horaires et inscription à VH Team Fighters à Lobão.",
+    ),
     fallbackIntro: pack(
       "Fala connosco ou deixa a tua inscrição para treinar.",
       "Talk to us or leave your details to start training.",
@@ -263,27 +269,235 @@ export const UI_COPY = {
     cycleAnnual: pack("anual", "yearly", "anual", "annuel"),
     cycleLabel: pack("Ciclo", "Cycle", "Ciclo", "Cycle"),
   },
+  common: {
+    skipToContent: pack(
+      "Saltar para o conteúdo",
+      "Skip to content",
+      "Saltar al contenido",
+      "Aller au contenu",
+    ),
+    backHome: pack("Voltar ao início", "Back to home", "Volver al inicio", "Retour à l'accueil"),
+    siteDescription: pack(
+      "Kickboxing em Lobão: treinos, lutadores, eventos e competição.",
+      "Kickboxing in Lobão: training, fighters, events and competition.",
+      "Kickboxing en Lobão: entrenamientos, luchadores, eventos y competición.",
+      "Kickboxing à Lobão : entraînements, combattants, événements et compétition.",
+    ),
+    siteSlogan: pack(
+      "Kickboxing com atitude, disciplina e resultados.",
+      "Kickboxing with attitude, discipline and results.",
+      "Kickboxing con actitud, disciplina y resultados.",
+      "Du kickboxing avec attitude, discipline et résultats.",
+    ),
+  },
+  fighters: {
+    title: pack("Lutadores", "Fighters", "Luchadores", "Combattants"),
+    intro: pack(
+      "Atletas da VH Team Fighters.",
+      "VH Team Fighters athletes.",
+      "Atletas de VH Team Fighters.",
+      "Les athlètes de VH Team Fighters.",
+    ),
+    metaDescription: pack(
+      "Atletas da VH Team Fighters: kickboxing e competição.",
+      "VH Team Fighters athletes: kickboxing and competition.",
+      "Atletas de VH Team Fighters: kickboxing y competición.",
+      "Les athlètes de VH Team Fighters : kickboxing et compétition.",
+    ),
+    empty: pack(
+      "Em breve: perfis dos atletas da equipa.",
+      "Coming soon: profiles of the team's athletes.",
+      "Pronto: perfiles de los atletas del equipo.",
+      "Bientôt : les profils des athlètes de l'équipe.",
+    ),
+  },
+  coaches: {
+    title: pack("Coaches", "Coaches", "Entrenadores", "Coaches"),
+    intro: pack(
+      "A equipa técnica por detrás dos treinos.",
+      "The coaching team behind every session.",
+      "El equipo técnico detrás de cada entrenamiento.",
+      "L'équipe technique derrière chaque entraînement.",
+    ),
+    metaDescription: pack(
+      "Equipa técnica da VH Team Fighters.",
+      "The VH Team Fighters coaching team.",
+      "Equipo técnico de VH Team Fighters.",
+      "L'équipe technique de VH Team Fighters.",
+    ),
+    empty: pack(
+      "Em breve: conhece os coaches da equipa.",
+      "Coming soon: meet the team's coaches.",
+      "Pronto: conoce a los entrenadores del equipo.",
+      "Bientôt : découvre les coaches de l'équipe.",
+    ),
+  },
+  events: {
+    title: pack("Eventos", "Events", "Eventos", "Événements"),
+    metaDescription: pack(
+      "Combates, open days e eventos da VH Team Fighters.",
+      "Fights, open days and events at VH Team Fighters.",
+      "Combates, jornadas abiertas y eventos de VH Team Fighters.",
+      "Combats, journées portes ouvertes et événements de VH Team Fighters.",
+    ),
+    empty: pack(
+      "Sem eventos publicados de momento. Segue as redes para novidades.",
+      "No events published right now. Follow our socials for news.",
+      "No hay eventos publicados por ahora. Síguenos en redes para novedades.",
+      "Aucun événement publié pour le moment. Suis nos réseaux pour les nouveautés.",
+    ),
+    back: pack("Eventos", "Events", "Eventos", "Événements"),
+    fallbackTitle: pack("Evento", "Event", "Evento", "Événement"),
+    opponent: pack("Adversário", "Opponent", "Rival", "Adversaire"),
+    result: pack("Resultado", "Result", "Resultado", "Résultat"),
+  },
+  news: {
+    title: pack("Notícias", "News", "Noticias", "Actualités"),
+    metaDescription: pack(
+      "Novidades e artigos da VH Team Fighters.",
+      "News and articles from VH Team Fighters.",
+      "Novedades y artículos de VH Team Fighters.",
+      "Actualités et articles de VH Team Fighters.",
+    ),
+    empty: pack(
+      "Ainda sem notícias publicadas.",
+      "No news published yet.",
+      "Todavía no hay noticias publicadas.",
+      "Aucune actualité publiée pour l'instant.",
+    ),
+    back: pack("Notícias", "News", "Noticias", "Actualités"),
+    fallbackTitle: pack("Notícia", "News", "Noticia", "Actualité"),
+  },
+  gallery: {
+    title: pack("Galeria", "Gallery", "Galería", "Galerie"),
+    intro: pack(
+      "Momentos de treino e competição.",
+      "Moments from training and competition.",
+      "Momentos de entrenamiento y competición.",
+      "Des moments d'entraînement et de compétition.",
+    ),
+    metaDescription: pack(
+      "Fotos de treinos e eventos da VH Team Fighters.",
+      "Photos from VH Team Fighters training and events.",
+      "Fotos de entrenamientos y eventos de VH Team Fighters.",
+      "Photos des entraînements et événements de VH Team Fighters.",
+    ),
+    empty: pack(
+      "Ainda sem fotos publicadas. Volta em breve.",
+      "No photos published yet. Check back soon.",
+      "Todavía no hay fotos publicadas. Vuelve pronto.",
+      "Pas encore de photos publiées. Reviens bientôt.",
+    ),
+    photoAlt: pack(
+      "Foto VH Team Fighters",
+      "VH Team Fighters photo",
+      "Foto de VH Team Fighters",
+      "Photo VH Team Fighters",
+    ),
+    enlarged: pack("Foto ampliada", "Enlarged photo", "Foto ampliada", "Photo agrandie"),
+    close: pack("Fechar", "Close", "Cerrar", "Fermer"),
+    previous: pack("Anterior", "Previous", "Anterior", "Précédente"),
+    next: pack("Seguinte", "Next", "Siguiente", "Suivante"),
+  },
+  association: {
+    fallbackTitle: pack(
+      "Associação VH Team Fighters",
+      "VH Team Fighters Association",
+      "Asociación VH Team Fighters",
+      "Association VH Team Fighters",
+    ),
+    metaTitle: pack("Associação", "Association", "Asociación", "Association"),
+    metaDescription: pack(
+      "Noites temáticas, ementas e atividades da Associação VH Team Fighters.",
+      "Theme nights, menus and activities at the VH Team Fighters Association.",
+      "Noches temáticas, menús y actividades de la Asociación VH Team Fighters.",
+      "Soirées à thème, menus et activités de l'Association VH Team Fighters.",
+    ),
+    hours: pack("Horário", "Opening hours", "Horario", "Horaires"),
+    hoursFallback: pack(
+      "Consultar noites temáticas e ementas abaixo.",
+      "See the theme nights and menus below.",
+      "Consulta las noches temáticas y los menús abajo.",
+      "Consulte les soirées à thème et les menus ci-dessous.",
+    ),
+    address: pack("Morada", "Address", "Dirección", "Adresse"),
+    social: pack("Redes", "Social", "Redes", "Réseaux"),
+    nights: pack("Noites temáticas", "Theme nights", "Noches temáticas", "Soirées à thème"),
+    menu: pack("Ementa", "Menu", "Menú", "Menu"),
+    activities: pack("Atividades", "Activities", "Actividades", "Activités"),
+    empty: pack(
+      "Em breve: noites temáticas, ementas e atividades da associação.",
+      "Coming soon: theme nights, menus and activities.",
+      "Pronto: noches temáticas, menús y actividades de la asociación.",
+      "Bientôt : soirées à thème, menus et activités de l'association.",
+    ),
+    reserve: pack(
+      "Reservar / Confirmar no WhatsApp",
+      "Book / Confirm on WhatsApp",
+      "Reservar / Confirmar por WhatsApp",
+      "Réserver / Confirmer sur WhatsApp",
+    ),
+    whatsappMessage: pack(
+      "Olá! Gostaria de reservar / confirmar presença em:",
+      "Hello! I would like to book / confirm my place at:",
+      "¡Hola! Me gustaría reservar / confirmar asistencia a:",
+      "Bonjour ! Je voudrais réserver / confirmer ma présence à :",
+    ),
+    categories: {
+      NOITE_TEMATICA: pack("Noite temática", "Theme night", "Noche temática", "Soirée à thème"),
+      EMENTA: pack("Ementa", "Menu", "Menú", "Menu"),
+      ATIVIDADE: pack("Atividade", "Activity", "Actividad", "Activité"),
+    },
+  },
+  sponsors: {
+    title: pack("Patrocinadores", "Sponsors", "Patrocinadores", "Sponsors"),
+    metaDescription: pack(
+      "Parceiros que apoiam a VH Team Fighters.",
+      "Partners who support VH Team Fighters.",
+      "Socios que apoyan a VH Team Fighters.",
+      "Les partenaires qui soutiennent VH Team Fighters.",
+    ),
+    empty: pack(
+      "Em breve: parceiros e patrocinadores da VH Team Fighters.",
+      "Coming soon: VH Team Fighters partners and sponsors.",
+      "Pronto: socios y patrocinadores de VH Team Fighters.",
+      "Bientôt : les partenaires et sponsors de VH Team Fighters.",
+    ),
+    tiers: {
+      OURO: pack("Ouro", "Gold", "Oro", "Or"),
+      PRATA: pack("Prata", "Silver", "Plata", "Argent"),
+      BRONZE: pack("Bronze", "Bronze", "Bronce", "Bronze"),
+    },
+  },
+  privacy: {
+    portugueseOnly: pack(
+      "A versão de referência desta política está em português.",
+      "This policy is published in Portuguese, which is the reference version.",
+      "Esta política se publica en portugués, que es la versión de referencia.",
+      "Cette politique est publiée en portugais, qui fait foi.",
+    ),
+  },
+  assistant: {
+    title: pack(
+      "Assistente VH Team Fighters",
+      "VH Team Fighters assistant",
+      "Asistente de VH Team Fighters",
+      "Assistant VH Team Fighters",
+    ),
+  },
 } as const;
 
-export type Messages = {
+/** The dictionary with every pt/en/es/fr pack replaced by one string. */
+type Localized<T> = T extends Pack
+  ? string
+  : T extends readonly (infer U)[]
+    ? Localized<U>[]
+    : { [K in keyof T]: Localized<T[K]> };
+
+export type Messages = Omit<Localized<typeof UI_COPY>, "nav" | "weekdays"> & {
+  /** Looked up by any href / weekday code; unknown keys are undefined. */
   nav: Record<string, string>;
-  menuOpen: string;
-  menuClose: string;
-  mainNav: string;
-  mobileMenu: string;
-  language: string;
-  homeLink: string;
-  footer: { sponsors: string; seeAll: string; contact: string; privacy: string; association: string };
-  cta: { enroll: string; learnMore: string };
-  enrollment: Record<keyof (typeof UI_COPY)["enrollment"], string>;
-  chat: Record<keyof (typeof UI_COPY)["chat"], string>;
-  chatQuestions: string[];
-  offline: Record<keyof (typeof UI_COPY)["offline"], string>;
   weekdays: Record<string, string>;
-  schedule: Record<keyof (typeof UI_COPY)["schedule"], string>;
-  contact: Record<keyof (typeof UI_COPY)["contact"], string>;
-  home: Record<keyof (typeof UI_COPY)["home"], string>;
-  plans: Record<keyof (typeof UI_COPY)["plans"], string>;
 };
 
 function isPack(value: unknown): value is Pack {

@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -49,9 +54,15 @@ export default function AdminPatrocinadoresPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
   const [amountError, setAmountError] = useState("");
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ form, logoUrl });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Criar",
+  });
 
   useEffect(() => {
     getPublicModules()
@@ -71,13 +82,13 @@ export default function AdminPatrocinadoresPage() {
     setEditingId(null);
     setForm(empty);
     setLogoUrl(null);
-    setMsg("");
     setAmountError("");
+    markClean({ form: empty, logoUrl: null });
   }
 
   function startEdit(item: SponsorAdmin) {
-    setEditingId(item.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       name: item.name,
       websiteUrl: item.websiteUrl ?? "",
       tier: item.tier,
@@ -87,21 +98,25 @@ export default function AdminPatrocinadoresPage() {
       counterpartNotes: item.counterpartNotes ?? "",
       startsAt: item.startsAt ? item.startsAt.slice(0, 10) : "",
       endsAt: item.endsAt ? item.endsAt.slice(0, 10) : "",
-    });
+    };
+    setEditingId(item.id);
+    setForm(next);
     setLogoUrl(item.logoUrl ?? null);
-    setMsg("");
+    setAmountError("");
+    markClean({ form: next, logoUrl: item.logoUrl ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || saving) return;
     if (!logoUrl) {
-      setMsg("Escolhe um logótipo.");
+      showError("Escolhe um logótipo.");
       return;
     }
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
       return;
     }
     // Only ADMIN / SUPER_ADMIN see or send the amount; an invalid value is never sent
@@ -109,11 +124,9 @@ export default function AdminPatrocinadoresPage() {
     const amount = canManageInternal ? parseEurosToCents(form.amountEuros) : null;
     if (amount && !amount.ok) {
       setAmountError("Valor inválido.");
-      setMsg("");
       return;
     }
     setAmountError("");
-    setBusy(true);
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
       logoUrl,
@@ -128,39 +141,35 @@ export default function AdminPatrocinadoresPage() {
       payload.startsAt = form.startsAt ? new Date(form.startsAt).toISOString() : null;
       payload.endsAt = form.endsAt ? new Date(form.endsAt).toISOString() : null;
     }
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/sponsors/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/sponsors", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/sponsors/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/sponsors", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.sponsors },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!canManageInternal) return;
     if (!confirm("Apagar este patrocinador?")) return;
-    try {
-      await adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" });
+    const ok = await run(() => adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.sponsors,
+      kind: "delete",
+    });
+    if (ok) {
       if (editingId === id) resetForm();
-      setMsg("Apagado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+      await load().catch(console.error);
     }
   }
 
@@ -307,8 +316,8 @@ export default function AdminPatrocinadoresPage() {
         )}
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={busy || !logoUrl}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+          <Button type="submit" disabled={button.disabled || !logoUrl}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -316,7 +325,6 @@ export default function AdminPatrocinadoresPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -358,6 +366,7 @@ export default function AdminPatrocinadoresPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -42,8 +47,14 @@ export default function AdminAssociacaoPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ form, imageUrl });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Criar",
+  });
 
   useEffect(() => {
     getPublicModules()
@@ -63,12 +74,12 @@ export default function AdminAssociacaoPage() {
     setEditingId(null);
     setForm(empty);
     setImageUrl(null);
-    setMsg("");
+    markClean({ form: empty, imageUrl: null });
   }
 
   function startEdit(item: AssociationPost) {
-    setEditingId(item.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       title: item.title,
       category: item.category,
       eventDate: item.eventDate ? item.eventDate.slice(0, 10) : "",
@@ -77,20 +88,22 @@ export default function AdminAssociacaoPage() {
       order: String(item.order ?? 0),
       published: item.published,
       whatsappReservationEnabled: item.whatsappReservationEnabled,
-    });
+    };
+    setEditingId(item.id);
+    setForm(next);
     setImageUrl(item.imageUrl ?? null);
-    setMsg("");
+    markClean({ form: next, imageUrl: item.imageUrl ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
       return;
     }
-    setBusy(true);
     const payload = {
       title: form.title.trim(),
       category: form.category,
@@ -102,38 +115,34 @@ export default function AdminAssociacaoPage() {
       published: form.published,
       whatsappReservationEnabled: form.whatsappReservationEnabled,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/associacao/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/associacao", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/associacao/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/associacao", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.associacao },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar esta publicação?")) return;
-    try {
-      await adminFetch(`/api/admin/associacao/${id}`, { method: "DELETE" });
+    const ok = await run(() => adminFetch(`/api/admin/associacao/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.associacao,
+      kind: "delete",
+    });
+    if (ok) {
       if (editingId === id) resetForm();
-      setMsg("Apagado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+      await load().catch(console.error);
     }
   }
 
@@ -255,8 +264,8 @@ export default function AdminAssociacaoPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -264,7 +273,6 @@ export default function AdminAssociacaoPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -302,6 +310,7 @@ export default function AdminAssociacaoPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

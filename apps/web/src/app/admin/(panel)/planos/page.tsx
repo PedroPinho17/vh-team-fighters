@@ -3,6 +3,11 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,8 +74,14 @@ export default function AdminPlanosPage() {
   const [form, setForm] = useState<PlanForm>(() =>
     emptyForm(access.payments ? "TRAINING" : "MEMBERSHIP"),
   );
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState(form);
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Criar",
+  });
 
   const enabledKinds = useMemo(() => {
     const k: PlanKind[] = [];
@@ -102,15 +113,18 @@ export default function AdminPlanosPage() {
   }, [items, access.payments, access.membership]);
 
   function resetForm() {
+    const next = emptyForm(enabledKinds[0] ?? "TRAINING");
     setEditingId(null);
-    setForm(emptyForm(enabledKinds[0] ?? "TRAINING"));
-    setMsg("");
+    setForm(next);
+    markClean(next);
   }
 
   function startEdit(plan: AdminPlan) {
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = planToForm(plan);
     setEditingId(plan.id);
-    setForm(planToForm(plan));
-    setMsg("");
+    setForm(next);
+    markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -155,51 +169,44 @@ export default function AdminPlanosPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const built = buildPayload();
     if ("error" in built) {
-      setMsg(built.error);
+      showError(built.error);
       return;
     }
-    setBusy(true);
-    setMsg("");
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/plans/${editingId}`, {
-          method: "PATCH",
-          body: JSON.stringify(built.payload),
-        });
-        setMsg("Plano atualizado.");
-      } else {
-        await adminFetch("/api/admin/plans", {
-          method: "POST",
-          body: JSON.stringify({ ...built.payload, kind: form.kind }),
-        });
-        setMsg("Plano criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/plans/${editingId}`, {
+              method: "PATCH",
+              body: JSON.stringify(built.payload),
+            })
+          : adminFetch("/api/admin/plans", {
+              method: "POST",
+              body: JSON.stringify({ ...built.payload, kind: form.kind }),
+            }),
+      { tags: ADMIN_AREA_TAGS.plans },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function deactivate(plan: AdminPlan) {
     if (!confirm(`Desativar o plano «${plan.name}»?`)) return;
-    setBusy(true);
-    try {
-      await adminFetch(`/api/admin/plans/${plan.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ active: false, isPublic: false }),
-      });
+    const ok = await run(
+      () =>
+        adminFetch(`/api/admin/plans/${plan.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ active: false, isPublic: false }),
+        }),
+      { tags: ADMIN_AREA_TAGS.plans, message: "Plano desativado e retirado do site." },
+    );
+    if (ok) {
       if (editingId === plan.id) resetForm();
-      setMsg("Plano desativado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro.");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
@@ -211,16 +218,14 @@ export default function AdminPlanosPage() {
     ) {
       return;
     }
-    setBusy(true);
-    try {
-      await adminFetch(`/api/admin/plans/${plan.id}`, { method: "DELETE" });
+    const ok = await run(() => adminFetch(`/api/admin/plans/${plan.id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.plans,
+      kind: "delete",
+      message: "Plano removido (ou desativado, se tiver cobranças) e retirado do site.",
+    });
+    if (ok) {
       if (editingId === plan.id) resetForm();
-      setMsg("Operação concluída.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro.");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
@@ -345,8 +350,8 @@ export default function AdminPlanosPage() {
             onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy}>
-              {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+            <Button type="submit" disabled={button.disabled}>
+              {button.label}
             </Button>
             {editingId && (
               <Button type="button" variant="outline" onClick={resetForm}>
@@ -354,7 +359,6 @@ export default function AdminPlanosPage() {
               </Button>
             )}
           </div>
-          {msg && <p className="text-sm text-cream/85">{msg}</p>}
         </form>
 
         <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
@@ -419,6 +423,7 @@ export default function AdminPlanosPage() {
             </tbody>
           </table>
         </div>
+        <AdminToast toast={toast} onDismiss={dismiss} />
       </div>
     </BillingAccessGate>
   );

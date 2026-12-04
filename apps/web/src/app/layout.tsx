@@ -1,7 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, DM_Sans } from "next/font/google";
-import { getBranding } from "@/lib/branding";
+import { headers } from "next/headers";
+import { faviconMetadata, getBranding } from "@/lib/branding";
 import { getSiteContent } from "@/lib/site-content";
+import { getRequestLocale } from "@/lib/locale-server";
+import {
+  HTML_LANG,
+  isAdminPath,
+  languageAlternates,
+  OG_LOCALE,
+  PATHNAME_HEADER,
+  PUBLIC_LOCALES,
+  type PublicLocale,
+} from "@/lib/locale";
+import { t } from "@/lib/i18n";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PWA_THEME_COLOR } from "./manifest";
 import "./globals.css";
@@ -26,18 +38,31 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+/** Pathname from the middleware, and the page language (the back office is always Portuguese). */
+async function getPageContext(): Promise<{ pathname: string | null; locale: PublicLocale; admin: boolean }> {
+  let pathname: string | null = null;
+  try {
+    pathname = (await headers()).get(PATHNAME_HEADER);
+  } catch {
+    pathname = null;
+  }
+  const admin = pathname != null && isAdminPath(pathname);
+  return { pathname, admin, locale: admin ? "pt" : await getRequestLocale() };
+}
+
 export async function generateMetadata(): Promise<Metadata> {
-  const [{ faviconUrl }, content] = await Promise.all([getBranding(), getSiteContent()]);
+  const [branding, content, page] = await Promise.all([
+    getBranding(),
+    getSiteContent(),
+    getPageContext(),
+  ]);
+  const { locale } = page;
+  const copy = t(locale).common;
   const settings = content.settings;
   const clubName = settings?.clubName ?? "VH Team Fighters";
-  const description =
-    settings?.defaultSeoDescription ??
-    "Kickboxing team — treinos, eventos e competição em Lobão.";
-  const ogDescription =
-    settings?.footerSlogan ?? "Kickboxing com atitude, disciplina e resultados.";
+  const description = settings?.defaultSeoDescription ?? copy.siteDescription;
+  const ogDescription = settings?.footerSlogan ?? copy.siteSlogan;
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  // Always keep local /logo.png as fallback — CMS/S3 favicons can 404 if storage is down.
-  const icon = faviconUrl && !faviconUrl.includes(":9010") ? faviconUrl : "/logo.png";
   return {
     metadataBase: new URL(siteUrl),
     title: {
@@ -47,7 +72,8 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     openGraph: {
       type: "website",
-      locale: "pt_PT",
+      locale: OG_LOCALE[locale],
+      alternateLocale: PUBLIC_LOCALES.filter((code) => code !== locale).map((code) => OG_LOCALE[code]),
       siteName: clubName,
       title: clubName,
       description: ogDescription,
@@ -65,22 +91,20 @@ export async function generateMetadata(): Promise<Metadata> {
       statusBarStyle: "black",
     },
     formatDetection: { telephone: false },
-    icons: {
-      icon: [
-        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { url: icon, type: "image/png" },
-      ],
-      shortcut: "/icons/icon-192.png",
-      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
-    },
+    ...(page.pathname && !page.admin
+      ? { alternates: languageAlternates(page.pathname, locale) }
+      : {}),
+    // CMS favicon only when one was uploaded (?v= cache bust); static icons otherwise.
+    icons: faviconMetadata(branding),
   };
 }
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { locale } = await getPageContext();
   return (
-    <html lang="pt-PT">
+    <html lang={HTML_LANG[locale]}>
       <body className={`${display.variable} ${body.variable} font-sans antialiased`}>
         <a href="#conteudo" className="skip-link">
-          Saltar para o conteúdo
+          {t(locale).common.skipToContent}
         </a>
         {children}
         <ServiceWorkerRegister />

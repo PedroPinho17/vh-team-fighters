@@ -11,7 +11,9 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-import { publicGet, requestLocale } from "./api";
+import { publicGet, requestLocale, TRANSLATION_FALLBACK, TRANSLATION_STATUS_HEADER } from "./api";
+import { isSiteTag, PUBLIC_SAFETY_REVALIDATE_SECONDS } from "./cache-tags";
+import { PUBLIC_LOCALES } from "./locale";
 
 describe("publicGet (server)", () => {
   const fetchMock = vi.fn();
@@ -32,6 +34,63 @@ describe("publicGet (server)", () => {
     await publicGet("/api/public/home");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/public\/home\?lang=en$/);
+  });
+
+  type Init = { cache?: string; next?: { tags?: string[]; revalidate?: number } };
+
+  it("caches with force-cache, path tags and only the long safety revalidate", async () => {
+    await publicGet("/api/public/home");
+    const init = fetchMock.mock.calls[0][1] as Init;
+    expect(init.cache).toBe("force-cache");
+    expect(init.next?.tags).toEqual(["site-home"]);
+    expect(init.next?.revalidate).toBe(PUBLIC_SAFETY_REVALIDATE_SECONDS);
+  });
+
+  it("uses the same locale-independent tags for pt, en, es and fr", async () => {
+    for (const locale of PUBLIC_LOCALES) {
+      cookieValue.current = locale;
+      await publicGet("/api/public/site-content");
+      await publicGet("/api/public/people?role=FIGHTER");
+    }
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    for (const locale of PUBLIC_LOCALES) {
+      expect(urls.some((url) => url.endsWith(`/api/public/site-content?lang=${locale}`))).toBe(true);
+    }
+    const tagSets = fetchMock.mock.calls.map((call) => JSON.stringify((call[1] as Init).next?.tags));
+    const siteContent = tagSets.filter((_, i) => i % 2 === 0);
+    const people = tagSets.filter((_, i) => i % 2 === 1);
+    expect(new Set(siteContent)).toEqual(new Set([JSON.stringify(["site-settings", "pages", "modalities", "faq"])]));
+    expect(new Set(people)).toEqual(new Set([JSON.stringify(["people"])]));
+    for (const call of fetchMock.mock.calls) {
+      for (const tag of (call[1] as Init).next?.tags ?? []) {
+        expect(isSiteTag(tag)).toBe(true);
+        expect(tag).not.toMatch(/lang|[-:](pt|en|es|fr)$/);
+      }
+    }
+  });
+
+  it("refetches without cache when the cached entry is a DeepL fallback", async () => {
+    cookieValue.current = "fr";
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ [TRANSLATION_STATUS_HEADER]: TRANSLATION_FALLBACK }),
+        json: async () => ({ heroTitle: "Treina connosco" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        json: async () => ({ heroTitle: "Entraîne-toi avec nous" }),
+      });
+    await expect(publicGet("/api/public/home")).resolves.toEqual({
+      heroTitle: "Entraîne-toi avec nous",
+    });
+    expect((fetchMock.mock.calls[1][1] as Init).cache).toBe("no-store");
+  });
+
+  it("explicit tags override the path tags", async () => {
+    await publicGet("/api/public/home", { tags: ["modules"] });
+    expect((fetchMock.mock.calls[0][1] as Init).next?.tags).toEqual(["modules"]);
   });
 
   it("appends lang to paths that already have a query string", async () => {
