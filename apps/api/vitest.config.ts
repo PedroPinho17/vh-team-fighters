@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /**
- * Coverage floors = current repo baseline rounded down (2026-04 measurement),
+ * Coverage floors = current repo baseline rounded down (2026-12 measurement),
  * so CI fails if coverage drops. Pedagogical target for business services
  * (members / charges / payments): ≥ 70% lines — see docs/testing.md.
  */

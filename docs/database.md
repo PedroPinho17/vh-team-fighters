@@ -14,7 +14,7 @@ erDiagram
   Enrollment ||--o| Member : "enrollmentId (único)"
   Plan ||--o{ Member : "trainingPlanId"
   Plan ||--o{ Member : "membershipPlanId"
-  Person ||--o| Member : "personId (opcional)"
+  Person ||--o{ Member : "personId (opcional)"
   Member ||--o{ MemberModality : "memberId"
   Modality ||--o{ MemberModality : "modalityId"
   Member ||--o{ Charge : "memberId RESTRICT"
@@ -49,7 +49,7 @@ erDiagram
     enum status
     text trainingPlanId FK
     text membershipPlanId FK
-    text enrollmentId FK_UK
+    text enrollmentId FK, UK
     text personId FK
     text address
     text citizenCardNumber

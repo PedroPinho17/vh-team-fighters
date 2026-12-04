@@ -41,7 +41,7 @@ flowchart TD
   Retry -->|Sim| Queue
   Retry -->|Não| AdminInbox
 
-  AdminInbox --> Decide{Converter em<br/>atleta/sócio?}
+  AdminInbox --> Decide{"Converter em atleta<br/>(opcionalmente sócio)?"}
   Decide -->|Não| Keep[Manter / marcar HANDLED<br/>ou erase RGPD]
   Keep --> EndAlt([Fim — sem Member])
 
@@ -147,7 +147,7 @@ flowchart TD
   Redirect --> EndAuth([Fim])
 
   Login -->|Sim| MustPwd{mustChangePassword?}
-  MustPwd -->|Sim| ChgPwd[/admin/change-password]
+  MustPwd -->|Sim| ChgPwd["/admin/change-password"]
   ChgPwd --> EndAuth
 
   MustPwd -->|Não| Flag{Módulo news activo?}

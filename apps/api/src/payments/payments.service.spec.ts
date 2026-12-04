@@ -212,6 +212,10 @@ describe("PaymentsService", () => {
 
       const res = await service.voidPayment("pay-1", { id: "u1", role: "ADMIN" });
 
+      expect(txPayments.delete).toHaveBeenCalledWith({ id: "pay-1" });
+      expect(txCharges.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ChargeStatus.PENDING }),
+      );
       expect(res.charge).toMatchObject({
         status: ChargeStatus.PENDING,
         paidCents: 0,
@@ -221,6 +225,30 @@ describe("PaymentsService", () => {
         expect.objectContaining({ action: "PAYMENT_VOIDED", entityId: "pay-1" }),
         manager,
       );
+    });
+
+    it("voiding one of several payments leaves the charge PARTIAL", async () => {
+      const charge = {
+        id: "c1",
+        memberId: "m1",
+        amountCents: 3000,
+        status: ChargeStatus.PAID,
+        kind: PlanKind.TRAINING,
+      };
+      txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "2000" } }));
+
+      const res = await service.voidPayment("pay-1");
+
+      expect(txPayments.delete).toHaveBeenCalledWith({ id: "pay-1" });
+      expect(txCharges.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ChargeStatus.PARTIAL }),
+      );
+      expect(res.charge).toMatchObject({
+        status: ChargeStatus.PARTIAL,
+        paidCents: 2000,
+        remainingCents: 1000,
+      });
     });
 
     it("does not change status when the charge is WAIVED", async () => {
@@ -236,6 +264,7 @@ describe("PaymentsService", () => {
 
       const res = await service.voidPayment("pay-1");
 
+      expect(txPayments.delete).toHaveBeenCalledWith({ id: "pay-1" });
       expect(txCharges.save).not.toHaveBeenCalled();
       expect(res.charge.status).toBe(ChargeStatus.WAIVED);
     });
@@ -248,6 +277,27 @@ describe("PaymentsService", () => {
     it("404 when charge is missing after finding the payment", async () => {
       txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: null }));
       await expect(service.voidPayment("pay-1")).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("404 when a concurrent void wins the race (payment gone on re-read under lock)", async () => {
+      const charge = {
+        id: "c1",
+        memberId: "m1",
+        amountCents: 3000,
+        status: ChargeStatus.PARTIAL,
+        kind: PlanKind.TRAINING,
+      };
+      const qb = mockQb({ getOne: charge });
+      txCharges.createQueryBuilder.mockReturnValue(qb);
+      txPayments.findOneBy
+        .mockResolvedValueOnce({ ...basePayment })
+        .mockResolvedValueOnce(null);
+
+      await expect(service.voidPayment("pay-1")).rejects.toBeInstanceOf(NotFoundException);
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      expect(txPayments.findOneBy).toHaveBeenCalledTimes(2);
+      expect(txPayments.delete).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
     });
 
     it("403 when the charge kind module is disabled", async () => {

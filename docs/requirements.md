@@ -63,7 +63,7 @@ Cada RF mapeia capacidades observadas na API e/ou na web. Módulos opcionais dep
 | ID | Requisito | Evidência |
 | --- | --- | --- |
 | **RF-20** | O Admin lista e actualiza o estado das inscrições, reenvia email e exporta/apaga dados (RGPD). | `/api/admin/enrollments*` |
-| **RF-21** | O Admin converte uma inscrição num atleta e/ou sócio (`Member`), actuando em nome do Sócio/Atleta. | `POST .../enrollments/:id/convert-to-athlete` |
+| **RF-21** | O Admin converte uma inscrição num **atleta** (`Member` com `isAthlete: true`), opcionalmente também sócio (`isMember`), actuando em nome do Sócio/Atleta. | `POST .../enrollments/:id/convert-to-athlete` |
 | **RF-22** | O Admin gere fichas de atletas e sócios (CRUD, filtros por estado de pagamento no período, histórico, exportação). | `/api/admin/members*` |
 | **RF-23** | O Admin gere planos `TRAINING` e `MEMBERSHIP` (ciclo, valor, vencimento). | `/api/admin/plans` |
 | **RF-24** | O Admin **gera manualmente** cobranças por período para membros `ACTIVE` (operação idempotente). | `POST /api/admin/charges/generate` |
@@ -71,7 +71,7 @@ Cada RF mapeia capacidades observadas na API e/ou na web. Módulos opcionais dep
 | **RF-26** | O Admin regista pagamentos contra uma cobrança (métodos manuais: numerário, MB Way, transferência, cartão, outro) e pode anular um pagamento. | `POST .../charges/:id/payments`, `DELETE /api/admin/payments/:id` |
 | **RF-27** | O Admin **dispara manualmente** a campanha de lembretes de cobrança (antes do vencimento / em atraso), se `email_reminders` estiver ligado. | `POST /api/admin/reminders/run` |
 | **RF-28** | O Admin consulta o registo de auditoria. | `GET /api/admin/audit-logs` |
-| **RF-29** | O Super Admin liga ou desliga módulos (*feature flags*). | `GET/PATCH /api/admin/modules` |
+| **RF-29** | O Super Admin liga ou desliga módulos (*feature flags*). | `GET /api/admin/modules`, `PATCH /api/admin/modules/:key` |
 
 ### 2.5 Fora de âmbito actual (não implementar neste documento)
 
@@ -138,7 +138,7 @@ flowchart LR
 
   subgraph Ops["Operação Admin+"]
     UC30[Gerir inscritos e RGPD]
-    UC31[Converter inscrição em membro]
+    UC31[Converter inscrição em atleta]
     UC32[Gerir atletas e sócios]
     UC33[Gerir planos]
     UC34[Gerar cobranças]
@@ -236,24 +236,24 @@ Escolhidos os três fluxos com maior impacto de negócio e lógica: inscrição 
 
 ---
 
-### 5.2 UC-02 — Converter inscrição em atleta/sócio
+### 5.2 UC-02 — Converter inscrição em atleta (opcionalmente também sócio)
 
 | Campo | Conteúdo |
 | --- | --- |
 | **ID** | UC-02 |
-| **Nome** | Converter inscrição em membro (atleta e/ou sócio) |
+| **Nome** | Converter inscrição em atleta (opcionalmente também sócio) |
 | **Actor primário** | Admin |
 | **Actors secundários** | Sócio / Atleta (**sem acesso ao sistema** — criado como `Member`) |
 | **RF relacionados** | RF-20, RF-21, RF-22 |
-| **Pré-condições** | Admin autenticado; inscrição existente; módulos de billing relevantes (`payments` e/ou `membership`) conforme o tipo de membro a criar. |
-| **Pós-condições (sucesso)** | Existe um `Member` ligado à inscrição; inscrição marcada `HANDLED`; evento de auditoria `ENROLLMENT_CONVERTED` (quando aplicável no serviço). |
+| **Pré-condições** | Admin autenticado; inscrição existente; módulo `payments` activo (atleta); se também for sócio, `membership` activo. |
+| **Pós-condições (sucesso)** | Existe um `Member` com `isAthlete: true` (e `isMember` se pedido) ligado à inscrição; inscrição marcada `HANDLED`; evento de auditoria `ENROLLMENT_CONVERTED` (quando aplicável no serviço). |
 
 **Fluxo principal**
 
 1. O Admin autentica-se no backoffice e abre `/admin/enrollments`.
 2. Selecciona uma inscrição e inicia a conversão.
-3. Indica se o novo registo é atleta e/ou sócio, planos e dados necessários da ficha.
-4. A API cria o `Member` (e relações, ex. modalidades) e associa `enrollmentId`.
+3. Confirma dados da ficha; opcionalmente marca também como sócio e indica planos.
+4. A API cria o `Member` (`isAthlete: true`, `isMember` opcional) e associa `enrollmentId`.
 5. Actualiza o estado da inscrição para `HANDLED`.
 6. O Admin passa a gerir a ficha em `/admin/atletas` e/ou `/admin/socios` **em nome do** Sócio/Atleta.
 
