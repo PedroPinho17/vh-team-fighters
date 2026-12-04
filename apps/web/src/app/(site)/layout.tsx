@@ -4,6 +4,7 @@ import { PublicChatWidget } from "@/components/public-chat-widget";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
+import { getPublicNav } from "@/lib/nav-api";
 import { getNavContentFlags, sponsorsFlag } from "@/lib/nav-content";
 import { getPublicSponsors, getSiteContent } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
@@ -13,11 +14,13 @@ export const dynamic = "force-dynamic";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const locale = await getRequestLocale();
-  const [{ logoUrl }, contact, modules, siteContent] = await Promise.all([
+  const [{ logoUrl }, contact, modules, siteContent, navItems] = await Promise.all([
     getBranding(),
     publicGet<FooterContact>("/api/public/contact").catch(() => null),
     getPublicModules(),
     getSiteContent(),
+    // CMS menu (/admin/menu); null when unavailable: the header then uses PUBLIC_NAV_TREE.
+    getPublicNav(),
   ]);
   // Module-gated: only what the nav can show is fetched, all in parallel.
   const [sponsors, contentFlags] = await Promise.all([
@@ -34,6 +37,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         clubName={settings?.clubName}
         modules={modules}
         hasContent={hasContent}
+        navItems={navItems}
         locale={locale}
         phone={contact?.phone}
         email={contact?.email}

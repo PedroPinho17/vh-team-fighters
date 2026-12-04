@@ -22,6 +22,7 @@ export const SITE_TAGS = [
   "modalities",
   "pages",
   "history",
+  "nav",
 ] as const;
 
 export type SiteTag = (typeof SITE_TAGS)[number];
@@ -54,6 +55,9 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   // Slots show modality names.
   ["/api/public/schedule", ["schedule", "modalities"]],
   ["/api/public/history", ["history"]],
+  // The menu also depends on modules and on whether pages have content: those saves
+  // refresh it through their own tags (people/events/posts/gallery/sponsors/history/modules).
+  ["/api/public/nav", ["nav", "modules", "history", "people", "events", "posts", "gallery", "sponsors"]],
 ];
 
 /** Tags for a public GET path (query and locale ignored). Unknown paths get none. */
@@ -82,6 +86,8 @@ export const ADMIN_AREA_TAGS = {
   gallery: ["gallery"],
   schedule: ["schedule"],
   history: ["history"],
+  // Public header menu (/admin/menu). Labels are also translated per language.
+  menu: ["nav"],
   // Module flags hide/show whole sections, nav links and footer blocks.
   modules: [...SITE_TAGS],
 } as const satisfies Record<string, readonly SiteTag[]>;

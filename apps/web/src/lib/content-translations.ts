@@ -170,6 +170,7 @@ export const FIELD_LABELS_PT: Record<string, string> = {
   category: "Categoria",
   eventTimeLabel: "Hora do evento",
   alt: "Descrição da foto",
+  label: "Nome no menu",
 };
 
 export function fieldLabel(field: string): string {
@@ -195,6 +196,7 @@ const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   history_page: [...ADMIN_AREA_TAGS.history, ...ADMIN_AREA_TAGS.pages],
   contact_settings: ADMIN_AREA_TAGS.contact,
   gallery_item: ADMIN_AREA_TAGS.gallery,
+  nav_item: ADMIN_AREA_TAGS.menu,
 };
 
 /** Data Cache tags to revalidate after changing a translation of this entity type. */
@@ -218,6 +220,7 @@ const EDIT_HREFS: Record<ContentEntityType, string | null> = {
   history_page: "/admin/historia",
   contact_settings: null,
   gallery_item: "/admin/gallery",
+  nav_item: "/admin/menu",
 };
 
 /** Admin screen where an entity (and its translations) is edited. */

@@ -147,6 +147,7 @@ describe("grouped admin sidebar", () => {
     expect(groups[2].items.map((s) => s.label)).toEqual([
       "Definições",
       "Traduções",
+      "Menu",
       "Segurança",
       "Módulos",
       "Utilizadores",
@@ -167,7 +168,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(25);
+    expect(hrefs).toHaveLength(26);
   });
 
   it("an EDITOR sees Traduções (the editor translates content) but not Segurança", () => {

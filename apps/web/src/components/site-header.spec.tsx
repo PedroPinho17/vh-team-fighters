@@ -59,6 +59,49 @@ describe("SiteHeader markup", () => {
     expect(html).not.toContain('href="/lutadores"');
   });
 
+  describe("admin-managed menu (navItems)", () => {
+    const item = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      key: id,
+      label: id.toUpperCase(),
+      href: `/${id}`,
+      openInNewTab: false,
+      children: [],
+      ...extra,
+    });
+
+    it("renders the API menu instead of the built-in one", () => {
+      const html = render("/", { navItems: [item("faq"), item("regras")] });
+      expect(html).toContain('href="/faq"');
+      expect(html).toContain("REGRAS");
+      expect(html).not.toContain('href="/horarios"');
+    });
+
+    it("opens external links in a new tab safely", () => {
+      const html = render("/", {
+        navItems: [item("ext", { href: "https://example.com/x" }), item("flag", { openInNewTab: true })],
+      });
+      const external = /<a[^>]*href="https:\/\/example\.com\/x"[^>]*>/.exec(html)?.[0] ?? "";
+      expect(external).toContain('target="_blank"');
+      expect(external).toContain("noopener");
+      const flagged = /<a[^>]*href="\/flag"[^>]*>/.exec(html)?.[0] ?? "";
+      expect(flagged).toContain('target="_blank"');
+    });
+
+    it("renders a parent without link as a dropdown group", () => {
+      const html = render("/", {
+        navItems: [item("grupo", { href: null, label: "Meu Grupo", children: [item("a"), item("b")] })],
+      });
+      expect(html).toContain("Meu Grupo");
+      expect(html).toContain('id="nav-grupo" aria-expanded="false"');
+    });
+
+    it("falls back to the built-in menu when the API menu is unavailable", () => {
+      expect(render("/", { navItems: null })).toContain('href="/horarios"');
+      expect(render("/")).toContain('href="/horarios"');
+    });
+  });
+
   it("uses the 1200px desktop breakpoint (drawer below)", () => {
     const html = render("/");
     expect(html).toContain("min-[1200px]:flex");

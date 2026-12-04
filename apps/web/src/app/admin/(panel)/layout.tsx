@@ -23,6 +23,7 @@ import {
   Languages,
   LayoutDashboard,
   Lock,
+  ListTree,
   LogOut,
   Menu,
   Newspaper,
@@ -79,6 +80,7 @@ const ICONS: Record<AdminNavIcon, typeof Home> = {
   security: Lock,
   modules: SlidersHorizontal,
   users: UserCog,
+  menu: ListTree,
 };
 
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {

@@ -19,6 +19,7 @@ const PUBLIC_PATHS = [
   "/api/public/gallery",
   "/api/public/schedule",
   "/api/public/history",
+  "/api/public/nav",
 ];
 
 describe("cache tags", () => {
@@ -53,6 +54,15 @@ describe("cache tags", () => {
     }
     // Modality names appear on the schedule.
     expect(publicTagsForPath("/api/public/schedule")).toContain("modalities");
+  });
+
+  it("menu saves refresh the public nav, which also depends on module flags and content", () => {
+    expect(ADMIN_AREA_TAGS.menu).toEqual(["nav"]);
+    const nav = publicTagsForPath("/api/public/nav");
+    expect(nav).toContain("nav");
+    for (const tag of ["modules", "history", "people", "events", "posts", "gallery", "sponsors"]) {
+      expect(nav, tag).toContain(tag);
+    }
   });
 
   it("module flags revalidate every tag", () => {

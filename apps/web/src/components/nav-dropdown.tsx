@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ResolvedNavLink } from "@/lib/public-nav";
-import { pathIsActive } from "@/lib/public-nav";
+import { NavAnchor } from "@/components/nav-anchor";
+import { linkIsActive } from "@/lib/nav-api";
 import {
   DISCLOSURE_CLOSED,
   disclosureTransition,
@@ -15,12 +14,15 @@ import {
   type DisclosureState,
 } from "@/lib/nav-disclosure";
 
-type Props = {
+/** What the dropdown needs from a link; both the built-in and the API menu satisfy it. */
+export type DropdownLink = { href: string; openInNewTab?: boolean };
+
+type Props<T extends DropdownLink> = {
   id: string;
   label: string;
-  items: ResolvedNavLink[];
+  items: T[];
   pathname: string;
-  labelFor: (link: ResolvedNavLink) => string;
+  labelFor: (link: T) => string;
   /** Accessible name for the list of links. */
   submenuLabel: string;
   active: boolean;
@@ -29,29 +31,37 @@ type Props = {
 const HOVER_OPEN_MS = 120;
 const HOVER_CLOSE_MS = 180;
 
-type ListProps = {
+type ListProps<T extends DropdownLink> = {
   id: string;
-  items: ResolvedNavLink[];
+  items: T[];
   pathname: string;
-  labelFor: (link: ResolvedNavLink) => string;
+  labelFor: (link: T) => string;
   submenuLabel: string;
   onLinkClick?: () => void;
 };
 
 /** The open list: plain links, all in the Tab order (disclosure pattern, not role=menu). */
-export function NavDropdownList({ id, items, pathname, labelFor, submenuLabel, onLinkClick }: ListProps) {
+export function NavDropdownList<T extends DropdownLink>({
+  id,
+  items,
+  pathname,
+  labelFor,
+  submenuLabel,
+  onLinkClick,
+}: ListProps<T>) {
   return (
     <ul
       id={id}
       aria-label={submenuLabel}
       className="absolute left-0 top-full z-50 mt-2 min-w-[12rem] border border-line bg-panel py-1 shadow-lg shadow-black/40"
     >
-      {items.map((child) => {
-        const childActive = pathIsActive(pathname, child.href);
+      {items.map((child, index) => {
+        const childActive = linkIsActive(pathname, child.href);
         return (
-          <li key={child.href}>
-            <Link
+          <li key={`${child.href}-${index}`}>
+            <NavAnchor
               href={child.href}
+              openInNewTab={child.openInNewTab}
               aria-current={childActive ? "page" : undefined}
               onClick={onLinkClick}
               className={cn(
@@ -60,7 +70,7 @@ export function NavDropdownList({ id, items, pathname, labelFor, submenuLabel, o
               )}
             >
               {labelFor(child)}
-            </Link>
+            </NavAnchor>
           </li>
         );
       })}
@@ -68,7 +78,7 @@ export function NavDropdownList({ id, items, pathname, labelFor, submenuLabel, o
   );
 }
 
-export function NavDropdown({
+export function NavDropdown<T extends DropdownLink>({
   id,
   label,
   items,
@@ -76,7 +86,7 @@ export function NavDropdown({
   labelFor,
   submenuLabel,
   active,
-}: Props) {
+}: Props<T>) {
   const [state, setState] = useState<DisclosureState>(DISCLOSURE_CLOSED);
   const stateRef = useRef(state);
   const rootRef = useRef<HTMLDivElement>(null);

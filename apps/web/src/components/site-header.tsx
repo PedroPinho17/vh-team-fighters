@@ -8,16 +8,19 @@ import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
+import { NavAnchor } from "@/components/nav-anchor";
 import { NavDropdown } from "@/components/nav-dropdown";
 import { t } from "@/lib/i18n";
 import { getFocusableElements, getNextFocus } from "@/lib/focus-trap";
 import {
-  groupIsActive,
-  pathIsActive,
-  resolvePublicNav,
-  type NavContentFlags,
-  type ResolvedNavLink,
-} from "@/lib/public-nav";
+  fromResolvedNav,
+  linkIsActive,
+  linksHaveActive,
+  toHeaderNav,
+  type ApiNavNode,
+  type HeaderLink,
+} from "@/lib/nav-api";
+import { resolvePublicNav, type NavContentFlags } from "@/lib/public-nav";
 
 type Props = {
   logoUrl?: string | null;
@@ -25,6 +28,11 @@ type Props = {
   modules?: PublicModules;
   /** Which content-backed pages actually have content (hidden from the nav when false). */
   hasContent?: NavContentFlags;
+  /**
+   * Menu managed in /admin/menu (GET /api/public/nav). When it is missing (API down) the
+   * built-in tree (PUBLIC_NAV_TREE) is resolved from `modules` / `hasContent` instead.
+   */
+  navItems?: ApiNavNode[] | null;
   locale?: PublicLocale;
   phone?: string | null;
   email?: string | null;
@@ -41,6 +49,7 @@ export function SiteHeader({
   clubName,
   modules = PUBLIC_MODULE_DEFAULTS,
   hasContent,
+  navItems,
   locale = "pt",
   phone,
   email,
@@ -49,7 +58,9 @@ export function SiteHeader({
 }: Props) {
   const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
-  const items = resolvePublicNav(modules, hasContent);
+  const items = navItems
+    ? toHeaderNav(navItems)
+    : fromResolvedNav(resolvePublicNav(modules, hasContent), (key) => copy.nav[key] ?? key);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -119,13 +130,7 @@ export function SiteHeader({
     };
   }, [open]);
 
-  function navLabelFor(link: ResolvedNavLink): string {
-    return copy.nav[link.labelKey] ?? link.labelKey;
-  }
-
-  function groupLabel(labelKey: string): string {
-    return copy.nav[labelKey] ?? labelKey;
-  }
+  const navLabelFor = (link: HeaderLink) => link.label;
 
   const solid = !onHome || scrolled || open;
 
@@ -164,11 +169,12 @@ export function SiteHeader({
           >
             {items.map((item) => {
               if (item.kind === "link") {
-                const active = pathIsActive(pathname, item.href);
+                const active = linkIsActive(pathname, item.href);
                 return (
-                  <Link
-                    key={item.href}
+                  <NavAnchor
+                    key={item.id}
                     href={item.href}
+                    openInNewTab={item.openInNewTab}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "relative whitespace-nowrap py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
@@ -177,19 +183,19 @@ export function SiteHeader({
                     )}
                   >
                     {navLabelFor(item)}
-                  </Link>
+                  </NavAnchor>
                 );
               }
               return (
                 <NavDropdown
                   key={item.id}
                   id={item.id}
-                  label={groupLabel(item.labelKey)}
+                  label={item.label}
                   items={item.children}
                   pathname={pathname}
                   labelFor={navLabelFor}
                   submenuLabel={copy.submenu}
-                  active={groupIsActive(pathname, item.children)}
+                  active={linksHaveActive(pathname, item.children)}
                 />
               );
             })}
@@ -207,7 +213,7 @@ export function SiteHeader({
                 {copy.cta.enroll}
               </Link>
             )}
-            {/* Mobile drawer uses resolvePublicNav for the same IA as desktop. */}
+            {/* Mobile drawer renders the same items as the desktop nav. */}
             <button
               ref={toggleRef}
               type="button"
@@ -259,11 +265,12 @@ export function SiteHeader({
 
             {items.map((item) => {
               if (item.kind === "link") {
-                const active = pathIsActive(pathname, item.href);
+                const active = linkIsActive(pathname, item.href);
                 return (
-                  <Link
-                    key={item.href}
+                  <NavAnchor
+                    key={item.id}
                     href={item.href}
+                    openInNewTab={item.openInNewTab}
                     onClick={() => setOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
@@ -273,21 +280,22 @@ export function SiteHeader({
                   >
                     {navLabelFor(item)}
                     {active && <span aria-hidden className="h-2 w-2 rounded-full bg-accent" />}
-                  </Link>
+                  </NavAnchor>
                 );
               }
               return (
                 <div key={item.id} className="border-b border-line py-3">
                   <p className="px-0 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                    {groupLabel(item.labelKey)}
+                    {item.label}
                   </p>
                   <ul>
-                    {item.children.map((child) => {
-                      const active = pathIsActive(pathname, child.href);
+                    {item.children.map((child, index) => {
+                      const active = linkIsActive(pathname, child.href);
                       return (
-                        <li key={child.href}>
-                          <Link
+                        <li key={`${child.href}-${index}`}>
+                          <NavAnchor
                             href={child.href}
+                            openInNewTab={child.openInNewTab}
                             onClick={() => setOpen(false)}
                             aria-current={active ? "page" : undefined}
                             className={cn(
@@ -299,7 +307,7 @@ export function SiteHeader({
                             {active && (
                               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
                             )}
-                          </Link>
+                          </NavAnchor>
                         </li>
                       );
                     })}
