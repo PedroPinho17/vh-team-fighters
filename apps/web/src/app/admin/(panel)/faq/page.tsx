@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -27,8 +32,14 @@ export default function AdminFaqPage() {
   const [items, setItems] = useState<FaqItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState(form);
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Adicionar",
+  });
 
   useEffect(() => {
     getPublicModules()
@@ -47,30 +58,32 @@ export default function AdminFaqPage() {
   function resetForm() {
     setEditingId(null);
     setForm(empty);
-    setMsg("");
+    markClean(empty);
   }
 
   function startEdit(item: FaqItem) {
-    setEditingId(item.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       question: item.question,
       answer: item.answer,
       category: item.category ?? "",
       order: String(item.order ?? 0),
       published: item.published,
-    });
-    setMsg("");
+    };
+    setEditingId(item.id);
+    setForm(next);
+    markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      setMsg("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
       return;
     }
-    setBusy(true);
     const payload = {
       question: form.question.trim(),
       answer: form.answer.trim(),
@@ -78,38 +91,34 @@ export default function AdminFaqPage() {
       order: order.value,
       published: form.published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/faq/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/faq", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/faq/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/faq", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.faq },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
-    } finally {
-      setBusy(false);
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar esta pergunta?")) return;
-    try {
-      await adminFetch(`/api/admin/faq/${id}`, { method: "DELETE" });
+    const ok = await run(() => adminFetch(`/api/admin/faq/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.faq,
+      kind: "delete",
+    });
+    if (ok) {
       if (editingId === id) resetForm();
-      setMsg("Apagado.");
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro ao apagar: ${err.message}` : "Erro ao apagar.");
+      await load().catch(console.error);
     }
   }
 
@@ -186,8 +195,8 @@ export default function AdminFaqPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit" disabled={busy}>
-            {busy ? "A guardar..." : editingId ? "Guardar alterações" : "Criar"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -195,7 +204,6 @@ export default function AdminFaqPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -223,6 +231,7 @@ export default function AdminFaqPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

@@ -195,7 +195,7 @@ describe("admin routes HTTP guards", () => {
         { provide: EventsService, useValue: { listAdmin: stub, create: stub, update: stub, remove: stub } },
         { provide: GalleryService, useValue: { listAdmin: stub, create: stub, update: stub, remove: stub } },
         { provide: ScheduleService, useValue: { listAdmin: stub, create: stub, update: stub, remove: stub } },
-        { provide: HomeService, useValue: { getAdmin: stub, update: stub, invalidatePublicCache: stub } },
+        { provide: HomeService, useValue: { getAdmin: stub, update: stub } },
         { provide: ContactService, useValue: { getAdmin: stub, update: stub } },
         {
           provide: SiteContentService,

@@ -58,6 +58,12 @@ const NEVER_TRANSLATE = new Set([
   "citizenCardNumber",
 ]);
 
+export type TranslationResult = {
+  texts: string[];
+  /** False when DeepL is configured but at least one text could not be translated. */
+  complete: boolean;
+};
+
 type CacheRow = {
   id: string;
   sourceHash: string;
@@ -97,6 +103,17 @@ export class TranslateService implements OnModuleInit {
    * Public translation. Missing key, quota and DeepL errors return the Portuguese source.
    */
   async translateTexts(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
+    return (await this.translateTextsWithStatus(texts, targetLocale)).texts;
+  }
+
+  /**
+   * Like translateTexts, plus `complete: false` when DeepL is configured but some text is
+   * still Portuguese (outage, quota). Callers must not cache such a result for long.
+   */
+  async translateTextsWithStatus(
+    texts: string[],
+    targetLocale: PublicLocale,
+  ): Promise<TranslationResult> {
     try {
       return await this.doTranslate(texts, targetLocale, false, true);
     } catch (error) {
@@ -104,7 +121,10 @@ export class TranslateService implements OnModuleInit {
       this.logger.warn(
         `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
       );
-      return texts.map((text) => (typeof text === "string" ? text : ""));
+      return {
+        texts: texts.map((text) => (typeof text === "string" ? text : "")),
+        complete: !this.isConfigured(),
+      };
     }
   }
 
@@ -116,13 +136,22 @@ export class TranslateService implements OnModuleInit {
     if (!this.isConfigured()) {
       throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
     }
-    return this.doTranslate(texts, targetLocale, true, false);
+    return (await this.doTranslate(texts, targetLocale, true, false)).texts;
   }
 
   /** Copy `fields` on a JSON-like value. Portuguese and empty payloads are returned as-is. */
   async localize<T>(value: T, rawLocale: unknown, fields: readonly string[]): Promise<T> {
+    return (await this.localizeWithStatus(value, rawLocale, fields)).value;
+  }
+
+  /** localize, plus whether every requested text was translated (see translateTextsWithStatus). */
+  async localizeWithStatus<T>(
+    value: T,
+    rawLocale: unknown,
+    fields: readonly string[],
+  ): Promise<{ value: T; complete: boolean }> {
     const locale = parsePublicLocale(rawLocale);
-    if (locale === "pt" || value == null) return value;
+    if (locale === "pt" || value == null) return { value, complete: true };
     let clone: T;
     try {
       clone = structuredClone(value);
@@ -130,15 +159,15 @@ export class TranslateService implements OnModuleInit {
       this.logger.warn(
         `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
       );
-      return value;
+      return { value, complete: !this.isConfigured() };
     }
     const slots: string[] = [];
     const writes: Array<(next: string) => void> = [];
     collectText(clone, new Set(fields), slots, writes);
-    if (!slots.length) return clone;
-    const translated = await this.translateTexts(slots, locale);
-    translated.forEach((text, index) => writes[index]?.(text));
-    return clone;
+    if (!slots.length) return { value: clone, complete: true };
+    const translated = await this.translateTextsWithStatus(slots, locale);
+    translated.texts.forEach((text, index) => writes[index]?.(text));
+    return { value: clone, complete: translated.complete };
   }
 
   private async doTranslate(
@@ -146,9 +175,9 @@ export class TranslateService implements OnModuleInit {
     targetLocale: PublicLocale,
     strict: boolean,
     persist: boolean,
-  ): Promise<string[]> {
+  ): Promise<TranslationResult> {
     const output = texts.map((text) => (typeof text === "string" ? text : ""));
-    if (targetLocale === "pt" || output.length === 0) return output;
+    if (targetLocale === "pt" || output.length === 0) return { texts: output, complete: true };
     const targetLang = DEEPL_TARGET[targetLocale];
 
     const jobs: Array<{ index: number; normalized: string; hash: string }> = [];
@@ -157,7 +186,7 @@ export class TranslateService implements OnModuleInit {
       if (!normalized) continue;
       jobs.push({ index, normalized, hash: sha256(normalized) });
     }
-    if (!jobs.length) return output;
+    if (!jobs.length) return { texts: output, complete: true };
 
     const cached = await this.lookup(
       [...new Set(jobs.map((job) => job.hash))],
@@ -198,11 +227,14 @@ export class TranslateService implements OnModuleInit {
       }
     }
 
+    let missing = 0;
     for (const job of jobs) {
       const hit = cached.get(job.hash);
       if (hit) output[job.index] = hit;
+      else missing += 1;
     }
-    return output;
+    // Without a key, Portuguese is the final answer; with one, a gap is temporary.
+    return { texts: output, complete: missing === 0 || !this.client };
   }
 
   private async lookup(hashes: string[], targetLang: string): Promise<Map<string, string>> {

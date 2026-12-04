@@ -73,6 +73,26 @@ describe("HomeService", () => {
     expect(redis.setJson).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY, fresh, 120);
   });
 
+  it("save succeeds and returns the stored row when Redis del fails", async () => {
+    const saved = { id: "h1", heroImageKey: "home/new.jpg" };
+    homes.find.mockResolvedValue([{ id: "h1", heroImageKey: "home/old.jpg" }]);
+    homes.save.mockResolvedValue(saved);
+    redis.del.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+
+    await expect(service.update({ heroImageKey: "home/new.jpg" } as never)).resolves.toEqual(saved);
+    expect(homes.save).toHaveBeenCalledTimes(1);
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("getPublic falls back to Postgres when Redis is down", async () => {
+    const home = { id: "h1", heroImageKey: "home/new.jpg" };
+    redis.getJson.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    redis.setJson.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    homes.find.mockResolvedValue([home]);
+
+    await expect(service.getPublic()).resolves.toEqual(home);
+  });
+
   it("PUT keeps omitted optional fields (logo/favicon) in the response", async () => {
     homes.find.mockResolvedValue([
       { id: "h1", heroTitle: "VH", logoKey: "branding/logo.png", faviconKey: "branding/fav.png" },

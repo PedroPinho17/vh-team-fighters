@@ -17,8 +17,8 @@ export function mediaVersion(value?: string | number | Date | null): string | nu
   }
   const asDate = Date.parse(value);
   if (Number.isFinite(asDate)) return String(asDate);
-  // Already a compact token (e.g. unix string).
-  return value;
+  // Already a compact token (e.g. a unix timestamp string); anything else is ignored.
+  return /^[\w.-]{1,64}$/.test(value) ? value : null;
 }
 
 export function mediaUrl(key?: string | null, version?: string | number | Date | null) {

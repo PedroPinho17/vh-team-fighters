@@ -1,5 +1,4 @@
 import { publicGet } from "@/lib/api";
-import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
 
 export type NavLink = { href: string; label: string };
 
@@ -74,9 +73,7 @@ export const EMPTY_SITE_CONTENT: SiteContentBundle = {
 };
 
 export async function getSiteContent(): Promise<SiteContentBundle> {
-  const remote = await publicGet<SiteContentBundle>("/api/public/site-content", {
-    tags: [SITE_SETTINGS_TAG],
-  }).catch(() => null);
+  const remote = await publicGet<SiteContentBundle>("/api/public/site-content").catch(() => null);
   if (!remote) return EMPTY_SITE_CONTENT;
   return {
     settings: remote.settings ?? null,
@@ -99,8 +96,8 @@ export type PublicSponsor = {
   order: number;
 };
 
-export async function getPublicSponsors(revalidate = 60): Promise<PublicSponsor[]> {
-  return publicGet<PublicSponsor[]>("/api/public/sponsors", revalidate).catch(() => []);
+export async function getPublicSponsors(): Promise<PublicSponsor[]> {
+  return publicGet<PublicSponsor[]>("/api/public/sponsors").catch(() => []);
 }
 
 export type AssociationInfo = {
@@ -129,8 +126,8 @@ export type AssociacaoPayload = {
   posts: AssociationPost[];
 };
 
-export async function getPublicAssociacao(revalidate = 60): Promise<AssociacaoPayload | null> {
-  return publicGet<AssociacaoPayload>("/api/public/associacao", revalidate).catch(() => null);
+export async function getPublicAssociacao(): Promise<AssociacaoPayload | null> {
+  return publicGet<AssociacaoPayload>("/api/public/associacao").catch(() => null);
 }
 
 /** Digits-only WhatsApp number for wa.me links. */

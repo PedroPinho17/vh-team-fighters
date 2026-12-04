@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
-import { SITE_HOME_TAG } from "@/lib/cache-tags";
 import { mediaUrl } from "@/lib/utils";
 import { getPublicModules } from "@/lib/modules";
 import {
@@ -39,7 +38,7 @@ type Event = { id: string; title: string; date: string; location?: string | null
 
 async function getHome(): Promise<Home | null> {
   try {
-    return await publicGet<Home>("/api/public/home", { tags: [SITE_HOME_TAG] });
+    return await publicGet<Home>("/api/public/home");
   } catch {
     return null;
   }

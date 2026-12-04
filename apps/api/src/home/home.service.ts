@@ -1,14 +1,17 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { SiteHome } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { PUBLIC_HOME_CACHE_KEY } from "../common/cache-keys";
+import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import { UpdateHomeDto } from "./home.dto";
 
 @Injectable()
 export class HomeService {
+  private readonly logger = new Logger(HomeService.name);
+
   constructor(
     @InjectRepository(SiteHome)
     private readonly homes: Repository<SiteHome>,
@@ -16,11 +19,11 @@ export class HomeService {
   ) {}
 
   async getPublic() {
-    const cached = await this.redis.getJson(PUBLIC_HOME_CACHE_KEY);
+    const cached = await cacheGet<SiteHome>(this.redis, this.logger, PUBLIC_HOME_CACHE_KEY);
     if (cached) return cached;
     const home = await this.homes.find({ order: { createdAt: "ASC" }, take: 1 });
     if (!home[0]) throw new NotFoundException("Homepage not configured");
-    await this.redis.setJson(PUBLIC_HOME_CACHE_KEY, home[0], 120);
+    await cacheSet(this.redis, this.logger, PUBLIC_HOME_CACHE_KEY, home[0], 120);
     return home[0];
   }
 
@@ -29,9 +32,12 @@ export class HomeService {
     return home[0] ?? null;
   }
 
-  /** Drop Redis snapshot so the next public read loads fresh logo/favicon/hero keys. */
+  /**
+   * Drop the Redis snapshot so the next public read loads fresh logo/favicon/hero keys.
+   * Best effort: a Redis outage is logged and never fails a save that already reached Postgres.
+   */
   async invalidatePublicCache() {
-    await this.redis.del(PUBLIC_HOME_CACHE_KEY);
+    await cacheDel(this.redis, this.logger, PUBLIC_HOME_CACHE_KEY);
   }
 
   async update(dto: UpdateHomeDto) {

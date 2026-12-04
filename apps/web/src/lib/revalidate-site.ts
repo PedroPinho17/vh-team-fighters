@@ -1,44 +1,30 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { revalidatePath, revalidateTag } from "next/cache";
-import {
-  SITE_CACHE_TAGS,
-  SITE_HOME_TAG,
-  SITE_SETTINGS_TAG,
-  type SiteCacheTag,
-} from "@/lib/cache-tags";
+import { headers } from "next/headers";
+import { revalidateTag } from "next/cache";
+import { checkBackofficeSession } from "@/lib/backoffice-session";
+import { isSiteTag, type SiteTag } from "@/lib/cache-tags";
 
-const SESSION_COOKIE_CANDIDATES = [
-  "better-auth.session_token",
-  "__Secure-better-auth.session_token",
-  "__Host-better-auth.session_token",
-];
-
-async function assertAdminSession() {
-  const jar = await cookies();
-  const hasSession = SESSION_COOKIE_CANDIDATES.some((name) => Boolean(jar.get(name)?.value));
-  if (!hasSession) {
-    throw new Error("Sessão de administração necessária.");
-  }
-}
+export type RevalidateSiteResult =
+  | { ok: true; tags: SiteTag[] }
+  | { ok: false; reason: "unauthenticated" | "forbidden" | "invalid" };
 
 /**
- * Bust Next.js Data Cache for public site home / settings after an admin save.
- * Safe to call from client forms; requires a Better Auth session cookie.
+ * Publish admin changes on the public site: revalidates the given Data Cache tags, which
+ * clears every language at once (tags never include the locale).
+ *
+ * Server Actions are public POST endpoints, so the caller's session is validated against
+ * the API and must belong to SUPER_ADMIN, ADMIN or EDITOR; otherwise nothing is revalidated.
+ * Returns a result instead of throwing (thrown messages are hidden in production).
  */
-export async function revalidateSiteCache(
-  tags: SiteCacheTag[] = [...SITE_CACHE_TAGS],
-): Promise<{ ok: true }> {
-  await assertAdminSession();
-  const unique = [...new Set(tags)];
-  for (const tag of unique) {
-    if (tag === SITE_HOME_TAG || tag === SITE_SETTINGS_TAG) {
-      revalidateTag(tag);
-    }
+export async function revalidateSite(tags: SiteTag[]): Promise<RevalidateSiteResult> {
+  const requested = Array.isArray(tags) ? tags : [];
+  const valid = [...new Set(requested.filter(isSiteTag))];
+  if (!valid.length || valid.length !== new Set(requested).size) {
+    return { ok: false, reason: "invalid" };
   }
-  // Layout + home route both read branding / site content.
-  revalidatePath("/", "layout");
-  revalidatePath("/");
-  return { ok: true };
+  const session = await checkBackofficeSession((await headers()).get("cookie"));
+  if (!session.ok) return { ok: false, reason: session.reason };
+  for (const tag of valid) revalidateTag(tag);
+  return { ok: true, tags: valid };
 }

@@ -9,6 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type Person = {
   id: string;
@@ -38,7 +43,14 @@ export default function AdminPeoplePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ form, photoKey });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Adicionar",
+  });
 
   async function load() {
     setPeople(await adminFetch<Person[]>("/api/admin/people"));
@@ -52,12 +64,12 @@ export default function AdminPeoplePage() {
     setEditingId(null);
     setForm(empty);
     setPhotoKey(null);
-    setMsg("");
+    markClean({ form: empty, photoKey: null });
   }
 
   function startEdit(p: Person) {
-    setEditingId(p.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       role: p.role,
       name: p.name,
       bio: p.bio,
@@ -65,14 +77,17 @@ export default function AdminPeoplePage() {
       titles: (p.titles ?? []).join(", "),
       sortOrder: String(p.sortOrder ?? 0),
       published: p.published,
-    });
+    };
+    setEditingId(p.id);
+    setForm(next);
     setPhotoKey(p.photoKey ?? null);
-    setMsg("");
+    markClean({ form: next, photoKey: p.photoKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const payload = {
       role: form.role,
       name: form.name,
@@ -86,32 +101,35 @@ export default function AdminPeoplePage() {
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/people/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/people", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/people/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/people", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.people },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar este registo?")) return;
-    await adminFetch(`/api/admin/people/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    const ok = await run(() => adminFetch(`/api/admin/people/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.people,
+      kind: "delete",
+    });
+    if (ok) {
+      if (editingId === id) resetForm();
+      await load().catch(console.error);
+    }
   }
 
   return (
@@ -178,14 +196,15 @@ export default function AdminPeoplePage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit">{editingId ? "Guardar alterações" : "Adicionar"}</Button>
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
+          </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
               Cancelar
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <div className="space-y-3">
@@ -218,6 +237,7 @@ export default function AdminPeoplePage() {
           </div>
         ))}
       </div>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

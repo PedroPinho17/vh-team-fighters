@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -43,7 +48,14 @@ export default function AdminPostsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [coverKey, setCoverKey] = useState<string | null>(null);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState({ form, coverKey });
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : form.published ? "Publicar" : "Guardar rascunho",
+  });
 
   async function load() {
     setPosts(await adminFetch<Post[]>("/api/admin/posts"));
@@ -57,25 +69,28 @@ export default function AdminPostsPage() {
     setEditingId(null);
     setForm(empty);
     setCoverKey(null);
-    setMsg("");
+    markClean({ form: empty, coverKey: null });
   }
 
   function startEdit(p: Post) {
-    setEditingId(p.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       title: p.title,
       slug: p.slug,
       excerpt: p.excerpt ?? "",
       body: p.body,
       published: p.published,
-    });
+    };
+    setEditingId(p.id);
+    setForm(next);
     setCoverKey(p.coverKey ?? null);
-    setMsg("");
+    markClean({ form: next, coverKey: p.coverKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const payload = {
       title: form.title,
       slug: form.slug || slugify(form.title),
@@ -85,32 +100,35 @@ export default function AdminPostsPage() {
       published: form.published,
       publishedAt: form.published ? new Date().toISOString() : undefined,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/posts/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/posts", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/posts/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/posts", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.posts },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar esta notícia?")) return;
-    await adminFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    const ok = await run(() => adminFetch(`/api/admin/posts/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.posts,
+      kind: "delete",
+    });
+    if (ok) {
+      if (editingId === id) resetForm();
+      await load().catch(console.error);
+    }
   }
 
   return (
@@ -166,8 +184,8 @@ export default function AdminPostsPage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit">
-            {editingId ? "Guardar alterações" : form.published ? "Publicar" : "Guardar rascunho"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
@@ -175,7 +193,6 @@ export default function AdminPostsPage() {
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -206,6 +223,7 @@ export default function AdminPostsPage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

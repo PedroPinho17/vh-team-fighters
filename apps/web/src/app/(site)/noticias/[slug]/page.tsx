@@ -15,7 +15,7 @@ type Post = {
 
 async function loadPost(slug: string) {
   try {
-    return await publicGet<Post>(`/api/public/posts/${slug}`, 30);
+    return await publicGet<Post>(`/api/public/posts/${slug}`);
   } catch {
     return null;
   }

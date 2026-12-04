@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, DM_Sans } from "next/font/google";
-import { getBranding } from "@/lib/branding";
+import { faviconMetadata, getBranding } from "@/lib/branding";
 import { getSiteContent } from "@/lib/site-content";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PWA_THEME_COLOR } from "./manifest";
@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [{ faviconUrl }, content] = await Promise.all([getBranding(), getSiteContent()]);
+  const [branding, content] = await Promise.all([getBranding(), getSiteContent()]);
   const settings = content.settings;
   const clubName = settings?.clubName ?? "VH Team Fighters";
   const description =
@@ -36,9 +36,6 @@ export async function generateMetadata(): Promise<Metadata> {
   const ogDescription =
     settings?.footerSlogan ?? "Kickboxing com atitude, disciplina e resultados.";
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  // Prefer CMS favicon (with ?v= bust from getBranding). Keep static PWA icons as fallback.
-  const cmsIcon = faviconUrl && !faviconUrl.includes(":9010") ? faviconUrl : null;
-  const icon = cmsIcon ?? "/logo.png";
   return {
     metadataBase: new URL(siteUrl),
     title: {
@@ -66,21 +63,8 @@ export async function generateMetadata(): Promise<Metadata> {
       statusBarStyle: "black",
     },
     formatDetection: { telephone: false },
-    icons: {
-      icon: cmsIcon
-        ? [
-            { url: cmsIcon },
-            { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          ]
-        : [
-            { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-            { url: icon, type: "image/png" },
-          ],
-      shortcut: cmsIcon ?? "/icons/icon-192.png",
-      apple: cmsIcon
-        ? [{ url: cmsIcon }]
-        : [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
-    },
+    // CMS favicon only when one was uploaded (?v= cache bust); static icons otherwise.
+    icons: faviconMetadata(branding),
   };
 }
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

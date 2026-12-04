@@ -14,7 +14,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const locale = await getRequestLocale();
   const [{ logoUrl }, contact, modules, siteContent] = await Promise.all([
     getBranding(),
-    publicGet<FooterContact>("/api/public/contact", 60).catch(() => null),
+    publicGet<FooterContact>("/api/public/contact").catch(() => null),
     getPublicModules(),
     getSiteContent(),
   ]);

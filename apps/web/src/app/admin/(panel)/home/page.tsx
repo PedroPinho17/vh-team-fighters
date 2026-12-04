@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { AdminToast } from "@/components/admin/admin-toast";
 import { saveButtonState } from "@/lib/admin-feedback";
-import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
-import { revalidateSiteCache } from "@/lib/revalidate-site";
-import { SITE_HOME_TAG } from "@/lib/cache-tags";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type Home = {
   heroTitle: string;
@@ -52,50 +52,38 @@ function fieldsFromHome(data: Home): FormFields {
 
 export default function AdminHomeContentPage() {
   const { data: session } = authClient.useSession();
-  const { toast, showSuccess, showError, dismiss } = useAdminToast();
+  const { toast, dismiss, saving, run } = useAdminSave();
   const [home, setHome] = useState<Home | null>(null);
   const [fields, setFields] = useState<FormFields | null>(null);
   const [logoKey, setLogoKey] = useState<string | null>(null);
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
-  const [baseline, setBaseline] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { dirty, markClean } = useDirtyState({ fields, logoKey, faviconKey, heroImageKey });
 
-  function applyHome(data: Home) {
-    const nextFields = fieldsFromHome(data);
-    const nextLogo = data.logoKey ?? null;
-    const nextFavicon = data.faviconKey ?? null;
-    const nextHero = data.heroImageKey ?? null;
-    setHome(data);
-    setFields(nextFields);
-    setLogoKey(nextLogo);
-    setFaviconKey(nextFavicon);
-    setHeroImageKey(nextHero);
-    setBaseline(
-      JSON.stringify({
-        ...nextFields,
-        logoKey: nextLogo,
-        faviconKey: nextFavicon,
-        heroImageKey: nextHero,
-      }),
-    );
-  }
+  const applyHome = useCallback(
+    (data: Home) => {
+      const next = {
+        fields: fieldsFromHome(data),
+        logoKey: data.logoKey ?? null,
+        faviconKey: data.faviconKey ?? null,
+        heroImageKey: data.heroImageKey ?? null,
+      };
+      setHome(data);
+      setFields(next.fields);
+      setLogoKey(next.logoKey);
+      setFaviconKey(next.faviconKey);
+      setHeroImageKey(next.heroImageKey);
+      markClean(next);
+    },
+    [markClean],
+  );
 
   useEffect(() => {
     if (!session) return;
     adminFetch<Home>("/api/admin/home")
       .then(applyHome)
       .catch(console.error);
-  }, [session]);
-
-  const dirty =
-    Boolean(fields) &&
-    JSON.stringify({
-      ...fields,
-      logoKey,
-      faviconKey,
-      heroImageKey,
-    }) !== baseline;
+  }, [session, applyHome]);
 
   useUnsavedChangesWarning(dirty, saving);
   const button = saveButtonState({ saving, dirty });
@@ -103,7 +91,6 @@ export default function AdminHomeContentPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!fields || !dirty || saving) return;
-    setSaving(true);
     const payload = {
       heroTitle: fields.heroTitle,
       heroSubtitle: fields.heroSubtitle,
@@ -116,23 +103,16 @@ export default function AdminHomeContentPage() {
       logoKey,
       faviconKey,
     };
-    try {
-      const updated = await adminFetch<Home>("/api/admin/home", {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      applyHome(updated);
-      try {
-        await revalidateSiteCache([SITE_HOME_TAG]);
-      } catch (revalidateErr) {
-        console.error(revalidateErr);
-      }
-      showSuccess();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : null);
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const updated = await adminFetch<Home>("/api/admin/home", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        applyHome(updated);
+      },
+      { tags: ADMIN_AREA_TAGS.home },
+    );
   }
 
   if (!home || !fields) return <p>A carregar...</p>;

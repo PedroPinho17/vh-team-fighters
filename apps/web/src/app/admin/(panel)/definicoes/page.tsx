@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
@@ -8,18 +8,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { isSafeHref, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
-import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
-import { revalidateSiteCache } from "@/lib/revalidate-site";
-import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import type { NavLink, SiteSettings } from "@/lib/site-content";
 
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
-  const { toast, showSuccess, showError, dismiss } = useAdminToast();
+  const { toast, dismiss, showError, saving, run } = useAdminSave();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [navLinks, setNavLinks] = useState<NavLink[]>([]);
-  const [busy, setBusy] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { dirty, onFormInput } = useFormElementDirty(
+    formRef,
+    navLinks,
+    `${formVersion}:${settings ? "loaded" : "empty"}`,
+  );
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({ saving, dirty, idleLabel: "Guardar definições" });
 
   useEffect(() => {
     if (!session) return;
@@ -55,6 +64,7 @@ export default function AdminDefinicoesPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const form = new FormData(e.currentTarget);
     const links = navLinks
       .map((l) => ({ href: l.href.trim(), label: l.label.trim() }))
@@ -66,7 +76,6 @@ export default function AdminDefinicoesPage() {
       );
       return;
     }
-    setBusy(true);
     const payload = {
       clubName: String(form.get("clubName") || "").trim(),
       footerSlogan: String(form.get("footerSlogan") || "") || null,
@@ -79,25 +88,18 @@ export default function AdminDefinicoesPage() {
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
-    try {
-      const saved = await adminFetch<SiteSettings>("/api/admin/site-settings", {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      setSettings(saved);
-      setNavLinks(saved.navigationLinks ?? []);
-      setFormVersion((v) => v + 1);
-      try {
-        await revalidateSiteCache([SITE_SETTINGS_TAG]);
-      } catch (revalidateErr) {
-        console.error(revalidateErr);
-      }
-      showSuccess();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : null);
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const saved = await adminFetch<SiteSettings>("/api/admin/site-settings", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        setSettings(saved);
+        setNavLinks(saved.navigationLinks ?? []);
+        setFormVersion((v) => v + 1);
+      },
+      { tags: ADMIN_AREA_TAGS.settings },
+    );
   }
 
   if (!settings && session) {
@@ -108,7 +110,13 @@ export default function AdminDefinicoesPage() {
   return (
     <>
       {/* key: remount after a save so the inputs show the stored (normalised) values. */}
-      <form key={formVersion} onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-8">
+      <form
+        key={formVersion}
+        ref={formRef}
+        onSubmit={onSubmit}
+        onInput={onFormInput}
+        className="mx-auto max-w-3xl space-y-8"
+      >
         <div>
           <h1 className="font-display text-5xl">Definições do site</h1>
           <p className="mt-2 text-sm text-muted">
@@ -217,8 +225,8 @@ export default function AdminDefinicoesPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={busy}>
-            {busy ? "A guardar…" : "Guardar definições"}
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
           </Button>
         </div>
       </form>

@@ -160,6 +160,63 @@ describe("TranslateService", () => {
     });
   });
 
+  it("reports an incomplete translation when DeepL is configured but fails", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockRejectedValueOnce(Object.assign(new Error("down"), { name: "ConnectionError" }));
+    await expect(
+      service.localizeWithStatus({ heroTitle: "Boxe" }, "fr", ["heroTitle"]),
+    ).resolves.toEqual({ value: { heroTitle: "Boxe" }, complete: false });
+    expect(saved.execute).not.toHaveBeenCalled();
+  });
+
+  it("treats Portuguese as final (complete) when no DeepL key is configured", async () => {
+    service.onModuleInit();
+    await expect(
+      service.localizeWithStatus({ heroTitle: "Boxe" }, "es", ["heroTitle"]),
+    ).resolves.toEqual({ value: { heroTitle: "Boxe" }, complete: true });
+  });
+
+  it("is complete when every text comes from DeepL or the cache", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockResolvedValueOnce([{ text: "Boxing" }]);
+    await expect(
+      service.localizeWithStatus({ heroTitle: "Boxe" }, "en", ["heroTitle"]),
+    ).resolves.toEqual({ value: { heroTitle: "Boxing" }, complete: true });
+  });
+
+  it.each(["en", "es", "fr"] as const)(
+    "never changes image keys or updatedAt on the home payload (%s)",
+    async (locale) => {
+      process.env.DEEPL_API_KEY = "unit-test-key";
+      service.onModuleInit();
+      translateText.mockImplementation(async (chunk: string[]) =>
+        chunk.map((text) => ({ text: `[${locale}] ${text}` })),
+      );
+      const home = {
+        id: "h1",
+        heroTitle: "Treina connosco",
+        heroImageKey: "home/f522ea1e.jpg",
+        logoKey: "branding/logo.png",
+        faviconKey: "branding/fav.png",
+        updatedAt: "2026-12-04T09:00:00.000Z",
+      };
+      // Every key named in the payload, as if a field list included them by mistake.
+      const localized = await service.localize(home, locale, [
+        ...publicTextFields("/api/public/home")!,
+        "heroImageKey",
+        "logoKey",
+        "faviconKey",
+        "updatedAt",
+      ]);
+      expect(localized).toEqual({ ...home, heroTitle: `[${locale}] Treina connosco` });
+      expect(home.heroTitle).toBe("Treina connosco");
+      const sent = translateText.mock.calls.flatMap((call) => call[0] as string[]);
+      expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04/);
+    },
+  );
+
   it("admin previews call DeepL but never write TranslationCache", async () => {
     process.env.DEEPL_API_KEY = "unit-test-key";
     service.onModuleInit();

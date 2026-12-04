@@ -3,9 +3,6 @@ export const PUBLIC_HOME_CACHE_KEY = "public:home";
 export const PUBLIC_SITE_CONTENT_CACHE_KEY = "public:site-content";
 export const PUBLIC_ASSOCIACAO_CACHE_KEY = "public:associacao";
 
-/** Media folders whose uploads affect homepage branding (logo / favicon / hero). */
-export const HOME_BRANDING_MEDIA_FOLDERS = new Set(["branding", "home"]);
-
 /** Prefix for flag-scoped public chat context snapshots (`public-chat:context:${flagKey}`). */
 export const PUBLIC_CHAT_CONTEXT_CACHE_PREFIX = "public-chat:context:";
 

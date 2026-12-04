@@ -17,7 +17,7 @@ type Event = {
 
 async function loadEvent(id: string) {
   try {
-    return await publicGet<Event>(`/api/public/events/${id}`, 30);
+    return await publicGet<Event>(`/api/public/events/${id}`);
   } catch {
     return null;
   }

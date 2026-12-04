@@ -1,15 +1,17 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dayLabels } from "@/lib/utils";
-import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
-import { revalidateSiteCache } from "@/lib/revalidate-site";
-import { SITE_SETTINGS_TAG } from "@/lib/cache-tags";
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type OpeningHour = {
   day: string;
@@ -48,11 +50,18 @@ function normalizeHours(hours?: OpeningHour[] | null): OpeningHour[] {
 
 export default function AdminContactPage() {
   const { data: session } = authClient.useSession();
-  const { toast, showSuccess, showError, dismiss } = useAdminToast();
+  const { toast, dismiss, saving, run } = useAdminSave();
   const [contact, setContact] = useState<Contact | null>(null);
   const [hours, setHours] = useState<OpeningHour[]>([]);
-  const [busy, setBusy] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { dirty, onFormInput } = useFormElementDirty(
+    formRef,
+    hours,
+    `${formVersion}:${contact ? "loaded" : "empty"}`,
+  );
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({ saving, dirty });
 
   useEffect(() => {
     if (!session) return;
@@ -66,7 +75,7 @@ export default function AdminContactPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
+    if (!dirty || saving) return;
     const form = new FormData(e.currentTarget);
     const payload = {
       address: String(form.get("address") || "") || undefined,
@@ -78,25 +87,19 @@ export default function AdminContactPage() {
       mapEmbedUrl: String(form.get("mapEmbedUrl") || "") || undefined,
       openingHours: hours,
     };
-    try {
-      const updated = await adminFetch<Contact>("/api/admin/contact", {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      setContact(updated);
-      setHours(normalizeHours(updated.openingHours));
-      setFormVersion((v) => v + 1);
-      try {
-        await revalidateSiteCache([SITE_SETTINGS_TAG]);
-      } catch (revalidateErr) {
-        console.error(revalidateErr);
-      }
-      showSuccess();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : null);
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const updated = await adminFetch<Contact>("/api/admin/contact", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        setContact(updated);
+        setHours(normalizeHours(updated.openingHours));
+        // Remount with the stored values; the new DOM becomes the clean baseline.
+        setFormVersion((v) => v + 1);
+      },
+      { tags: ADMIN_AREA_TAGS.contact },
+    );
   }
 
   function updateHour(day: string, patch: Partial<OpeningHour>) {
@@ -109,7 +112,9 @@ export default function AdminContactPage() {
     <>
       <form
         key={formVersion}
+        ref={formRef}
         onSubmit={onSubmit}
+        onInput={onFormInput}
         className="mx-auto max-w-2xl space-y-4"
       >
         <h1 className="font-display text-5xl">Contactos</h1>
@@ -172,8 +177,8 @@ export default function AdminContactPage() {
           </ul>
         </div>
 
-        <Button type="submit" disabled={busy}>
-          {busy ? "A guardar…" : "Guardar"}
+        <Button type="submit" disabled={button.disabled}>
+          {button.label}
         </Button>
       </form>
       <AdminToast toast={toast} onDismiss={dismiss} />

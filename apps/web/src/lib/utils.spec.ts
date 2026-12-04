@@ -32,4 +32,43 @@ describe("mediaUrl cache busting", () => {
     );
     expect(mediaVersion(1710000000000)).toBe("1710000000000");
   });
+
+  it("uses & when the key already has a query string", () => {
+    process.env.NEXT_PUBLIC_S3_PUBLIC_URL = "https://media.example.org/";
+    delete process.env.NEXT_PUBLIC_S3_INCLUDE_BUCKET;
+    expect(mediaUrl("home/hero.jpg?w=1200", 1710000000000)).toBe(
+      "https://media.example.org/home/hero.jpg?w=1200&v=1710000000000",
+    );
+  });
+
+  it("keeps a full http(s) key as-is and still versions it", () => {
+    process.env.NEXT_PUBLIC_S3_PUBLIC_URL = "https://media.example.org";
+    expect(mediaUrl("https://cdn.example.org/a.png")).toBe("https://cdn.example.org/a.png");
+    expect(mediaUrl("https://cdn.example.org/a.png?x=1", 5)).toBe(
+      "https://cdn.example.org/a.png?x=1&v=5",
+    );
+  });
+
+  it("adds the bucket when NEXT_PUBLIC_S3_INCLUDE_BUCKET=true (path-style Garage)", () => {
+    process.env.NEXT_PUBLIC_S3_PUBLIC_URL = "http://127.0.0.1:3900";
+    process.env.NEXT_PUBLIC_S3_INCLUDE_BUCKET = "true";
+    expect(mediaUrl("home/hero.jpg", "2026-03-04T12:00:00.000Z")).toBe(
+      `http://127.0.0.1:3900/vh-media/home/hero.jpg?v=${Date.parse("2026-03-04T12:00:00.000Z")}`,
+    );
+  });
+
+  it("drops ?v= for an invalid date or Date instead of appending junk", () => {
+    process.env.NEXT_PUBLIC_S3_PUBLIC_URL = "https://media.example.org";
+    delete process.env.NEXT_PUBLIC_S3_INCLUDE_BUCKET;
+    expect(mediaUrl("home/hero.jpg", "not a date")).toBe("https://media.example.org/home/hero.jpg");
+    expect(mediaUrl("home/hero.jpg", new Date("nope"))).toBe("https://media.example.org/home/hero.jpg");
+    expect(mediaUrl("home/hero.jpg", "")).toBe("https://media.example.org/home/hero.jpg");
+    expect(mediaUrl("home/hero.jpg", Number.NaN)).toBe("https://media.example.org/home/hero.jpg");
+  });
+
+  it("is stable for the same updatedAt (no per-render value)", () => {
+    process.env.NEXT_PUBLIC_S3_PUBLIC_URL = "https://media.example.org";
+    const at = "2026-03-04T12:00:00.000Z";
+    expect(mediaUrl("home/hero.jpg", at)).toBe(mediaUrl("home/hero.jpg", at));
+  });
 });

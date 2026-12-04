@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  ADMIN_DELETE_DELAYED_MESSAGE,
+  ADMIN_DELETE_SUCCESS_MESSAGE,
+  ADMIN_SAVE_DELAYED_MESSAGE,
+  publishedMessage,
   ADMIN_SAVE_ERROR_MESSAGE,
   ADMIN_SAVE_SUCCESS_MESSAGE,
   ADMIN_TOAST_SUCCESS_MS,
@@ -44,6 +48,19 @@ describe("admin feedback helpers", () => {
       disabled: true,
       label: "A guardar…",
     });
+  });
+
+  it("only claims 'publicadas' when the site refresh succeeded", () => {
+    expect(publishedMessage("save", true)).toBe(ADMIN_SAVE_SUCCESS_MESSAGE);
+    expect(publishedMessage("save", false)).toBe(
+      "Guardado. O site pode demorar até 5 minutos a atualizar.",
+    );
+    expect(publishedMessage("save", false, "Plano desativado e retirado do site.")).toBe(
+      ADMIN_SAVE_DELAYED_MESSAGE,
+    );
+    expect(publishedMessage("delete", true)).toBe(ADMIN_DELETE_SUCCESS_MESSAGE);
+    expect(publishedMessage("delete", false)).toBe(ADMIN_DELETE_DELAYED_MESSAGE);
+    expect(ADMIN_SAVE_DELAYED_MESSAGE).not.toMatch(/publicad/);
   });
 
   it("shouldWarnBeforeLeave only when dirty and not saving", () => {

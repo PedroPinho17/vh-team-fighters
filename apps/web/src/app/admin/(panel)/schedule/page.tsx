@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminToast } from "@/components/admin/admin-toast";
+import { useAdminSave } from "@/hooks/use-admin-save";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -39,7 +44,14 @@ export default function AdminSchedulePage() {
   const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [msg, setMsg] = useState("");
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { dirty, markClean } = useDirtyState(form);
+  useUnsavedChangesWarning(dirty, saving);
+  const button = saveButtonState({
+    saving,
+    dirty,
+    idleLabel: editingId ? "Guardar alterações" : "Adicionar",
+  });
 
   async function load() {
     const [nextSlots, nextModalities] = await Promise.all([
@@ -57,12 +69,12 @@ export default function AdminSchedulePage() {
   function resetForm() {
     setEditingId(null);
     setForm(empty);
-    setMsg("");
+    markClean(empty);
   }
 
   function startEdit(s: Slot) {
-    setEditingId(s.id);
-    setForm({
+    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    const next = {
       day: s.day,
       startTime: s.startTime,
       endTime: s.endTime,
@@ -71,13 +83,16 @@ export default function AdminSchedulePage() {
       level: s.level ?? "",
       sortOrder: String(s.sortOrder ?? 0),
       published: s.published ?? true,
-    });
-    setMsg("");
+    };
+    setEditingId(s.id);
+    setForm(next);
+    markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!dirty || saving) return;
     const payload = {
       day: form.day,
       startTime: form.startTime,
@@ -88,32 +103,35 @@ export default function AdminSchedulePage() {
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
     };
-    try {
-      if (editingId) {
-        await adminFetch(`/api/admin/schedule/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Atualizado.");
-      } else {
-        await adminFetch("/api/admin/schedule", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setMsg("Criado.");
-      }
+    const ok = await run(
+      () =>
+        editingId
+          ? adminFetch(`/api/admin/schedule/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : adminFetch("/api/admin/schedule", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            }),
+      { tags: ADMIN_AREA_TAGS.schedule },
+    );
+    if (ok) {
       resetForm();
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? `Erro: ${err.message}` : "Erro");
+      await load().catch(console.error);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Apagar este horário?")) return;
-    await adminFetch(`/api/admin/schedule/${id}`, { method: "DELETE" });
-    if (editingId === id) resetForm();
-    await load();
+    const ok = await run(() => adminFetch(`/api/admin/schedule/${id}`, { method: "DELETE" }), {
+      tags: ADMIN_AREA_TAGS.schedule,
+      kind: "delete",
+    });
+    if (ok) {
+      if (editingId === id) resetForm();
+      await load().catch(console.error);
+    }
   }
 
   return (
@@ -206,14 +224,15 @@ export default function AdminSchedulePage() {
           Publicado no site
         </label>
         <div className="flex gap-2">
-          <Button type="submit">{editingId ? "Guardar alterações" : "Adicionar"}</Button>
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
+          </Button>
           {editingId && (
             <Button type="button" variant="outline" onClick={resetForm}>
               Cancelar
             </Button>
           )}
         </div>
-        {msg && <p className="text-sm text-cream/85">{msg}</p>}
       </form>
 
       <ul className="space-y-2">
@@ -237,6 +256,7 @@ export default function AdminSchedulePage() {
           </li>
         ))}
       </ul>
+      <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }
