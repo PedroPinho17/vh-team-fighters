@@ -28,6 +28,7 @@ export const CONTENT_ENTITY_TYPES = [
   "history_page",
   "contact_settings",
   "gallery_item",
+  "nav_item",
 ] as const;
 
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
@@ -65,6 +66,7 @@ export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> =
   history_page: ["title", "intro", "bodyMarkdown", "seoTitle", "seoDescription"],
   contact_settings: [],
   gallery_item: ["alt"],
+  nav_item: ["label"],
 };
 
 /** Fields whose Portuguese value is a list of strings (stored joined by a newline). */
@@ -202,6 +204,7 @@ export const TRANSLATION_AREAS = {
   plans: { label: "Planos", entityTypes: ["plan"] },
   associacao: { label: "Associação", entityTypes: ["association_post"] },
   gallery: { label: "Galeria", entityTypes: ["gallery_item"] },
+  menu: { label: "Menu", entityTypes: ["nav_item"] },
 } as const satisfies Record<string, { label: string; entityTypes: readonly ContentEntityType[] }>;
 
 export type TranslationArea = keyof typeof TRANSLATION_AREAS;

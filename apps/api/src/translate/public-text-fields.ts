@@ -65,6 +65,9 @@ export const HISTORY_TEXT_FIELDS = [
   "milestones.body",
 ] as const;
 
+/** Menu labels (nav_item.label); keys and hrefs stay as typed. */
+export const NAV_TEXT_FIELDS = ["label"] as const;
+
 /** Pathname (no query) of a public CMS route, or null when the payload must stay untouched. */
 export function publicTextFields(path: string): readonly string[] | null {
   const pathname = path.split("?")[0];
@@ -82,5 +85,6 @@ export function publicTextFields(path: string): readonly string[] | null {
   if (pathname === "/api/public/plans") return PLAN_TEXT_FIELDS;
   if (pathname === "/api/public/gallery") return GALLERY_TEXT_FIELDS;
   if (pathname === "/api/public/history") return HISTORY_TEXT_FIELDS;
+  if (pathname === "/api/public/nav") return NAV_TEXT_FIELDS;
   return null;
 }

@@ -54,6 +54,8 @@ import { ContentTranslationsController } from "../content-translations/content-t
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { UsersController } from "../users/users.controller";
 import { UsersService } from "../users/users.service";
+import { NavController } from "../nav/nav.controller";
+import { NavService } from "../nav/nav.service";
 import { RedisService } from "../redis/redis.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
@@ -190,9 +192,16 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "patch", path: "/api/admin/users/x" },
     { method: "delete", path: "/api/admin/users/x" },
     { method: "post", path: "/api/admin/users/x/reset-password" },
+    { method: "get", path: "/api/admin/nav" },
+    { method: "get", path: "/api/admin/nav/x" },
+    { method: "post", path: "/api/admin/nav" },
+    { method: "patch", path: "/api/admin/nav/x" },
+    { method: "put", path: "/api/admin/nav/reorder" },
+    { method: "delete", path: "/api/admin/nav/x" },
   ];
 
 const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
+const NAV_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/nav"));
 const TRANSLATION_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) =>
   r.path.startsWith("/api/admin/translations"),
 );
@@ -230,6 +239,7 @@ describe("admin routes HTTP guards", () => {
         HistoryController,
         ContentTranslationsController,
         UsersController,
+        NavController,
       ],
       providers: [
         Reflector,
@@ -334,6 +344,18 @@ describe("admin routes HTTP guards", () => {
           provide: UsersService,
           useValue: { list: stub, get: stub, create: stub, update: stub, remove: stub, resetPassword: stub },
         },
+        {
+          provide: NavService,
+          useValue: {
+            listPublic: stub,
+            listAdmin: stub,
+            getAdmin: stub,
+            create: stub,
+            update: stub,
+            remove: stub,
+            reorder: stub,
+          },
+        },
         { provide: RedisService, useValue: { client: null } },
         { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
@@ -389,6 +411,31 @@ describe("admin routes HTTP guards", () => {
         expect(res.status).toBe(403);
       });
     }
+  });
+
+  it("covers all six nav admin routes", () => {
+    expect(NAV_ADMIN_ROUTES).toHaveLength(6);
+  });
+
+  describe("nav admin routes reject EDITOR and role NONE", () => {
+    for (const role of ["EDITOR", "NONE"]) {
+      for (const route of NAV_ADMIN_ROUTES) {
+        it(`${route.method.toUpperCase()} ${route.path} → 403 for ${role}`, async () => {
+          getSession.mockResolvedValue({
+            user: { id: `${role}-1`, role, mustChangePassword: false },
+            session: {},
+          });
+          const res = await request(app.getHttpServer())[route.method](route.path);
+          expect(res.status).toBe(403);
+        });
+      }
+    }
+  });
+
+  it("GET /api/public/nav needs no session", async () => {
+    getSession.mockResolvedValue(null);
+    const res = await request(app.getHttpServer()).get("/api/public/nav");
+    expect(res.status).toBe(200);
   });
 
   it("covers all six translation admin routes", () => {

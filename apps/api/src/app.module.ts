@@ -34,6 +34,7 @@ import { TranslateModule } from "./translate/translate.module";
 import { HistoryModule } from "./history/history.module";
 import { ContentTranslationsModule } from "./content-translations/content-translations.module";
 import { UsersModule } from "./users/users.module";
+import { NavModule } from "./nav/nav.module";
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { UsersModule } from "./users/users.module";
     HistoryModule,
     ContentTranslationsModule,
     UsersModule,
+    NavModule,
   ],
 })
 export class AppModule {}

@@ -78,6 +78,46 @@ describe("ContentTranslationResolver precedence", () => {
     expect(rows.find).not.toHaveBeenCalled();
   });
 
+  it("translates nested menu labels per item and falls back to the default label", async () => {
+    translate.isConfigured.mockReturnValue(false);
+    translate.translateTextsWithStatus.mockImplementation(async (texts: string[]) => ({
+      texts: [...texts],
+      complete: true,
+    }));
+    const tree = [
+      {
+        id: "nav_club",
+        key: "club",
+        label: "O Clube",
+        href: null,
+        children: [
+          { id: "nav_history", key: "history", label: "História", href: "/historia", children: [] },
+          { id: "nav_coaches", key: "coaches", label: "Coaches", href: "/coaches", children: [] },
+        ],
+      },
+    ];
+    rows.find.mockResolvedValue([
+      row({
+        entityType: "nav_item",
+        entityId: "nav_history",
+        field: "label",
+        value: "History",
+        source: "manual",
+        sourceHash: hashSourceText("História"),
+      }),
+    ]);
+    const { value } = await resolver.localize(tree, "/api/public/nav?lang=en", "en", ["label"]);
+    expect(value[0].children[0]).toMatchObject({ label: "History", href: "/historia", key: "history" });
+    // No stored row and DeepL off: the default (Portuguese) label stays.
+    expect(value[0].label).toBe("O Clube");
+    expect(value[0].children[1].label).toBe("Coaches");
+    expect(rows.find).toHaveBeenCalledWith({
+      where: { entityType: "nav_item", entityId: expect.anything(), locale: "en" },
+    });
+    // The caller's tree is never mutated.
+    expect(tree[0].children[0].label).toBe("História");
+  });
+
   it("1. a manual override wins, even when the Portuguese changed since (stale)", async () => {
     rows.find.mockResolvedValue([
       row({ field: "title", value: "Boxing class", source: "manual", sourceHash: "old-hash" }),

@@ -38,6 +38,7 @@ describe("translatable fields registry", () => {
         "history_page",
         "contact_settings",
         "gallery_item",
+        "nav_item",
       ].sort(),
     );
     for (const type of CONTENT_ENTITY_TYPES) expect(TRANSLATABLE_FIELDS[type]).toBeDefined();
@@ -55,6 +56,7 @@ describe("translatable fields registry", () => {
     }
     expect(TRANSLATABLE_FIELDS.person).not.toContain("name");
     expect(TRANSLATABLE_FIELDS.site_settings).not.toContain("clubName");
+    expect(TRANSLATABLE_FIELDS.nav_item).toEqual(["label"]);
     expect(TRANSLATABLE_FIELDS.sponsor).toEqual([]);
     expect(TRANSLATABLE_FIELDS.contact_settings).toEqual([]);
   });
@@ -115,6 +117,7 @@ describe("translatable fields registry", () => {
     expect(areaOfEntityType("history_milestone")).toBe("history");
     expect(areaOfEntityType("history_page")).toBe("history");
     expect(areaOfEntityType("post")).toBe("posts");
+    expect(areaOfEntityType("nav_item")).toBe("menu");
     expect(areaOfEntityType("sponsor")).toBeNull();
     const covered = Object.values(TRANSLATION_AREAS).flatMap((area) => [...area.entityTypes]);
     expect(covered.sort()).toEqual(translatableEntityTypes().sort());

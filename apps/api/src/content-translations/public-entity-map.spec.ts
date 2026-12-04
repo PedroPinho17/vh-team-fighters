@@ -83,6 +83,24 @@ describe("collectContentSlots", () => {
     ]);
   });
 
+  it("collects menu labels of nested items and leaves keys and links alone", () => {
+    const tree = [
+      {
+        id: "nav_club",
+        key: "club",
+        label: "O Clube",
+        href: null,
+        children: [{ id: "nav_history", key: "history", label: "História", href: "/historia", children: [] }],
+      },
+      { id: "nav_home", key: "home", label: "Início", href: "/", children: [] },
+    ];
+    expect(refs("/api/public/nav?lang=en", tree)).toEqual([
+      "nav_item:nav_club:label",
+      "nav_item:nav_history:label",
+      "nav_item:nav_home:label",
+    ]);
+  });
+
   it("ignores unmapped routes and payloads without ids", () => {
     expect(refs("/api/public/contact", { id: "c", address: "Rua" })).toEqual([]);
     expect(refs("/api/public/sponsors", [{ id: "s", name: "X" }])).toEqual([]);

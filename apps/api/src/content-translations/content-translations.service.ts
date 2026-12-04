@@ -18,6 +18,7 @@ import {
   GalleryItem,
   HistoryMilestone,
   Modality,
+  NavItem,
   PageContent,
   Person,
   PersonRole,
@@ -46,6 +47,7 @@ import {
   PUBLIC_ASSOCIACAO_CACHE_KEY,
   PUBLIC_HISTORY_CACHE_KEY,
   PUBLIC_HOME_CACHE_KEY,
+  PUBLIC_NAV_CACHE_KEY,
   PUBLIC_SITE_CONTENT_CACHE_KEY,
 } from "../common/cache-keys";
 import { cacheDel } from "../common/redis-cache";
@@ -129,6 +131,7 @@ const LABEL_COLUMNS: Partial<Record<ContentEntityType, readonly string[]>> = {
   history_page: ["key"],
   person: ["name"],
   gallery_item: ["imageKey"],
+  nav_item: ["key"],
 };
 
 /** The overview only needs the id, the Portuguese text and the label of each entity. */
@@ -150,6 +153,7 @@ const ENTITY_TARGETS: Partial<Record<ContentEntityType, EntityTarget<ObjectLiter
   association_post: AssociationPost,
   history_milestone: HistoryMilestone,
   gallery_item: GalleryItem,
+  nav_item: NavItem,
 };
 
 /** Public entities only show published / active rows, so the overview ignores drafts. */
@@ -161,6 +165,7 @@ const LIST_WHERE: Partial<Record<ContentEntityType, FindOptionsWhere<ObjectLiter
   faq_item: { published: true },
   gallery_item: { published: true },
   association_post: { published: true },
+  nav_item: { visible: true },
   plan: { active: true, isPublic: true },
 };
 
@@ -195,6 +200,7 @@ const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> =
   },
   contact_settings: { keys: [], tags: ["contact"] },
   gallery_item: { keys: ["public:gallery"], tags: ["gallery"] },
+  nav_item: { keys: [PUBLIC_NAV_CACHE_KEY], tags: ["nav"] },
 };
 
 function emptyCounts(): LocaleCounts {
@@ -224,6 +230,8 @@ function labelOf(type: ContentEntityType, row: Record<string, unknown>): string 
     }
     case "gallery_item":
       return text(row.alt) || text(row.imageKey) || "Foto";
+    case "nav_item":
+      return text(row.label) || text(row.key) || "(sem etiqueta)";
     default:
       return text(row.name) || "(sem nome)";
   }

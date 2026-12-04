@@ -46,6 +46,8 @@ function publicPayload(type: ContentEntityType, row: Record<string, unknown>) {
       return { path: "/api/public/history", payload: { milestones: [row] } };
     case "history_page":
       return { path: "/api/public/history", payload: { page: row } };
+    case "nav_item":
+      return { path: "/api/public/nav", payload: [{ ...row, children: [] }] };
     default:
       throw new Error(`no public payload for ${type}`);
   }

@@ -80,6 +80,15 @@ function collectAll(out: CollectedSlots, value: unknown, entityType: ContentEnti
   for (const row of rowsOf(value)) collectEntity(out, row, entityType, row.id);
 }
 
+/** Menu items nest their children, so the walk is recursive. */
+function collectNav(out: CollectedSlots, value: unknown, depth = 0) {
+  if (depth > 8) return;
+  for (const row of rowsOf(value)) {
+    collectEntity(out, row, "nav_item", row.id);
+    collectNav(out, row.children, depth + 1);
+  }
+}
+
 /**
  * Walks a public CMS payload and returns every translatable text with its entity
  * reference, so stored translations (manual or DeepL) can be applied per entity.
@@ -122,6 +131,8 @@ export function collectContentSlots(path: string, payload: unknown): CollectedSl
       collectEntity(out, payload.page, "history_page", "historia");
     }
     collectAll(out, payload.milestones, "history_milestone");
+  } else if (pathname === "/api/public/nav") {
+    collectNav(out, payload);
   }
   return out;
 }
