@@ -1,4 +1,40 @@
-import { IsArray, IsObject, IsOptional, IsString, ValidateIf } from "class-validator";
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateBy,
+  ValidateIf,
+  type ValidationOptions,
+} from "class-validator";
+import { HOME_SECTION_KEYS } from "@vh/shared";
+
+const KNOWN_SECTION_KEYS: readonly string[] = HOME_SECTION_KEYS;
+
+/** Plain object whose keys are all known home sections and whose values are all booleans. */
+export function isHomeSectionVisibility(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value as Record<string, unknown>).every(
+    ([key, flag]) => KNOWN_SECTION_KEYS.includes(key) && typeof flag === "boolean",
+  );
+}
+
+export function IsHomeSectionVisibility(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isHomeSectionVisibility",
+      validator: {
+        validate: (value: unknown) => isHomeSectionVisibility(value),
+        defaultMessage: () =>
+          `$property tem de ser um objeto apenas com secções conhecidas (${HOME_SECTION_KEYS.join(", ")}) e valores booleanos.`,
+      },
+    },
+    validationOptions,
+  );
+}
 
 export class UpdateHomeDto {
   @IsString()
@@ -44,19 +80,24 @@ export class UpdateHomeDto {
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(2000)
   clubIntro?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
+  @MaxLength(80)
   quickInfoCtaLabel?: string | null;
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayUnique()
+  @ArrayMaxSize(HOME_SECTION_KEYS.length)
+  @IsIn([...HOME_SECTION_KEYS], { each: true })
   sectionOrder?: string[];
 
-  @IsOptional()
-  @IsObject()
+  // IsOptional only skips undefined here: an explicit null must be rejected.
+  @ValidateIf((_, v) => v !== undefined)
+  @IsHomeSectionVisibility()
   sectionVisibility?: Record<string, boolean>;
 }

@@ -4,6 +4,7 @@ import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
+import { markdownToHtml } from "@/lib/markdown";
 import { mediaUrl } from "@/lib/utils";
 
 type HistoryPage = {
@@ -47,25 +48,27 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HistoriaPage() {
   const locale = await getRequestLocale();
   const copy = t(locale).history;
+  // Only a disabled module is a 404; an API failure shows the empty state below.
   const modules = await getPublicModules();
   if (!modules.history) notFound();
 
   const data = await publicGet<HistoryPayload>("/api/public/history").catch(() => null);
-  if (!data) notFound();
 
-  const title = data.page?.title || copy.title;
-  const gallery = data.milestones.filter((m) => m.imageKey);
+  const title = data?.page?.title || copy.title;
+  const milestones = data?.milestones ?? [];
+  const body = data?.page?.bodyMarkdown?.trim();
+  const bodyHtml = body ? markdownToHtml(body) : null;
 
   return (
     <div className="bg-ink text-cream">
       <div className="mx-auto max-w-4xl px-5 pb-20 pt-10 md:pt-14">
         <p className="text-xs uppercase tracking-[0.2em] text-accent-bright">{copy.title}</p>
         <h1 className="mt-3 font-display text-6xl tracking-wide md:text-7xl">{title}</h1>
-        {data.page?.intro && (
+        {data?.page?.intro && (
           <p className="mt-5 max-w-2xl text-lg text-cream/85">{data.page.intro}</p>
         )}
 
-        {(data.foundedYear || data.founderName) && (
+        {data && (data.foundedYear != null || data.founderName) && (
           <dl className="mt-10 grid gap-6 border-y border-line py-6 sm:grid-cols-2">
             {data.foundedYear != null && (
               <div>
@@ -84,19 +87,20 @@ export default async function HistoriaPage() {
           </dl>
         )}
 
-        {data.page?.bodyMarkdown && (
-          <div className="prose-invert mt-10 whitespace-pre-wrap text-cream/85">
-            {data.page.bodyMarkdown}
-          </div>
+        {bodyHtml && (
+          <div
+            className="prose-vh mt-10 text-cream/85"
+            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+          />
         )}
 
         <section className="mt-16">
           <h2 className="font-display text-4xl tracking-wide">{copy.timeline}</h2>
-          {data.milestones.length === 0 ? (
+          {milestones.length === 0 ? (
             <p className="mt-6 border border-line bg-panel p-6 text-muted">{copy.empty}</p>
           ) : (
             <ol className="relative mt-10 space-y-0 border-l border-accent/60 pl-8 md:pl-12">
-              {data.milestones.map((m) => {
+              {milestones.map((m) => {
                 const image = mediaUrl(m.imageKey);
                 return (
                   <li key={m.id} className="relative pb-12 last:pb-0">
@@ -114,6 +118,8 @@ export default async function HistoriaPage() {
                       <img
                         src={image}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
                         className="mt-5 aspect-[16/10] w-full max-w-md object-cover"
                       />
                     )}
@@ -123,28 +129,6 @@ export default async function HistoriaPage() {
             </ol>
           )}
         </section>
-
-        {gallery.length > 1 && (
-          <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">{copy.gallery}</h2>
-            <ul className="mt-6 flex gap-3 overflow-x-auto pb-2">
-              {gallery.map((m) => {
-                const src = mediaUrl(m.imageKey);
-                if (!src) return null;
-                return (
-                  <li key={`g-${m.id}`} className="shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={src}
-                      alt=""
-                      className="h-36 w-52 object-cover md:h-44 md:w-64"
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
       </div>
     </div>
   );

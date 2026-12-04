@@ -53,7 +53,7 @@ export function LazyMap({
           src={embedUrl}
           className="h-64 w-full md:h-72"
           loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
+          referrerPolicy="strict-origin-when-cross-origin"
         />
       ) : (
         <div className="flex h-64 flex-col items-center justify-center gap-4 bg-panel-2 px-5 text-center md:h-72">

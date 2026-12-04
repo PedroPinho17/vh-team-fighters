@@ -22,6 +22,7 @@ export const PERMISSIONS_POLICY = [
  */
 export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
+  "frame-src https://www.google.com",
   "object-src 'none'",
   "base-uri 'self'",
 ].join("; ");

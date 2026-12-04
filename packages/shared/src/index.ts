@@ -23,6 +23,15 @@ export interface EnrollmentInput {
   message?: string;
 }
 
+export {
+  DEFAULT_HOME_SECTION_ORDER,
+  DEFAULT_HOME_SECTION_VISIBILITY,
+  HOME_SECTION_KEYS,
+  moveHomeSection,
+  normalizeHomeSectionOrder,
+  normalizeHomeSectionVisibility,
+  type HomeSectionKey,
+} from "./home-sections";
 export { escapeHtml, markdownToHtml } from "./markdown";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {

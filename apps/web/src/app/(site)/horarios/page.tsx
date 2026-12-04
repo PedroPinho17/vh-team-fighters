@@ -1,27 +1,8 @@
 import { publicGet } from "@/lib/api";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
+import { groupSlotsByDay, type ScheduleSlot } from "@/lib/schedule-week";
 import type { Metadata } from "next";
-
-type Slot = {
-  id: string;
-  day: string;
-  startTime: string;
-  endTime: string;
-  modality: string;
-  level?: string | null;
-  note?: string | null;
-};
-
-const dayOrder = [
-  "MONDAY",
-  "TUESDAY",
-  "WEDNESDAY",
-  "THURSDAY",
-  "FRIDAY",
-  "SATURDAY",
-  "SUNDAY",
-];
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).schedule;
@@ -31,19 +12,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HorariosPage() {
   const locale = await getRequestLocale();
   const copy = t(locale).schedule;
-  const slots = await publicGet<Slot[]>("/api/public/schedule").catch(() => [] as Slot[]);
-  const sorted = [...slots].sort(
-    (a, b) =>
-      dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day) ||
-      a.startTime.localeCompare(b.startTime),
-  );
-
-  const byDay = dayOrder
-    .map((day) => ({
-      day,
-      items: sorted.filter((s) => s.day === day),
-    }))
-    .filter((g) => g.items.length);
+  const slots = await publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]);
+  const byDay = groupSlotsByDay(slots);
+  const sorted = byDay.flatMap((g) => g.items);
 
   return (
     <div className="bg-ink text-cream">

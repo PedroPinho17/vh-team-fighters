@@ -21,6 +21,31 @@ export type PublicNavItem =
   | ({ kind: "group" } & PublicNavGroup);
 
 /**
+ * Which content-backed pages actually have something to show. `false` hides the link;
+ * `undefined` (unknown, e.g. the API was unreachable) keeps it visible.
+ */
+export type NavContentFlags = {
+  coaches?: boolean;
+  fighters?: boolean;
+  sponsors?: boolean;
+  posts?: boolean;
+  events?: boolean;
+  gallery?: boolean;
+  history?: boolean;
+};
+
+/** Nav paths whose page is empty without content, and the flag that says so. */
+export const CONTENT_PATH_KEYS: Record<string, keyof NavContentFlags> = {
+  "/coaches": "coaches",
+  "/lutadores": "fighters",
+  "/patrocinadores": "sponsors",
+  "/noticias": "posts",
+  "/eventos": "events",
+  "/galeria": "gallery",
+  "/historia": "history",
+};
+
+/**
  * Canonical public IA. CMS navigationLinks are no longer the primary source —
  * this tree drives header dropdowns and footer columns.
  */
@@ -59,41 +84,46 @@ export type ResolvedNavItem =
   | { kind: "link"; href: string; labelKey: string }
   | { kind: "group"; id: string; labelKey: string; children: ResolvedNavLink[] };
 
-function leafVisible(leaf: PublicNavLeaf, modules: PublicModules): boolean {
+function leafVisible(leaf: PublicNavLeaf, modules: PublicModules, content?: NavContentFlags): boolean {
   if (leaf.moduleKey && !modules[leaf.moduleKey]) return false;
   const pathModule = MODULE_PATHS[leaf.href];
   if (pathModule && !modules[pathModule]) return false;
+  const contentKey = CONTENT_PATH_KEYS[leaf.href];
+  if (contentKey && content?.[contentKey] === false) return false;
   return true;
 }
 
+function resolveLeaves(
+  leaves: PublicNavLeaf[],
+  modules: PublicModules,
+  content?: NavContentFlags,
+): ResolvedNavLink[] {
+  return leaves
+    .filter((l) => leafVisible(l, modules, content))
+    .map((l) => ({ href: l.href, labelKey: l.labelKey }));
+}
+
 /**
- * Apply module flags:
- * - hide disabled leaves
+ * Apply module flags and content emptiness:
+ * - hide disabled leaves and leaves whose page has no content
  * - drop empty groups
  * - collapse single-child groups into a direct link
  */
-export function resolvePublicNav(modules: PublicModules): ResolvedNavItem[] {
+export function resolvePublicNav(modules: PublicModules, content?: NavContentFlags): ResolvedNavItem[] {
   const out: ResolvedNavItem[] = [];
   for (const item of PUBLIC_NAV_TREE) {
     if (item.kind === "link") {
-      if (!leafVisible(item, modules)) continue;
+      if (!leafVisible(item, modules, content)) continue;
       out.push({ kind: "link", href: item.href, labelKey: item.labelKey });
       continue;
     }
-    const children = item.children
-      .filter((c) => leafVisible(c, modules))
-      .map((c) => ({ href: c.href, labelKey: c.labelKey }));
+    const children = resolveLeaves(item.children, modules, content);
     if (children.length === 0) continue;
     if (children.length === 1) {
       out.push({ kind: "link", href: children[0].href, labelKey: children[0].labelKey });
       continue;
     }
-    out.push({
-      kind: "group",
-      id: item.id,
-      labelKey: item.labelKey,
-      children,
-    });
+    out.push({ kind: "group", id: item.id, labelKey: item.labelKey, children });
   }
   return out;
 }
@@ -105,68 +135,37 @@ export type FooterColumn = {
   links: ResolvedNavLink[];
 };
 
-export function resolveFooterColumns(modules: PublicModules): FooterColumn[] {
+/** Top-level links gathered into the footer's synthetic "treinar" column. */
+const FOOTER_TREINAR_HREFS = ["/modalidades", "/horarios", "/contactos"];
+
+function treeGroup(id: string): PublicNavGroup {
+  const group = PUBLIC_NAV_TREE.find(
+    (item): item is { kind: "group" } & PublicNavGroup => item.kind === "group" && item.id === id,
+  );
+  if (!group) throw new Error(`Unknown nav group: ${id}`);
+  return group;
+}
+
+/**
+ * Footer columns derive from PUBLIC_NAV_TREE: the clube and novidades groups as they are,
+ * plus a "treinar" column from the modalidades / horários / contactos links. Unlike the
+ * header, a column keeps its heading even with a single link.
+ */
+export function resolveFooterColumns(modules: PublicModules, content?: NavContentFlags): FooterColumn[] {
+  const clube = treeGroup("clube");
+  const novidades = treeGroup("novidades");
+  const treinar: PublicNavLeaf[] = PUBLIC_NAV_TREE.filter(
+    (item): item is { kind: "link" } & PublicNavLeaf =>
+      item.kind === "link" && FOOTER_TREINAR_HREFS.includes(item.href),
+  );
+
   const columns: FooterColumn[] = [
+    { id: clube.id, labelKey: clube.labelKey, links: resolveLeaves(clube.children, modules, content) },
+    { id: "treinar", labelKey: "group.treinar", links: resolveLeaves(treinar, modules, content) },
     {
-      id: "clube",
-      labelKey: "group.clube",
-      links: [
-        { href: "/historia", labelKey: "/historia" },
-        { href: "/coaches", labelKey: "/coaches" },
-        { href: "/lutadores", labelKey: "/lutadores" },
-        { href: "/associacao", labelKey: "/associacao" },
-        { href: "/patrocinadores", labelKey: "/patrocinadores" },
-      ].filter((l) =>
-        leafVisible(
-          {
-            href: l.href,
-            labelKey: l.labelKey,
-            moduleKey:
-              l.href === "/historia"
-                ? "history"
-                : l.href === "/associacao"
-                  ? "association"
-                  : l.href === "/patrocinadores"
-                    ? "sponsors"
-                    : undefined,
-          },
-          modules,
-        ),
-      ),
-    },
-    {
-      id: "treinar",
-      labelKey: "group.treinar",
-      links: [
-        { href: "/modalidades", labelKey: "/modalidades" },
-        { href: "/horarios", labelKey: "/horarios" },
-        { href: "/contactos", labelKey: "/contactos" },
-      ],
-    },
-    {
-      id: "novidades",
-      labelKey: "group.novidades",
-      links: [
-        { href: "/noticias", labelKey: "/noticias" },
-        { href: "/eventos", labelKey: "/eventos" },
-        { href: "/galeria", labelKey: "/galeria" },
-      ].filter((l) =>
-        leafVisible(
-          {
-            href: l.href,
-            labelKey: l.labelKey,
-            moduleKey:
-              l.href === "/noticias"
-                ? "news"
-                : l.href === "/eventos"
-                  ? "events"
-                  : l.href === "/galeria"
-                    ? "gallery"
-                    : undefined,
-          },
-          modules,
-        ),
-      ),
+      id: novidades.id,
+      labelKey: novidades.labelKey,
+      links: resolveLeaves(novidades.children, modules, content),
     },
   ];
   return columns.filter((c) => c.links.length > 0);

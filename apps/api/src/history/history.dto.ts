@@ -1,6 +1,8 @@
 import { Type } from "class-transformer";
 import {
+  ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsInt,
   IsOptional,
@@ -68,6 +70,7 @@ export class UpdateHistoryMetaDto {
   seoDescription?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, v) => v != null)
   @IsInt()
   @Min(1800)
   @Max(2100)
@@ -82,6 +85,8 @@ export class UpdateHistoryMetaDto {
 export class ReorderHistoryDto {
   @IsArray()
   @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ArrayUnique((item: ReorderHistoryItemDto) => item.id)
   @ValidateNested({ each: true })
   @Type(() => ReorderHistoryItemDto)
   items!: ReorderHistoryItemDto[];

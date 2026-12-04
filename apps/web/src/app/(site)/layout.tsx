@@ -4,6 +4,7 @@ import { PublicChatWidget } from "@/components/public-chat-widget";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
+import { getNavContentFlags, sponsorsFlag } from "@/lib/nav-content";
 import { getPublicSponsors, getSiteContent } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 
@@ -18,7 +19,12 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     getPublicModules(),
     getSiteContent(),
   ]);
-  const sponsors = modules.sponsors ? await getPublicSponsors() : [];
+  // Module-gated: only what the nav can show is fetched, all in parallel.
+  const [sponsors, contentFlags] = await Promise.all([
+    modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
+    getNavContentFlags(modules),
+  ]);
+  const hasContent = { ...contentFlags, sponsors: sponsorsFlag(modules, sponsors.length) };
   const settings = siteContent.settings;
 
   return (
@@ -27,6 +33,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         logoUrl={logoUrl}
         clubName={settings?.clubName}
         modules={modules}
+        hasContent={hasContent}
         locale={locale}
         phone={contact?.phone}
         email={contact?.email}
@@ -40,6 +47,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         contact={contact}
         settings={settings}
         modules={modules}
+        hasContent={hasContent}
         sponsors={sponsors}
         locale={locale}
       />

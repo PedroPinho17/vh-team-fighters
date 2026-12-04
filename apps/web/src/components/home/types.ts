@@ -1,0 +1,44 @@
+export type HomeData = {
+  heroTitle: string;
+  heroSubtitle: string;
+  bodyText: string;
+  ctaPrimaryLabel: string;
+  ctaPrimaryHref: string;
+  ctaSecondaryLabel?: string | null;
+  ctaSecondaryHref?: string | null;
+  heroImageKey?: string | null;
+  clubIntro?: string | null;
+  quickInfoCtaLabel?: string | null;
+  sectionOrder?: string[] | null;
+  sectionVisibility?: Record<string, boolean> | null;
+  updatedAt?: string | Date | null;
+};
+
+export type HomePerson = {
+  id: string;
+  name: string;
+  role: string;
+  bio: string;
+  photoKey?: string | null;
+};
+
+export type HomeEvent = { id: string; title: string; date: string; location?: string | null };
+
+export type HomePost = {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt?: string | null;
+  publishedAt?: string | null;
+};
+
+export type HomeContact = {
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
+  youtubeUrl?: string | null;
+  mapEmbedUrl?: string | null;
+  openingHours?: Array<{ day: string; open?: string; close?: string; closed?: boolean }> | null;
+};

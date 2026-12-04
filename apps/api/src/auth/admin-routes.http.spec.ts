@@ -48,6 +48,8 @@ import { RemindersController } from "../reminders/reminders.controller";
 import { RemindersService } from "../reminders/reminders.service";
 import { AuditController } from "../audit/audit.controller";
 import { AuditService } from "../billing/audit.service";
+import { HistoryController } from "../history/history.controller";
+import { HistoryService } from "../history/history.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
 import { MeController } from "./me.controller";
@@ -148,7 +150,15 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "delete", path: "/api/admin/payments/x" },
     { method: "post", path: "/api/admin/reminders/run" },
     { method: "get", path: "/api/admin/audit-logs" },
+    { method: "get", path: "/api/admin/history" },
+    { method: "put", path: "/api/admin/history" },
+    { method: "post", path: "/api/admin/history/milestones" },
+    { method: "put", path: "/api/admin/history/milestones/reorder" },
+    { method: "put", path: "/api/admin/history/milestones/x" },
+    { method: "delete", path: "/api/admin/history/milestones/x" },
   ];
+
+const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
 
 describe("admin routes HTTP guards", () => {
   let app: INestApplication;
@@ -180,6 +190,7 @@ describe("admin routes HTTP guards", () => {
         PaymentsController,
         RemindersController,
         AuditController,
+        HistoryController,
       ],
       providers: [
         Reflector,
@@ -252,6 +263,17 @@ describe("admin routes HTTP guards", () => {
         { provide: PaymentsService, useValue: { list: stub, voidPayment: stub } },
         { provide: RemindersService, useValue: { run: stub } },
         { provide: AuditService, useValue: { list: stub, record: stub } },
+        {
+          provide: HistoryService,
+          useValue: {
+            getAdmin: stub,
+            updateMeta: stub,
+            createMilestone: stub,
+            reorder: stub,
+            updateMilestone: stub,
+            removeMilestone: stub,
+          },
+        },
         { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
     }).compile();
@@ -278,4 +300,21 @@ describe("admin routes HTTP guards", () => {
       expect(res.status).toBe(401);
     });
   }
+
+  it("covers all six history admin routes", () => {
+    expect(HISTORY_ADMIN_ROUTES).toHaveLength(6);
+  });
+
+  describe("history admin routes reject role NONE", () => {
+    for (const route of HISTORY_ADMIN_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "none-1", role: "NONE", mustChangePassword: false },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path);
+        expect(res.status).toBe(403);
+      });
+    }
+  });
 });

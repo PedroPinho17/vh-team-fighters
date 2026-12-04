@@ -9,7 +9,7 @@
     "smoke": "node scripts/smoke-check.mjs",
     "docker:up": "docker compose --profile local up -d",
     "docker:down": "docker compose --profile local down",
-    "test": "pnpm --filter @vh/api test && pnpm --filter web test",
+    "test": "pnpm --filter @vh/api test && pnpm --filter web test && pnpm --filter @vh/database test",
     "typecheck": "pnpm --filter @vh/api typecheck && pnpm --filter web typecheck",
     "env:sync": "node scripts/env-sync.mjs",
     "db:generate": "pnpm --filter @vh/shared build && pnpm --filter @vh/database generate",

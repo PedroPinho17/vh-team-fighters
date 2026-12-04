@@ -29,7 +29,6 @@ import { Post } from "./entities/post.entity";
 import { SiteHome } from "./entities/site-home.entity";
 import { SiteSettings } from "./entities/site-settings.entity";
 import { TrainingSlot } from "./entities/training-slot.entity";
-import { HistoryMilestone } from "./entities/history-milestone.entity";
 import { User } from "./entities/user.entity";
 import {
   AssociationPostCategory,
@@ -83,8 +82,6 @@ async function main() {
   const faqItems = ds.getRepository(FaqItem);
   const associationPosts = ds.getRepository(AssociationPost);
   const plans = ds.getRepository(Plan);
-  const historyMilestones = ds.getRepository(HistoryMilestone);
-
   try {
     const passwordHash = await hashPassword(password);
 
@@ -259,6 +256,9 @@ async function main() {
       await siteSettings.save(
         siteSettings.create({
           clubName: "VH Team Fighters",
+          // History facts are filled in at the backoffice; never seeded.
+          historyFoundedYear: null,
+          historyFounderName: null,
           footerSlogan: "Kickboxing com atitude, disciplina e resultados",
           defaultSeoTitle: "VH Team Fighters",
           defaultSeoDescription:
@@ -347,10 +347,8 @@ async function main() {
         pageContents.create({
           key: "historia",
           title: "A nossa história",
-          intro:
-            "Texto de exemplo — substituir no backoffice. A VH Team Fighters cresceu com treino sério e espírito de equipa em Lobão.",
-          bodyMarkdown:
-            "Texto de exemplo — substituir no backoffice.\n\nEste texto descreve a fundação e a evolução do clube. Edita a página História no backoffice com factos reais.",
+          intro: "Texto de exemplo - substituir no backoffice.",
+          bodyMarkdown: "Texto de exemplo - substituir no backoffice.",
           seoTitle: "História — VH Team Fighters",
           seoDescription: "A história da VH Team Fighters em Lobão.",
         }),
@@ -366,37 +364,8 @@ async function main() {
       }
     }
 
-    {
-      const settingsRow = await siteSettings.find({ order: { createdAt: "ASC" }, take: 1 });
-      if (settingsRow[0] && settingsRow[0].historyFoundedYear == null) {
-        settingsRow[0].historyFoundedYear = 2010;
-        settingsRow[0].historyFounderName = "Texto de exemplo — substituir no backoffice";
-        await siteSettings.save(settingsRow[0]);
-      }
-    }
-
-    if ((await historyMilestones.count()) === 0) {
-      await historyMilestones.save([
-        historyMilestones.create({
-          year: 2010,
-          title: "Primeiros treinos (exemplo)",
-          body: "Texto de exemplo — substituir no backoffice. Marco inicial do clube.",
-          sortOrder: 0,
-        }),
-        historyMilestones.create({
-          year: 2015,
-          title: "Primeiras competições (exemplo)",
-          body: "Texto de exemplo — substituir no backoffice. Entrada em competições regionais.",
-          sortOrder: 1,
-        }),
-        historyMilestones.create({
-          year: 2020,
-          title: "Crescimento da equipa (exemplo)",
-          body: "Texto de exemplo — substituir no backoffice. Mais atletas e modalidades.",
-          sortOrder: 2,
-        }),
-      ]);
-    }
+    // No HistoryMilestone rows are seeded: milestones and the founding year/founder
+    // (historyFoundedYear / historyFounderName stay null) are entered at the backoffice.
 
     if ((await modalities.count()) === 0) {
       await modalities.save([

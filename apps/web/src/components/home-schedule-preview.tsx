@@ -6,13 +6,15 @@ import type { PublicLocale } from "@/lib/locale";
 import { weekdayLabel } from "@/lib/i18n";
 import {
   groupSlotsByDay,
-  todayWeekDay,
   uniqueModalities,
   type ScheduleSlot,
+  type WeekDayCode,
 } from "@/lib/schedule-week";
 
 type Props = {
   slots: ScheduleSlot[];
+  /** Today in Europe/Lisbon, computed on the server so hydration matches. */
+  today: WeekDayCode;
   locale: PublicLocale;
   title: string;
   empty: string;
@@ -27,6 +29,7 @@ type Props = {
 
 export function HomeSchedulePreview({
   slots,
+  today,
   locale,
   title,
   empty,
@@ -39,15 +42,13 @@ export function HomeSchedulePreview({
   levelLabel,
 }: Props) {
   const [filter, setFilter] = useState<string | null>(null);
-  const [openDay, setOpenDay] = useState<string | null>(todayWeekDay());
+  const [openDay, setOpenDay] = useState<string | null>(today);
   const modalities = useMemo(() => uniqueModalities(slots), [slots]);
   const filtered = useMemo(
     () => (filter ? slots.filter((s) => s.modality === filter) : slots),
     [slots, filter],
   );
   const groups = useMemo(() => groupSlotsByDay(filtered), [filtered]);
-  const today = todayWeekDay();
-
   if (!slots.length) {
     return (
       <section className="border-t border-line bg-panel text-cream">
@@ -76,6 +77,7 @@ export function HomeSchedulePreview({
           <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label={filterAll}>
             <button
               type="button"
+              aria-pressed={filter === null}
               onClick={() => setFilter(null)}
               className={`border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
                 filter === null
@@ -89,6 +91,7 @@ export function HomeSchedulePreview({
               <button
                 key={m}
                 type="button"
+                aria-pressed={filter === m}
                 onClick={() => setFilter(m)}
                 className={`border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
                   filter === m

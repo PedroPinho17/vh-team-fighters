@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, Phone, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
@@ -10,10 +10,12 @@ import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
 import { NavDropdown } from "@/components/nav-dropdown";
 import { t } from "@/lib/i18n";
+import { getFocusableElements, getNextFocus } from "@/lib/focus-trap";
 import {
   groupIsActive,
   pathIsActive,
   resolvePublicNav,
+  type NavContentFlags,
   type ResolvedNavLink,
 } from "@/lib/public-nav";
 
@@ -21,29 +23,42 @@ type Props = {
   logoUrl?: string | null;
   clubName?: string | null;
   modules?: PublicModules;
+  /** Which content-backed pages actually have content (hidden from the nav when false). */
+  hasContent?: NavContentFlags;
   locale?: PublicLocale;
   phone?: string | null;
   email?: string | null;
   enrollmentsOpen?: boolean;
+  /**
+   * The header is always fixed, so pages need an 80px spacer under it. Default: on every
+   * page except the home page, whose hero runs underneath the header.
+   */
+  showSpacer?: boolean;
 };
 
 export function SiteHeader({
   logoUrl,
   clubName,
   modules = PUBLIC_MODULE_DEFAULTS,
+  hasContent,
   locale = "pt",
   phone,
   email,
   enrollmentsOpen = true,
+  showSpacer,
 }: Props) {
   const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
-  const items = resolvePublicNav(modules);
+  const items = resolvePublicNav(modules, hasContent);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [src, setSrc] = useState(logoUrl || "/logo.png");
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
   const onHome = pathname === "/";
+  const spacer = showSpacer ?? !onHome;
   const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
   const phoneHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
   const mailHref = email ? `mailto:${email}` : null;
@@ -65,14 +80,41 @@ export function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Mobile drawer: scroll lock, inert page, Escape, Tab trap and focus handover.
   useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
+    if (!open) {
+      if (wasOpen.current) toggleRef.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const main = document.getElementById("conteudo");
+    const previousInert = main?.inert ?? false;
+    if (main) main.inert = true;
+
+    const firstInDrawer = getFocusableElements<HTMLElement>([drawerRef.current])[0];
+    firstInDrawer?.focus();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const focusable = getFocusableElements<HTMLElement>([toggleRef.current, drawerRef.current]);
+      const next = getNextFocus(focusable, document.activeElement as HTMLElement | null, e.shiftKey);
+      if (next) {
+        e.preventDefault();
+        next.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = previous;
+      document.body.style.overflow = previousOverflow;
+      if (main) main.inert = previousInert;
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -85,101 +127,107 @@ export function SiteHeader({
     return copy.nav[labelKey] ?? labelKey;
   }
 
-  const compact = !onHome || scrolled || open;
+  const solid = !onHome || scrolled || open;
 
   return (
-    <header
-      className={cn(
-        "inset-x-0 top-0 z-40 transition-[background-color,backdrop-filter,border-color] duration-300",
-        onHome && !compact ? "absolute border-b border-transparent bg-transparent" : "sticky",
-        compact && "border-b border-line bg-ink/95 backdrop-blur-md",
-      )}
-    >
-      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5">
-        <Link
-          href="/"
-          className="flex min-w-0 shrink items-center gap-3"
-          aria-label={`${brand}: ${copy.homeLink}`}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt=""
-            className="h-11 w-11 object-contain"
-            onError={() => setSrc("/logo.png")}
-          />
-          <span className="max-w-[6.5rem] truncate font-display text-2xl leading-none tracking-wide text-cream sm:max-w-none">
-            {brandShort}
-          </span>
-        </Link>
-
-        <nav
-          className="hidden min-w-0 items-center gap-4 xl:flex"
-          aria-label={copy.mainNav}
-        >
-          {items.map((item) => {
-            if (item.kind === "link") {
-              const active = pathIsActive(pathname, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "relative whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
-                    active &&
-                      "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
-                  )}
-                >
-                  {navLabelFor(item)}
-                </Link>
-              );
-            }
-            return (
-              <NavDropdown
-                key={item.id}
-                id={item.id}
-                label={groupLabel(item.labelKey)}
-                items={item.children}
-                pathname={pathname}
-                labelFor={navLabelFor}
-                submenuLabel={copy.submenu}
-                active={groupIsActive(pathname, item.children)}
-              />
-            );
-          })}
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden xl:block">
-            <LanguageSelect locale={locale} />
-          </div>
-          {enrollmentsOpen && (
-            <Link
-              href="/contactos"
-              className="hidden h-10 items-center bg-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-accent-strong xl:inline-flex"
-            >
-              {copy.cta.enroll}
-            </Link>
-          )}
-          {/* Mobile drawer uses resolvePublicNav for the same IA as desktop. */}
-          <button
-            type="button"
-            className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5 xl:hidden"
-            onClick={() => setOpen((v) => !v)}
-            aria-label={open ? copy.menuClose : copy.menuOpen}
-            aria-expanded={open}
-            aria-controls="mobile-nav"
+    <>
+      <header
+        className={cn(
+          "fixed inset-x-0 top-0 z-40 border-b transition-[background-color,backdrop-filter,border-color] duration-300",
+          solid
+            ? "border-line bg-ink/95 backdrop-blur-md"
+            : "border-transparent bg-transparent backdrop-blur-none",
+        )}
+      >
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5">
+          <Link
+            href="/"
+            className="flex min-w-0 shrink items-center gap-3"
+            aria-label={`${brand}: ${copy.homeLink}`}
           >
-            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
-        </div>
-      </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt=""
+              className="h-11 w-11 object-contain"
+              onError={() => setSrc("/logo.png")}
+            />
+            <span className="max-w-[6.5rem] truncate font-display text-2xl leading-none tracking-wide text-cream sm:max-w-none">
+              {brandShort}
+            </span>
+          </Link>
 
+          <nav
+            className="hidden min-w-0 items-center gap-4 xl:flex"
+            aria-label={copy.mainNav}
+          >
+            {items.map((item) => {
+              if (item.kind === "link") {
+                const active = pathIsActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "relative whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
+                      active &&
+                        "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
+                    )}
+                  >
+                    {navLabelFor(item)}
+                  </Link>
+                );
+              }
+              return (
+                <NavDropdown
+                  key={item.id}
+                  id={item.id}
+                  label={groupLabel(item.labelKey)}
+                  items={item.children}
+                  pathname={pathname}
+                  labelFor={navLabelFor}
+                  submenuLabel={copy.submenu}
+                  active={groupIsActive(pathname, item.children)}
+                />
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden xl:block">
+              <LanguageSelect locale={locale} />
+            </div>
+            {enrollmentsOpen && (
+              <Link
+                href="/contactos"
+                className="hidden h-10 items-center bg-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-accent-strong xl:inline-flex"
+              >
+                {copy.cta.enroll}
+              </Link>
+            )}
+            {/* Mobile drawer uses resolvePublicNav for the same IA as desktop. */}
+            <button
+              ref={toggleRef}
+              type="button"
+              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5 xl:hidden"
+              onClick={() => setOpen((v) => !v)}
+              aria-label={open ? copy.menuClose : copy.menuOpen}
+              aria-expanded={open}
+              aria-controls={open ? "mobile-nav" : undefined}
+            >
+              {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Outside <header>: its backdrop-filter would otherwise become the containing block of this fixed drawer. */}
       {open && (
         <div
+          ref={drawerRef}
           id="mobile-nav"
-          className="fixed inset-x-0 bottom-0 top-20 overflow-y-auto border-t border-line bg-ink xl:hidden"
+          className="fixed inset-x-0 bottom-0 top-20 z-30 overflow-y-auto border-t border-line bg-ink xl:hidden"
         >
           <nav className="mx-auto flex max-w-7xl flex-col px-5 pb-10 pt-4" aria-label={copy.mobileMenu}>
             <div className="border-b border-line pb-4 pt-1">
@@ -271,6 +319,8 @@ export function SiteHeader({
           </nav>
         </div>
       )}
-    </header>
+
+      {spacer && <div aria-hidden className="h-20" />}
+    </>
   );
 }

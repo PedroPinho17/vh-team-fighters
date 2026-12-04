@@ -35,6 +35,7 @@ Health: `GET /api/health` · Ready (inclui S3): `GET /api/ready`
 
 - Upload: a API gera URLs pré-assinados **sem** checksum CRC32 vazio (`requestChecksumCalculation: WHEN_REQUIRED`) e com `content-type` assinado (`signableHeaders`), para o PUT não poder mudar o tipo (ex. `text/html`).
 - Local (Garage): `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_PUBLIC_URL` = `http://vh-media.web.garage.localhost:3902` (endpoint web, GET anónimo). A API chama `PutBucketWebsite` + CORS no arranque.
+- Apagar media: remover um registo de media na app **não** apaga o objecto no S3/Garage (nem no R2) — fica órfão no bucket. Limpeza dos órfãos fica para mais tarde (script/lifecycle rule).
 - Produção (R2): URL público `https://pub-….r2.dev` ou domínio custom — **sem** `/vh-media/` no caminho. CORS no bucket R2 para a origem do site. `S3_CORS_ORIGINS` é **obrigatório** em produção (lista de origens HTTPS do site; não usar `*`).
 - Pastas/tipos no presign: só `image/jpeg|png|webp` e pastas `uploads|gallery|people|posts|events|branding|home`.
 

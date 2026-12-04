@@ -4,7 +4,7 @@ import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicSponsor, SiteSettings } from "@/lib/site-content";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
-import { resolveFooterColumns } from "@/lib/public-nav";
+import { resolveFooterColumns, type NavContentFlags } from "@/lib/public-nav";
 
 export type FooterContact = {
   address?: string | null;
@@ -21,6 +21,7 @@ type Props = {
   contact?: FooterContact | null;
   settings?: SiteSettings | null;
   modules?: PublicModules;
+  hasContent?: NavContentFlags;
   sponsors?: PublicSponsor[];
   locale?: PublicLocale;
 };
@@ -34,6 +35,7 @@ export function SiteFooter({
   contact,
   settings,
   modules,
+  hasContent,
   sponsors = [],
   locale = "pt",
 }: Props) {
@@ -48,7 +50,7 @@ export function SiteFooter({
   const phoneHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
   const mailHref = email ? `mailto:${email}` : null;
   const showSponsors = Boolean(modules?.sponsors) && sponsors.length > 0;
-  const columns = resolveFooterColumns(modules ?? PUBLIC_MODULE_DEFAULTS);
+  const columns = resolveFooterColumns(modules ?? PUBLIC_MODULE_DEFAULTS, hasContent);
 
   return (
     <footer className="border-t border-line bg-ink text-cream/70">

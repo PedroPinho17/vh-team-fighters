@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Post,
   Put,
@@ -23,7 +24,7 @@ import { HistoryService } from "./history.service";
 
 @Controller()
 export class HistoryController {
-  constructor(private readonly history: HistoryService) {}
+  constructor(@Inject(HistoryService) private readonly history: HistoryService) {}
 
   @Get("api/public/history")
   @UseGuards(ModuleFlagGuard)

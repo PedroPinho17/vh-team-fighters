@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import { DataSource, In, Repository } from "typeorm";
 import { HistoryMilestone, PageContent, SiteSettings } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { PUBLIC_HISTORY_CACHE_KEY } from "../common/cache-keys";
+import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import {
   ReorderHistoryDto,
   UpdateHistoryMetaDto,
@@ -12,6 +13,7 @@ import {
 } from "./history.dto";
 
 const PAGE_KEY = "historia";
+const DEFAULT_CLUB_NAME = "VH Team Fighters";
 
 export type PublicHistoryPayload = {
   page: PageContent | null;
@@ -22,6 +24,8 @@ export type PublicHistoryPayload = {
 
 @Injectable()
 export class HistoryService {
+  private readonly logger = new Logger(HistoryService.name);
+
   constructor(
     @InjectRepository(HistoryMilestone)
     private readonly milestones: Repository<HistoryMilestone>,
@@ -30,14 +34,19 @@ export class HistoryService {
     @InjectRepository(SiteSettings)
     private readonly settings: Repository<SiteSettings>,
     private readonly redis: RedisService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   async invalidatePublicCache() {
-    await this.redis.del(PUBLIC_HISTORY_CACHE_KEY);
+    await cacheDel(this.redis, this.logger, PUBLIC_HISTORY_CACHE_KEY);
   }
 
   async getPublic(): Promise<PublicHistoryPayload> {
-    const cached = await this.redis.getJson<PublicHistoryPayload>(PUBLIC_HISTORY_CACHE_KEY);
+    const cached = await cacheGet<PublicHistoryPayload>(
+      this.redis,
+      this.logger,
+      PUBLIC_HISTORY_CACHE_KEY,
+    );
     if (cached) return cached;
 
     const [page, settings, milestones] = await Promise.all([
@@ -52,7 +61,7 @@ export class HistoryService {
       founderName: settings[0]?.historyFounderName ?? null,
       milestones,
     };
-    await this.redis.setJson(PUBLIC_HISTORY_CACHE_KEY, payload, 120);
+    await cacheSet(this.redis, this.logger, PUBLIC_HISTORY_CACHE_KEY, payload, 120);
     return payload;
   }
 
@@ -71,41 +80,55 @@ export class HistoryService {
   }
 
   async updateMeta(dto: UpdateHistoryMetaDto) {
-    let page = await this.pages.findOneBy({ key: PAGE_KEY });
-    if (!page) {
-      page = this.pages.create({
-        key: PAGE_KEY,
-        title: dto.title?.trim() || "História",
-        intro: dto.intro ?? null,
-        bodyMarkdown: dto.bodyMarkdown ?? null,
-        seoTitle: dto.seoTitle ?? null,
-        seoDescription: dto.seoDescription ?? null,
-      });
-    } else {
-      Object.assign(
-        page,
-        stripUndefined({
-          title: dto.title?.trim() || page.title,
-          intro: dto.intro,
-          bodyMarkdown: dto.bodyMarkdown,
-          seoTitle: dto.seoTitle,
-          seoDescription: dto.seoDescription,
-        }),
-      );
-    }
-    await this.pages.save(page);
+    // Page content and site settings commit together, or not at all.
+    await this.dataSource.transaction(async (manager) => {
+      const pagesRepo = manager.getRepository(PageContent);
+      const settingsRepo = manager.getRepository(SiteSettings);
 
-    const settingsRows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
-    if (settingsRows[0]) {
-      Object.assign(
-        settingsRows[0],
-        stripUndefined({
-          historyFoundedYear: dto.foundedYear,
-          historyFounderName: dto.founderName,
-        }),
-      );
-      await this.settings.save(settingsRows[0]);
-    }
+      let page = await pagesRepo.findOneBy({ key: PAGE_KEY });
+      if (!page) {
+        page = pagesRepo.create({
+          key: PAGE_KEY,
+          title: dto.title?.trim() || "História",
+          intro: dto.intro ?? null,
+          bodyMarkdown: dto.bodyMarkdown ?? null,
+          seoTitle: dto.seoTitle ?? null,
+          seoDescription: dto.seoDescription ?? null,
+        });
+      } else {
+        Object.assign(
+          page,
+          stripUndefined({
+            title: dto.title?.trim() || page.title,
+            intro: dto.intro,
+            bodyMarkdown: dto.bodyMarkdown,
+            seoTitle: dto.seoTitle,
+            seoDescription: dto.seoDescription,
+          }),
+        );
+      }
+      await pagesRepo.save(page);
+
+      const settingsRows = await settingsRepo.find({ order: { createdAt: "ASC" }, take: 1 });
+      const historyFields = stripUndefined({
+        historyFoundedYear: dto.foundedYear,
+        historyFounderName: dto.founderName,
+      });
+      if (settingsRows[0]) {
+        Object.assign(settingsRows[0], historyFields);
+        await settingsRepo.save(settingsRows[0]);
+      } else {
+        // First save on a fresh database: SiteSettings only requires clubName.
+        await settingsRepo.save(
+          settingsRepo.create({
+            clubName: DEFAULT_CLUB_NAME,
+            historyFoundedYear: null,
+            historyFounderName: null,
+            ...historyFields,
+          }),
+        );
+      }
+    });
 
     await this.invalidatePublicCache();
     return this.getAdmin();
@@ -142,13 +165,17 @@ export class HistoryService {
 
   async reorder(dto: ReorderHistoryDto) {
     const ids = dto.items.map((i) => i.id);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException("IDs duplicados");
+    }
     const rows = await this.milestones.findBy({ id: In(ids) });
     if (rows.length !== ids.length) {
       throw new NotFoundException("Um ou mais marcos não foram encontrados");
     }
     const byId = new Map(rows.map((r) => [r.id, r]));
     for (const item of dto.items) {
-      const row = byId.get(item.id)!;
+      const row = byId.get(item.id);
+      if (!row) throw new NotFoundException("Um ou mais marcos não foram encontrados");
       row.sortOrder = item.sortOrder;
     }
     await this.milestones.save([...byId.values()]);
