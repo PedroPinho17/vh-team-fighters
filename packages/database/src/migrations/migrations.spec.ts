@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { MigrationInterface, QueryRunner } from "typeorm";
+import { normalizeSourceText, translationStatus } from "@vh/shared";
 import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
 import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
@@ -10,7 +12,11 @@ import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePositio
 import { UserActive1766100000000 } from "./1766100000000-UserActive";
 import { NavItem1766200000000 } from "./1766200000000-NavItem";
 import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualLabels";
-import { DEFAULT_NAV_SEED } from "../nav-seed";
+
+/** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
+function appHashSourceText(pt: string): string {
+  return createHash("sha256").update(normalizeSourceText(pt), "utf8").digest("hex");
+}
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -440,7 +446,107 @@ describe("NavItem1766200000000", () => {
       ];
       return { id, key, parentId, href, label, sortOrder };
     });
-    expect(rows).toEqual([...DEFAULT_NAV_SEED]);
+    // Frozen at migration time — do not import DEFAULT_NAV_SEED (editing nav-seed.ts must not break this).
+    expect(rows).toEqual([
+      { id: "nav_home", key: "home", parentId: null, href: "/", label: "Início", sortOrder: 0 },
+      { id: "nav_club", key: "club", parentId: null, href: null, label: "O Clube", sortOrder: 1 },
+      {
+        id: "nav_history",
+        key: "history",
+        parentId: "nav_club",
+        href: "/historia",
+        label: "História",
+        sortOrder: 0,
+      },
+      {
+        id: "nav_coaches",
+        key: "coaches",
+        parentId: "nav_club",
+        href: "/coaches",
+        label: "Coaches",
+        sortOrder: 1,
+      },
+      {
+        id: "nav_fighters",
+        key: "fighters",
+        parentId: "nav_club",
+        href: "/lutadores",
+        label: "Lutadores",
+        sortOrder: 2,
+      },
+      {
+        id: "nav_sponsors",
+        key: "sponsors",
+        parentId: "nav_club",
+        href: "/patrocinadores",
+        label: "Patrocinadores",
+        sortOrder: 3,
+      },
+      {
+        id: "nav_modalities",
+        key: "modalities",
+        parentId: null,
+        href: "/modalidades",
+        label: "Modalidades",
+        sortOrder: 2,
+      },
+      {
+        id: "nav_schedule",
+        key: "schedule",
+        parentId: null,
+        href: "/horarios",
+        label: "Horários",
+        sortOrder: 3,
+      },
+      {
+        id: "nav_novidades",
+        key: "news_group",
+        parentId: null,
+        href: null,
+        label: "Novidades",
+        sortOrder: 4,
+      },
+      {
+        id: "nav_news",
+        key: "news",
+        parentId: "nav_novidades",
+        href: "/noticias",
+        label: "Notícias",
+        sortOrder: 0,
+      },
+      {
+        id: "nav_events",
+        key: "events",
+        parentId: "nav_novidades",
+        href: "/eventos",
+        label: "Eventos",
+        sortOrder: 1,
+      },
+      {
+        id: "nav_gallery",
+        key: "gallery",
+        parentId: "nav_novidades",
+        href: "/galeria",
+        label: "Galeria",
+        sortOrder: 2,
+      },
+      {
+        id: "nav_association",
+        key: "association",
+        parentId: null,
+        href: "/associacao",
+        label: "Associação",
+        sortOrder: 5,
+      },
+      {
+        id: "nav_contact",
+        key: "contact",
+        parentId: null,
+        href: "/contactos",
+        label: "Contactos",
+        sortOrder: 6,
+      },
+    ]);
 
     const club = rows.filter((r) => r.parentId === "nav_club").sort((a, b) => a.sortOrder - b.sortOrder);
     expect(club.map((r) => r.key)).toEqual(["history", "coaches", "fighters", "sponsors"]);
@@ -525,15 +631,94 @@ describe("NavItemManualLabels1766300000000", () => {
       },
     } as unknown as QueryRunner;
     await migration.up(queryRunner);
-    const rows = calls.map((c) => c.params as [string, "en" | "es" | "fr", string, string]);
+    const rows = calls.map(
+      (c) => c.params as [string, "en" | "es" | "fr", string, string, string, string],
+    );
 
-    expect(rows).toContainEqual(["nav_item_label_home_en", "en", "Home", "home"]);
-    expect(rows).toContainEqual(["nav_item_label_news_group_en", "en", "Newsroom", "news_group"]);
-    expect(rows).toContainEqual(["nav_item_label_modalities_en", "en", "Classes", "modalities"]);
-    expect(rows).toContainEqual(["nav_item_label_club_fr", "fr", "Le Club", "club"]);
-    expect(rows).toContainEqual(["nav_item_label_events_fr", "fr", "Événements", "events"]);
-    expect(rows).toContainEqual(["nav_item_label_association_es", "es", "Asociación", "association"]);
-    expect(new Set(rows.map((r) => `${r[3]}:${r[1]}`)).size).toBe(42);
+    const homeHash = appHashSourceText("Início");
+    expect(rows).toContainEqual([
+      "nav_item_label_home_en",
+      "en",
+      "Home",
+      homeHash,
+      "home",
+      "Início",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_news_group_en",
+      "en",
+      "Newsroom",
+      appHashSourceText("Novidades"),
+      "news_group",
+      "Novidades",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_modalities_en",
+      "en",
+      "Classes",
+      appHashSourceText("Modalidades"),
+      "modalities",
+      "Modalidades",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_club_fr",
+      "fr",
+      "Le Club",
+      appHashSourceText("O Clube"),
+      "club",
+      "O Clube",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_events_fr",
+      "fr",
+      "Événements",
+      appHashSourceText("Eventos"),
+      "events",
+      "Eventos",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_association_es",
+      "es",
+      "Asociación",
+      appHashSourceText("Associação"),
+      "association",
+      "Associação",
+    ]);
+    expect(rows).toContainEqual([
+      "nav_item_label_gallery_es",
+      "es",
+      "Galería",
+      appHashSourceText("Galeria"),
+      "gallery",
+      "Galeria",
+    ]);
+    expect(new Set(rows.map((r) => `${r[4]}:${r[1]}`)).size).toBe(42);
+  });
+
+  it("up stores a real sourceHash matching the app helper so translationStatus is up-to-date", async () => {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const queryRunner = {
+      query: async (sql: string, params?: unknown[]) => {
+        calls.push({ sql: sql.replace(/\s+/g, " ").trim(), params });
+        return [];
+      },
+    } as unknown as QueryRunner;
+    await migration.up(queryRunner);
+
+    const homeEn = calls
+      .map((c) => c.params as [string, string, string, string, string, string])
+      .find((p) => p[0] === "nav_item_label_home_en");
+    expect(homeEn).toBeDefined();
+    const [, , , sourceHash, , ptLabel] = homeEn!;
+    expect(ptLabel).toBe("Início");
+    expect(sourceHash).toBe(appHashSourceText("Início"));
+    expect(sourceHash).not.toBe("0".repeat(64));
+    expect(calls.every((c) => (c.params as unknown[])[3] !== "0".repeat(64))).toBe(true);
+    expect(calls.every((c) => String(c.sql).includes('AND ni."label" = $6'))).toBe(true);
+
+    expect(
+      translationStatus({ source: "manual", sourceHash }, appHashSourceText("Início")),
+    ).toBe("manual");
   });
 
   it("down removes only the manual seeded en/es/fr nav_item labels", async () => {

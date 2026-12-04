@@ -1,6 +1,5 @@
+import { createHash } from "node:crypto";
 import type { MigrationInterface, QueryRunner } from "typeorm";
-
-type SeedLabel = { key: string; locale: "en" | "es" | "fr"; value: string };
 
 const SEEDED_KEYS = [
   "home",
@@ -18,6 +17,26 @@ const SEEDED_KEYS = [
   "association",
   "contact",
 ] as const;
+
+type SeedLabel = { key: (typeof SEEDED_KEYS)[number]; locale: "en" | "es" | "fr"; value: string };
+
+/** Frozen PT labels from the NavItem seed at migration time — used for sourceHash and the label-match guard. */
+const FROZEN_PT_LABELS: Readonly<Record<(typeof SEEDED_KEYS)[number], string>> = {
+  home: "Início",
+  club: "O Clube",
+  history: "História",
+  coaches: "Coaches",
+  fighters: "Lutadores",
+  sponsors: "Patrocinadores",
+  modalities: "Modalidades",
+  schedule: "Horários",
+  news_group: "Novidades",
+  news: "Notícias",
+  events: "Eventos",
+  gallery: "Galeria",
+  association: "Associação",
+  contact: "Contactos",
+};
 
 const SEEDED_LABELS: readonly SeedLabel[] = [
   { key: "home", locale: "en", value: "Home" },
@@ -54,7 +73,7 @@ const SEEDED_LABELS: readonly SeedLabel[] = [
   { key: "events", locale: "es", value: "Eventos" },
   { key: "events", locale: "fr", value: "Événements" },
   { key: "gallery", locale: "en", value: "Gallery" },
-  { key: "gallery", locale: "es", value: "Galeria" },
+  { key: "gallery", locale: "es", value: "Galería" },
   { key: "gallery", locale: "fr", value: "Galerie" },
   { key: "association", locale: "en", value: "Association" },
   { key: "association", locale: "es", value: "Asociación" },
@@ -64,19 +83,36 @@ const SEEDED_LABELS: readonly SeedLabel[] = [
   { key: "contact", locale: "fr", value: "Contact" },
 ] as const;
 
+/**
+ * Same algorithm as apps/api content-hash.hashSourceText (SHA-256 of NFC-trimmed text).
+ * Inlined so the migration never imports app packages.
+ */
+function hashSourceText(pt: string): string {
+  return createHash("sha256").update(pt.normalize("NFC").trim(), "utf8").digest("hex");
+}
+
 export class NavItemManualLabels1766300000000 implements MigrationInterface {
   name = "NavItemManualLabels1766300000000";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     for (const label of SEEDED_LABELS) {
+      const ptLabel = FROZEN_PT_LABELS[label.key];
+      const sourceHash = hashSourceText(ptLabel);
       await queryRunner.query(
         `INSERT INTO "ContentTranslation"
           ("id", "entityType", "entityId", "field", "locale", "value", "source", "sourceHash", "updatedAt", "updatedBy")
-         SELECT $1, 'nav_item', ni."id", 'label', $2, $3, 'manual', repeat('0', 64), CURRENT_TIMESTAMP, NULL
+         SELECT $1, 'nav_item', ni."id", 'label', $2, $3, 'manual', $4, CURRENT_TIMESTAMP, NULL
          FROM "NavItem" ni
-         WHERE ni."key" = $4
+         WHERE ni."key" = $5 AND ni."label" = $6
          ON CONFLICT ("entityType", "entityId", "field", "locale") DO NOTHING`,
-        [`nav_item_label_${label.key}_${label.locale}`, label.locale, label.value, label.key],
+        [
+          `nav_item_label_${label.key}_${label.locale}`,
+          label.locale,
+          label.value,
+          sourceHash,
+          label.key,
+          ptLabel,
+        ],
       );
     }
   }
