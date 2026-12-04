@@ -125,6 +125,7 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 | Utilizadores — DTOs / password temporária / email SMTP | `users.dto.spec.ts`, `users.password.spec.ts`, `users.mailer.spec.ts` |
 | Utilizadores — HTTP (SUPER_ADMIN 200; ADMIN/EDITOR 403; sem sessão 401) | `apps/api/src/users/users.http.spec.ts`, `admin-routes.http.spec.ts` |
 | Utilizadores — UI (`canManageUsers`, opções de papel, mensagens de confirmação, nav `superAdminOnly`) | `apps/web/src/lib/admin-users.spec.ts`, `admin-nav.spec.ts` |
+| Apagar nas listas admin (confirm que nomeia o item: `Apagar «nome»? Esta acção é permanente.`; rótulos de galeria/horário) — as listas de eventos, galeria e horários mostram o badge «rascunho» | `apps/web/src/lib/admin-delete.spec.ts` |
 | Migração `UserActive1766100000000` | `packages/database/src/migrations/migrations.spec.ts` |
 
 ## 8b. Mapa público

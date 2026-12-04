@@ -8,6 +8,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -125,8 +126,8 @@ export default function AdminPostsPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar esta notícia?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "esta notícia"))) return;
     const ok = await run(() => adminFetch(`/api/admin/posts/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.posts,
       kind: "delete",
@@ -239,7 +240,7 @@ export default function AdminPostsPage() {
               <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(p.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.title)}>
                 Apagar
               </Button>
             </div>

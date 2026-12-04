@@ -4,6 +4,7 @@ import { AdminToast } from "@/components/admin/admin-toast";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm, scheduleSlotLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -122,8 +123,8 @@ export default function AdminSchedulePage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar este horário?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "este horário"))) return;
     const ok = await run(() => adminFetch(`/api/admin/schedule/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.schedule,
       kind: "delete",
@@ -244,12 +245,13 @@ export default function AdminSchedulePage() {
             <span>
               {dayLabels[s.day] ?? s.day} · {s.startTime}-{s.endTime} · {s.modality}
               {s.level ? ` · ${s.level}` : ""}
+              {s.published === false && <span className="ml-2 text-xs text-muted">rascunho</span>}
             </span>
             <div className="flex shrink-0 gap-2">
               <Button size="sm" variant="outline" onClick={() => startEdit(s)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(s.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(s.id, scheduleSlotLabel(s, dayLabels))}>
                 Apagar
               </Button>
             </div>

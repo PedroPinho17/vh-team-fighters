@@ -17,6 +17,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type EventItem = {
@@ -129,8 +130,8 @@ export default function AdminEventsPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar este evento?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "este evento"))) return;
     const ok = await run(() => adminFetch(`/api/admin/events/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.events,
       kind: "delete",
@@ -244,13 +245,16 @@ export default function AdminEventsPage() {
               ) : null}
               <span>
                 {e.title} · {new Date(e.date).toLocaleString("pt-PT")}
+                {e.published === false && (
+                  <span className="ml-2 text-xs text-muted">rascunho</span>
+                )}
               </span>
             </div>
             <div className="flex shrink-0 gap-2">
               <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(e.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(e.id, e.title)}>
                 Apagar
               </Button>
             </div>

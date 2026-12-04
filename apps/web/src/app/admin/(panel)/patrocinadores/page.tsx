@@ -4,6 +4,7 @@ import { AdminToast } from "@/components/admin/admin-toast";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -160,9 +161,9 @@ export default function AdminPatrocinadoresPage() {
     }
   }
 
-  async function remove(id: string) {
+  async function remove(id: string, label: string) {
     if (!canManageInternal) return;
-    if (!confirm("Apagar este patrocinador?")) return;
+    if (!confirm(buildDeleteConfirm(label, "este patrocinador"))) return;
     const ok = await run(() => adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.sponsors,
       kind: "delete",
@@ -358,7 +359,7 @@ export default function AdminPatrocinadoresPage() {
                 Editar
               </Button>
               {canManageInternal && (
-                <Button size="sm" variant="destructive" onClick={() => remove(item.id)}>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
                   Apagar
                 </Button>
               )}

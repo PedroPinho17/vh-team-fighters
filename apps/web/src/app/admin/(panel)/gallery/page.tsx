@@ -8,6 +8,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm, galleryItemLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -121,8 +122,8 @@ export default function AdminGalleryPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar esta imagem?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "esta imagem"))) return;
     const ok = await run(() => adminFetch(`/api/admin/gallery/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.gallery,
       kind: "delete",
@@ -209,7 +210,12 @@ export default function AdminGalleryPage() {
                 />
               ) : null}
               <div className="min-w-0">
-                <p className="truncate font-medium">{item.alt || item.imageKey}</p>
+                <p className="truncate font-medium">
+                  {item.alt || item.imageKey}
+                  {item.published === false && (
+                    <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
+                  )}
+                </p>
                 {item.album && <p className="text-muted">{item.album}</p>}
               </div>
             </div>
@@ -217,7 +223,7 @@ export default function AdminGalleryPage() {
               <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(item.id, galleryItemLabel(item))}>
                 Apagar
               </Button>
             </div>

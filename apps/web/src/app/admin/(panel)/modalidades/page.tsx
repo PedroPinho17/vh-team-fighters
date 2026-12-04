@@ -18,6 +18,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import type { Modality } from "@/lib/site-content";
 
@@ -125,8 +126,8 @@ export default function AdminModalidadesPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar esta modalidade?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "esta modalidade"))) return;
     const ok = await run(() => adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.modalities,
       kind: "delete",
@@ -269,7 +270,7 @@ export default function AdminModalidadesPage() {
               <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
                 Apagar
               </Button>
             </div>

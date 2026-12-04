@@ -17,6 +17,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 
 type Person = {
@@ -126,8 +127,8 @@ export default function AdminPeoplePage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar este registo?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label))) return;
     const ok = await run(() => adminFetch(`/api/admin/people/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.people,
       kind: "delete",
@@ -249,7 +250,7 @@ export default function AdminPeoplePage() {
               <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(p.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
                 Apagar
               </Button>
             </div>

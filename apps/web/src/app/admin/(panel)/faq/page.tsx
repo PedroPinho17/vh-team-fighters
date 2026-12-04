@@ -8,6 +8,7 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -116,8 +117,8 @@ export default function AdminFaqPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm("Apagar esta pergunta?")) return;
+  async function remove(id: string, label: string) {
+    if (!confirm(buildDeleteConfirm(label, "esta pergunta"))) return;
     const ok = await run(() => adminFetch(`/api/admin/faq/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.faq,
       kind: "delete",
@@ -244,7 +245,7 @@ export default function AdminFaqPage() {
               <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id)}>
+              <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.question)}>
                 Apagar
               </Button>
             </div>
