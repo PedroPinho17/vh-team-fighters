@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConflictException, HttpException, NotFoundException } from "@nestjs/common";
-import { Member } from "@vh/database";
+import { Enrollment, Member } from "@vh/database";
 import { mockQb } from "../testing/query-builder.mock";
 
 vi.mock("@vh/database", () => ({
@@ -26,6 +26,19 @@ describe("EnrollmentsService", () => {
     delete: vi.fn(),
   };
   const members = { existsBy: vi.fn() };
+  const txEnrollments = {
+    createQueryBuilder: vi.fn(),
+    delete: vi.fn(),
+  };
+  const txMembers = { existsBy: vi.fn() };
+  const manager = {
+    getRepository: vi.fn((entity: unknown) => {
+      if (entity === Enrollment) return txEnrollments;
+      if (entity === Member) return txMembers;
+      return undefined;
+    }),
+  };
+  const dataSource = { transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)) };
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const redis = { client: null };
   const queue = { add: vi.fn().mockResolvedValue(undefined) };
@@ -34,12 +47,20 @@ describe("EnrollmentsService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     audit.record.mockResolvedValue(undefined);
+    queue.add.mockResolvedValue(undefined);
+    dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
+    manager.getRepository.mockImplementation((entity: unknown) => {
+      if (entity === Enrollment) return txEnrollments;
+      if (entity === Member) return txMembers;
+      return undefined;
+    });
     service = new EnrollmentsService(
       enrollments as never,
       redis as never,
       queue as never,
       audit as never,
       members as never,
+      dataSource as never,
     );
     service.onModuleInit();
   });
@@ -226,6 +247,23 @@ describe("EnrollmentsService", () => {
       expect(enrollments.save).toHaveBeenCalledTimes(8);
     });
 
+    it("createAdmin still returns the enrollment when enqueueEmail fails", async () => {
+      enrollments.save.mockResolvedValue({ id: "e9" });
+      mockGetById({ id: "e9", name: "Rui" });
+      queue.add.mockRejectedValue(new Error("redis down"));
+      const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => undefined);
+      const res = await service.createAdmin(
+        { name: "Rui", email: "rui@example.com", privacyConsent: true },
+        actor,
+      );
+      expect(res).toMatchObject({ id: "e9" });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("e9"));
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "ENROLLMENT_CREATED", entityId: "e9" }),
+      );
+      warn.mockRestore();
+    });
+
     it("updateAdmin changes contact fields only, never status, and audits field names", async () => {
       const row = {
         id: "e1",
@@ -270,41 +308,54 @@ describe("EnrollmentsService", () => {
       expect(enrollments.save).not.toHaveBeenCalled();
     });
 
-    it("removeAdmin hard-deletes when no member was created from it", async () => {
-      enrollments.findOneBy.mockResolvedValue({ id: "e1", erasedAt: null });
-      members.existsBy.mockResolvedValue(false);
-      enrollments.delete.mockResolvedValue({ affected: 1 });
+    it("removeAdmin hard-deletes under a FOR UPDATE lock when no member was created from it", async () => {
+      const qb = mockQb({ getOne: { id: "e1", erasedAt: null } });
+      txEnrollments.createQueryBuilder.mockReturnValue(qb);
+      txMembers.existsBy.mockResolvedValue(false);
+      txEnrollments.delete.mockResolvedValue({ affected: 1 });
       await expect(service.removeAdmin("e1", actor)).resolves.toEqual({ ok: true });
-      expect(members.existsBy).toHaveBeenCalledWith({ enrollmentId: "e1" });
-      expect(enrollments.delete).toHaveBeenCalledWith({ id: "e1" });
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      expect(qb.where).toHaveBeenCalledWith("e.id = :id", { id: "e1" });
+      expect(txMembers.existsBy).toHaveBeenCalledWith({ enrollmentId: "e1" });
+      expect(txEnrollments.delete).toHaveBeenCalledWith({ id: "e1" });
+      expect(dataSource.transaction).toHaveBeenCalled();
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: "ENROLLMENT_DELETED", entityId: "e1" }),
       );
     });
 
-    it("removeAdmin throws 409 when converted to a member", async () => {
-      enrollments.findOneBy.mockResolvedValue({ id: "e1", erasedAt: null });
-      members.existsBy.mockResolvedValue(true);
+    it("removeAdmin throws 409 when converted to a member (check inside the locked transaction)", async () => {
+      const qb = mockQb({ getOne: { id: "e1", erasedAt: null } });
+      txEnrollments.createQueryBuilder.mockReturnValue(qb);
+      txMembers.existsBy.mockResolvedValue(true);
       await expect(service.removeAdmin("e1", actor)).rejects.toMatchObject({
         message: ENROLLMENT_HAS_MEMBER_MESSAGE,
       });
       await expect(service.removeAdmin("e1", actor)).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(enrollments.delete).not.toHaveBeenCalled();
+      expect(txEnrollments.delete).not.toHaveBeenCalled();
       expect(audit.record).not.toHaveBeenCalled();
     });
 
     it("removeAdmin throws 404 for erased/missing enrollments", async () => {
-      enrollments.findOneBy.mockResolvedValue(null);
+      txEnrollments.createQueryBuilder.mockReturnValue(mockQb({ getOne: null }));
+      await expect(service.removeAdmin("e1", actor)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      txEnrollments.createQueryBuilder.mockReturnValue(
+        mockQb({ getOne: { id: "e1", erasedAt: new Date() } }),
+      );
       await expect(service.removeAdmin("e1", actor)).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
 
     it("an audit failure does not fail the delete", async () => {
-      enrollments.findOneBy.mockResolvedValue({ id: "e1", erasedAt: null });
-      members.existsBy.mockResolvedValue(false);
+      txEnrollments.createQueryBuilder.mockReturnValue(
+        mockQb({ getOne: { id: "e1", erasedAt: null } }),
+      );
+      txMembers.existsBy.mockResolvedValue(false);
       audit.record.mockRejectedValue(new Error("db down"));
       await expect(service.removeAdmin("e1", actor)).resolves.toEqual({ ok: true });
     });

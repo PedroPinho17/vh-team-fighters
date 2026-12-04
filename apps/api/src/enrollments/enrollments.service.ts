@@ -9,9 +9,9 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
-import { InjectRepository } from "@nestjs/typeorm";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Queue } from "bullmq";
-import { Repository } from "typeorm";
+import { DataSource, Repository } from "typeorm";
 import { Enrollment, EnrollmentStatus, Member } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
 import {
@@ -42,6 +42,7 @@ export class EnrollmentsService implements OnModuleInit {
     private readonly audit: AuditService,
     @InjectRepository(Member)
     private readonly members: Repository<Member>,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   onModuleInit() {
@@ -124,7 +125,14 @@ export class EnrollmentsService implements OnModuleInit {
         status: EnrollmentStatus.NEW,
       }),
     );
-    await this.enqueueEmail(enrollment.id);
+    try {
+      await this.enqueueEmail(enrollment.id);
+    } catch (error) {
+      // Same product behaviour as the public flow: the row is already saved; a queue blip must not 500.
+      this.logger.warn(
+        `Falha ao enfileirar email da inscrição ${enrollment.id}: ${error instanceof Error ? error.name : "erro"}`,
+      );
+    }
     await this.safeAudit({
       actorUserId: actor.id ?? null,
       actorRole: actor.role ?? null,
@@ -171,11 +179,21 @@ export class EnrollmentsService implements OnModuleInit {
 
   /** Hard delete, refused (409) when a Member was created from it: use GDPR erase instead. */
   async removeAdmin(id: string, actor: EnrollmentActor = {}) {
-    const existing = await this.requireActive(id);
-    if (await this.members.existsBy({ enrollmentId: id })) {
-      throw new ConflictException(ENROLLMENT_HAS_MEMBER_MESSAGE);
-    }
-    await this.enrollments.delete({ id: existing.id });
+    await this.dataSource.transaction(async (manager) => {
+      const enrollments = manager.getRepository(Enrollment);
+      const existing = await enrollments
+        .createQueryBuilder("e")
+        .setLock("pessimistic_write")
+        .where("e.id = :id", { id })
+        .getOne();
+      if (!existing || existing.erasedAt) {
+        throw new NotFoundException("Inscrição não encontrada");
+      }
+      if (await manager.getRepository(Member).existsBy({ enrollmentId: id })) {
+        throw new ConflictException(ENROLLMENT_HAS_MEMBER_MESSAGE);
+      }
+      await enrollments.delete({ id: existing.id });
+    });
     await this.safeAudit({
       actorUserId: actor.id ?? null,
       actorRole: actor.role ?? null,
