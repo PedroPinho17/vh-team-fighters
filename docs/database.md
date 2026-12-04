@@ -1,7 +1,8 @@
 # Modelo de dados e normalização — VH Team Fighters
 
-Documento gerado a partir das entidades TypeORM em `packages/database/src/entities/` (sem alterar schema).  
-Convenção Mermaid: `||--o{` = um-para-muitos; `||--o|` = um-para-zero-ou-um; `}o--||` = muitos-para-um.
+Documento gerado a partir das entidades TypeORM em `packages/database/src/entities/`.  
+Convenção Mermaid: `||--o{` = um-para-muitos; `||--o|` = um-para-zero-ou-um; `}o--||` = muitos-para-um.  
+§6 reflecte o estado **após** as migrações de integridade `PaymentChargeMemberFk` e `TrainingSlotModalityCanonical`.
 
 ---
 
@@ -19,8 +20,8 @@ erDiagram
   Modality ||--o{ MemberModality : "modalityId"
   Member ||--o{ Charge : "memberId RESTRICT"
   Plan ||--o{ Charge : "planId RESTRICT"
-  Charge ||--o{ Payment : "chargeId CASCADE"
-  Member ||--o{ Payment : "memberId RESTRICT"
+  Charge ||--o{ Payment : "chargeId+memberId CASCADE"
+  Member ||--o{ Payment : "memberId (também na FK composta)"
   Charge ||--o{ ReminderLog : "chargeId CASCADE"
   Payment ||--o| ReminderLog : "paymentId SET NULL"
 
@@ -130,7 +131,7 @@ erDiagram
 | Member → Plan (treino / quota) | 0..1 cada | Duas FK opcionais para o mesmo `Plan` |
 | Member ↔ Modality | N:N | Via `MemberModality` (soft-end com `endedAt`) |
 | Member → Charge | 1:N | `ON DELETE RESTRICT` (histórico financeiro) |
-| Charge → Payment | 1:N | `ON DELETE CASCADE` |
+| Charge → Payment | 1:N | FK composta `(chargeId, memberId)` → `Charge(id, memberId)`, `ON DELETE CASCADE` |
 | Charge único | `(memberId, planId, period)` | Idempotência da geração |
 
 ---
@@ -282,7 +283,7 @@ Quase todas as entidades usam PK surrogate (`id` CUID/UUID) → 2FN é trivial: 
 | --- | --- |
 | `Plan.name`, `Plan.amountCents` só em `Plan`; `Charge` guarda *snapshot* `amountCents` no momento da geração | Bom desenho: o valor cobrado **não** depende só do plano actual (histórico). Ver denormalização intencional |
 | `Charge.kind` vs `Plan.kind` | `kind` em `Charge` é redundante com o plano (transitivo via `planId`). **Denormalização intencional** para filtrar sem JOIN (§5) |
-| `Payment.memberId` vs `Charge.memberId` | Redundante: o membro já vem da cobrança. **Denormalização intencional** para índices (`Payment_memberId_paidAt_idx`) |
+| `Payment.memberId` vs `Charge.memberId` | Redundante: o membro já vem da cobrança. **Denormalização intencional** para índices (`Payment_memberId_paidAt_idx`); igualdade **enforced** pela FK composta (ver §6 P2 resolvido) |
 | Dados do tutor em `Member` (`guardianName`, `guardianPhone`, `guardianEmail`) | Se o “tutor” fosse entidade reutilizada, haveria dependência `guardianName → guardianPhone`. Aqui é contacto **embutido** na ficha (1:1 fraco). Aceitável em 3FN prática; extrair `Guardian` só se o mesmo tutor servir vários membros |
 | `AuditLog.actorRole` | Snapshot do papel no momento da acção — não se actualiza se o `user.role` mudar. Intencional (auditoria) |
 
@@ -295,8 +296,8 @@ Quase todas as entidades usam PK surrogate (`id` CUID/UUID) → 2FN é trivial: 
 | O quê | Onde | Razão |
 | --- | --- | --- |
 | `Charge.amountCents` + `kind` | Cópia do plano na geração | Histórico imutável; filtros `kind`/`period` sem JOIN |
-| `Payment.memberId` | Também em `Charge` | Consultas e índice por membro+data; listagens rápidas |
-| `TrainingSlot.modality` (texto) + `modalityId` (FK) | Comentário na entidade: texto “fica em sync para clientes antigos” | Compatibilidade; catálogo canónico = `Modality` |
+| `Payment.memberId` | Também em `Charge` | Consultas e índice por membro+data; listagens rápidas. **Integridade:** FK composta `Payment(chargeId, memberId) → Charge(id, memberId)` (migração `PaymentChargeMemberFk`) |
+| `TrainingSlot.modality` (texto) + `modalityId` (FK) | Texto depreciado a curto prazo (i18n / free-text); **canónico = `modalityId`** | API resolve o nome via `modalityRef`; escrita sincroniza texto; órfãos free-text sem FK (ex. “Sparring / Técnica”) |
 | `AuditLog.actorRole` + `metadata` jsonb | Sem FK rígida à entidade alvo | Auditoria append-only; sobrevive a deletes/renames |
 | `ReminderLog.recipientEmail` | Cópia do email no envio | Histórico do destinatário mesmo se `Member.email` mudar |
 | `SiteHome` / `SiteSettings` / `ContactSettings` jsonb | Singleton CMS | Evita dezenas de tabelas para config pouco relacional |
@@ -304,36 +305,36 @@ Quase todas as entidades usam PK surrogate (`id` CUID/UUID) → 2FN é trivial: 
 
 ---
 
-## 6. Problemas / riscos de normalização (apenas relatório)
+## 6. Problemas / riscos de normalização
 
-**Não se alteram entidades nem migrações neste trabalho.** Sugestões para evolução futura:
+Relatório original do desenho *as-is*, com o estado **depois** das correções de integridade (P3 → P2 → P1).
 
-### P1 — `TrainingSlot.modality` vs `modalityId` (risco de inconsistência)
+### P1 — `TrainingSlot.modality` vs `modalityId` — **resolvido (canónico = FK)**
 
-- **Problema:** dois sítios de verdade para o nome da modalidade; podem divergir se só um for actualizado.
-- **Sugestão:** tratar `modalityId` como canónico; derivar o texto na leitura *ou* sincronizar sempre na escrita do admin; a médio prazo depreciar a coluna texto.
+- **Problema (histórico):** dois sítios de verdade para o nome da modalidade; podiam divergir.
+- **Correcção:** `modalityId` é canónico; `ScheduleService` resolve o nome via relação na leitura; escrita já sincronizava texto a partir do catálogo; migração `TrainingSlotModalityCanonical` faz backfill + alinha texto e **reporta** slots free-text sem match (não aborta). Coluna texto mantida a curto prazo (i18n / seed / admin free-text); drop a médio prazo.
 
-### P2 — `Payment.memberId` sem constraint de igualdade com `Charge.memberId`
+### P2 — `Payment.memberId` vs `Charge.memberId` — **resolvido (FK composta)**
 
-- **Problema:** a aplicação grava ambos a partir da cobrança, mas a BD **não** impede `Payment.memberId ≠ Charge.memberId`.
-- **Sugestão:** *check* via trigger/`CONSTRAINT` ou omitir `memberId` do `Payment` e obter sempre via JOIN (troca: índice directo vs pureza 3FN).
+- **Problema (histórico):** a aplicação gravava ambos a partir da cobrança, mas a BD não impedia divergência.
+- **Correcção:** API deriva/`memberId` da charge (rejeita mismatch no DTO); migração `PaymentChargeMemberFk` com pre-check (abort se houver ids maus) + `UNIQUE (id, memberId)` em `Charge` + FK `Payment(chargeId, memberId) → Charge(id, memberId)`. Trade-off: mantém denormalização para índices e garante igualdade na BD (declarativo vs trigger).
 
-### P3 — `Charge.kind` vs `Plan.kind`
+### P3 — `Charge.kind` vs `Plan.kind` — **mitigado (fail-fast na leitura)**
 
-- **Problema:** se alguém alterar `Plan.kind` (improvável no produto) ou apontar mal o `planId`, `Charge.kind` pode ficar dessincronizado.
-- **Sugestão:** na geração, continuar a copiar; opcionalmente validar `charge.kind = plan.kind` na escrita; não misturar kinds no mesmo plano.
+- **Problema:** snapshot `Charge.kind` pode dessincronizar se o plano mudar (improvável) ou se filtros/consultas misturarem kinds.
+- **Correcção parcial:** `PaymentsService` valida `kind` **antes** de construir a query (fail-fast). A cópia na geração de cobranças mantém-se intencional (histórico). Não se força `charge.kind = plan.kind` na BD.
 
-### P4 — Arrays e JSON vs 1FN (CMS)
+### P4 — Arrays e JSON vs 1FN (CMS) — **aberto (aceite)**
 
 - **Problema:** `Person.titles`, `openingHours`, `navigationLinks`, `sectionOrder` não são relações 1FN clássicas.
 - **Sugestão:** manter enquanto o CMS for singleton/documento; extrair tabelas só se precisarem de queries relacionais (ex. “todos os títulos do clube”).
 
-### P5 — FKs lógicas sem TypeORM (`recordedByUserId`, `updatedBy`)
+### P5 — FKs lógicas sem TypeORM (`recordedByUserId`, `updatedBy`) — **aberto**
 
 - **Problema:** integridade referencial não enforced na BD para estas colunas.
 - **Sugestão:** adicionar FK opcional `ON DELETE SET NULL` quando estabilizar o modelo de users — **a confirmar** com Better Auth (ids estáveis).
 
-Nenhum destes pontos bloqueia o desenho actual; P1 e P2 são os mais relevantes para um relatório de engenharia.
+P1 e P2 eram os riscos mais relevantes para um relatório de engenharia e estão fechados no código; P4–P5 ficam como trade-offs conscientes.
 
 ---
 

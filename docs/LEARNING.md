@@ -54,10 +54,11 @@ Documentos irmãos: [requirements](./requirements.md) · [activity-diagrams](./a
 | **1FN** | Atributos atómicos; sem listas “escondidas” numa célula (com nuances para `jsonb` / arrays). | `Payment` (várias linhas) vs `Person.titles` (`text[]`) |
 | **2FN** | Sem dependência parcial da chave composta. Com PK surrogate (`id`), 2FN é quase automática. | `Charge` (PK `id` + UK de negócio) |
 | **3FN** | Sem dependências transitivas indevidas entre não-chaves. | `Plan` guarda preço; `Charge.amountCents` é *snapshot* histórico |
-| **Desnormalização intencional** | Redundância de propósito (performance, histórico, auditoria). | `Payment.memberId`, `Charge.kind`, `TrainingSlot.modality` + `modalityId` |
-| **Integridade referencial** | FK / `ON DELETE` protegem o modelo. | `Charge` → Member `RESTRICT`; `Payment` → Charge `CASCADE` |
+| **Desnormalização intencional** | Redundância de propósito (performance, histórico, auditoria). | `Payment.memberId` (com FK composta), `Charge.kind`, `TrainingSlot.modality` texto + `modalityId` |
+| **Integridade referencial** | FK / `ON DELETE` (e FK compostas) protegem o modelo. | `Charge` → Member `RESTRICT`; `Payment(chargeId, memberId)` → `Charge`; `TrainingSlot.modalityId` → `Modality` `SET NULL` |
+| **Canónico vs legado** | Um campo é a fonte de verdade; o outro existe por compatibilidade. | `TrainingSlot.modalityId` canónico; texto resolvido na API (`ScheduleService.present`) |
 
-**Ideia-chave:** “normalizado” ≠ “sem redundância nenhuma”; o relatório P1–P5 em database.md mostra trade-offs reais.
+**Ideia-chave:** “normalizado” ≠ “sem redundância nenhuma”; [database.md §6](./database.md) mostra P1–P2 resolvidos e P4–P5 ainda abertos.
 
 ---
 
@@ -143,4 +144,5 @@ O pagamento e a auditoria já foram *commitados* na transacção. O recibo é um
 1. Desenhar à mão o UC “Disparar lembretes” a partir de `reminders.service.ts`.
 2. Propor (só em papel) uma tabela `PersonTitle` e discutir se vale a pena vs `text[]`.
 3. Correr `pnpm --filter @vh/api test:cov`, abrir `apps/api/coverage/index.html` e inspeccionar um ficheiro com ramos vermelhos.
-4. Ler P1–P2 em [database.md](./database.md) e escrever uma restrição SQL hipotética para `Payment.memberId = Charge.memberId`.
+4. Ler P1–P2 em [database.md](./database.md) §6 e comparar a FK composta real em `PaymentChargeMemberFk` com uma alternativa por *trigger* — qual preferes e porquê?
+5. Explicar porque a migração de modalidades **reporta** órfãos e a de pagamentos **aborta** se houver mismatches.
