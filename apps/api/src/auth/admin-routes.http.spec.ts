@@ -50,6 +50,9 @@ import { AuditController } from "../audit/audit.controller";
 import { AuditService } from "../billing/audit.service";
 import { HistoryController } from "../history/history.controller";
 import { HistoryService } from "../history/history.service";
+import { ContentTranslationsController } from "../content-translations/content-translations.controller";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { RedisService } from "../redis/redis.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
 import { MeController } from "./me.controller";
@@ -156,9 +159,18 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "put", path: "/api/admin/history/milestones/reorder" },
     { method: "put", path: "/api/admin/history/milestones/x" },
     { method: "delete", path: "/api/admin/history/milestones/x" },
+    { method: "get", path: "/api/admin/translations" },
+    { method: "get", path: "/api/admin/translations/overview" },
+    { method: "get", path: "/api/admin/translations/deepl-status" },
+    { method: "put", path: "/api/admin/translations" },
+    { method: "delete", path: "/api/admin/translations" },
+    { method: "post", path: "/api/admin/translations/generate" },
   ];
 
 const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
+const TRANSLATION_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) =>
+  r.path.startsWith("/api/admin/translations"),
+);
 
 describe("admin routes HTTP guards", () => {
   let app: INestApplication;
@@ -191,6 +203,7 @@ describe("admin routes HTTP guards", () => {
         RemindersController,
         AuditController,
         HistoryController,
+        ContentTranslationsController,
       ],
       providers: [
         Reflector,
@@ -274,6 +287,18 @@ describe("admin routes HTTP guards", () => {
             removeMilestone: stub,
           },
         },
+        {
+          provide: ContentTranslationsService,
+          useValue: {
+            listByEntity: stub,
+            listStaleMissing: stub,
+            isDeeplConfigured: stub,
+            upsertManual: stub,
+            deleteOverride: stub,
+            generate: stub,
+          },
+        },
+        { provide: RedisService, useValue: { client: null } },
         { provide: getRepositoryToken(User), useValue: { update: stub } },
       ],
     }).compile();
@@ -307,6 +332,23 @@ describe("admin routes HTTP guards", () => {
 
   describe("history admin routes reject role NONE", () => {
     for (const route of HISTORY_ADMIN_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "none-1", role: "NONE", mustChangePassword: false },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path);
+        expect(res.status).toBe(403);
+      });
+    }
+  });
+
+  it("covers all six translation admin routes", () => {
+    expect(TRANSLATION_ADMIN_ROUTES).toHaveLength(6);
+  });
+
+  describe("translation admin routes reject role NONE", () => {
+    for (const route of TRANSLATION_ADMIN_ROUTES) {
       it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
         getSession.mockResolvedValue({
           user: { id: "none-1", role: "NONE", mustChangePassword: false },

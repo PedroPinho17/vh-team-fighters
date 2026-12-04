@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Person, PersonRole } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertPersonDto } from "./people.dto";
@@ -12,6 +13,7 @@ export class PeopleService {
     @InjectRepository(Person)
     private readonly people: Repository<Person>,
     private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   private cacheKey(role?: string) {
@@ -53,6 +55,7 @@ export class PeopleService {
     if (!existing) throw new NotFoundException();
     const person = await this.people.save(Object.assign(existing, stripUndefined(dto)));
     await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("person", person.id);
     return person;
   }
 
@@ -60,6 +63,7 @@ export class PeopleService {
     const existing = await this.people.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     await this.people.remove(existing);
+    await this.translations.deleteForEntity("person", id);
     await this.invalidate();
     return { ok: true };
   }

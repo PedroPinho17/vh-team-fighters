@@ -22,11 +22,12 @@ describe("PostsService", () => {
     remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: PostsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PostsService(posts as never, redis as never);
+    service = new PostsService(posts as never, redis as never, translations as never);
   });
 
   it("listPublic returns cache hit without querying", async () => {
@@ -136,6 +137,30 @@ describe("PostsService", () => {
       service.update("missing", { title: "T", slug: "t", body: "b" } as never),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(posts.save).not.toHaveBeenCalled();
+  });
+
+  it("create and update queue a refresh of the stale DeepL translations", async () => {
+    posts.save.mockResolvedValue({ id: "p1" });
+    await service.create({ title: "T", slug: "t", body: "b" } as never);
+    posts.findOneBy.mockResolvedValue({ id: "p1" });
+    await service.update("p1", { title: "T2", slug: "t", body: "b" } as never);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledTimes(2);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("post", "p1");
+  });
+
+  it("remove deletes the post, then its translations", async () => {
+    posts.findOneBy.mockResolvedValue({ id: "p1" });
+    posts.remove.mockResolvedValue({});
+    await service.remove("p1");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("post", "p1");
+    expect(redis.del).toHaveBeenCalledWith("public:posts");
+  });
+
+  it("remove keeps the translations when the post cannot be deleted", async () => {
+    posts.findOneBy.mockResolvedValue({ id: "p1" });
+    posts.remove.mockRejectedValue(new Error("db down"));
+    await expect(service.remove("p1")).rejects.toThrow("db down");
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 
   it("listAdmin orders by updatedAt desc", async () => {

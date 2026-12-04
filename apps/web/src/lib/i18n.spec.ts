@@ -79,7 +79,7 @@ describe("header language switcher", () => {
     expect(header + select).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/u);
   });
 
-  it("keeps the compact top-level nav (≤6 items) inside xl and the bar inside 375px", () => {
+  it("keeps the compact top-level nav (7 items incl. Associação) inside 1280 and the bar inside 375px", () => {
     for (const locale of PUBLIC_LOCALES) {
       const labels = [
         t(locale).nav["/"],
@@ -87,6 +87,7 @@ describe("header language switcher", () => {
         t(locale).nav["/modalidades"],
         t(locale).nav["/horarios"],
         t(locale).nav["group.novidades"],
+        t(locale).nav["/associacao"],
         t(locale).nav["/contactos"],
       ];
       const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX + 120;
@@ -97,11 +98,32 @@ describe("header language switcher", () => {
     expect(mobileHeaderFits(375)).toBe(true);
   });
 
+  it("fits the full nav + language switcher + enrol CTA at the 1200px breakpoint in every language", () => {
+    // From 1200px the bar uses the compact styles: 11px labels, gap-2, px-3 CTA (11px, 0.1em).
+    const usable = 1200 - 40;
+    const gaps = 2 * 8; // bar gap between nav, switcher and CTA
+    for (const locale of PUBLIC_LOCALES) {
+      const copy = t(locale);
+      const labels = [
+        copy.nav["/"],
+        copy.nav["group.clube"],
+        copy.nav["/modalidades"],
+        copy.nav["/horarios"],
+        copy.nav["group.novidades"],
+        copy.nav["/associacao"],
+        copy.nav["/contactos"],
+      ];
+      const cta = 24 + Math.ceil(copy.cta.enroll.trim().length * 9);
+      const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX + cta + gaps;
+      expect(needed, `${locale}: ${needed}px needed of ${usable}px`).toBeLessThanOrEqual(usable);
+    }
+  });
+
   it("puts a full-width selector with 44px targets at the top of the drawer", () => {
     expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
     expect(select).toMatch(/min-h-11/);
     expect(select).toMatch(/h-12 w-full/);
-    expect(header).toMatch(/hidden xl:block/);
+    expect(header).toMatch(/hidden min-\[1200px\]:block/);
     expect(header).toContain("copy.cta.enroll");
     const drawer = header.slice(header.indexOf('id="mobile-nav"'));
     expect(drawer.indexOf('variant="full"')).toBeGreaterThan(0);

@@ -58,4 +58,10 @@ describe("SiteHeader markup", () => {
     expect(html).not.toContain('href="/coaches"');
     expect(html).not.toContain('href="/lutadores"');
   });
+
+  it("uses the 1200px desktop breakpoint (drawer below)", () => {
+    const html = render("/");
+    expect(html).toContain("min-[1200px]:flex");
+    expect(html).toContain("min-[1200px]:hidden");
+  });
 });

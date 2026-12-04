@@ -235,6 +235,31 @@ Usar a ferramenta do fornecedor (AWS CLI, rclone, consola R2) para sync periódi
 - Admin: export JSON e apagar/anonimizar em Inscrições
 - Conservação típica: até 24 meses (ver política)
 
+## Traduções e i18n
+
+O português é o original; EN, ES e FR vivem na tabela `ContentTranslation` (chave: tipo, id, campo, idioma; `source` = `deepl` ou `manual`; `sourceHash` = SHA-256 do texto PT). O site público escolhe: manual, DeepL ainda atual, DeepL ao vivo, português. Requer `DEEPL_API_KEY` na API (sem ela o site fica em português e o admin avisa).
+
+- **Site público**: o DeepL tem 2,5 s de orçamento e nenhuma repetição. Se demorar ou falhar, a página sai em português (log `warn` + breadcrumb Sentry) e a tradução é guardada em segundo plano.
+- **Admin**: «Gerar com DeepL» e «Traduzir tudo» usam timeout longo e uma repetição. Uma tradução manual nunca é substituída sem confirmação (`overwriteManual`). «Repor automática» é um único pedido (`DELETE /api/admin/translations?regenerate=true`): se o DeepL não responder, a manual fica removida e a página mostra português até gerar de novo.
+- **Apagar conteúdo** apaga também as suas traduções (posts, eventos, pessoas, FAQ, marcos, modalidades, planos apagados de vez, publicações da associação, galeria) e invalida as caches públicas.
+
+### Job `content-translation-refresh` (traduções desatualizadas)
+
+Depois de guardar o português de um conteúdo, as traduções `deepl` desse conteúdo cujo texto mudou são refeitas em segundo plano. As `manual` nunca são tocadas (ficam «Desatualizada» até alguém as rever).
+
+| Item | Valor |
+|------|-------|
+| Fila BullMQ | `content-translation-refresh` (mesmo Redis do resto) |
+| `jobId` | `<entityType>-<entityId>`. O BullMQ não aceita `:` em ids, por isso o separador é `-`. Enquanto um job para o par estiver à espera, novos saves são ignorados (dedupe). |
+| Debounce | 5 s (`delay`), para que vários saves seguidos virem um só job que lê o português mais recente |
+| Tentativas | 3, com backoff exponencial a partir de 10 s; cada idioma é guardado antes de repetir o que falhou |
+| Sem `DEEPL_API_KEY` | não agenda nada |
+| Escrita | um `UPDATE ... FROM (VALUES ...)` com `source = 'deepl'`, para nunca pisar uma tradução manual gravada entretanto |
+
+Quem altera conteúdo traduzível chama `ContentTranslationsService.enqueueStaleDeeplRefresh(tipo, id)` (já feito em posts, eventos, pessoas, FAQ, galeria, associação, modalidades, planos, home, definições, páginas e história). Para um conteúdo novo: adicionar o tipo ao registo em `@vh/shared`, importar `ContentTranslationsModule` e chamar o método depois do `save`.
+
+Diagnóstico: um job falhado fica nas últimas 100 falhas da fila (`removeOnFail: 100`); a lista `/admin/traducoes` mostra o que continua «Desatualizada» ou «Em falta» (paginada, 100 por página).
+
 ## Protecção do `main`
 
 Ruleset: https://github.com/PedroPinho17/VHTEAMFIGHTERS/settings/rules

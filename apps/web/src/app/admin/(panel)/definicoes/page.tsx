@@ -9,6 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
@@ -26,7 +30,9 @@ export default function AdminDefinicoesPage() {
     null,
     `${formVersion}:${settings ? "loaded" : "empty"}`,
   );
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({ saving, dirty, idleLabel: "Guardar definições" });
 
   useEffect(() => {
@@ -148,6 +154,24 @@ export default function AdminDefinicoesPage() {
           </Button>
         </div>
       </form>
+      <div className="mx-auto mt-8 max-w-3xl">
+        <EntityTranslationsPanel
+          entityType="site_settings"
+          entityId={settings.id}
+          disabled={dirty}
+          onDirtyChange={setTranslationDirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "footerSlogan", label: "Slogan (rodapé)", ptValue: settings.footerSlogan ?? "" },
+            { field: "defaultSeoTitle", label: "Título SEO predefinido", ptValue: settings.defaultSeoTitle ?? "" },
+            {
+              field: "defaultSeoDescription",
+              label: "Descrição SEO predefinida",
+              ptValue: settings.defaultSeoDescription ?? "",
+            },
+          ]}
+        />
+      </div>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </>
   );

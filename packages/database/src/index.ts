@@ -14,3 +14,5 @@ export { MemberModalitiesAndFicha1765200000000 } from "./migrations/176520000000
 export { TranslationCache1765300000000 } from "./migrations/1765300000000-TranslationCache";
 export { ClubHistory1765400000000 } from "./migrations/1765400000000-ClubHistory";
 export { HomeSections1765500000000 } from "./migrations/1765500000000-HomeSections";
+export { ContentTranslations1765600000000 } from "./migrations/1765600000000-ContentTranslations";
+export { ContentTranslationUpdatedByFk1765700000000 } from "./migrations/1765700000000-ContentTranslationUpdatedByFk";

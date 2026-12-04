@@ -13,26 +13,34 @@ function modules(patch: Partial<PublicModules> = {}): PublicModules {
 }
 
 describe("resolvePublicNav", () => {
-  it("keeps top-level structure with module-gated children filtered", () => {
-    const items = resolvePublicNav(modules());
+  it("keeps top-level structure with Associação outside O Clube", () => {
+    const items = resolvePublicNav(modules({ association: true, sponsors: true }));
     const ids = items.map((i) => (i.kind === "group" ? i.id : i.href));
-    expect(ids).toContain("/");
-    expect(ids).toContain("clube");
-    expect(ids).toContain("/modalidades");
-    expect(ids).toContain("/horarios");
-    expect(ids).toContain("novidades");
-    expect(ids).toContain("/contactos");
+    expect(ids).toEqual([
+      "/",
+      "clube",
+      "/modalidades",
+      "/horarios",
+      "novidades",
+      "/associacao",
+      "/contactos",
+    ]);
 
     const clube = items.find((i) => i.kind === "group" && i.id === "clube");
     expect(clube?.kind).toBe("group");
     if (clube?.kind === "group") {
-      const hrefs = clube.children.map((c) => c.href);
-      expect(hrefs).toContain("/historia");
-      expect(hrefs).toContain("/coaches");
-      expect(hrefs).toContain("/lutadores");
-      expect(hrefs).not.toContain("/associacao");
-      expect(hrefs).not.toContain("/patrocinadores");
+      expect(clube.children.map((c) => c.href)).toEqual([
+        "/historia",
+        "/coaches",
+        "/lutadores",
+        "/patrocinadores",
+      ]);
     }
+  });
+
+  it("hides Associação when the association module is off", () => {
+    const items = resolvePublicNav(modules({ association: false }));
+    expect(items.some((i) => i.kind === "link" && i.href === "/associacao")).toBe(false);
   });
 
   it("hides a whole group when every child module is off", () => {
@@ -149,23 +157,26 @@ describe("resolvePublicNav with content flags", () => {
 });
 
 describe("resolveFooterColumns", () => {
-  it("omits empty columns and respects module flags", () => {
+  it("omits empty columns and keeps Associação as its own column", () => {
     const cols = resolveFooterColumns(
       modules({ news: false, events: false, gallery: false, association: true }),
     );
     expect(cols.some((c) => c.id === "novidades")).toBe(false);
-    const clube = cols.find((c) => c.id === "clube");
-    expect(clube?.links.some((l) => l.href === "/associacao")).toBe(true);
+    expect(cols.find((c) => c.id === "clube")?.links.some((l) => l.href === "/associacao")).toBe(
+      false,
+    );
+    expect(cols.find((c) => c.id === "associacao")?.links.map((l) => l.href)).toEqual([
+      "/associacao",
+    ]);
   });
 
-  it("derives the columns from the nav tree, treinar from the top-level links", () => {
+  it("derives the columns from the nav tree, Associação separate from O Clube", () => {
     const cols = resolveFooterColumns(modules({ association: true, sponsors: true }));
-    expect(cols.map((c) => c.id)).toEqual(["clube", "treinar", "novidades"]);
+    expect(cols.map((c) => c.id)).toEqual(["clube", "treinar", "novidades", "associacao"]);
     expect(cols.find((c) => c.id === "clube")?.links.map((l) => l.href)).toEqual([
       "/historia",
       "/coaches",
       "/lutadores",
-      "/associacao",
       "/patrocinadores",
     ]);
     expect(cols.find((c) => c.id === "treinar")?.links.map((l) => l.href)).toEqual([

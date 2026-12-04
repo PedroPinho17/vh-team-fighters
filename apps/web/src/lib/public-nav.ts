@@ -48,6 +48,9 @@ export const CONTENT_PATH_KEYS: Record<string, keyof NavContentFlags> = {
 /**
  * Canonical public IA. CMS navigationLinks are no longer the primary source —
  * this tree drives header dropdowns and footer columns.
+ *
+ * Associação is a top-level item (not under O Clube). O Clube order:
+ * História → Coaches → Lutadores → Patrocinadores.
  */
 export const PUBLIC_NAV_TREE: PublicNavItem[] = [
   { kind: "link", href: "/", labelKey: "/" },
@@ -59,7 +62,6 @@ export const PUBLIC_NAV_TREE: PublicNavItem[] = [
       { href: "/historia", labelKey: "/historia", moduleKey: "history" },
       { href: "/coaches", labelKey: "/coaches" },
       { href: "/lutadores", labelKey: "/lutadores" },
-      { href: "/associacao", labelKey: "/associacao", moduleKey: "association" },
       { href: "/patrocinadores", labelKey: "/patrocinadores", moduleKey: "sponsors" },
     ],
   },
@@ -75,6 +77,7 @@ export const PUBLIC_NAV_TREE: PublicNavItem[] = [
       { href: "/galeria", labelKey: "/galeria", moduleKey: "gallery" },
     ],
   },
+  { kind: "link", href: "/associacao", labelKey: "/associacao", moduleKey: "association" },
   { kind: "link", href: "/contactos", labelKey: "/contactos" },
 ];
 
@@ -147,9 +150,9 @@ function treeGroup(id: string): PublicNavGroup {
 }
 
 /**
- * Footer columns derive from PUBLIC_NAV_TREE: the clube and novidades groups as they are,
- * plus a "treinar" column from the modalidades / horários / contactos links. Unlike the
- * header, a column keeps its heading even with a single link.
+ * Footer columns derive from PUBLIC_NAV_TREE: clube + novidades groups, a "treinar"
+ * column (modalidades / horários / contactos), and Associação as its own column when
+ * the module is on. Unlike the header, a column keeps its heading even with one link.
  */
 export function resolveFooterColumns(modules: PublicModules, content?: NavContentFlags): FooterColumn[] {
   const clube = treeGroup("clube");
@@ -157,6 +160,10 @@ export function resolveFooterColumns(modules: PublicModules, content?: NavConten
   const treinar: PublicNavLeaf[] = PUBLIC_NAV_TREE.filter(
     (item): item is { kind: "link" } & PublicNavLeaf =>
       item.kind === "link" && FOOTER_TREINAR_HREFS.includes(item.href),
+  );
+  const associacaoLeaf = PUBLIC_NAV_TREE.find(
+    (item): item is { kind: "link" } & PublicNavLeaf =>
+      item.kind === "link" && item.href === "/associacao",
   );
 
   const columns: FooterColumn[] = [
@@ -168,6 +175,14 @@ export function resolveFooterColumns(modules: PublicModules, content?: NavConten
       links: resolveLeaves(novidades.children, modules, content),
     },
   ];
+
+  if (associacaoLeaf) {
+    const links = resolveLeaves([associacaoLeaf], modules, content);
+    if (links.length) {
+      columns.push({ id: "associacao", labelKey: "/associacao", links });
+    }
+  }
+
   return columns.filter((c) => c.links.length > 0);
 }
 

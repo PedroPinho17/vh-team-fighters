@@ -11,11 +11,12 @@ describe("EventsService", () => {
     remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: EventsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new EventsService(events as never, redis as never);
+    service = new EventsService(events as never, redis as never, translations as never);
   });
 
   it("listPublic uses cache", async () => {
@@ -87,5 +88,20 @@ describe("EventsService", () => {
     events.remove.mockResolvedValue({});
     await service.remove("ev1");
     expect(redis.del).toHaveBeenCalledWith("public:events");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("event", "ev1");
+  });
+
+  it("remove keeps the translations when the delete itself fails", async () => {
+    events.findOneBy.mockResolvedValue({ id: "ev1" });
+    events.remove.mockRejectedValue(new Error("db down"));
+    await expect(service.remove("ev1")).rejects.toThrow("db down");
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
+  });
+
+  it("update queues a refresh of the stale DeepL translations", async () => {
+    events.findOneBy.mockResolvedValue({ id: "ev1", title: "Gala" });
+    events.save.mockImplementation(async (entity) => entity);
+    await service.update("ev1", { title: "Gala 2", date: "2026-02-01T20:00:00.000Z" } as never);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("event", "ev1");
   });
 });

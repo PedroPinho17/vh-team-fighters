@@ -157,8 +157,9 @@ export function SiteHeader({
             </span>
           </Link>
 
+          {/* Desktop nav from 1200px up (drawer below). Tighter tracking/gap so 7 items fit at 1280. */}
           <nav
-            className="hidden min-w-0 items-center gap-4 xl:flex"
+            className="hidden min-w-0 items-center gap-2 min-[1200px]:flex min-[1280px]:gap-3"
             aria-label={copy.mainNav}
           >
             {items.map((item) => {
@@ -170,7 +171,7 @@ export function SiteHeader({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
+                      "relative whitespace-nowrap py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
                       active &&
                         "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
                     )}
@@ -195,13 +196,13 @@ export function SiteHeader({
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden xl:block">
+            <div className="hidden min-[1200px]:block">
               <LanguageSelect locale={locale} />
             </div>
             {enrollmentsOpen && (
               <Link
                 href="/contactos"
-                className="hidden h-10 items-center bg-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-accent-strong xl:inline-flex"
+                className="hidden h-10 items-center bg-accent px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex min-[1280px]:px-4 min-[1280px]:text-xs min-[1280px]:tracking-[0.12em]"
               >
                 {copy.cta.enroll}
               </Link>
@@ -210,7 +211,7 @@ export function SiteHeader({
             <button
               ref={toggleRef}
               type="button"
-              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5 xl:hidden"
+              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5 min-[1200px]:hidden"
               onClick={() => setOpen((v) => !v)}
               aria-label={open ? copy.menuClose : copy.menuOpen}
               aria-expanded={open}
@@ -227,7 +228,7 @@ export function SiteHeader({
         <div
           ref={drawerRef}
           id="mobile-nav"
-          className="fixed inset-x-0 bottom-0 top-20 z-30 overflow-y-auto border-t border-line bg-ink xl:hidden"
+          className="fixed inset-x-0 bottom-0 top-20 z-30 overflow-y-auto border-t border-line bg-ink min-[1200px]:hidden"
         >
           <nav className="mx-auto flex max-w-7xl flex-col px-5 pb-10 pt-4" aria-label={copy.mobileMenu}>
             <div className="border-b border-line pb-4 pt-1">

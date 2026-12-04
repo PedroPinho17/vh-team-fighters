@@ -20,6 +20,7 @@ import {
   IdCard,
   Images,
   Inbox,
+  Languages,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -73,6 +74,7 @@ const ICONS: Record<AdminNavIcon, typeof Home> = {
   history: ScrollText,
   contact: Contact,
   settings: Settings2,
+  translations: Languages,
   security: Lock,
   modules: SlidersHorizontal,
 };

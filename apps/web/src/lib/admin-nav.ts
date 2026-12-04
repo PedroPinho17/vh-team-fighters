@@ -88,6 +88,7 @@ export type AdminNavIcon =
   | "history"
   | "contact"
   | "settings"
+  | "translations"
   | "security"
   | "modules";
 
@@ -135,6 +136,7 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
   { href: "/admin/patrocinadores", label: "Patrocinadores", icon: "sponsors", group: "site", moduleKey: "sponsors" },
   { href: "/admin/contact", label: "Contactos", icon: "contact", group: "site" },
   { href: "/admin/definicoes", label: "Definições", icon: "settings", group: "system" },
+  { href: "/admin/traducoes", label: "Traduções", icon: "translations", group: "system" },
   { href: "/admin/security", label: "Segurança", icon: "security", group: "system", adminOnly: true },
   { href: "/admin/modulos", label: "Módulos", icon: "modules", group: "system", superAdminOnly: true },
 ];

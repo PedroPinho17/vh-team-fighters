@@ -29,6 +29,7 @@ describe("ModalitiesService", () => {
   const memberModalities = { count: vi.fn() };
   const slots = { update: vi.fn() };
   const redis = { del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: ModalitiesService;
 
   beforeEach(() => {
@@ -42,6 +43,7 @@ describe("ModalitiesService", () => {
       memberModalities as never,
       slots as never,
       redis as never,
+      translations as never,
     );
   });
 
@@ -61,6 +63,7 @@ describe("ModalitiesService", () => {
       new QueryFailedError("DELETE", [], Object.assign(new Error("fk"), { code: "23503" })),
     );
     await expect(service.remove("m1")).rejects.toThrow(MODALITY_IN_USE);
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 
   it("remove deletes an unused modality", async () => {
@@ -68,6 +71,14 @@ describe("ModalitiesService", () => {
     repo.remove.mockResolvedValue(undefined);
     await expect(service.remove("m1")).resolves.toEqual({ ok: true });
     expect(siteContent.invalidatePublic).toHaveBeenCalledTimes(1);
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("modality", "m1");
+  });
+
+  it("an update queues a refresh of the stale DeepL translations", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe" });
+    repo.save.mockImplementation(async (x) => x);
+    await service.update("m1", { slug: "boxe", name: "Boxe", description: "x" } as never);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("modality", "m1");
   });
 
   it("renaming a modality updates linked training slots and clears the schedule cache", async () => {

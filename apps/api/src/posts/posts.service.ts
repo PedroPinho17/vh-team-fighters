@@ -1,7 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Post } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { isUniqueViolation } from "../common/db-errors";
 import { stripUndefined } from "../common/strip-undefined";
 import { RedisService } from "../redis/redis.service";
@@ -15,6 +16,7 @@ export class PostsService {
     @InjectRepository(Post)
     private readonly posts: Repository<Post>,
     private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async listPublic() {
@@ -43,6 +45,7 @@ export class PostsService {
       this.posts.create({ ...dto, publishedAt: this.publishedAtFor(dto) }),
     );
     await this.redis.del(CACHE_KEY);
+    await this.translations.enqueueStaleDeeplRefresh("post", post.id);
     return post;
   }
 
@@ -56,6 +59,7 @@ export class PostsService {
       ),
     );
     await this.redis.del(CACHE_KEY);
+    await this.translations.enqueueStaleDeeplRefresh("post", post.id);
     return post;
   }
 
@@ -63,6 +67,7 @@ export class PostsService {
     const existing = await this.posts.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     await this.posts.remove(existing);
+    await this.translations.deleteForEntity("post", id);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
   }

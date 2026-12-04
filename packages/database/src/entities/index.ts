@@ -28,6 +28,8 @@ export { AuditLog } from "./audit-log.entity";
 export { ReminderLog } from "./reminder-log.entity";
 export { TranslationCache } from "./translation-cache.entity";
 export { HistoryMilestone } from "./history-milestone.entity";
+export { ContentTranslation } from "./content-translation.entity";
+export type { ContentTranslationSource } from "./content-translation.entity";
 
 import { User } from "./user.entity";
 import { Session } from "./session.entity";
@@ -58,6 +60,7 @@ import { AuditLog } from "./audit-log.entity";
 import { ReminderLog } from "./reminder-log.entity";
 import { TranslationCache } from "./translation-cache.entity";
 import { HistoryMilestone } from "./history-milestone.entity";
+import { ContentTranslation } from "./content-translation.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -90,4 +93,5 @@ export const entities = [
   ReminderLog,
   TranslationCache,
   HistoryMilestone,
+  ContentTranslation,
 ] as const;

@@ -1,7 +1,14 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
 import { HistoryMilestone, PageContent, SiteSettings } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { PUBLIC_HISTORY_CACHE_KEY } from "../common/cache-keys";
@@ -35,6 +42,7 @@ export class HistoryService {
     private readonly settings: Repository<SiteSettings>,
     private readonly redis: RedisService,
     @InjectDataSource() private readonly dataSource: DataSource,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async invalidatePublicCache() {
@@ -131,6 +139,7 @@ export class HistoryService {
     });
 
     await this.invalidatePublicCache();
+    await this.translations.enqueueStaleDeeplRefresh("history_page", PAGE_KEY);
     return this.getAdmin();
   }
 
@@ -144,6 +153,7 @@ export class HistoryService {
       this.milestones.create({ ...stripUndefined(dto), sortOrder }),
     );
     await this.invalidatePublicCache();
+    await this.translations.enqueueStaleDeeplRefresh("history_milestone", saved.id);
     return saved;
   }
 
@@ -152,6 +162,7 @@ export class HistoryService {
     if (!existing) throw new NotFoundException("Marco histórico não encontrado");
     const saved = await this.milestones.save(Object.assign(existing, stripUndefined(dto)));
     await this.invalidatePublicCache();
+    await this.translations.enqueueStaleDeeplRefresh("history_milestone", saved.id);
     return saved;
   }
 
@@ -159,6 +170,7 @@ export class HistoryService {
     const existing = await this.milestones.findOneBy({ id });
     if (!existing) throw new NotFoundException("Marco histórico não encontrado");
     await this.milestones.remove(existing);
+    await this.translations.deleteForEntity("history_milestone", id);
     await this.invalidatePublicCache();
     return { ok: true };
   }

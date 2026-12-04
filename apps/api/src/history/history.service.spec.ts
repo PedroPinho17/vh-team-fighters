@@ -33,6 +33,7 @@ describe("HistoryService", () => {
   const dataSource = {
     transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(txManager)),
   };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: HistoryService;
 
   beforeEach(() => {
@@ -47,6 +48,7 @@ describe("HistoryService", () => {
       settings as never,
       redis as never,
       dataSource as never,
+      translations as never,
     );
   });
 
@@ -146,9 +148,29 @@ describe("HistoryService", () => {
     await service.createMilestone({ year: 2015, title: "T", body: "B" });
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
 
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("history_milestone", "m2");
+
     redis.del.mockClear();
     await service.removeMilestone("m2");
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("history_milestone", "m2");
+  });
+
+  it("updateMeta queues a refresh of the history page translations", async () => {
+    pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
+    pages.save.mockImplementation(async (x) => x);
+    settings.find.mockResolvedValue([{ historyFoundedYear: null }]);
+    settings.save.mockImplementation(async (x) => x);
+    milestones.find.mockResolvedValue([]);
+    await service.updateMeta({ title: "A nossa história" });
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("history_page", "historia");
+  });
+
+  it("removeMilestone keeps the translations when the milestone cannot be removed", async () => {
+    milestones.findOneBy.mockResolvedValue({ id: "m9" });
+    milestones.remove.mockRejectedValue(new Error("db down"));
+    await expect(service.removeMilestone("m9")).rejects.toThrow("db down");
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 
   it("save succeeds when Redis del fails", async () => {

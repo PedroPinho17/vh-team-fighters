@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { FindOperator, In, Repository } from "typeorm";
 import { Charge, Member, Plan, PlanKind } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { assertBillingEnabled, assertKindModule, enabledKinds } from "../billing/module-access";
@@ -19,6 +20,7 @@ export class PlansService {
     @InjectRepository(Charge) private readonly charges: Repository<Charge>,
     @InjectRepository(Member) private readonly members: Repository<Member>,
     @Inject(ModulesService) private readonly modules: ModulesService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   listPublic() {
@@ -76,7 +78,9 @@ export class PlansService {
       this.assertPublicRules(existing.kind, data.isPublic);
       if (existing.kind === PlanKind.MEMBERSHIP) data.isPublic = false;
     }
-    return this.plans.save(Object.assign(existing, data));
+    const saved = await this.plans.save(Object.assign(existing, data));
+    await this.translations.enqueueStaleDeeplRefresh("plan", saved.id);
+    return saved;
   }
 
   async remove(id: string) {
@@ -95,6 +99,8 @@ export class PlansService {
       return this.plans.save(existing);
     }
     await this.plans.remove(existing);
+    // Hard delete only: a plan kept as inactive (it has charges or members) keeps its texts.
+    await this.translations.deleteForEntity("plan", id);
     return { ok: true };
   }
 

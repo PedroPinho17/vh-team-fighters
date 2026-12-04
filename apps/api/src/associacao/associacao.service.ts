@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AssociationPost, SiteSettings } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
@@ -21,6 +22,7 @@ export class AssociacaoService {
     @InjectRepository(SiteSettings)
     private readonly settings: Repository<SiteSettings>,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async getPublic() {
@@ -77,6 +79,7 @@ export class AssociacaoService {
     }
     const saved = await this.posts.save(Object.assign(existing, data));
     await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("association_post", saved.id);
     return saved;
   }
 
@@ -84,6 +87,7 @@ export class AssociacaoService {
     const existing = await this.posts.findOneBy({ id });
     if (!existing) throw new NotFoundException("Publicação não encontrada");
     await this.posts.remove(existing);
+    await this.translations.deleteForEntity("association_post", id);
     await this.invalidate();
     return { ok: true };
   }

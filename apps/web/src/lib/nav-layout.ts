@@ -1,13 +1,13 @@
 /**
  * Public header: the breakpoint at which the full nav fits next to the brand.
- * Estimated from the labels (12px uppercase DM Sans, 0.1em tracking ≈ 9px per character,
- * plus 16px gap + 2px slack per item, and ~220px for the logo block and spacing). Below it the
- * header shows the menu button, so the logo and links never overlap.
+ * Estimated from the labels (11–12px uppercase, ~0.06–0.08em tracking ≈ 8px per character,
+ * plus gap-2/gap-3 and ~220px for the logo block). Desktop nav starts at 1200px; below that
+ * the drawer is used so the logo and links never overlap.
  */
 export type NavBreakpoint = "lg" | "xl" | "never";
 
-const CHAR_PX = 9;
-/** Matches the header `gap-2` plus a little slack. */
+const CHAR_PX = 8;
+/** Matches the header `gap-2` / `gap-3` plus a little slack. */
 const ITEM_GAP_PX = 10;
 const BRAND_PX = 220;
 /**

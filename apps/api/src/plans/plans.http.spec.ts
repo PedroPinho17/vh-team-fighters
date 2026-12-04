@@ -7,6 +7,7 @@ import request from "supertest";
 import { BillingCycle, Charge, Member, Plan, PlanKind, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { PlansController } from "./plans.controller";
@@ -44,6 +45,7 @@ describe("plans HTTP", () => {
   const chargesRepo = { count: vi.fn().mockResolvedValue(0) };
   const membersRepo = { count: vi.fn().mockResolvedValue(0) };
   const modules = { isEnabled: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -57,6 +59,7 @@ describe("plans HTTP", () => {
         { provide: getRepositoryToken(Charge), useValue: chargesRepo },
         { provide: getRepositoryToken(Member), useValue: membersRepo },
         { provide: ModulesService, useValue: modules },
+        { provide: ContentTranslationsService, useValue: translations },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

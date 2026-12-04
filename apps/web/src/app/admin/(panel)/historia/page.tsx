@@ -10,6 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -61,13 +65,24 @@ export default function AdminHistoriaPage() {
   const { data: session } = authClient.useSession();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
+  // The history page row only exists after the first save; translations need it.
+  const [hasPage, setHasPage] = useState(false);
   const [meta, setMeta] = useState(emptyMeta);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyMilestone);
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const metaDirty = useDirtyState(meta);
   const milestoneDirty = useDirtyState(form);
-  useUnsavedChangesWarning(metaDirty.dirty || milestoneDirty.dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too (intro and milestone panels).
+  const [metaTranslationDirty, setMetaTranslationDirty] = useState(false);
+  const [milestoneTranslationDirty, setMilestoneTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(
+    metaDirty.dirty ||
+      milestoneDirty.dirty ||
+      metaTranslationDirty ||
+      milestoneTranslationDirty,
+    saving,
+  );
   const metaButton = saveButtonState({ saving, dirty: metaDirty.dirty, idleLabel: "Guardar intro" });
   const milestoneButton = saveButtonState({
     saving,
@@ -94,6 +109,7 @@ export default function AdminHistoriaPage() {
     };
     setMeta(nextMeta);
     metaDirty.markClean(nextMeta);
+    setHasPage(data.page != null);
     setMilestones(data.milestones);
   }
 
@@ -109,7 +125,12 @@ export default function AdminHistoriaPage() {
   }
 
   function startEdit(item: Milestone) {
-    if (milestoneDirty.dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if (
+      (milestoneDirty.dirty || milestoneTranslationDirty) &&
+      !confirm(ADMIN_DISCARD_CONFIRM)
+    ) {
+      return;
+    }
     const next = {
       year: String(item.year),
       title: item.title,
@@ -294,6 +315,22 @@ export default function AdminHistoriaPage() {
         </Button>
       </form>
 
+      <EntityTranslationsPanel
+        title="Traduções da introdução"
+        entityType="history_page"
+        entityId={hasPage ? "historia" : null}
+        disabled={metaDirty.dirty}
+        onDirtyChange={setMetaTranslationDirty}
+        disabledReason={UNSAVED_PT_REASON}
+        fields={[
+          { field: "title", ptValue: meta.title },
+          { field: "intro", ptValue: meta.intro },
+          { field: "bodyMarkdown", label: "Corpo (markdown)", ptValue: meta.bodyMarkdown },
+          { field: "seoTitle", ptValue: meta.seoTitle },
+          { field: "seoDescription", ptValue: meta.seoDescription },
+        ]}
+      />
+
       <form
         onSubmit={saveMilestone}
         className="space-y-3 border border-line bg-panel p-5 text-cream"
@@ -338,6 +375,21 @@ export default function AdminHistoriaPage() {
           {milestoneButton.label}
         </Button>
       </form>
+
+      {editingId && (
+        <EntityTranslationsPanel
+          title="Traduções do marco"
+          entityType="history_milestone"
+          entityId={editingId}
+          disabled={milestoneDirty.dirty}
+          onDirtyChange={setMilestoneTranslationDirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "title", ptValue: form.title },
+            { field: "body", label: "Texto", ptValue: form.body },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {milestones.map((item, index) => (

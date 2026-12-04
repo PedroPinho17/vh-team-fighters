@@ -10,11 +10,12 @@ describe("HomeService", () => {
     create: vi.fn((x) => x),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: HomeService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new HomeService(homes as never, redis as never);
+    service = new HomeService(homes as never, redis as never, translations as never);
   });
 
   it("getPublic cache miss stores result", async () => {
@@ -36,6 +37,7 @@ describe("HomeService", () => {
     homes.save.mockResolvedValue({ id: "h1", logoKey: "branding/a.png" });
     await service.update({ heroTitle: "New" } as never);
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("site_home", "h1");
   });
 
   it("update with logo/favicon/hero keys invalidates public:home", async () => {

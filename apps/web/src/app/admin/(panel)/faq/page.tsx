@@ -1,6 +1,10 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -34,7 +38,9 @@ export default function AdminFaqPage() {
   const [form, setForm] = useState(empty);
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -62,7 +68,7 @@ export default function AdminFaqPage() {
   }
 
   function startEdit(item: FaqItem) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       question: item.question,
       answer: item.answer,
@@ -205,6 +211,20 @@ export default function AdminFaqPage() {
           )}
         </div>
       </form>
+      {editingId && (
+        <EntityTranslationsPanel
+          entityType="faq_item"
+          entityId={editingId}
+          disabled={dirty}
+          onDirtyChange={setTranslationDirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "question", ptValue: form.question },
+            { field: "answer", ptValue: form.answer },
+            { field: "category", ptValue: form.category },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {items.map((item) => (

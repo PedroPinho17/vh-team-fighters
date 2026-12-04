@@ -11,6 +11,10 @@ import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -37,7 +41,9 @@ export default function AdminModalidadesPage() {
   const [form, setForm] = useState(empty);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -60,7 +66,7 @@ export default function AdminModalidadesPage() {
   }
 
   function startEdit(item: Modality) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       name: item.name,
       slug: item.slug,
@@ -221,6 +227,20 @@ export default function AdminModalidadesPage() {
           )}
         </div>
       </form>
+      {editingId && (
+        <EntityTranslationsPanel
+          entityType="modality"
+          entityId={editingId}
+          disabled={dirty}
+          onDirtyChange={setTranslationDirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "name", ptValue: form.name },
+            { field: "shortDescription", ptValue: form.shortDescription },
+            { field: "description", ptValue: form.description },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {items.map((item) => (

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { MigrationInterface, QueryRunner } from "typeorm";
 import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
+import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
+import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-ContentTranslationUpdatedByFk";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -150,5 +152,80 @@ describe("HomeSections1765500000000", () => {
     }
     expect(joined).not.toContain("UPDATE");
     expect(joined).not.toContain("DROP TABLE");
+  });
+});
+
+describe("ContentTranslations1765600000000", () => {
+  const migration = new ContentTranslations1765600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("ContentTranslations1765600000000");
+  });
+
+  it("up creates the table with every column, the unique key and the checks", async () => {
+    const sql = await run(migration, "up");
+    const create = sql.find((s) => s.startsWith('CREATE TABLE "ContentTranslation"'));
+    expect(create).toBeDefined();
+    for (const column of [
+      '"id" TEXT NOT NULL',
+      '"entityType" VARCHAR(40) NOT NULL',
+      '"entityId" VARCHAR(128) NOT NULL',
+      '"field" VARCHAR(60) NOT NULL',
+      '"locale" VARCHAR(5) NOT NULL',
+      '"value" TEXT NOT NULL',
+      `"source" VARCHAR(10) NOT NULL DEFAULT 'deepl'`,
+      '"sourceHash" VARCHAR(64) NOT NULL',
+      '"updatedAt" TIMESTAMPTZ NOT NULL',
+      '"updatedBy" VARCHAR(64) NULL',
+      'CONSTRAINT "ContentTranslation_pkey" PRIMARY KEY ("id")',
+      'UNIQUE ("entityType", "entityId", "field", "locale")',
+      `CHECK ("source" IN ('deepl', 'manual'))`,
+      `CHECK ("locale" IN ('en', 'es', 'fr'))`,
+    ]) {
+      expect(create).toContain(column);
+    }
+  });
+
+  it("up creates the table before the (entityType, entityId) index", async () => {
+    const sql = await run(migration, "up");
+    expect(find(sql, 'CREATE TABLE "ContentTranslation"')).toBeGreaterThanOrEqual(0);
+    expect(find(sql, 'CREATE TABLE "ContentTranslation"')).toBeLessThan(
+      find(sql, 'CREATE INDEX "ContentTranslation_entityType_entityId_idx"'),
+    );
+    expect(sql.join("\n")).toContain('ON "ContentTranslation" ("entityType", "entityId")');
+  });
+
+  it("down drops the index then the table, idempotently, and nothing else", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('DROP INDEX IF EXISTS "ContentTranslation_entityType_entityId_idx"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "ContentTranslation"');
+    expect(find(sql, "DROP INDEX")).toBeLessThan(find(sql, "DROP TABLE"));
+    expect(joined).not.toMatch(/DROP TABLE IF EXISTS "(?!ContentTranslation")/);
+  });
+});
+
+describe("ContentTranslationUpdatedByFk1765700000000", () => {
+  const migration = new ContentTranslationUpdatedByFk1765700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("ContentTranslationUpdatedByFk1765700000000");
+  });
+
+  it("up clears dangling authors, then adds the FK to user(id) with ON DELETE SET NULL", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(find(sql, "SET \"updatedBy\" = NULL")).toBeGreaterThanOrEqual(0);
+    expect(find(sql, "SET \"updatedBy\" = NULL")).toBeLessThan(find(sql, "ADD CONSTRAINT"));
+    expect(joined).toContain('ADD CONSTRAINT "ContentTranslation_updatedBy_fkey"');
+    expect(joined).toContain('FOREIGN KEY ("updatedBy") REFERENCES "user"("id")');
+    expect(joined).toContain("ON DELETE SET NULL");
+  });
+
+  it("down drops only that constraint, idempotently", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      'ALTER TABLE "ContentTranslation" DROP CONSTRAINT IF EXISTS "ContentTranslation_updatedBy_fkey"',
+    ]);
   });
 });
