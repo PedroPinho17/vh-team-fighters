@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -14,8 +15,13 @@ import {
 import type { Response } from "express";
 import { UserRole } from "@vh/database";
 import { EnrollmentsService } from "./enrollments.service";
-import { CreateEnrollmentDto, UpdateEnrollmentStatusDto } from "./enrollments.dto";
-import { AdminGuard } from "../auth/auth.guard";
+import {
+  AdminCreateEnrollmentDto,
+  AdminUpdateEnrollmentDto,
+  CreateEnrollmentDto,
+  UpdateEnrollmentStatusDto,
+} from "./enrollments.dto";
+import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { RequireModule } from "../modules/module.decorator";
@@ -41,6 +47,42 @@ export class EnrollmentsController {
   @RequireModule("enrollments")
   listAdmin() {
     return this.enrollmentsService.listAdmin();
+  }
+
+  @Post("api/admin/enrollments")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @RequireModule("enrollments")
+  createAdmin(@Body() dto: AdminCreateEnrollmentDto, @CurrentUser() user: SessionUser) {
+    return this.enrollmentsService.createAdmin(dto, { id: user.id, role: user.role });
+  }
+
+  @Get("api/admin/enrollments/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @RequireModule("enrollments")
+  getAdmin(@Param("id") id: string) {
+    return this.enrollmentsService.getById(id);
+  }
+
+  @Patch("api/admin/enrollments/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @RequireModule("enrollments")
+  updateAdmin(
+    @Param("id") id: string,
+    @Body() dto: AdminUpdateEnrollmentDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.enrollmentsService.updateAdmin(id, dto, { id: user.id, role: user.role });
+  }
+
+  @Delete("api/admin/enrollments/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @RequireModule("enrollments")
+  removeAdmin(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    return this.enrollmentsService.removeAdmin(id, { id: user.id, role: user.role });
   }
 
   @Patch("api/admin/enrollments/:id/status")

@@ -10,6 +10,10 @@ describe("EnrollmentsController", () => {
     retryEmail: vi.fn(),
     exportGdpr: vi.fn(),
     eraseGdpr: vi.fn(),
+    getById: vi.fn(),
+    createAdmin: vi.fn(),
+    updateAdmin: vi.fn(),
+    removeAdmin: vi.fn(),
   };
   let controller: EnrollmentsController;
 
@@ -46,6 +50,19 @@ describe("EnrollmentsController", () => {
       status: "HANDLED",
     });
     expect(enrollmentsService.retryEmail).toHaveBeenCalledWith("e1");
+  });
+
+  it("delegates admin get/create/update/delete with the acting user", async () => {
+    const user = { id: "u1", role: "ADMIN" } as never;
+    await controller.getAdmin("e1");
+    await controller.createAdmin({ name: "Ana" } as never, user);
+    await controller.updateAdmin("e1", { name: "Bia" } as never, user);
+    await controller.removeAdmin("e1", user);
+    const actor = { id: "u1", role: "ADMIN" };
+    expect(enrollmentsService.getById).toHaveBeenCalledWith("e1");
+    expect(enrollmentsService.createAdmin).toHaveBeenCalledWith({ name: "Ana" }, actor);
+    expect(enrollmentsService.updateAdmin).toHaveBeenCalledWith("e1", { name: "Bia" }, actor);
+    expect(enrollmentsService.removeAdmin).toHaveBeenCalledWith("e1", actor);
   });
 
   it("gdpr export sets Content-Disposition header", async () => {

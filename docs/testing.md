@@ -36,6 +36,7 @@ Helper de query builder: `apps/api/src/testing/query-builder.mock.ts` (`mockQb`)
 | Serviço | Ficheiro de teste | Notas |
 | --- | --- | --- |
 | `MembersService` | `members.service.spec.ts` | CRUD, conversão de inscrição, export |
+| `EnrollmentsService` | `enrollments.service.spec.ts`, `enrollments.dto.spec.ts` | Criação pública (honeypot/rate limit); admin: `getById`, criar, editar contacto, eliminar (409 se já convertida), auditoria |
 | `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export |
 | `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`) |
 

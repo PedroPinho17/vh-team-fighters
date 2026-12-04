@@ -62,7 +62,7 @@ Cada RF mapeia capacidades observadas na API e/ou na web. Módulos opcionais dep
 
 | ID | Requisito | Evidência |
 | --- | --- | --- |
-| **RF-20** | O Admin lista e actualiza o estado das inscrições, reenvia email e exporta/apaga dados (RGPD). | `/api/admin/enrollments*` |
+| **RF-20** | O Admin lista, consulta, cria, edita (campos de contacto; `message` serve de notas) e elimina inscrições, actualiza o estado, reenvia email e exporta/apaga dados (RGPD). A eliminação definitiva é recusada (409) se a inscrição já foi convertida em atleta/sócio — nesse caso usa-se a eliminação RGPD. Criar/editar/eliminar são auditados (`ENROLLMENT_CREATED/UPDATED/DELETED`). | `/api/admin/enrollments*` |
 | **RF-21** | O Admin converte uma inscrição num **atleta** (`Member` com `isAthlete: true`), opcionalmente também sócio (`isMember`), actuando em nome do Sócio/Atleta. | `POST .../enrollments/:id/convert-to-athlete` |
 | **RF-22** | O Admin gere fichas de atletas e sócios (CRUD, filtros por estado de pagamento no período, histórico, exportação). | `/api/admin/members*` |
 | **RF-23** | O Admin gere planos `TRAINING` e `MEMBERSHIP` (ciclo, valor, vencimento). | `/api/admin/plans` |

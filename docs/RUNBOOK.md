@@ -251,6 +251,7 @@ Usar a ferramenta do fornecedor (AWS CLI, rclone, consola R2) para sync periódi
 - Página pública: `/privacidade`
 - Consentimento obrigatório no formulário
 - Admin: export JSON e apagar/anonimizar em Inscrições
+- Admin pode criar (consentimento confirmado manualmente), editar contacto e eliminar inscrições; eliminar é bloqueado (409) se já houver atleta/sócio criado a partir dela — usar a eliminação RGPD
 - Conservação típica: até 24 meses (ver política)
 
 ## Traduções e i18n

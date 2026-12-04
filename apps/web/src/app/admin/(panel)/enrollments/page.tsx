@@ -26,6 +26,8 @@ type Enrollment = {
   convertedMemberId?: string | null;
 };
 
+const EMPTY_CREATE = { name: "", email: "", phone: "", message: "", privacyConsent: false };
+
 const statusLabel: Record<string, string> = {
   NEW: "Nova",
   SENT: "Email enviado",
@@ -51,6 +53,14 @@ export default function AdminEnrollmentsPage() {
   const [convertIsMember, setConvertIsMember] = useState(false);
   const [convertMemberNumber, setConvertMemberNumber] = useState("");
   const [convertMembershipPlanId, setConvertMembershipPlanId] = useState("");
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editForm, setEditForm] = useState({ name: "", email: "", phone: "", message: "" });
 
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canConvert = isAdminOrAbove(role) && modules.payments;
@@ -153,6 +163,108 @@ export default function AdminEnrollmentsPage() {
     }
   }
 
+  function openCreate() {
+    setCreateForm(EMPTY_CREATE);
+    setCreateError("");
+    setCreateOpen(true);
+  }
+
+  async function submitCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!createForm.privacyConsent) {
+      setCreateError("É necessário confirmar o consentimento de privacidade.");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    setCreateError("");
+    try {
+      const created = await adminFetch<Enrollment>("/api/admin/enrollments", {
+        method: "POST",
+        body: JSON.stringify({
+          name: createForm.name.trim(),
+          email: createForm.email.trim(),
+          phone: createForm.phone.trim() || undefined,
+          message: createForm.message.trim() || undefined,
+          privacyConsent: true,
+        }),
+      });
+      setCreateOpen(false);
+      await load().catch(console.error);
+      setSelected(created);
+      setMsg("Inscrição criada.");
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Erro ao criar inscrição.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit() {
+    if (!selected) return;
+    setEditForm({
+      name: selected.name,
+      email: selected.email,
+      phone: selected.phone ?? "",
+      message: selected.message ?? "",
+    });
+    setEditError("");
+    setEditOpen(true);
+  }
+
+  async function submitEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setMsg("");
+    setEditError("");
+    try {
+      const updated = await adminFetch<Enrollment>(`/api/admin/enrollments/${selected.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          email: editForm.email.trim(),
+          phone: editForm.phone.trim(),
+          message: editForm.message.trim(),
+        }),
+      });
+      setEditOpen(false);
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)));
+      setSelected((s) => (s?.id === updated.id ? { ...s, ...updated } : s));
+      setMsg("Inscrição atualizada.");
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Erro ao guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteEnrollment(target: Enrollment) {
+    if (
+      !confirm(
+        `Eliminar definitivamente a inscrição de ${target.name}? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      await adminFetch(`/api/admin/enrollments/${target.id}`, { method: "DELETE" });
+      setSelected((s) => (s?.id === target.id ? null : s));
+      await load().catch(console.error);
+      setMsg("Inscrição eliminada.");
+    } catch (err) {
+      // 409 (already converted): show the API message verbatim.
+      setMsg(err instanceof Error ? err.message : "Erro ao eliminar.");
+      if (err instanceof ApiError && err.status === 409) {
+        await load().catch(console.error);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openConvert() {
     if (!selected) return;
     setConvertOpen(true);
@@ -220,11 +332,16 @@ export default function AdminEnrollmentsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-5xl">Inscrições</h1>
-        <p className="mt-2 text-sm text-muted">
-          Pedidos recebidos pelo formulário público. Marca como tratada quando contactares a pessoa.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-5xl">Inscrições</h1>
+          <p className="mt-2 text-sm text-muted">
+            Pedidos recebidos pelo formulário público. Marca como tratada quando contactares a pessoa.
+          </p>
+        </div>
+        <Button disabled={busy} onClick={openCreate}>
+          Nova inscrição
+        </Button>
       </div>
 
       {msg && (
@@ -313,6 +430,9 @@ export default function AdminEnrollmentsPage() {
                 </p>
               )}
               <div className="flex flex-col gap-2 pt-2">
+                <Button variant="outline" disabled={busy} onClick={openEdit}>
+                  Editar contacto
+                </Button>
                 {canConvert && !selectedConverted && !selectedErased && (
                   <Button disabled={busy} onClick={openConvert}>
                     Converter em atleta
@@ -346,6 +466,13 @@ export default function AdminEnrollmentsPage() {
                 <Button variant="secondary" disabled={busy} onClick={() => eraseGdpr(selected.id)}>
                   Apagar dados RGPD
                 </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => deleteEnrollment(selected)}
+                >
+                  Eliminar inscrição
+                </Button>
               </div>
             </div>
           ) : (
@@ -353,6 +480,147 @@ export default function AdminEnrollmentsPage() {
           )}
         </aside>
       </div>
+
+      {createOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+            <form onSubmit={submitCreate} className="space-y-3 text-cream">
+              <h2 className="font-display text-2xl">Nova inscrição</h2>
+              <Label htmlFor="enr-create-name">Nome</Label>
+              <Input
+                id="enr-create-name"
+                value={createForm.name}
+                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                required
+                minLength={2}
+                maxLength={120}
+              />
+              <Label htmlFor="enr-create-email">Email</Label>
+              <Input
+                id="enr-create-email"
+                type="email"
+                value={createForm.email}
+                onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                required
+                maxLength={254}
+              />
+              <Label htmlFor="enr-create-phone">Telefone (opcional)</Label>
+              <Input
+                id="enr-create-phone"
+                value={createForm.phone}
+                onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
+                maxLength={40}
+              />
+              <Label htmlFor="enr-create-message">Mensagem / notas (opcional)</Label>
+              <Textarea
+                id="enr-create-message"
+                value={createForm.message}
+                onChange={(e) => setCreateForm({ ...createForm, message: e.target.value })}
+                rows={4}
+                maxLength={2000}
+              />
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={createForm.privacyConsent}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, privacyConsent: e.target.checked })
+                  }
+                  required
+                />
+                <span>
+                  Confirmo que a pessoa deu consentimento para o tratamento dos seus dados
+                  (política de privacidade).
+                </span>
+              </label>
+              {createError && (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
+                >
+                  {createError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>
+                  {busy ? "A criar..." : "Criar inscrição"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                  Fechar
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editOpen && selected && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+            <form onSubmit={submitEdit} className="space-y-3 text-cream">
+              <h2 className="font-display text-2xl">Editar contacto</h2>
+              <Label htmlFor="enr-edit-name">Nome</Label>
+              <Input
+                id="enr-edit-name"
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                required
+                minLength={2}
+                maxLength={120}
+              />
+              <Label htmlFor="enr-edit-email">Email</Label>
+              <Input
+                id="enr-edit-email"
+                type="email"
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                required
+                maxLength={254}
+              />
+              <Label htmlFor="enr-edit-phone">Telefone</Label>
+              <Input
+                id="enr-edit-phone"
+                value={editForm.phone}
+                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                maxLength={40}
+              />
+              <Label htmlFor="enr-edit-message">Mensagem / notas</Label>
+              <Textarea
+                id="enr-edit-message"
+                value={editForm.message}
+                onChange={(e) => setEditForm({ ...editForm, message: e.target.value })}
+                rows={4}
+                maxLength={2000}
+              />
+              {editError && (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
+                >
+                  {editError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>
+                  {busy ? "A guardar..." : "Guardar"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                  Fechar
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {convertOpen && selected && (
         <div role="dialog"

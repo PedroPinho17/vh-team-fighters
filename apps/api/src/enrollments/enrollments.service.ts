@@ -3,7 +3,9 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   NotFoundException,
+  ConflictException,
   OnModuleInit,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
@@ -12,12 +14,24 @@ import { Queue } from "bullmq";
 import { Repository } from "typeorm";
 import { Enrollment, EnrollmentStatus, Member } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
-import { CreateEnrollmentDto, UpdateEnrollmentStatusDto } from "./enrollments.dto";
+import {
+  AdminCreateEnrollmentDto,
+  AdminUpdateEnrollmentDto,
+  CreateEnrollmentDto,
+  UpdateEnrollmentStatusDto,
+} from "./enrollments.dto";
+import { AuditService, type AuditInput } from "../billing/audit.service";
 import { ENROLLMENT_QUEUE } from "./enrollment.processor";
 import { RedisRateLimiter } from "../common/rate-limit";
 
+export type EnrollmentActor = { id?: string | null; role?: string | null };
+
+export const ENROLLMENT_HAS_MEMBER_MESSAGE =
+  "Esta inscrição já foi convertida em atleta/sócio. Usa a eliminação RGPD em vez de apagar.";
+
 @Injectable()
 export class EnrollmentsService implements OnModuleInit {
+  private readonly logger = new Logger(EnrollmentsService.name);
   private limiter!: RedisRateLimiter;
 
   constructor(
@@ -25,6 +39,9 @@ export class EnrollmentsService implements OnModuleInit {
     private readonly enrollments: Repository<Enrollment>,
     private readonly redis: RedisService,
     @InjectQueue(ENROLLMENT_QUEUE) private readonly queue: Queue,
+    private readonly audit: AuditService,
+    @InjectRepository(Member)
+    private readonly members: Repository<Member>,
   ) {}
 
   onModuleInit() {
@@ -78,6 +95,95 @@ export class EnrollmentsService implements OnModuleInit {
     return entities.map((e) =>
       Object.assign(e, { convertedMemberId: converted.get(e.id) ?? null }),
     );
+  }
+
+  /** One non-erased enrollment with `convertedMemberId` (same shape as a list row). */
+  async getById(id: string): Promise<Enrollment & { convertedMemberId: string | null }> {
+    const { entities, raw } = await this.enrollments
+      .createQueryBuilder("e")
+      .leftJoin(Member, "mem", "mem.enrollmentId = e.id")
+      .addSelect("mem.id", "convertedMemberId")
+      .where("e.id = :id", { id })
+      .andWhere("e.erasedAt IS NULL")
+      .getRawAndEntities<{ e_id: string; convertedMemberId: string | null }>();
+    const entity = entities[0];
+    if (!entity) throw new NotFoundException("Inscrição não encontrada");
+    return Object.assign(entity, { convertedMemberId: raw[0]?.convertedMemberId ?? null });
+  }
+
+  /** Admin-entered enrollment: no honeypot, rate limit or captcha; consent is confirmed by the admin. */
+  async createAdmin(dto: AdminCreateEnrollmentDto, actor: EnrollmentActor = {}) {
+    const enrollment = await this.enrollments.save(
+      this.enrollments.create({
+        name: dto.name,
+        email: dto.email,
+        phone: dto.phone,
+        message: dto.message,
+        privacyConsent: true,
+        consentAt: new Date(),
+        status: EnrollmentStatus.NEW,
+      }),
+    );
+    await this.enqueueEmail(enrollment.id);
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "ENROLLMENT_CREATED",
+      entityType: "Enrollment",
+      entityId: enrollment.id,
+    });
+    return this.getById(enrollment.id);
+  }
+
+  /** Contact fields only (`message` acts as notes). Never touches status. */
+  async updateAdmin(id: string, dto: AdminUpdateEnrollmentDto, actor: EnrollmentActor = {}) {
+    const existing = await this.requireActive(id);
+    const changed: string[] = [];
+    if (dto.name !== undefined) {
+      existing.name = dto.name.trim();
+      changed.push("name");
+    }
+    if (dto.email !== undefined) {
+      existing.email = dto.email.trim();
+      changed.push("email");
+    }
+    if (dto.phone !== undefined) {
+      existing.phone = dto.phone?.trim() || null;
+      changed.push("phone");
+    }
+    if (dto.message !== undefined) {
+      existing.message = dto.message?.trim() || null;
+      changed.push("message");
+    }
+    if (changed.length) {
+      await this.enrollments.save(existing);
+      await this.safeAudit({
+        actorUserId: actor.id ?? null,
+        actorRole: actor.role ?? null,
+        action: "ENROLLMENT_UPDATED",
+        entityType: "Enrollment",
+        entityId: id,
+        metadata: { fields: changed },
+      });
+    }
+    return this.getById(id);
+  }
+
+  /** Hard delete, refused (409) when a Member was created from it: use GDPR erase instead. */
+  async removeAdmin(id: string, actor: EnrollmentActor = {}) {
+    const existing = await this.requireActive(id);
+    if (await this.members.existsBy({ enrollmentId: id })) {
+      throw new ConflictException(ENROLLMENT_HAS_MEMBER_MESSAGE);
+    }
+    await this.enrollments.delete({ id: existing.id });
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "ENROLLMENT_DELETED",
+      entityType: "Enrollment",
+      entityId: id,
+    });
+    return { ok: true };
   }
 
   async updateStatus(id: string, dto: UpdateEnrollmentStatusDto) {
@@ -137,6 +243,17 @@ export class EnrollmentsService implements OnModuleInit {
       throw new NotFoundException("Inscrição não encontrada");
     }
     return existing;
+  }
+
+  /** Audit is informative here: a failed write must not fail the saved change. */
+  private async safeAudit(input: AuditInput) {
+    try {
+      await this.audit.record(input);
+    } catch (error) {
+      this.logger.warn(
+        `Falha ao registar auditoria ${input.action}: ${error instanceof Error ? error.name : "erro"}`,
+      );
+    }
   }
 
   private async enqueueEmail(enrollmentId: string) {
