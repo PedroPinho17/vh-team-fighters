@@ -7,6 +7,9 @@ import type { MigrationInterface, QueryRunner } from "typeorm";
  * is declarative and works for every SQL client. Requires UNIQUE (id, memberId)
  * on Charge (redundant with PK on id, but required as the FK target).
  *
+ * Side effect: updating Charge.memberId on a charge that already has payments
+ * will fail at the database (no application code does this today).
+ *
  * Before adding the constraint, abort with a clear list of bad payment ids if any
  * row already violates the rule (production may not have been audited).
  */

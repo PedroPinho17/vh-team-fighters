@@ -4,7 +4,8 @@ import type { MigrationInterface, QueryRunner } from "typeorm";
  * Make TrainingSlot.modalityId the durable link to Modality.
  *
  * - Backfill null FKs when legacy text matches a catalogue name (case/trim insensitive).
- * - Align legacy text to Modality.name when the FK is already set but the text drifted.
+ * - Align legacy text to Modality.name when the FK is already set but the text drifted
+ *   (logs each overwrite; this text change cannot be undone by `down`).
  * - Unmatched free-text slots (e.g. "Sparring / Técnica") stay without FK and are
  *   reported only — unlike PaymentChargeMemberFk, this migration does not abort.
  *
@@ -27,7 +28,27 @@ export class TrainingSlotModalityCanonical1765900000000 implements MigrationInte
         AND ts."modalityId" IS NULL
     `);
 
-    // When FK is set, catalogue name wins over a stale text column.
+    // Catalogue name wins over a stale text column when the FK is set.
+    // Overwrite cannot be undone — log rows before UPDATE.
+    const drifted = (await queryRunner.query(`
+      SELECT ts.id, ts."modality" AS "oldText", m."name" AS "newName"
+      FROM "TrainingSlot" ts
+      JOIN "Modality" m ON m."id" = ts."modalityId"
+      WHERE ts."modality" IS DISTINCT FROM m."name"
+      ORDER BY ts.id
+    `)) as Array<{ id: string; oldText: string; newName: string }>;
+
+    if (drifted.length > 0) {
+      const detail = drifted
+        .slice(0, 50)
+        .map((r) => `${r.id} (${r.oldText} → ${r.newName})`)
+        .join("; ");
+      const more = drifted.length > 50 ? ` …and ${drifted.length - 50} more` : "";
+      console.warn(
+        `TrainingSlotModalityCanonical: ${drifted.length} slot(s) with text overwritten by catalogue name (cannot be undone): ${detail}${more}`,
+      );
+    }
+
     await queryRunner.query(`
       UPDATE "TrainingSlot" AS ts
       SET "modality" = m."name"
@@ -56,6 +77,6 @@ export class TrainingSlotModalityCanonical1765900000000 implements MigrationInte
   }
 
   public async down(_queryRunner: QueryRunner): Promise<void> {
-    // Data-only migration: cannot safely un-backfill without guessing prior text/FK state.
+    // Data-only migration: cannot safely un-backfill or restore overwritten text.
   }
 }

@@ -106,6 +106,8 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 3. Não alterar código de produção só para “facilitar” o teste; se um teste revelar um *bug*, reportar e parar.
 4. Nomear casos pelo comportamento (`rejects invalid method filter`), não pelo número da linha.
 
+**Nota (schema):** `payment.entity.ts` declara só a FK de coluna única (`chargeId`); um futuro `migration:generate` tentaria repor `Payment_chargeId_fkey` — rever qualquer migração gerada à mão.
+
 ---
 
 ## 8. Referências

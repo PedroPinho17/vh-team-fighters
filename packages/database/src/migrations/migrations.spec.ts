@@ -289,22 +289,29 @@ describe("TrainingSlotModalityCanonical1765900000000", () => {
     expect(migration.name).toBe("TrainingSlotModalityCanonical1765900000000");
   });
 
-  it("up backfills null FKs, aligns drifted text, then reports orphans", async () => {
+  it("up backfills null FKs, selects drifted text before overwrite, then reports orphans", async () => {
     const sql = await run(migration, "up");
     const joined = sql.join("\n");
     expect(find(sql, 'UPDATE "TrainingSlot" AS ts')).toBeGreaterThanOrEqual(0);
     expect(find(sql, 'AND ts."modalityId" IS NULL')).toBeGreaterThanOrEqual(0);
+    expect(joined).toContain('ts."modality" AS "oldText"');
+    expect(joined).toContain('m."name" AS "newName"');
     expect(joined).toContain('SET "modality" = m."name"');
-    expect(joined).toContain('ts."modality" IS DISTINCT FROM m."name"');
+    expect(find(sql, 'ts."modality" AS "oldText"')).toBeLessThan(
+      find(sql, 'SET "modality" = m."name"'),
+    );
     expect(find(sql, 'WHERE ts."modalityId" IS NULL')).toBeGreaterThan(
       find(sql, 'SET "modality" = m."name"'),
     );
   });
 
-  it("up warns about unmatched slots but does not throw", async () => {
+  it("up warns about text overwrites and unmatched slots but does not throw", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const queryRunner = {
       query: async (sql: string) => {
+        if (sql.includes('"oldText"') && sql.includes("SELECT")) {
+          return [{ id: "slot-drift", oldText: "Stale", newName: "Kickboxing" }];
+        }
         if (sql.includes('WHERE ts."modalityId" IS NULL') && sql.includes("SELECT")) {
           return [{ id: "slot-orphan", modality: "Sparring / Técnica" }];
         }
@@ -312,6 +319,9 @@ describe("TrainingSlotModalityCanonical1765900000000", () => {
       },
     } as unknown as QueryRunner;
     await expect(migration.up(queryRunner)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("slot-drift"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Stale → Kickboxing"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("cannot be undone"));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("slot-orphan"));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Sparring / Técnica"));
     warn.mockRestore();

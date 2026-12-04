@@ -43,7 +43,6 @@ export class RecordPaymentDto {
    * persists Charge.memberId and never trusts a divergent client value.
    */
   @IsOptional()
-  @ValidateIf((_, v) => v != null)
   @IsString()
   @MaxLength(64)
   memberId?: string | null;

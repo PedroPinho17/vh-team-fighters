@@ -21,7 +21,7 @@ erDiagram
   Member ||--o{ Charge : "memberId RESTRICT"
   Plan ||--o{ Charge : "planId RESTRICT"
   Charge ||--o{ Payment : "chargeId+memberId CASCADE"
-  Member ||--o{ Payment : "memberId (também na FK composta)"
+  Member ||--o{ Payment : "memberId RESTRICT (+ FK composta)"
   Charge ||--o{ ReminderLog : "chargeId CASCADE"
   Payment ||--o| ReminderLog : "paymentId SET NULL"
 
@@ -183,7 +183,7 @@ erDiagram
 ```
 
 `verification` não tem FK para `user` (padrão Better Auth: identificação por *identifier*).  
-`Payment.recordedByUserId` e `ContentTranslation.updatedBy` / `ModuleFlag.updatedBy` referenciam utilizadores **sem** relação TypeORM declarada (coluna texto).
+`Payment.recordedByUserId` e `ModuleFlag.updatedBy` referenciam utilizadores **sem** relação TypeORM / FK na BD (coluna texto). `ContentTranslation.updatedBy` já tem FK real para `user` (`ContentTranslationUpdatedByFk`).
 
 ---
 
@@ -317,24 +317,27 @@ Relatório original do desenho *as-is*, com o estado **depois** das correções 
 ### P2 — `Payment.memberId` vs `Charge.memberId` — **resolvido (FK composta)**
 
 - **Problema (histórico):** a aplicação gravava ambos a partir da cobrança, mas a BD não impedia divergência.
-- **Correcção:** API deriva/`memberId` da charge (rejeita mismatch no DTO); migração `PaymentChargeMemberFk` com pre-check (abort se houver ids maus) + `UNIQUE (id, memberId)` em `Charge` + FK `Payment(chargeId, memberId) → Charge(id, memberId)`. Trade-off: mantém denormalização para índices e garante igualdade na BD (declarativo vs trigger).
+- **Correcção:** API deriva `memberId` da charge (rejeita mismatch no DTO); migração `PaymentChargeMemberFk` com pre-check (abort se houver ids maus) + `UNIQUE (id, memberId)` em `Charge` + FK `Payment(chargeId, memberId) → Charge(id, memberId)`. Trade-off: mantém denormalização para índices e garante igualdade na BD (declarativo vs trigger).
+- **Efeito colateral:** alterar `Charge.memberId` numa cobrança que já tem pagamentos passa a falhar na BD (nenhum código faz isto hoje).
 
-### P3 — `Charge.kind` vs `Plan.kind` — **mitigado (fail-fast na leitura)**
+### P3 — `Charge.kind` vs `Plan.kind` — **aberto (aceite)**
 
-- **Problema:** snapshot `Charge.kind` pode dessincronizar se o plano mudar (improvável) ou se filtros/consultas misturarem kinds.
-- **Correcção parcial:** `PaymentsService` valida `kind` **antes** de construir a query (fail-fast). A cópia na geração de cobranças mantém-se intencional (histórico). Não se força `charge.kind = plan.kind` na BD.
+- **Problema:** snapshot `Charge.kind` pode dessincronizar se o plano mudar (improvável) ou se apontarem mal o `planId`.
+- **Sugestão / estado:** a cópia na geração de cobranças mantém-se intencional (histórico). Não se força `charge.kind = plan.kind` na BD.
+- **Nota (aparte):** `PaymentsService.list` valida o filtro `kind` **antes** de construir a query — é *input validation* fail-fast do parâmetro do cliente, **não** uma correcção de drift `Charge.kind` ↔ `Plan.kind`.
 
 ### P4 — Arrays e JSON vs 1FN (CMS) — **aberto (aceite)**
 
 - **Problema:** `Person.titles`, `openingHours`, `navigationLinks`, `sectionOrder` não são relações 1FN clássicas.
 - **Sugestão:** manter enquanto o CMS for singleton/documento; extrair tabelas só se precisarem de queries relacionais (ex. “todos os títulos do clube”).
 
-### P5 — FKs lógicas sem TypeORM (`recordedByUserId`, `updatedBy`) — **aberto**
+### P5 — FKs lógicas sem TypeORM (`ModuleFlag.updatedBy`, `Payment.recordedByUserId`) — **aberto**
 
-- **Problema:** integridade referencial não enforced na BD para estas colunas.
+- **Problema:** estas colunas referenciam `user` sem FK na BD / sem relação TypeORM.
+- **Nota:** `ContentTranslation.updatedBy` já tem FK real (`ContentTranslationUpdatedByFk`) — fora deste ponto.
 - **Sugestão:** adicionar FK opcional `ON DELETE SET NULL` quando estabilizar o modelo de users — **a confirmar** com Better Auth (ids estáveis).
 
-P1 e P2 eram os riscos mais relevantes para um relatório de engenharia e estão fechados no código; P4–P5 ficam como trade-offs conscientes.
+P1 e P2 eram os riscos mais relevantes para um relatório de engenharia e estão fechados no código; P3–P5 ficam como trade-offs conscientes (P3 aceite).
 
 ---
 
