@@ -1,12 +1,18 @@
 import { defineConfig } from "vitest/config";
 
+/**
+ * Coverage floors = current repo baseline rounded down (2026-04 measurement),
+ * so CI fails if coverage drops. Pedagogical target for business services
+ * (members / charges / payments): ≥ 70% lines — see docs/testing.md.
+ */
 export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.spec.ts"],
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcov"],
+      reporter: ["text", "text-summary", "lcov", "html"],
+      reportsDirectory: "./coverage",
       include: ["src/**/*.ts"],
       exclude: [
         "src/**/*.spec.ts",
@@ -14,9 +20,11 @@ export default defineConfig({
         "src/**/*.module.ts",
       ],
       thresholds: {
-        lines: 70,
-        functions: 70,
-        statements: 70,
+        // Global floor (do not lower without an explicit decision).
+        lines: 91,
+        statements: 89,
+        functions: 89,
+        branches: 75,
       },
     },
   },

@@ -97,8 +97,8 @@ jobs:
         run: pnpm --filter web lint
       - name: Lint database
         run: pnpm --filter @vh/database lint
-      - name: Test API
-        run: pnpm --filter @vh/api test
+      - name: Test API (with coverage thresholds)
+        run: pnpm --filter @vh/api test:cov
       - name: Test Web
         run: pnpm --filter web test
       - name: Build API

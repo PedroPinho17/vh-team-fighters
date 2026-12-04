@@ -1,0 +1,119 @@
+# Estratégia de testes — VH Team Fighters
+
+Este projecto usa **Vitest** (não Jest) na API e na web. Os conceitos são os mesmos: *runners* de testes, *mocks*, e **cobertura** com limiar que faz falhar o CI se a cobertura descer.
+
+---
+
+## 1. Pirâmide de testes
+
+| Tipo | O quê | Onde | BD real? |
+| --- | --- | --- | --- |
+| **Unitário** | Serviços e funções com repositórios / Redis / filas **mocked** | `apps/api/src/**/*.spec.ts` (maioria) | Não |
+| **HTTP / integração leve** | Controllers Nest com `TestingModule` + stubs | `*.http.spec.ts`, guards | Não (serviços *stub*) |
+| **Smoke / e2e de stack** | Health, inscrição, media, billing contra compose | CI `compose-smoke`, `scripts/smoke-*.sh` | Sim (Postgres/Redis/S3) |
+
+**Regra deste trabalho de engenharia:** testes unitários de billing **não** abrem PostgreSQL — mockam `Repository`, `DataSource.transaction` e `ModulesService`.
+
+---
+
+## 2. O que se mocka e porquê
+
+| Dependência | Mock? | Porquê |
+| --- | --- | --- |
+| TypeORM `Repository` / `createQueryBuilder` | Sim | Isola a regra de negócio; rápido e determinístico |
+| `DataSource.transaction` | Sim | Testa o callback sem COMMIT real |
+| `ModulesService.isEnabled` | Sim | Liga/desliga flags sem Redis/BD |
+| `AuditService.record` | Sim | Verifica que a auditoria é chamada, sem I/O |
+| Filas BullMQ (`Queue.add`) | Sim | Evita Redis |
+| SMTP / DeepL / S3 | Sim (nos unitários) | Sem rede externa |
+
+Helper de query builder: `apps/api/src/testing/query-builder.mock.ts` (`mockQb`).
+
+---
+
+## 3. Serviços com mais lógica de negócio
+
+| Serviço | Ficheiro de teste | Notas |
+| --- | --- | --- |
+| `MembersService` | `members.service.spec.ts` | CRUD, conversão de inscrição, export |
+| `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export |
+| `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`) |
+
+**Meta pedagógica:** ≥ **70% de linhas** nestes serviços.  
+**Meta de CI (global):** limiares em `apps/api/vitest.config.ts` = cobertura actual do repo **arredondada para baixo** (anti-regressão). Se a cobertura global descer, `test:cov` falha.
+
+---
+
+## 4. Como correr
+
+Na raiz do monorepo:
+
+```bash
+# Testes sem relatório de cobertura (rápido)
+pnpm test
+
+# API com cobertura + limiares (o que o CI usa)
+pnpm test:cov
+# ou só a API:
+pnpm --filter @vh/api test:cov
+
+# Turborepo
+pnpm exec turbo run test:cov --filter=@vh/api
+```
+
+Web e database: `pnpm --filter web test`, `pnpm --filter @vh/database test` (Vitest; a web não aplica o mesmo limiar de linhas da API).
+
+---
+
+## 5. Ler o relatório de cobertura
+
+Após `pnpm --filter @vh/api test:cov`:
+
+1. **Consola** — tabela por ficheiro (`% Stmts`, `% Branch`, `% Funcs`, `% Lines`) e *Coverage summary*.
+2. **`apps/api/coverage/lcov.info`** — formato LCOV (ferramentas / IDEs).
+3. **`apps/api/coverage/index.html`** — abrir no browser para ver linhas vermelhas/verdes.
+
+### Linhas vs ramos (branches)
+
+| Métrica | Significado |
+| --- | --- |
+| **Lines / Statements** | Quantas linhas/instruções foram executadas pelo teste |
+| **Branches** | Quantos lados de um `if` / ternário / `&&` foram tomados |
+| **Functions** | Quantas funções foram chamadas |
+
+Podes ter **alta cobertura de linhas** e **ramos fracos** se só testares o caminho feliz. Os limiares actuais cobrem as quatro métricas.
+
+---
+
+## 6. CI
+
+Em `.github/workflows/ci.yml`, o job `test` corre:
+
+```text
+pnpm --filter @vh/api test:cov
+```
+
+Se a cobertura ficar **abaixo** dos `thresholds` do `vitest.config.ts`, o Vitest termina com código ≠ 0 e o CI falha.
+
+Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — complementar, não substituto dos unitários.
+
+---
+
+## 7. Boas práticas ao adicionar testes
+
+1. Preferir `new Service(deps as never)` com mocks explícitos (padrão já usado em charges/members).
+2. Não importar `.env` nem credenciais.
+3. Não alterar código de produção só para “facilitar” o teste; se um teste revelar um *bug*, reportar e parar.
+4. Nomear casos pelo comportamento (`rejects invalid method filter`), não pelo número da linha.
+
+---
+
+## 8. Referências
+
+| Artefacto | Caminho |
+| --- | --- |
+| Config Vitest + limiares | `apps/api/vitest.config.ts` |
+| Script | `apps/api/package.json` → `test` / `test:cov` |
+| Turbo | `turbo.json` → tarefa `test:cov` |
+| CI | `.github/workflows/ci.yml` |
+| Requisitos / fluxos testados | [`requirements.md`](./requirements.md), [`activity-diagrams.md`](./activity-diagrams.md) |
