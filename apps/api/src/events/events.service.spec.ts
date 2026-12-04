@@ -83,6 +83,18 @@ describe("EventsService", () => {
     expect(events.find).toHaveBeenCalledWith({ order: { date: "DESC" } });
   });
 
+  it("getAdmin returns the event even when unpublished", async () => {
+    const row = { id: "ev1", published: false };
+    events.findOneBy.mockResolvedValue(row);
+    await expect(service.getAdmin("ev1")).resolves.toBe(row);
+    expect(events.findOneBy).toHaveBeenCalledWith({ id: "ev1" });
+  });
+
+  it("getAdmin throws NotFoundException when missing", async () => {
+    events.findOneBy.mockResolvedValue(null);
+    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("remove deletes and invalidates", async () => {
     events.findOneBy.mockResolvedValue({ id: "ev1" });
     events.remove.mockResolvedValue({});

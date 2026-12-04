@@ -89,6 +89,17 @@ describe("ScheduleService", () => {
     });
   });
 
+  it("getAdmin returns the presented slot and throws NotFoundException when missing", async () => {
+    slots.findOne.mockResolvedValueOnce({
+      id: "s1",
+      modality: "Stale",
+      modalityRef: { id: "m1", name: "Boxe" },
+    });
+    await expect(service.getAdmin("s1")).resolves.toEqual({ id: "s1", modality: "Boxe" });
+    slots.findOne.mockResolvedValueOnce(null);
+    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("create invalidates cache", async () => {
     slots.save.mockResolvedValue({ id: "s1", modality: "Kickboxing" });
     await service.create({ day: "MONDAY" } as never);

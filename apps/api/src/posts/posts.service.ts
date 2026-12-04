@@ -40,6 +40,12 @@ export class PostsService {
     return this.posts.find({ order: { updatedAt: "DESC" } });
   }
 
+  async getAdmin(id: string) {
+    const post = await this.posts.findOneBy({ id });
+    if (!post) throw new NotFoundException();
+    return post;
+  }
+
   async create(dto: UpsertPostDto) {
     const post = await this.saveOrConflict(
       this.posts.create({ ...dto, publishedAt: this.publishedAtFor(dto) }),

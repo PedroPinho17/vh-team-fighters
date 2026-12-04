@@ -39,6 +39,12 @@ export class EventsService {
     return this.events.find({ order: { date: "DESC" } });
   }
 
+  async getAdmin(id: string) {
+    const event = await this.events.findOneBy({ id });
+    if (!event) throw new NotFoundException();
+    return event;
+  }
+
   async create(dto: UpsertEventDto) {
     const event = await this.events.save(
       this.events.create({ ...dto, date: new Date(dto.date) }),

@@ -37,6 +37,14 @@ export class AssociacaoController {
     return this.associacao.listAdmin();
   }
 
+  @Get("api/admin/associacao/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("association")
+  getAdmin(@Param("id") id: string) {
+    return this.associacao.getAdmin(id);
+  }
+
   @Post("api/admin/associacao")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

@@ -39,6 +39,13 @@ export class PlansController {
     });
   }
 
+  @Get("api/admin/plans/:id")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  getAdmin(@Param("id") id: string) {
+    return this.plans.getAdmin(id);
+  }
+
   @Post("api/admin/plans")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)

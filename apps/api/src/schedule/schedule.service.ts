@@ -72,6 +72,11 @@ export class ScheduleService {
     return this.present(slot);
   }
 
+  /** Admin read-by-id (same presentation as the admin list rows). */
+  getAdmin(id: string) {
+    return this.get(id);
+  }
+
   /**
    * When modalityId is set, catalogue name is the source of truth for display.
    * Free-text slots (no FK) keep the legacy column. Drop nested relation from JSON.

@@ -57,6 +57,12 @@ export class AssociacaoService {
     return this.posts.find({ order: { order: "ASC", createdAt: "DESC" } });
   }
 
+  async getAdmin(id: string) {
+    const post = await this.posts.findOneBy({ id });
+    if (!post) throw new NotFoundException("Publicação não encontrada");
+    return post;
+  }
+
   async create(dto: UpsertAssociationPostDto) {
     const saved = await this.posts.save(
       this.posts.create({

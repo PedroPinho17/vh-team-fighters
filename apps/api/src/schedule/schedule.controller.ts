@@ -31,6 +31,13 @@ export class ScheduleController {
     return this.scheduleService.listAdmin();
   }
 
+  @Get("api/admin/schedule/:id")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  getAdmin(@Param("id") id: string) {
+    return this.scheduleService.getAdmin(id);
+  }
+
   @Post("api/admin/schedule")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

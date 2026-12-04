@@ -53,7 +53,7 @@ Cada RF mapeia capacidades observadas na API e/ou na web. Módulos opcionais dep
 | ID | Requisito | Evidência |
 | --- | --- | --- |
 | **RF-15** | O Editor gere homepage, definições do site, páginas por chave, contactos, modalidades, horários e pessoas. | Controllers `/api/admin/home`, `site-settings`, `pages`, `contact`, `modalities`, `schedule`, `people` |
-| **RF-16** | O Editor gere eventos, notícias, galeria, FAQ, associação, história e patrocinadores conforme flags. | Módulos correspondentes |
+| **RF-16** | O Editor gere eventos, notícias, galeria, FAQ, associação, história e patrocinadores conforme flags. Cada entidade com listagem admin expõe também leitura por id (`GET /api/admin/<entidade>/:id`, 404 se ausente), com os mesmos guards da listagem. | Módulos correspondentes |
 | **RF-17** | O Editor obtém URLs pré-assinadas para upload de media (S3). | `POST /api/admin/media/presign` |
 | **RF-18** | O Editor gere traduções de conteúdo (manual e/ou DeepL) e pré-visualiza traduções. | `/api/admin/translations`, `/api/admin/translate` |
 | **RF-19** | O Editor consulta o assistente admin (IA), se `admin_assistant` estiver ligado; o âmbito de ferramentas financeiras/membros é mais restrito para EDITOR. | `POST /api/admin/assistant/query` |

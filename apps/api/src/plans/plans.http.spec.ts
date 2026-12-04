@@ -88,6 +88,7 @@ describe("plans HTTP", () => {
 
   it.each([
     ["get", "/api/admin/plans"],
+    ["get", "/api/admin/plans/p1"],
     ["post", "/api/admin/plans"],
     ["patch", "/api/admin/plans/p1"],
     ["delete", "/api/admin/plans/p1"],
@@ -102,6 +103,38 @@ describe("plans HTTP", () => {
     getSession.mockResolvedValue(null);
     const res = await request(app.getHttpServer()).get("/api/admin/plans");
     expect(res.status).toBe(401);
+  });
+
+  describe("GET /api/admin/plans/:id", () => {
+    it("ADMIN and SUPER_ADMIN get the plan", async () => {
+      for (const role of [UserRole.ADMIN, UserRole.SUPER_ADMIN]) {
+        asRole(role);
+        plansRepo.findOneBy.mockResolvedValue({ id: "p1", kind: PlanKind.TRAINING });
+        const res = await request(app.getHttpServer()).get("/api/admin/plans/p1");
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ id: "p1" });
+      }
+      expect(plansRepo.findOneBy).toHaveBeenCalledWith({ id: "p1" });
+    });
+
+    it("404 when the plan does not exist", async () => {
+      plansRepo.findOneBy.mockResolvedValue(null);
+      const res = await request(app.getHttpServer()).get("/api/admin/plans/missing");
+      expect(res.status).toBe(404);
+    });
+
+    it("403 when the module of the plan kind is disabled", async () => {
+      plansRepo.findOneBy.mockResolvedValue({ id: "p1", kind: PlanKind.TRAINING });
+      modules.isEnabled.mockImplementation(async (key: string) => key !== "payments");
+      const res = await request(app.getHttpServer()).get("/api/admin/plans/p1");
+      expect(res.status).toBe(403);
+    });
+
+    it("no session → 401", async () => {
+      getSession.mockResolvedValue(null);
+      const res = await request(app.getHttpServer()).get("/api/admin/plans/p1");
+      expect(res.status).toBe(401);
+    });
   });
 
   it("ADMIN and SUPER_ADMIN may create a TRAINING plan", async () => {

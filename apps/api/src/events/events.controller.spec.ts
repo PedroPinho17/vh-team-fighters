@@ -6,6 +6,7 @@ describe("EventsController", () => {
     listPublic: vi.fn(),
     getPublic: vi.fn(),
     listAdmin: vi.fn(),
+    getAdmin: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
@@ -21,11 +22,13 @@ describe("EventsController", () => {
     await controller.listPublic();
     await controller.getPublic("ev1");
     await controller.listAdmin();
+    await controller.getAdmin("ev1");
     await controller.create({ title: "T" } as never);
     await controller.update("ev1", { title: "U" } as never);
     await controller.remove("ev1");
     expect(eventsService.listPublic).toHaveBeenCalled();
     expect(eventsService.getPublic).toHaveBeenCalledWith("ev1");
+    expect(eventsService.getAdmin).toHaveBeenCalledWith("ev1");
     expect(eventsService.remove).toHaveBeenCalledWith("ev1");
   });
 });

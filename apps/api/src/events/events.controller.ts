@@ -43,6 +43,14 @@ export class EventsController {
     return this.eventsService.listAdmin();
   }
 
+  @Get("api/admin/events/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("events")
+  getAdmin(@Param("id") id: string) {
+    return this.eventsService.getAdmin(id);
+  }
+
   @Post("api/admin/events")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

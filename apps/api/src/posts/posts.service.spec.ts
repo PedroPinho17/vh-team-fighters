@@ -163,6 +163,18 @@ describe("PostsService", () => {
     expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 
+  it("getAdmin returns the post by id even when unpublished", async () => {
+    const row = { id: "p1", published: false };
+    posts.findOneBy.mockResolvedValue(row);
+    await expect(service.getAdmin("p1")).resolves.toBe(row);
+    expect(posts.findOneBy).toHaveBeenCalledWith({ id: "p1" });
+  });
+
+  it("getAdmin throws NotFoundException when missing", async () => {
+    posts.findOneBy.mockResolvedValue(null);
+    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("listAdmin orders by updatedAt desc", async () => {
     posts.find.mockResolvedValue([]);
     await service.listAdmin();

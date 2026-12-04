@@ -53,6 +53,14 @@ export class PlansService {
     });
   }
 
+  async getAdmin(id: string) {
+    const plan = await this.plans.findOneBy({ id });
+    if (!plan) throw new NotFoundException("Plano não encontrado");
+    // Same module gating as listAdmin / patch: plans of a disabled kind are not reachable.
+    await assertKindModule(this.modules, plan.kind);
+    return plan;
+  }
+
   async create(dto: UpsertPlanDto) {
     await assertKindModule(this.modules, dto.kind);
     this.assertPublicRules(dto.kind, dto.isPublic);

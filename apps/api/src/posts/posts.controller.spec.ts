@@ -6,6 +6,7 @@ describe("PostsController", () => {
     listPublic: vi.fn(),
     getBySlug: vi.fn(),
     listAdmin: vi.fn(),
+    getAdmin: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
@@ -21,10 +22,12 @@ describe("PostsController", () => {
     await controller.listPublic();
     await controller.getBySlug("hello");
     await controller.listAdmin();
+    await controller.getAdmin("p1");
     await controller.create({ slug: "hello" } as never);
     await controller.update("p1", { slug: "hi" } as never);
     await controller.remove("p1");
     expect(postsService.getBySlug).toHaveBeenCalledWith("hello");
+    expect(postsService.getAdmin).toHaveBeenCalledWith("p1");
     expect(postsService.remove).toHaveBeenCalledWith("p1");
   });
 });

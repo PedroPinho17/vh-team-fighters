@@ -37,6 +37,14 @@ export class SponsorsController {
     return this.sponsors.listAdmin(user.role as UserRole);
   }
 
+  @Get("api/admin/sponsors/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("sponsors")
+  getAdmin(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    return this.sponsors.getAdmin(id, user.role as UserRole);
+  }
+
   @Post("api/admin/sponsors")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

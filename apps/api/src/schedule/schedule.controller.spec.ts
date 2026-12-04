@@ -5,6 +5,7 @@ describe("ScheduleController", () => {
   const scheduleService = {
     listPublic: vi.fn(),
     listAdmin: vi.fn(),
+    getAdmin: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
@@ -19,9 +20,11 @@ describe("ScheduleController", () => {
   it("delegates to schedule service", async () => {
     await controller.listPublic();
     await controller.listAdmin();
+    await controller.getAdmin("s1");
     await controller.create({ day: "MON" } as never);
     await controller.update("s1", { day: "TUE" } as never);
     await controller.remove("s1");
+    expect(scheduleService.getAdmin).toHaveBeenCalledWith("s1");
     expect(scheduleService.remove).toHaveBeenCalledWith("s1");
   });
 });

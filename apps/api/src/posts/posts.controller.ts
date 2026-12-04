@@ -43,6 +43,14 @@ export class PostsController {
     return this.postsService.listAdmin();
   }
 
+  @Get("api/admin/posts/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("news")
+  getAdmin(@Param("id") id: string) {
+    return this.postsService.getAdmin(id);
+  }
+
   @Post("api/admin/posts")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

@@ -66,6 +66,18 @@ describe("ModalitiesService", () => {
     expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 
+  it("getAdmin returns the modality by id", async () => {
+    const row = { id: "m1", name: "Boxe", published: false };
+    repo.findOneBy.mockResolvedValue(row);
+    await expect(service.getAdmin("m1")).resolves.toBe(row);
+    expect(repo.findOneBy).toHaveBeenCalledWith({ id: "m1" });
+  });
+
+  it("getAdmin throws NotFoundException when missing", async () => {
+    repo.findOneBy.mockResolvedValue(null);
+    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("remove deletes an unused modality", async () => {
     repo.findOneBy.mockResolvedValue({ id: "m1", name: "Boxe" });
     repo.remove.mockResolvedValue(undefined);

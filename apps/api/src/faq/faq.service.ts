@@ -20,6 +20,12 @@ export class FaqService {
     return this.faq.find({ order: { order: "ASC", question: "ASC" } });
   }
 
+  async getAdmin(id: string) {
+    const item = await this.faq.findOneBy({ id });
+    if (!item) throw new NotFoundException("Pergunta não encontrada");
+    return item;
+  }
+
   async create(dto: UpsertFaqDto) {
     const saved = await this.faq.save(this.faq.create(dto));
     await this.siteContent.invalidatePublic();

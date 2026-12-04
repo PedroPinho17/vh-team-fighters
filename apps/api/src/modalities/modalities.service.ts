@@ -38,6 +38,12 @@ export class ModalitiesService {
     return this.modalities.find({ order: { order: "ASC", name: "ASC" } });
   }
 
+  async getAdmin(id: string) {
+    const modality = await this.modalities.findOneBy({ id });
+    if (!modality) throw new NotFoundException("Modalidade não encontrada");
+    return modality;
+  }
+
   async create(dto: UpsertModalityDto) {
     try {
       const saved = await this.modalities.save(this.modalities.create(dto));

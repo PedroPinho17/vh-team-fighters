@@ -27,6 +27,13 @@ export class ModalitiesController {
     return this.modalities.listAdmin();
   }
 
+  @Get("api/admin/modalities/:id")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  getAdmin(@Param("id") id: string) {
+    return this.modalities.getAdmin(id);
+  }
+
   @Post("api/admin/modalities")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

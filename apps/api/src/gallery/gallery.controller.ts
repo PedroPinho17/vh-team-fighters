@@ -36,6 +36,14 @@ export class GalleryController {
     return this.galleryService.listAdmin();
   }
 
+  @Get("api/admin/gallery/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("gallery")
+  getAdmin(@Param("id") id: string) {
+    return this.galleryService.getAdmin(id);
+  }
+
   @Post("api/admin/gallery")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

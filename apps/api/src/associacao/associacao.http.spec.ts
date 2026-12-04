@@ -131,6 +131,31 @@ describe("associacao HTTP", () => {
     expect(res.status).toBe(403);
   });
 
+  describe("GET /api/admin/associacao/:id", () => {
+    it("returns the post (even unpublished) for EDITOR", async () => {
+      asRole(UserRole.EDITOR);
+      posts.findOneBy.mockResolvedValue({ id: "p1", title: "Noite", published: false });
+      const res = await request(app.getHttpServer()).get("/api/admin/associacao/p1");
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: "p1", published: false });
+      expect(posts.findOneBy).toHaveBeenCalledWith({ id: "p1" });
+    });
+
+    it("404 when missing", async () => {
+      asRole(UserRole.ADMIN);
+      posts.findOneBy.mockResolvedValue(null);
+      const res = await request(app.getHttpServer()).get("/api/admin/associacao/x");
+      expect(res.status).toBe(404);
+    });
+
+    it("403 when the association module is disabled", async () => {
+      asRole(UserRole.ADMIN);
+      modules.isEnabled.mockResolvedValue(false);
+      const res = await request(app.getHttpServer()).get("/api/admin/associacao/p1");
+      expect(res.status).toBe(403);
+    });
+  });
+
   describe("validation (400)", () => {
     const base = { title: "Noite", category: AssociationPostCategory.NOITE_TEMATICA };
 

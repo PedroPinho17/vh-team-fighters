@@ -196,6 +196,21 @@ describe("SponsorsService", () => {
     expect(result).toHaveProperty("amountCents", 9900);
   });
 
+  it("getAdmin returns the full row for ADMIN and the restricted view for EDITOR", async () => {
+    sponsors.findOneBy.mockResolvedValue({ ...fullSponsor });
+    const full = await service.getAdmin("s1", UserRole.ADMIN);
+    expect(full).toHaveProperty("amountCents", 50000);
+    const restricted = await service.getAdmin("s1", UserRole.EDITOR);
+    expect(restricted).not.toHaveProperty("amountCents");
+    expect(restricted).not.toHaveProperty("counterpartNotes");
+    expect(restricted).toHaveProperty("active", true);
+  });
+
+  it("getAdmin throws NotFoundException when missing", async () => {
+    sponsors.findOneBy.mockResolvedValue(null);
+    await expect(service.getAdmin("x", UserRole.ADMIN)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("remove throws NotFound", async () => {
     sponsors.findOneBy.mockResolvedValue(null);
     await expect(service.remove("missing")).rejects.toBeInstanceOf(NotFoundException);

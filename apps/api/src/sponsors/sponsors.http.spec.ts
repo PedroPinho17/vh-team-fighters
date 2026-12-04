@@ -137,6 +137,39 @@ describe("sponsors HTTP", () => {
     expect(res.body[0]).toHaveProperty("counterpartNotes", "secreto");
   });
 
+  describe("GET /api/admin/sponsors/:id", () => {
+    it("EDITOR gets the restricted shape", async () => {
+      asRole(UserRole.EDITOR);
+      const res = await request(app.getHttpServer()).get("/api/admin/sponsors/s1");
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty("name", "Acme");
+      expect(res.body).not.toHaveProperty("amountCents");
+      expect(res.body).not.toHaveProperty("counterpartNotes");
+    });
+
+    it("ADMIN gets internal fields", async () => {
+      asRole(UserRole.ADMIN);
+      const res = await request(app.getHttpServer()).get("/api/admin/sponsors/s1");
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty("amountCents", 50000);
+    });
+
+    it("404 when missing", async () => {
+      asRole(UserRole.ADMIN);
+      repo.findOneBy.mockResolvedValue(null);
+      const res = await request(app.getHttpServer()).get("/api/admin/sponsors/x");
+      expect(res.status).toBe(404);
+    });
+
+    it("NONE → 403 and module disabled → 403", async () => {
+      asRole(UserRole.NONE);
+      expect((await request(app.getHttpServer()).get("/api/admin/sponsors/s1")).status).toBe(403);
+      asRole(UserRole.ADMIN);
+      modules.isEnabled.mockResolvedValue(false);
+      expect((await request(app.getHttpServer()).get("/api/admin/sponsors/s1")).status).toBe(403);
+    });
+  });
+
   it("EDITOR updating internal fields gets 403", async () => {
     asRole(UserRole.EDITOR);
     const res = await request(app.getHttpServer())

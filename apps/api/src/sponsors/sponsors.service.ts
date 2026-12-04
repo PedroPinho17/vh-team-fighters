@@ -92,6 +92,12 @@ export class SponsorsService {
     return hasFullSponsorAccess(role) ? rows : rows.map(toRestrictedSponsor);
   }
 
+  async getAdmin(id: string, role: UserRole) {
+    const row = await this.sponsors.findOneBy({ id });
+    if (!row) throw new NotFoundException("Patrocinador não encontrado");
+    return hasFullSponsorAccess(role) ? row : toRestrictedSponsor(row);
+  }
+
   async create(dto: UpsertSponsorDto, role: UserRole) {
     this.assertCanWrite(dto, role, "definir");
     const data = this.toEntityData(dto, role);

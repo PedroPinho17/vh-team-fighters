@@ -30,6 +30,14 @@ export class FaqController {
     return this.faq.listAdmin();
   }
 
+  @Get("api/admin/faq/:id")
+  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @RequireModule("faq")
+  getAdmin(@Param("id") id: string) {
+    return this.faq.getAdmin(id);
+  }
+
   @Post("api/admin/faq")
   @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

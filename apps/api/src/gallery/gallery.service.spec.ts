@@ -44,6 +44,18 @@ describe("GalleryService", () => {
     expect(items.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC" } });
   });
 
+  it("getAdmin returns the item by id even when unpublished", async () => {
+    const row = { id: "g1", published: false };
+    items.findOneBy.mockResolvedValue(row);
+    await expect(service.getAdmin("g1")).resolves.toBe(row);
+    expect(items.findOneBy).toHaveBeenCalledWith({ id: "g1" });
+  });
+
+  it("getAdmin throws NotFoundException when missing", async () => {
+    items.findOneBy.mockResolvedValue(null);
+    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it("create invalidates cache", async () => {
     items.save.mockResolvedValue({ id: "g1" });
     await service.create({ imageKey: "k" } as never);

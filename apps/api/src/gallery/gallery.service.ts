@@ -33,6 +33,12 @@ export class GalleryService {
     return this.items.find({ order: { sortOrder: "ASC" } });
   }
 
+  async getAdmin(id: string) {
+    const item = await this.items.findOneBy({ id });
+    if (!item) throw new NotFoundException();
+    return item;
+  }
+
   async create(dto: UpsertGalleryDto) {
     const item = await this.items.save(this.items.create(dto));
     await this.redis.del(CACHE_KEY);
