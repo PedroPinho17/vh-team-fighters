@@ -153,13 +153,12 @@ export class UsersService {
     const nextActive = dto.active ?? user.active !== false;
     const demoting = user.role === UserRole.SUPER_ADMIN && nextRole !== UserRole.SUPER_ADMIN;
     const deactivating = user.active !== false && !nextActive;
+    const guardLastSuperAdmin =
+      user.role === UserRole.SUPER_ADMIN && user.active !== false && (demoting || deactivating);
 
     if (user.id === actor.id) {
       if (demoting) throw new ConflictException(USER_MESSAGES.selfDemote);
       if (deactivating) throw new ConflictException(USER_MESSAGES.selfDeactivate);
-    }
-    if (user.role === UserRole.SUPER_ADMIN && user.active !== false && (demoting || deactivating)) {
-      await this.assertNotLastSuperAdmin(this.users, USER_MESSAGES.lastSuperAdminDemote);
     }
 
     const changes: Record<string, { from: unknown; to: unknown }> = {};
@@ -178,6 +177,9 @@ export class UsersService {
     if (Object.keys(changes).length === 0) return toPublicUser(user);
 
     const saved = await this.dataSource.transaction(async (manager) => {
+      if (guardLastSuperAdmin) {
+        await this.assertNotLastSuperAdmin(manager, USER_MESSAGES.lastSuperAdminDemote);
+      }
       const result = await manager.getRepository(User).save(user);
       if (deactivating) await manager.getRepository(Session).delete({ userId: user.id });
       await this.audit.record(
@@ -199,11 +201,12 @@ export class UsersService {
   async remove(id: string, actor: UserActor): Promise<UserDeleteResult> {
     if (id === actor.id) throw new ConflictException(USER_MESSAGES.selfDelete);
     const user = await this.requireUser(id);
-    if (user.role === UserRole.SUPER_ADMIN && user.active !== false) {
-      await this.assertNotLastSuperAdmin(this.users, USER_MESSAGES.lastSuperAdminDelete);
-    }
+    const guardLastSuperAdmin = user.role === UserRole.SUPER_ADMIN && user.active !== false;
 
     return this.dataSource.transaction(async (manager) => {
+      if (guardLastSuperAdmin) {
+        await this.assertNotLastSuperAdmin(manager, USER_MESSAGES.lastSuperAdminDelete);
+      }
       const dependencies = await this.countDependencies(manager, user.id);
       if (dependencies > 0) {
         const users = manager.getRepository(User);
@@ -294,12 +297,21 @@ export class UsersService {
     return user;
   }
 
-  /** Throws when `user` is the only remaining active SUPER_ADMIN. */
-  private async assertNotLastSuperAdmin(repo: Pick<Repository<User>, "count">, message: string) {
-    const activeSuperAdmins = await repo.count({
-      where: { role: UserRole.SUPER_ADMIN, active: true },
-    });
-    if (activeSuperAdmins <= 1) throw new ConflictException(message);
+  /**
+   * Lock every active SUPER_ADMIN row (FOR UPDATE), then refuse when only one remains.
+   * Call inside the same transaction as the demotion / deactivation / delete so concurrent
+   * requests serialise on the lock and cannot both pass a stale count.
+   */
+  private async assertNotLastSuperAdmin(manager: EntityManager, message: string) {
+    const locked = await manager
+      .getRepository(User)
+      .createQueryBuilder("u")
+      .setLock("pessimistic_write")
+      .where("u.role = :role", { role: UserRole.SUPER_ADMIN })
+      .andWhere("u.active = :active", { active: true })
+      .orderBy("u.id", "ASC")
+      .getMany();
+    if (locked.length <= 1) throw new ConflictException(message);
   }
 
   /** Rows that reference the user by id with no ON DELETE CASCADE. */

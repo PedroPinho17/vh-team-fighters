@@ -49,7 +49,13 @@ describe("UsersService", () => {
     create: vi.fn((x: object) => ({ ...x })),
     save: vi.fn(async (x: object) => ({ id: "new-id", createdAt: new Date(), updatedAt: new Date(), ...x })),
     delete: vi.fn(async () => ({ affected: 1 })),
+    createQueryBuilder: vi.fn(),
   };
+  /** Active SUPER_ADMIN rows returned under the FOR UPDATE lock (default: two → demotion allowed). */
+  let lockedSuperAdmins: User[] = [
+    userRow({ id: "root", role: UserRole.SUPER_ADMIN }),
+    userRow({ id: "other", role: UserRole.SUPER_ADMIN }),
+  ];
   const txAccounts = {
     create: vi.fn((x: object) => ({ ...x })),
     save: vi.fn(async (x: object) => x),
@@ -98,6 +104,14 @@ describe("UsersService", () => {
     users.findOne.mockReset();
     users.count.mockReset();
     txAccounts.findOne.mockReset();
+    lockedSuperAdmins = [
+      userRow({ id: "root", role: UserRole.SUPER_ADMIN }),
+      userRow({ id: "other", role: UserRole.SUPER_ADMIN }),
+    ];
+    txUsers.createQueryBuilder.mockImplementation(() =>
+      mockQb({ getMany: lockedSuperAdmins }),
+    );
+    dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
     for (const c of Object.values(counts)) c.mockResolvedValue(0);
     mailer.sendTemporaryPassword.mockResolvedValue(false);
     service = new UsersService(users as never, dataSource as never, audit as never, mailer as never);
@@ -215,23 +229,27 @@ describe("UsersService", () => {
 
     it("lets you rename yourself", async () => {
       users.findOne.mockResolvedValue(userRow({ id: "root", role: UserRole.SUPER_ADMIN }));
-      users.count.mockResolvedValue(1);
       const result = await service.update("root", { name: "Novo Nome" }, ACTOR);
       expect(result.name).toBe("Novo Nome");
+      expect(txUsers.createQueryBuilder).not.toHaveBeenCalled();
     });
 
-    it("blocks demoting the last active SUPER_ADMIN", async () => {
+    it("blocks demoting the last active SUPER_ADMIN (lock + count in the transaction)", async () => {
       users.findOne.mockResolvedValue(userRow({ id: "other", role: UserRole.SUPER_ADMIN }));
-      users.count.mockResolvedValue(1);
+      lockedSuperAdmins = [userRow({ id: "other", role: UserRole.SUPER_ADMIN })];
       await expect(service.update("other", { role: UserRole.EDITOR }, ACTOR)).rejects.toThrow(
         USER_MESSAGES.lastSuperAdminDemote,
       );
-      expect(users.count).toHaveBeenCalledWith({ where: { role: UserRole.SUPER_ADMIN, active: true } });
+      const qb = txUsers.createQueryBuilder.mock.results[0]?.value;
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      expect(qb.where).toHaveBeenCalledWith("u.role = :role", { role: UserRole.SUPER_ADMIN });
+      expect(qb.andWhere).toHaveBeenCalledWith("u.active = :active", { active: true });
+      expect(txUsers.save).not.toHaveBeenCalled();
     });
 
     it("blocks deactivating the last active SUPER_ADMIN", async () => {
       users.findOne.mockResolvedValue(userRow({ id: "other", role: UserRole.SUPER_ADMIN }));
-      users.count.mockResolvedValue(1);
+      lockedSuperAdmins = [userRow({ id: "other", role: UserRole.SUPER_ADMIN })];
       await expect(service.update("other", { active: false }, ACTOR)).rejects.toBeInstanceOf(
         ConflictException,
       );
@@ -239,9 +257,72 @@ describe("UsersService", () => {
 
     it("allows demoting a SUPER_ADMIN when another active one exists", async () => {
       users.findOne.mockResolvedValue(userRow({ id: "other", role: UserRole.SUPER_ADMIN }));
-      users.count.mockResolvedValue(2);
       const result = await service.update("other", { role: UserRole.ADMIN }, ACTOR);
       expect(result.role).toBe(UserRole.ADMIN);
+      expect(txUsers.createQueryBuilder).toHaveBeenCalled();
+    });
+
+    it("keeps ≥1 active SUPER_ADMIN when two concurrent demotions race (second gets 409)", async () => {
+      const activeIds = new Set(["sa1", "sa2"]);
+      let lockChain = Promise.resolve();
+
+      dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
+        const prev = lockChain;
+        let release!: () => void;
+        lockChain = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await prev;
+        try {
+          const lockedQb = mockQb({
+            getMany: [...activeIds].map((id) => userRow({ id, role: UserRole.SUPER_ADMIN })),
+          });
+          const repo = {
+            createQueryBuilder: vi.fn(() => lockedQb),
+            save: vi.fn(async (row: User) => {
+              if (row.role !== UserRole.SUPER_ADMIN) activeIds.delete(row.id);
+              if (row.active === false) activeIds.delete(row.id);
+              return row;
+            }),
+            delete: vi.fn(async () => ({ affected: 1 })),
+          };
+          const txManager = {
+            getRepository: vi.fn((entity: unknown) => {
+              if (entity === User) return repo;
+              if (entity === Session) return txSessions;
+              if (entity === Account) return txAccounts;
+              if (entity === Passkey) return txPasskeys;
+              if (entity === AuditLog) return { count: counts.audit };
+              if (entity === ContentTranslation) return { count: counts.translations };
+              if (entity === Payment) return { count: counts.payments };
+              if (entity === ModuleFlag) return { count: counts.flags };
+              return undefined;
+            }),
+          };
+          return await cb(txManager);
+        } finally {
+          release();
+        }
+      });
+
+      users.findOne.mockImplementation(async ({ where: { id } }: { where: { id: string } }) =>
+        userRow({ id, role: UserRole.SUPER_ADMIN }),
+      );
+
+      const [first, second] = await Promise.allSettled([
+        service.update("sa2", { role: UserRole.ADMIN }, { id: "sa1", role: UserRole.SUPER_ADMIN }),
+        service.update("sa1", { role: UserRole.ADMIN }, { id: "sa2", role: UserRole.SUPER_ADMIN }),
+      ]);
+
+      const fulfilled = [first, second].filter((r) => r.status === "fulfilled");
+      const rejected = [first, second].filter((r) => r.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+      expect((rejected[0] as PromiseRejectedResult).reason.message).toBe(
+        USER_MESSAGES.lastSuperAdminDemote,
+      );
+      expect(activeIds.size).toBe(1);
     });
 
     it("refuses to edit an anonymised account", async () => {
@@ -265,11 +346,14 @@ describe("UsersService", () => {
       expect(users.findOne).not.toHaveBeenCalled();
     });
 
-    it("blocks deleting the last active SUPER_ADMIN", async () => {
+    it("blocks deleting the last active SUPER_ADMIN inside the transaction", async () => {
       users.findOne.mockResolvedValue(userRow({ id: "other", role: UserRole.SUPER_ADMIN }));
-      users.count.mockResolvedValue(1);
+      lockedSuperAdmins = [userRow({ id: "other", role: UserRole.SUPER_ADMIN })];
       await expect(service.remove("other", ACTOR)).rejects.toThrow(USER_MESSAGES.lastSuperAdminDelete);
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(dataSource.transaction).toHaveBeenCalled();
+      expect(txUsers.delete).not.toHaveBeenCalled();
+      const qb = txUsers.createQueryBuilder.mock.results[0]?.value;
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
     });
 
     it("hard-deletes a user without dependencies and audits USER_DELETED", async () => {
@@ -287,7 +371,7 @@ describe("UsersService", () => {
       users.findOne.mockResolvedValue(userRow({ role: UserRole.SUPER_ADMIN, active: false }));
       const result = await service.remove("u1", ACTOR);
       expect(result).toEqual({ deleted: true });
-      expect(users.count).not.toHaveBeenCalled();
+      expect(txUsers.createQueryBuilder).not.toHaveBeenCalled();
     });
 
     it.each([
