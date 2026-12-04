@@ -6,29 +6,30 @@ import {
   getPublicSponsors,
   getSiteContent,
   pageOf,
-  SPONSOR_TIER_LABEL,
   type PublicSponsor,
 } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
+import { getRequestLocale } from "@/lib/locale-server";
+import { t } from "@/lib/i18n";
 
 const TIER_ORDER: PublicSponsor["tier"][] = ["OURO", "PRATA", "BRONZE"];
 
 export async function generateMetadata(): Promise<Metadata> {
-  const content = await getSiteContent();
+  const [content, locale] = await Promise.all([getSiteContent(), getRequestLocale()]);
+  const copy = t(locale).sponsors;
   const page = pageOf(content, "patrocinadores");
   return {
-    title: page?.seoTitle ?? page?.title ?? "Patrocinadores",
-    description:
-      page?.seoDescription ??
-      page?.intro ??
-      "Parceiros que apoiam a VH Team Fighters.",
+    title: page?.seoTitle ?? page?.title ?? copy.title,
+    description: page?.seoDescription ?? page?.intro ?? copy.metaDescription,
   };
 }
 
 export default async function PatrocinadoresPage() {
   const modules = await getPublicModules();
   if (!modules.sponsors) notFound();
+  const messages = t(await getRequestLocale());
+  const copy = messages.sponsors;
 
   const [sponsors, content] = await Promise.all([
     getPublicSponsors(),
@@ -49,11 +50,11 @@ export default async function PatrocinadoresPage() {
       <div className="mx-auto max-w-6xl px-5">
         <p className="mb-6 text-sm text-muted">
           <Link href="/" className="underline hover:text-accent-bright">
-            Voltar ao início
+            {messages.common.backHome}
           </Link>
         </p>
         <h1 className="font-display text-6xl tracking-wide md:text-7xl">
-          {page?.title ?? "Patrocinadores"}
+          {page?.title ?? copy.title}
         </h1>
         {page?.intro && (
           <p className="mt-4 max-w-2xl text-lg text-cream/85">{page.intro}</p>
@@ -70,7 +71,7 @@ export default async function PatrocinadoresPage() {
             {byTier.map(({ tier, items }) => (
               <section key={tier}>
                 <h2 className="font-display text-4xl tracking-wide">
-                  {SPONSOR_TIER_LABEL[tier]}
+                  {copy.tiers[tier]}
                 </h2>
                 <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {items.map((s) => {
@@ -111,7 +112,7 @@ export default async function PatrocinadoresPage() {
           </div>
         ) : (
           <p className="mt-14 text-muted">
-            Em breve: parceiros e patrocinadores da VH Team Fighters.
+            {copy.empty}
           </p>
         )}
       </div>

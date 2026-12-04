@@ -160,6 +160,44 @@ describe("TranslateService", () => {
     });
   });
 
+  it("sends markdown with tag_handling=xml and restores links and prices verbatim", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockImplementation(async (chunk: string[], _from: string, _to: string, opts: { tagHandling?: string }) =>
+      chunk.map((text) => ({
+        text: opts?.tagHandling === "xml"
+          ? text.replace("Vê os", "See the").replace("horários", "schedule").replace("por", "for")
+          : `EN ${text}`,
+      })),
+    );
+    const localized = await service.localize(
+      { title: "Treinos", bodyMarkdown: "Vê os [horários](/horarios) por 35 €" },
+      "en",
+      ["title", "bodyMarkdown"],
+    );
+    expect(localized).toEqual({
+      title: "EN Treinos",
+      bodyMarkdown: "See the [schedule](/horarios) for 35 €",
+    });
+    const xmlCall = translateText.mock.calls.find((call) => call[3]?.tagHandling === "xml");
+    expect(xmlCall?.[0]).toEqual(['Vê os [horários<x i="0"/> por <x i="1"/>']);
+    const plainCall = translateText.mock.calls.find((call) => !call[3]?.tagHandling);
+    expect(plainCall?.[0]).toEqual(["Treinos"]);
+  });
+
+  it("keeps Portuguese (not broken markup) when DeepL drops a placeholder", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockResolvedValueOnce([{ text: "See the schedule" }]);
+    const result = await service.localizeWithStatus(
+      { bodyMarkdown: "Vê os [horários](/horarios)" },
+      "en",
+      ["bodyMarkdown"],
+    );
+    expect(result.value).toEqual({ bodyMarkdown: "Vê os [horários](/horarios)" });
+    expect(saved.execute).not.toHaveBeenCalled();
+  });
+
   it("reports an incomplete translation when DeepL is configured but fails", async () => {
     process.env.DEEPL_API_KEY = "unit-test-key";
     service.onModuleInit();

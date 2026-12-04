@@ -24,6 +24,7 @@ export function PublicChatWidget({ enabled, locale = "pt" }: Props) {
 
 function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
   const copy = t(locale).chat;
+  const title = t(locale).assistant.title;
   const questions = t(locale).chatQuestions;
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -76,12 +77,12 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
         <section
           id={panelId}
           role="dialog"
-          aria-label="Assistente VH Team Fighters"
+          aria-label={title}
           className="pointer-events-auto flex max-h-[calc(100dvh-6rem)] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl shadow-black/40 sm:w-[22rem]"
         >
           <header className="flex items-start justify-between gap-3 border-b border-line bg-ink px-4 py-3">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-cream">Assistente VH Team Fighters</p>
+              <p className="text-sm font-semibold text-cream">{title}</p>
               <p className="mt-1 text-xs leading-snug text-muted">{copy.intro}</p>
             </div>
             <button

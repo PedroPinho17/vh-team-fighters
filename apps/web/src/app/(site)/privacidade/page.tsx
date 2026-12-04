@@ -9,6 +9,8 @@ import {
 } from "@vh/shared";
 import { getSiteContent, pageOf } from "@/lib/site-content";
 import { markdownToHtml } from "@/lib/markdown";
+import { getRequestLocale } from "@/lib/locale-server";
+import { t } from "@/lib/i18n";
 
 /**
  * CMS page "privacidade" when it has content; otherwise the full built-in policy,
@@ -24,6 +26,7 @@ async function getPrivacyPage() {
       markdown: page.bodyMarkdown,
       seoTitle: page.seoTitle ?? page.title ?? PRIVACY_POLICY_SEO_TITLE,
       seoDescription: page.seoDescription ?? PRIVACY_POLICY_SEO_DESCRIPTION,
+      builtIn: false,
     };
   }
   return {
@@ -32,6 +35,8 @@ async function getPrivacyPage() {
     markdown: PRIVACY_POLICY_MARKDOWN,
     seoTitle: PRIVACY_POLICY_SEO_TITLE,
     seoDescription: PRIVACY_POLICY_SEO_DESCRIPTION,
+    // The built-in legal text is not machine-translated: Portuguese is the reference.
+    builtIn: true,
   };
 }
 
@@ -41,21 +46,28 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacidadePage() {
-  const page = await getPrivacyPage();
+  const [page, locale] = await Promise.all([getPrivacyPage(), getRequestLocale()]);
+  const messages = t(locale);
   const html = markdownToHtml(page.markdown);
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-16">
       <p className="mb-6 text-sm text-muted">
         <Link href="/" className="underline hover:text-accent-bright">
-          Voltar ao início
+          {messages.common.backHome}
         </Link>
       </p>
 
       <h1 className="font-display text-4xl text-cream md:text-5xl">{page.title}</h1>
       {page.intro && <p className="mt-3 text-sm text-muted">{page.intro}</p>}
+      {page.builtIn && locale !== "pt" && (
+        <p lang={locale} className="mt-4 border-l-2 border-accent pl-3 text-sm text-cream/80">
+          {messages.privacy.portugueseOnly}
+        </p>
+      )}
 
       <div
+        lang={page.builtIn ? "pt-PT" : undefined}
         className="prose-vh mt-10 text-sm leading-relaxed text-cream/75"
         dangerouslySetInnerHTML={{ __html: html }}
       />

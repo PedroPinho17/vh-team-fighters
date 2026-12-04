@@ -10,6 +10,7 @@ import {
   parsePublicLocale,
   type PublicLocale,
 } from "./public-locale";
+import { needsMarkupProtection, protectMarkup, restoreMarkup } from "./deepl-markup";
 
 export const DEEPL_NOT_CONFIGURED =
   "Tradução indisponível: configura DEEPL_API_KEY para usar o DeepL.";
@@ -263,23 +264,53 @@ export class TranslateService implements OnModuleInit {
     const client = this.client;
     if (!client) return new Map();
     const out = new Map<string, string>();
-    for (const chunk of chunkByChars(misses, CHUNK_CHARS)) {
-      const results = await client.translateText(
-        chunk.map((entry) => entry[1]),
-        "pt",
-        targetLang,
-        { preserveFormatting: true },
-      );
-      const list = (Array.isArray(results) ? results : [results]) as TextResult[];
-      if (list.length !== chunk.length) {
-        throw new Error("DeepLLengthMismatch");
-      }
+    // Plain sentences keep the simple request; text with links, code, HTML, emails or
+    // prices goes through tag_handling=xml with those parts behind placeholders.
+    const plain = misses.filter((entry) => !needsMarkupProtection(entry[1]));
+    const marked = misses
+      .filter((entry) => needsMarkupProtection(entry[1]))
+      .map(([hash, source]) => ({ hash, ...protectMarkup(source) }));
+
+    for (const chunk of chunkByChars(plain, CHUNK_CHARS)) {
+      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, false);
       chunk.forEach((entry, index) => {
         const text = list[index]?.text;
         if (typeof text === "string" && text.length > 0) out.set(entry[0], text);
       });
     }
+
+    const byHash = new Map(marked.map((item) => [item.hash, item]));
+    for (const chunk of chunkByChars(marked.map((item) => [item.hash, item.xml]), CHUNK_CHARS)) {
+      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, true);
+      chunk.forEach((entry, index) => {
+        const text = list[index]?.text;
+        const item = byHash.get(entry[0]);
+        if (!item || typeof text !== "string" || !text.length) return;
+        const restored = restoreMarkup(text, item.tokens);
+        if (restored) out.set(entry[0], restored);
+        else this.logger.warn("DeepL alterou marcação protegida; mantido o texto em português.");
+      });
+    }
     return out;
+  }
+
+  private async requestDeepl(
+    client: DeepLClient,
+    texts: string[],
+    targetLang: "en-GB" | "es" | "fr",
+    xml: boolean,
+  ): Promise<TextResult[]> {
+    const results = await client.translateText(
+      texts,
+      "pt",
+      targetLang,
+      xml ? { preserveFormatting: true, tagHandling: "xml" } : { preserveFormatting: true },
+    );
+    const list = (Array.isArray(results) ? results : [results]) as TextResult[];
+    if (list.length !== texts.length) {
+      throw new Error("DeepLLengthMismatch");
+    }
+    return list;
   }
 
   private async upsert(rows: CacheRow[]): Promise<void> {

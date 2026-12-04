@@ -119,7 +119,7 @@ describe("PublicChatWidget source safety", () => {
 
     expect(widget).not.toMatch(/dangerouslySetInnerHTML/);
     expect(widget).toMatch(/shouldShowPublicChatWidget/);
-    expect(widget).toMatch(/Assistente VH Team Fighters/);
+    expect(widget).toContain("t(locale).assistant.title");
     expect(siteLayout).toMatch(/PublicChatWidget/);
     expect(siteLayout).toMatch(/modules\.public_chat/);
     expect(adminLayout).not.toMatch(/PublicChatWidget|public-chat-widget/);

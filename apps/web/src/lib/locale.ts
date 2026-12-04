@@ -36,3 +36,56 @@ export function appendPublicLang(path: string, locale: PublicLocale): string {
   if (!path.startsWith("/api/public/") || /[?&]lang=/.test(path)) return path;
   return `${path}${path.includes("?") ? "&" : "?"}lang=${locale}`;
 }
+
+/** BCP 47 tag for `<html lang>` and hreflang. */
+export const HTML_LANG: Record<PublicLocale, string> = DATE_LOCALE;
+
+export const OG_LOCALE: Record<PublicLocale, string> = {
+  pt: "pt_PT",
+  en: "en_GB",
+  es: "es_ES",
+  fr: "fr_FR",
+};
+
+/** `?lang=xx` on any public URL selects the language (shareable links, hreflang targets). */
+export const LANG_QUERY = "lang";
+
+/** Request header the middleware sets with the pathname, for the root layout. */
+export const PATHNAME_HEADER = "x-vh-pathname";
+
+export function isPublicLocale(value: string | null | undefined): value is PublicLocale {
+  return (PUBLIC_LOCALES as readonly string[]).includes(value ?? "");
+}
+
+/** The back office is Portuguese only, whatever the visitor's public language. */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+/** Cookie header with vh_locale replaced (or added), other cookies untouched. */
+export function withLocaleCookie(header: string | null | undefined, locale: PublicLocale): string {
+  const others = (header ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part && !part.startsWith(`${LOCALE_COOKIE}=`));
+  return [...others, `${LOCALE_COOKIE}=${locale}`].join("; ");
+}
+
+export function localizedPath(pathname: string, locale: PublicLocale): string {
+  return `${pathname}?${LANG_QUERY}=${locale}`;
+}
+
+/**
+ * hreflang alternates for a public page. Every language lives on the same path,
+ * selected by `?lang=`; the bare path is the default (Portuguese unless the
+ * visitor already chose a language).
+ */
+export function languageAlternates(pathname: string, locale: PublicLocale) {
+  const languages: Record<string, string> = {};
+  for (const code of PUBLIC_LOCALES) languages[HTML_LANG[code]] = localizedPath(pathname, code);
+  languages["x-default"] = pathname;
+  return {
+    canonical: locale === "pt" ? pathname : localizedPath(pathname, locale),
+    languages,
+  };
+}

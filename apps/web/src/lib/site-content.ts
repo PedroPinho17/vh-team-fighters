@@ -140,10 +140,11 @@ export function whatsappDigits(raw?: string | null): string | null {
 export function whatsappReserveUrl(
   phone: string | null | undefined,
   postTitle: string,
+  greeting = "Olá! Gostaria de reservar / confirmar presença em:",
 ): string | null {
   const digits = whatsappDigits(phone);
   if (!digits) return null;
-  const text = `Olá! Gostaria de reservar / confirmar presença em: ${postTitle}`;
+  const text = `${greeting} ${postTitle}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 

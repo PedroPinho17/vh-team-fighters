@@ -4,11 +4,14 @@ import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
+import { getRequestLocale } from "@/lib/locale-server";
+import { DATE_LOCALE } from "@/lib/locale";
+import { t } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Eventos",
-  description: "Combates, open days e eventos da VH Team Fighters.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const copy = t(await getRequestLocale()).events;
+  return { title: copy.title, description: copy.metaDescription };
+}
 
 type Event = {
   id: string;
@@ -21,12 +24,14 @@ type Event = {
 
 export default async function EventosPage() {
   if (!(await getPublicModules()).events) notFound();
+  const locale = await getRequestLocale();
+  const copy = t(locale).events;
   const events = await publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]);
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
       <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">Eventos</h1>
+        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
         <div className="mt-12 space-y-4">
           {events.map((e) => {
             const img = mediaUrl(e.imageKey);
@@ -50,7 +55,7 @@ export default async function EventosPage() {
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <h2 className="font-display text-3xl text-cream">{e.title}</h2>
                     <p className="text-sm text-muted">
-                      {new Date(e.date).toLocaleDateString("pt-PT", {
+                      {new Date(e.date).toLocaleDateString(DATE_LOCALE[locale], {
                         day: "2-digit",
                         month: "long",
                         year: "numeric",
@@ -64,7 +69,7 @@ export default async function EventosPage() {
             );
           })}
           {!events.length && (
-            <p className="text-muted">Sem eventos publicados de momento. Segue as redes para novidades.</p>
+            <p className="text-muted">{copy.empty}</p>
           )}
         </div>
       </div>
