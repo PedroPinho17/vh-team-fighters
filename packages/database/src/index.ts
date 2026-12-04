@@ -20,3 +20,5 @@ export { PaymentChargeMemberFk1765800000000 } from "./migrations/1765800000000-P
 export { TrainingSlotModalityCanonical1765900000000 } from "./migrations/1765900000000-TrainingSlotModalityCanonical";
 export { HeroImagePosition1766000000000 } from "./migrations/1766000000000-HeroImagePosition";
 export { UserActive1766100000000 } from "./migrations/1766100000000-UserActive";
+export { NavItem1766200000000 } from "./migrations/1766200000000-NavItem";
+export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";

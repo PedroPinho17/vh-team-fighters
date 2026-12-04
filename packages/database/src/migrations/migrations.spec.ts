@@ -8,6 +8,8 @@ import { PaymentChargeMemberFk1765800000000 } from "./1765800000000-PaymentCharg
 import { TrainingSlotModalityCanonical1765900000000 } from "./1765900000000-TrainingSlotModalityCanonical";
 import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePosition";
 import { UserActive1766100000000 } from "./1766100000000-UserActive";
+import { NavItem1766200000000 } from "./1766200000000-NavItem";
+import { DEFAULT_NAV_SEED } from "../nav-seed";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -371,5 +373,125 @@ describe("UserActive1766100000000", () => {
   it("down drops the active column", async () => {
     const sql = await run(migration, "down");
     expect(sql.join("\n")).toContain('ALTER TABLE "user" DROP COLUMN IF EXISTS "active"');
+  });
+});
+
+describe("NavItem1766200000000", () => {
+  const migration = new NavItem1766200000000();
+
+  /** Fake runner: records SQL + params and answers the COUNT(*) guard with `existing`. */
+  function navRunner(existing: number) {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const queryRunner = {
+      query: async (sql: string, params?: unknown[]) => {
+        const normalised = sql.replace(/\s+/g, " ").trim();
+        calls.push({ sql: normalised, params });
+        if (normalised.startsWith("SELECT COUNT(*)")) return [{ count: existing }];
+        return [];
+      },
+    } as unknown as QueryRunner;
+    return { calls, queryRunner };
+  }
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("NavItem1766200000000");
+  });
+
+  it("up creates the table, self FK (RESTRICT) and the three indexes", async () => {
+    const { calls, queryRunner } = navRunner(0);
+    await migration.up(queryRunner);
+    const sql = calls.map((c) => c.sql);
+    const create = sql.find((s) => s.startsWith('CREATE TABLE IF NOT EXISTS "NavItem"'));
+    expect(create).toBeDefined();
+    for (const fragment of [
+      '"id" TEXT NOT NULL',
+      '"key" TEXT NOT NULL',
+      '"parentId" TEXT NULL',
+      '"href" TEXT NULL',
+      '"label" TEXT NOT NULL',
+      '"sortOrder" INTEGER NOT NULL DEFAULT 0',
+      '"visible" BOOLEAN NOT NULL DEFAULT true',
+      '"openInNewTab" BOOLEAN NOT NULL DEFAULT false',
+      'CONSTRAINT "NavItem_pkey" PRIMARY KEY ("id")',
+      'FOREIGN KEY ("parentId") REFERENCES "NavItem" ("id") ON DELETE RESTRICT',
+    ]) {
+      expect(create).toContain(fragment);
+    }
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "NavItem_key_key" ON "NavItem" ("key")');
+    expect(joined).toContain('"NavItem_parentId_idx" ON "NavItem" ("parentId")');
+    expect(joined).toContain('"NavItem_parentId_sortOrder_idx" ON "NavItem" ("parentId", "sortOrder")');
+  });
+
+  it("up seeds the public IA when the table is empty, História first under O Clube", async () => {
+    const { calls, queryRunner } = navRunner(0);
+    await migration.up(queryRunner);
+    const inserts = calls.filter((c) => c.sql.startsWith('INSERT INTO "NavItem"'));
+    expect(inserts).toHaveLength(14);
+    const rows = inserts.map((c) => {
+      const [id, key, parentId, href, label, sortOrder] = c.params as [
+        string,
+        string,
+        string | null,
+        string | null,
+        string,
+        number,
+      ];
+      return { id, key, parentId, href, label, sortOrder };
+    });
+    expect(rows).toEqual([...DEFAULT_NAV_SEED]);
+
+    const club = rows.filter((r) => r.parentId === "nav_club").sort((a, b) => a.sortOrder - b.sortOrder);
+    expect(club.map((r) => r.key)).toEqual(["history", "coaches", "fighters", "sponsors"]);
+    expect(club[0]).toMatchObject({ id: "nav_history", href: "/historia", label: "História" });
+
+    const top = rows.filter((r) => r.parentId === null).sort((a, b) => a.sortOrder - b.sortOrder);
+    expect(top.map((r) => r.id)).toEqual([
+      "nav_home",
+      "nav_club",
+      "nav_modalities",
+      "nav_schedule",
+      "nav_novidades",
+      "nav_association",
+      "nav_contact",
+    ]);
+    expect(rows.find((r) => r.id === "nav_club")?.href).toBeNull();
+    expect(rows.find((r) => r.id === "nav_novidades")?.href).toBeNull();
+    const novidades = rows.filter((r) => r.parentId === "nav_novidades").map((r) => r.href);
+    expect(novidades).toEqual(["/noticias", "/eventos", "/galeria"]);
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  });
+
+  it("up inserts every parent before its children (FK order)", async () => {
+    const { calls, queryRunner } = navRunner(0);
+    await migration.up(queryRunner);
+    const seen = new Set<string>();
+    for (const call of calls.filter((c) => c.sql.startsWith('INSERT INTO "NavItem"'))) {
+      const [id, , parentId] = call.params as [string, string, string | null];
+      if (parentId) expect(seen.has(parentId), `${id} before parent ${parentId}`).toBe(true);
+      seen.add(id);
+    }
+  });
+
+  it("up does not seed again when the table already has rows (COUNT guard)", async () => {
+    const { calls, queryRunner } = navRunner(14);
+    await migration.up(queryRunner);
+    expect(calls.some((c) => c.sql.startsWith("SELECT COUNT(*)"))).toBe(true);
+    expect(calls.filter((c) => c.sql.startsWith('INSERT INTO "NavItem"'))).toHaveLength(0);
+
+    const edited = navRunner("3" as unknown as number);
+    await migration.up(edited.queryRunner);
+    expect(edited.calls.filter((c) => c.sql.startsWith('INSERT INTO "NavItem"'))).toHaveLength(0);
+  });
+
+  it("down removes nav translations, indexes and the table (idempotently)", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain(`DELETE FROM "ContentTranslation" WHERE "entityType" = 'nav_item'`);
+    expect(joined).toContain('DROP INDEX IF EXISTS "NavItem_parentId_sortOrder_idx"');
+    expect(joined).toContain('DROP INDEX IF EXISTS "NavItem_parentId_idx"');
+    expect(joined).toContain('DROP INDEX IF EXISTS "NavItem_key_key"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "NavItem"');
+    expect(find(sql, "DROP INDEX")).toBeLessThan(find(sql, "DROP TABLE"));
   });
 });
