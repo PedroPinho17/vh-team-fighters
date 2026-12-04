@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NAV_LINKS } from "./site-content";
 import { LANGUAGE_SWITCHER_PX, desktopNavBreakpoint, estimateNavWidth } from "./nav-layout";
 
 describe("public header breakpoint", () => {
-  it("all ten default links (every module on) switch to the full nav only at xl", () => {
-    const labels = DEFAULT_NAV_LINKS.map((l) => l.label);
-    expect(labels).toHaveLength(10);
-    expect(desktopNavBreakpoint(labels)).toBe("xl");
-    expect(estimateNavWidth(labels)).toBeLessThanOrEqual(1240);
-    expect(desktopNavBreakpoint(labels, LANGUAGE_SWITCHER_PX)).toBe("xl");
+  it("six compact top-level labels fit from lg with room for the language switcher", () => {
+    const labels = ["Início", "O Clube", "Modalidades", "Horários", "Novidades", "Contactos"];
+    expect(desktopNavBreakpoint(labels)).toBe("lg");
+    expect(estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX).toBeLessThanOrEqual(1280 - 40);
   });
 
   it("a short menu shows the full nav from lg", () => {

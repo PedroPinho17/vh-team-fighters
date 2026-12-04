@@ -26,9 +26,11 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <SiteHeader
         logoUrl={logoUrl}
         clubName={settings?.clubName}
-        navLinks={settings?.navigationLinks}
         modules={modules}
         locale={locale}
+        phone={contact?.phone}
+        email={contact?.email}
+        enrollmentsOpen={modules.enrollments}
       />
       <main id="conteudo" tabIndex={-1} className="min-h-screen focus:outline-none">
         {children}

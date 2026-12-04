@@ -3,52 +3,50 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
-import { isSafeHref } from "@vh/shared";
+import { Menu, Phone, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PUBLIC_MODULE_DEFAULTS, isPathEnabled, type PublicModules } from "@/lib/modules";
-import { DEFAULT_NAV_LINKS, type NavLink } from "@/lib/site-content";
-import { LANGUAGE_SWITCHER_PX, NAV_CLASSES, desktopNavBreakpoint } from "@/lib/nav-layout";
+import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
-import { navLabel, t } from "@/lib/i18n";
+import { NavDropdown } from "@/components/nav-dropdown";
+import { t } from "@/lib/i18n";
+import {
+  groupIsActive,
+  pathIsActive,
+  resolvePublicNav,
+  type ResolvedNavLink,
+} from "@/lib/public-nav";
 
 type Props = {
   logoUrl?: string | null;
   clubName?: string | null;
-  navLinks?: NavLink[];
   modules?: PublicModules;
   locale?: PublicLocale;
+  phone?: string | null;
+  email?: string | null;
+  enrollmentsOpen?: boolean;
 };
 
 export function SiteHeader({
   logoUrl,
   clubName,
-  navLinks = DEFAULT_NAV_LINKS,
   modules = PUBLIC_MODULE_DEFAULTS,
   locale = "pt",
+  phone,
+  email,
+  enrollmentsOpen = true,
 }: Props) {
   const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
-  // Defence in depth: the API already validates nav links, but only ever render
-  // same-site "/paths" or http(s) URLs (never javascript:, data: or "//host").
-  const safeLinks = (navLinks ?? []).filter(
-    (link) => isSafeHref(link.href) && link.label?.trim(),
-  );
-  const links = (safeLinks.length ? safeLinks : DEFAULT_NAV_LINKS).filter((link) =>
-    isPathEnabled(link.href, modules),
-  );
+  const items = resolvePublicNav(modules);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [src, setSrc] = useState(logoUrl || "/logo.png");
   const onHome = pathname === "/";
   const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
-  const layout = NAV_CLASSES[
-    desktopNavBreakpoint(
-      links.map((link) => navLabel(link.href, link.label, locale)),
-      LANGUAGE_SWITCHER_PX,
-    )
-  ];
+  const phoneHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
+  const mailHref = email ? `mailto:${email}` : null;
 
   useEffect(() => {
     setSrc(logoUrl || "/logo.png");
@@ -58,7 +56,15 @@ export function SiteHeader({
     setOpen(false);
   }, [pathname]);
 
-  // Mobile menu: lock page scroll and close on Escape while it is open.
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 48);
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
@@ -71,18 +77,30 @@ export function SiteHeader({
     };
   }, [open]);
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  function navLabelFor(link: ResolvedNavLink): string {
+    return copy.nav[link.labelKey] ?? link.labelKey;
+  }
+
+  function groupLabel(labelKey: string): string {
+    return copy.nav[labelKey] ?? labelKey;
+  }
+
+  const compact = !onHome || scrolled || open;
 
   return (
     <header
       className={cn(
-        "inset-x-0 top-0 z-40",
-        onHome && !open ? "absolute" : "sticky border-b border-line bg-ink",
+        "inset-x-0 top-0 z-40 transition-[background-color,backdrop-filter,border-color] duration-300",
+        onHome && !compact ? "absolute border-b border-transparent bg-transparent" : "sticky",
+        compact && "border-b border-line bg-ink/95 backdrop-blur-md",
       )}
     >
-      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-2 px-5 sm:gap-8">
-        <Link href="/" className="flex min-w-0 shrink items-center gap-3" aria-label={`${brand}: ${copy.homeLink}`}>
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5">
+        <Link
+          href="/"
+          className="flex min-w-0 shrink items-center gap-3"
+          aria-label={`${brand}: ${copy.homeLink}`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
@@ -94,69 +112,162 @@ export function SiteHeader({
             {brandShort}
           </span>
         </Link>
-        <nav className={cn("min-w-0 items-center gap-2", layout.nav)} aria-label={copy.mainNav}>
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={isActive(link.href) ? "page" : undefined}
-              className={cn(
-                "relative whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
-                isActive(link.href) &&
-                  "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
-              )}
-            >
-              {navLabel(link.href, link.label, locale)}
-            </Link>
-          ))}
+
+        <nav
+          className="hidden min-w-0 items-center gap-4 xl:flex"
+          aria-label={copy.mainNav}
+        >
+          {items.map((item) => {
+            if (item.kind === "link") {
+              const active = pathIsActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative whitespace-nowrap py-2 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:text-cream",
+                    active &&
+                      "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
+                  )}
+                >
+                  {navLabelFor(item)}
+                </Link>
+              );
+            }
+            return (
+              <NavDropdown
+                key={item.id}
+                id={item.id}
+                label={groupLabel(item.labelKey)}
+                items={item.children}
+                pathname={pathname}
+                labelFor={navLabelFor}
+                submenuLabel={copy.submenu}
+                active={groupIsActive(pathname, item.children)}
+              />
+            );
+          })}
         </nav>
-        <div className="flex shrink-0 items-center gap-1">
-          {/* Desktop only (same breakpoint as the nav); on mobile it lives in the drawer. */}
-          <div className={layout.nav}>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden xl:block">
             <LanguageSelect locale={locale} />
           </div>
-          <button
-          type="button"
-          className={cn(
-            "-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5",
-            layout.toggle,
+          {enrollmentsOpen && (
+            <Link
+              href="/contactos"
+              className="hidden h-10 items-center bg-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-accent-strong xl:inline-flex"
+            >
+              {copy.cta.enroll}
+            </Link>
           )}
-          onClick={() => setOpen((v) => !v)}
-          aria-label={open ? copy.menuClose : copy.menuOpen}
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-        >
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+          {/* Mobile drawer uses resolvePublicNav for the same IA as desktop. */}
+          <button
+            type="button"
+            className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream hover:bg-white/5 xl:hidden"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? copy.menuClose : copy.menuOpen}
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+          >
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
         </div>
       </div>
+
       {open && (
         <div
           id="mobile-nav"
-          className={cn(
-            "fixed inset-x-0 bottom-0 top-20 overflow-y-auto border-t border-line bg-ink",
-            layout.toggle,
-          )}
+          className="fixed inset-x-0 bottom-0 top-20 overflow-y-auto border-t border-line bg-ink xl:hidden"
         >
-          <nav className="mx-auto flex max-w-7xl flex-col px-5 py-4" aria-label={copy.mobileMenu}>
+          <nav className="mx-auto flex max-w-7xl flex-col px-5 pb-10 pt-4" aria-label={copy.mobileMenu}>
             <div className="border-b border-line pb-4 pt-1">
               <LanguageSelect locale={locale} variant="full" />
             </div>
-            {links.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setOpen(false)}
-                aria-current={isActive(link.href) ? "page" : undefined}
-                className={cn(
-                  "flex min-h-14 items-center justify-between border-b border-line font-display text-2xl tracking-wide text-cream/85 transition-colors hover:text-cream",
-                  isActive(link.href) && "text-cream",
+
+            {(phoneHref || mailHref) && (
+              <div className="flex flex-wrap gap-3 border-b border-line py-4">
+                {phoneHref && (
+                  <a
+                    href={phoneHref}
+                    className="inline-flex min-h-11 items-center gap-2 text-sm text-cream/85 hover:text-cream"
+                  >
+                    <Phone className="h-4 w-4 text-accent-bright" aria-hidden />
+                    {phone}
+                  </a>
                 )}
+                {mailHref && (
+                  <a
+                    href={mailHref}
+                    className="inline-flex min-h-11 items-center text-sm text-cream/85 hover:text-cream"
+                  >
+                    {email}
+                  </a>
+                )}
+              </div>
+            )}
+
+            {items.map((item) => {
+              if (item.kind === "link") {
+                const active = pathIsActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-14 items-center justify-between border-b border-line font-display text-2xl tracking-wide text-cream/85 transition-colors hover:text-cream",
+                      active && "text-cream",
+                    )}
+                  >
+                    {navLabelFor(item)}
+                    {active && <span aria-hidden className="h-2 w-2 rounded-full bg-accent" />}
+                  </Link>
+                );
+              }
+              return (
+                <div key={item.id} className="border-b border-line py-3">
+                  <p className="px-0 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                    {groupLabel(item.labelKey)}
+                  </p>
+                  <ul>
+                    {item.children.map((child) => {
+                      const active = pathIsActive(pathname, child.href);
+                      return (
+                        <li key={child.href}>
+                          <Link
+                            href={child.href}
+                            onClick={() => setOpen(false)}
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "flex min-h-12 items-center justify-between text-lg text-cream/85 hover:text-cream",
+                              active && "text-cream",
+                            )}
+                          >
+                            {navLabelFor(child)}
+                            {active && (
+                              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+
+            {enrollmentsOpen && (
+              <Link
+                href="/contactos"
+                onClick={() => setOpen(false)}
+                className="mt-6 inline-flex min-h-12 items-center justify-center bg-accent px-5 text-sm font-semibold uppercase tracking-[0.14em] text-white hover:bg-accent-strong"
               >
-                {navLabel(link.href, link.label, locale)}
-                {isActive(link.href) && <span aria-hidden className="h-2 w-2 rounded-full bg-accent" />}
+                {copy.cta.enroll}
               </Link>
-            ))}
+            )}
           </nav>
         </div>
       )}

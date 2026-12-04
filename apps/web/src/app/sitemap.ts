@@ -16,6 +16,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/lutadores",
     "/coaches",
     "/horarios",
+    "/modalidades",
+    "/historia",
     "/eventos",
     "/noticias",
     "/galeria",
