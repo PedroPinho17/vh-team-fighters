@@ -14,7 +14,6 @@ import {
   LANGUAGE_SWITCHER_PX,
   LANGUAGE_TOUCH_PX,
   desktopNavBreakpoint,
-  drawerLanguageRowPx,
   estimateNavWidth,
   mobileHeaderFits,
 } from "./nav-layout";
@@ -72,13 +71,13 @@ describe("vh_locale cookie", () => {
 describe("header language switcher", () => {
   const header = readFileSync(path.join(__dirname, "../components/site-header.tsx"), "utf8");
 
-  it("renders PT EN ES FR without flag emojis and refreshes after the cookie", () => {
-    expect(header).toMatch(/PUBLIC_LOCALES\.map/);
-    expect(header).toMatch(/localeCookieValue/);
-    expect(header).toMatch(/router\.refresh\(\)/);
-    expect(header).toMatch(/min-h-11/);
-    expect(header).toMatch(/gap-2/);
-    expect(header).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/);
+  const select = readFileSync(path.join(__dirname, "../components/language-select.tsx"), "utf8");
+
+  it("uses the shared selector in the bar and the drawer, with no flag emojis", () => {
+    expect(header).toContain("<LanguageSelect locale={locale} />");
+    expect(header).toContain('<LanguageSelect locale={locale} variant="full" />');
+    expect(select).toMatch(/router\.refresh\(\)/);
+    expect(header + select).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/u);
   });
 
   it("keeps the default nav inside 1280px and 1440px and the bar inside 375px", () => {
@@ -97,13 +96,14 @@ describe("header language switcher", () => {
     expect(mobileHeaderFits(375)).toBe(true);
   });
 
-  it("gives the drawer language buttons full 44px touch targets that fit 375px", () => {
-    const header = readFileSync(path.resolve(__dirname, "../components/site-header.tsx"), "utf8");
+  it("puts a full-width selector with 44px targets at the top of the drawer", () => {
     expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
-    expect(header).toMatch(/h-11 min-w-11/);
-    expect(header).toContain('<LanguageSwitcher locale={locale} variant="touch" />');
-    // The compact switcher in the bar follows the desktop-nav breakpoint only.
-    expect(header).toMatch(/<div className=\{layout\.nav\}>\s*<LanguageSwitcher locale=\{locale\} \/>/);
-    expect(drawerLanguageRowPx()).toBeLessThanOrEqual(375 - 40);
+    expect(select).toMatch(/min-h-11/);
+    expect(select).toMatch(/h-12 w-full/);
+    // The compact selector in the bar follows the desktop-nav breakpoint only.
+    expect(header).toMatch(/<div className=\{layout\.nav\}>\s*<LanguageSelect locale=\{locale\} \/>/);
+    const drawer = header.slice(header.indexOf('id="mobile-nav"'));
+    expect(drawer.indexOf('variant="full"')).toBeGreaterThan(0);
+    expect(drawer.indexOf('variant="full"')).toBeLessThan(drawer.indexOf("links.map"));
   });
 });
