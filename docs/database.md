@@ -151,6 +151,7 @@ erDiagram
     boolean emailVerified
     enum role
     boolean mustChangePassword
+    boolean active "default true; false = conta desactivada"
   }
 
   session {

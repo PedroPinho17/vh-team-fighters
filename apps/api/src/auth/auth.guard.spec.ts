@@ -71,6 +71,23 @@ describe("AdminGuard", () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it("throws ForbiddenException «Conta desactivada.» when the user is inactive", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "u1", role: "SUPER_ADMIN", mustChangePassword: false, active: false },
+      session: {},
+    });
+    await expect(guard.canActivate(fakeContext({ headers: {} }))).rejects.toMatchObject({
+      status: 403,
+      message: "Conta desactivada.",
+    });
+  });
+
+  it("treats a missing active flag as active", async () => {
+    const user = { id: "u1", role: "ADMIN", mustChangePassword: false };
+    getSession.mockResolvedValue({ user, session: {} });
+    await expect(guard.canActivate(fakeContext({ headers: {} }))).resolves.toBe(true);
+  });
+
   it("throws ForbiddenException when role is missing", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", role: undefined },

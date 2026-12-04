@@ -117,6 +117,12 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 | Hierarquia web (`hasRoleAtLeast`, `isAdminOrAbove`, gate Segurança) | `apps/web/src/lib/roles.spec.ts` |
 | Hierarquia API | `apps/api/src/auth/role-hierarchy.spec.ts` |
 | `RolesGuard` unitário / HTTP | `roles.guard.spec.ts`, `roles-http.spec.ts` |
+| `AdminGuard` conta inactiva (`active === false` → 403 «Conta desactivada.») | `apps/api/src/auth/auth.guard.spec.ts` |
+| Utilizadores — serviço (auto-eliminação, último Super Admin, mudança de papel, desactivar em vez de apagar, criação com `hashPassword` mockado, reset) | `apps/api/src/users/users.service.spec.ts` |
+| Utilizadores — DTOs / password temporária / email SMTP | `users.dto.spec.ts`, `users.password.spec.ts`, `users.mailer.spec.ts` |
+| Utilizadores — HTTP (SUPER_ADMIN 200; ADMIN/EDITOR 403; sem sessão 401) | `apps/api/src/users/users.http.spec.ts`, `admin-routes.http.spec.ts` |
+| Utilizadores — UI (`canManageUsers`, opções de papel, mensagens de confirmação, nav `superAdminOnly`) | `apps/web/src/lib/admin-users.spec.ts`, `admin-nav.spec.ts` |
+| Migração `UserActive1766100000000` | `packages/database/src/migrations/migrations.spec.ts` |
 
 ## 8b. Mapa público
 

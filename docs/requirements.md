@@ -12,7 +12,7 @@ Não inventa funcionalidades: o que não existe no código está marcado como *a
 | **Visitante** | Primário | Site público (sem login) | Qualquer pessoa que consulta o site, submete inscrição ou usa o chat público (se o módulo estiver ligado). |
 | **Editor** | Primário | Backoffice `/admin` | Utilizador com `UserRole.EDITOR`. Gere conteúdo CMS (home, páginas, notícias, etc.). **Sem** acesso a billing, sócios/atletas, inscritos operacionais nem audit financeiro. |
 | **Admin** | Primário | Backoffice `/admin` | Utilizador com `UserRole.ADMIN`. Tudo o que o Editor faz, mais operações de clube: inscritos, membros, planos, cobranças, pagamentos, lembretes, audit, security. |
-| **Super Admin** | Primário | Backoffice `/admin` | Utilizador com `UserRole.SUPER_ADMIN`. Inclui Admin + gestão de *feature flags* (`/admin/modulos`). No código, bypassa restrições `@Roles`. |
+| **Super Admin** | Primário | Backoffice `/admin` | Utilizador com `UserRole.SUPER_ADMIN`. Inclui Admin + gestão de *feature flags* (`/admin/modulos`) e de utilizadores (`/admin/utilizadores`, RF-30). No código, bypassa restrições `@Roles`. |
 | **Sócio / Atleta** | Secundário (negócio) | **Sem acesso ao sistema** | Entidade `Member` (`isMember` e/ou `isAthlete`). Não tem login nem portal. O **Admin** actua em seu nome (ficha, planos, cobranças, pagamentos). |
 | **Utilizador autenticado sem permissões** | Secundário | Sessão Better Auth | `UserRole.NONE`. Único endpoint de aplicação relevante: `GET /api/me`. Sem acesso ao backoffice. |
 
@@ -72,6 +72,7 @@ Cada RF mapeia capacidades observadas na API e/ou na web. Módulos opcionais dep
 | **RF-27** | O Admin **dispara manualmente** a campanha de lembretes de cobrança (antes do vencimento / em atraso), se `email_reminders` estiver ligado. | `POST /api/admin/reminders/run` |
 | **RF-28** | O Admin consulta o registo de auditoria. | `GET /api/admin/audit-logs` |
 | **RF-29** | O Super Admin liga ou desliga módulos (*feature flags*). | `GET /api/admin/modules`, `PATCH /api/admin/modules/:key` |
+| **RF-30** | O Super Admin gere utilizadores do backoffice: lista (pesquisa/paginação), cria (password temporária enviada por email, ou mostrada uma vez se o SMTP falhar), altera nome/papel/estado, repõe password e elimina. Não pode eliminar, despromover ou desactivar a própria conta, nem o último Super Admin activo. Utilizadores com registos associados (auditoria, traduções, pagamentos, módulos) são desactivados e anonimizados em vez de apagados. | `GET/POST /api/admin/users`, `GET/PATCH/DELETE /api/admin/users/:id`, `POST /api/admin/users/:id/reset-password`, UI `/admin/utilizadores` |
 
 ### 2.5 Fora de âmbito actual (não implementar neste documento)
 

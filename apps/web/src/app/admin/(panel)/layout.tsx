@@ -29,6 +29,7 @@ import {
   ScrollText,
   Settings2,
   SlidersHorizontal,
+  UserCog,
   Users,
   Wallet,
   X,
@@ -77,6 +78,7 @@ const ICONS: Record<AdminNavIcon, typeof Home> = {
   translations: Languages,
   security: Lock,
   modules: SlidersHorizontal,
+  users: UserCog,
 };
 
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {

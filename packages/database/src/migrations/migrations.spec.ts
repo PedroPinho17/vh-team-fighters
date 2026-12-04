@@ -7,6 +7,7 @@ import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-Cont
 import { PaymentChargeMemberFk1765800000000 } from "./1765800000000-PaymentChargeMemberFk";
 import { TrainingSlotModalityCanonical1765900000000 } from "./1765900000000-TrainingSlotModalityCanonical";
 import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePosition";
+import { UserActive1766100000000 } from "./1766100000000-UserActive";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -350,5 +351,25 @@ describe("HeroImagePosition1766000000000", () => {
   it("down drops heroImagePosition", async () => {
     const sql = await run(migration, "down");
     expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "heroImagePosition"');
+  });
+});
+
+describe("UserActive1766100000000", () => {
+  const migration = new UserActive1766100000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("UserActive1766100000000");
+  });
+
+  it("up adds a NOT NULL active column defaulting to true (idempotent)", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(1);
+    expect(sql[0]).toContain('ALTER TABLE "user"');
+    expect(sql[0]).toContain('ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true');
+  });
+
+  it("down drops the active column", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('ALTER TABLE "user" DROP COLUMN IF EXISTS "active"');
   });
 });

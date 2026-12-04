@@ -33,6 +33,7 @@ import { PublicChatModule } from "./public-chat/public-chat.module";
 import { TranslateModule } from "./translate/translate.module";
 import { HistoryModule } from "./history/history.module";
 import { ContentTranslationsModule } from "./content-translations/content-translations.module";
+import { UsersModule } from "./users/users.module";
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { ContentTranslationsModule } from "./content-translations/content-transl
     TranslateModule,
     HistoryModule,
     ContentTranslationsModule,
+    UsersModule,
   ],
 })
 export class AppModule {}

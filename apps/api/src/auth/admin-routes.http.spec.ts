@@ -52,6 +52,8 @@ import { HistoryController } from "../history/history.controller";
 import { HistoryService } from "../history/history.service";
 import { ContentTranslationsController } from "../content-translations/content-translations.controller";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { UsersController } from "../users/users.controller";
+import { UsersService } from "../users/users.service";
 import { RedisService } from "../redis/redis.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { User } from "@vh/database";
@@ -165,6 +167,12 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "put", path: "/api/admin/translations" },
     { method: "delete", path: "/api/admin/translations" },
     { method: "post", path: "/api/admin/translations/generate" },
+    { method: "get", path: "/api/admin/users" },
+    { method: "get", path: "/api/admin/users/x" },
+    { method: "post", path: "/api/admin/users" },
+    { method: "patch", path: "/api/admin/users/x" },
+    { method: "delete", path: "/api/admin/users/x" },
+    { method: "post", path: "/api/admin/users/x/reset-password" },
   ];
 
 const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
@@ -204,6 +212,7 @@ describe("admin routes HTTP guards", () => {
         AuditController,
         HistoryController,
         ContentTranslationsController,
+        UsersController,
       ],
       providers: [
         Reflector,
@@ -297,6 +306,10 @@ describe("admin routes HTTP guards", () => {
             deleteOverride: stub,
             generate: stub,
           },
+        },
+        {
+          provide: UsersService,
+          useValue: { list: stub, get: stub, create: stub, update: stub, remove: stub, resetPassword: stub },
         },
         { provide: RedisService, useValue: { client: null } },
         { provide: getRepositoryToken(User), useValue: { update: stub } },

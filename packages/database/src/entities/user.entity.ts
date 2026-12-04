@@ -38,6 +38,10 @@ export class User extends BaseIdEntity {
   @Column({ type: "boolean", default: false })
   mustChangePassword!: boolean;
 
+  /** false = account deactivated (cannot use the backoffice). Better Auth has no banned field. */
+  @Column({ type: "boolean", default: true })
+  active!: boolean;
+
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 

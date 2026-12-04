@@ -149,13 +149,25 @@ describe("grouped admin sidebar", () => {
       "Traduções",
       "Segurança",
       "Módulos",
+      "Utilizadores",
     ]);
+  });
+
+  it("limits Utilizadores to SUPER_ADMIN", () => {
+    const hasUsers = (role: "SUPER_ADMIN" | "ADMIN" | "EDITOR" | "NONE") =>
+      filterAdminSections(ADMIN_SECTIONS, role, allOn).some((s) => s.href === "/admin/utilizadores");
+    expect(hasUsers("SUPER_ADMIN")).toBe(true);
+    expect(hasUsers("ADMIN")).toBe(false);
+    expect(hasUsers("EDITOR")).toBe(false);
+    expect(hasUsers("NONE")).toBe(false);
+    const users = ADMIN_SECTIONS.find((s) => s.href === "/admin/utilizadores");
+    expect(users).toMatchObject({ group: "system", icon: "users", superAdminOnly: true });
   });
 
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(24);
+    expect(hrefs).toHaveLength(25);
   });
 
   it("an EDITOR sees Traduções (the editor translates content) but not Segurança", () => {

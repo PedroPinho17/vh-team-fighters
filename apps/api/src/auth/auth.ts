@@ -84,6 +84,12 @@ export const auth = betterAuth({
         defaultValue: false,
         input: false,
       },
+      active: {
+        type: "boolean",
+        required: false,
+        defaultValue: true,
+        input: false,
+      },
     },
   },
   plugins: [
@@ -101,4 +107,6 @@ export type SessionUser = {
   name: string;
   role?: string;
   mustChangePassword?: boolean;
+  /** false = account deactivated by a Super Admin (see AdminGuard). */
+  active?: boolean;
 };

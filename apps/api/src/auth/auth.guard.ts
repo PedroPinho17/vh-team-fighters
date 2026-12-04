@@ -45,6 +45,9 @@ export class AdminGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     const user = session.user as SessionUser;
+    if (user.active === false) {
+      throw new ForbiddenException("Conta desactivada.");
+    }
     const role = user.role;
     if (!role || !BACKOFFICE_ROLES.has(role)) {
       throw new ForbiddenException("Sem permissão para o backoffice.");
