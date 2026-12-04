@@ -6,7 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
+import { canManageSecurity, isAdminOrAbove, normalizeRole } from "@/lib/roles";
 
 type PasskeyItem = {
   id: string;
@@ -59,7 +59,7 @@ export default function AdminSecurityPage() {
     return <p className="text-muted">A carregar...</p>;
   }
 
-  if (role !== "ADMIN") {
+  if (!canManageSecurity(role)) {
     return <p className="text-muted">Apenas administradores podem gerir segurança.</p>;
   }
 

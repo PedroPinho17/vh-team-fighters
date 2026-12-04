@@ -1,3 +1,4 @@
+import { isAdminOrAbove } from "../auth/role-hierarchy";
 import type { LlmToolDefinition } from "../llm/llm.types";
 
 export const FINANCIAL_TOOL_NAMES = [
@@ -28,7 +29,7 @@ export const ASSISTANT_TOOL_NAMES = [
 export type AssistantRoleScope = "admin" | "editor" | "none";
 
 export function assistantRoleScope(role: string | undefined | null): AssistantRoleScope {
-  if (role === "SUPER_ADMIN" || role === "ADMIN") return "admin";
+  if (isAdminOrAbove(role)) return "admin";
   if (role === "EDITOR") return "editor";
   return "none";
 }

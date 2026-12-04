@@ -124,6 +124,8 @@ Em produção, correr o seed apenas no primeiro arranque ou para recuperar o ace
 - Registo público **desactivado** (`disableSignUp`).
 - Contas admin só via seed / processo interno.
 - Papéis: `SUPER_ADMIN` (sistema + módulos), `ADMIN` (clube + conteúdo), `EDITOR` (conteúdo), `NONE` (sem backoffice).
+- Hierarquia: `NONE` < `EDITOR` < `ADMIN` < `SUPER_ADMIN`. Helpers: web `apps/web/src/lib/roles.ts` (`hasRoleAtLeast`, `isAdminOrAbove`); API `apps/api/src/auth/role-hierarchy.ts`. `RolesGuard` deixa `SUPER_ADMIN` passar qualquer `@Roles`.
+- Sistema → Segurança (`/admin/security`): `ADMIN` e `SUPER_ADMIN` (gate `canManageSecurity` / `isAdminOrAbove`). Módulos continua só `SUPER_ADMIN` de propósito.
 - O seed promove `ADMIN_EMAIL` a `SUPER_ADMIN` com `mustChangePassword=true`.
 - Feature flags: tabela `ModuleFlag` + `/admin/modulos` (só Super Admin). A migração `RolesAndModuleFlags`
   cria os 12 módulos com os defaults: `enrollments` / `events` / `news` / `gallery` activos; restantes futuros desactivados.

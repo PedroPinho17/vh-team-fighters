@@ -110,7 +110,17 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 
 ---
 
-## 8. Referências
+## 8. Papéis (web + API)
+
+| Área | Spec |
+| --- | --- |
+| Hierarquia web (`hasRoleAtLeast`, `isAdminOrAbove`, gate Segurança) | `apps/web/src/lib/roles.spec.ts` |
+| Hierarquia API | `apps/api/src/auth/role-hierarchy.spec.ts` |
+| `RolesGuard` unitário / HTTP | `roles.guard.spec.ts`, `roles-http.spec.ts` |
+
+---
+
+## 9. Referências
 
 | Artefacto | Caminho |
 | --- | --- |

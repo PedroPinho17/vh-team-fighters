@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Sponsor, UserRole } from "@vh/database";
+import { isAdminOrAbove } from "../auth/role-hierarchy";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
@@ -27,7 +28,7 @@ const CACHE_TTL = 120;
  * one added later — gets the restricted view.
  */
 export function hasFullSponsorAccess(role: unknown): boolean {
-  return role === UserRole.SUPER_ADMIN || role === UserRole.ADMIN;
+  return isAdminOrAbove(role);
 }
 
 function toPublicSponsor(s: Sponsor): PublicSponsorDto {
