@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundException } from "@nestjs/common";
 import {
+  ClubHistory1765400000000,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
   RolesAndModuleFlags1764900000000,
@@ -147,17 +148,23 @@ describe("ModulesService", () => {
 describe("RolesAndModuleFlags migration", () => {
   it("seeds exactly MODULE_FLAG_DEFAULTS and keeps existing toggles (ON CONFLICT DO NOTHING)", async () => {
     const sql: string[] = [];
-    await new RolesAndModuleFlags1764900000000().up({
+    const runner = {
       query: async (q: string) => {
         sql.push(q);
         return [];
       },
-    } as never);
-    const insert = sql.find((q) => q.includes('INSERT INTO "ModuleFlag"'));
-    expect(insert).toBeDefined();
-    expect(insert).toMatch(/ON CONFLICT \("key"\) DO NOTHING/);
+    } as never;
+    await new RolesAndModuleFlags1764900000000().up(runner);
+    await new ClubHistory1765400000000().up(runner);
+    const inserts = sql.filter((q) => q.includes('INSERT INTO "ModuleFlag"'));
+    expect(inserts.length).toBeGreaterThan(0);
+    for (const insert of inserts) {
+      expect(insert).toMatch(/ON CONFLICT \("key"\) DO NOTHING/);
+    }
     const seeded = Object.fromEntries(
-      [...insert!.matchAll(/\('([a-z_]+)', (true|false)\)/g)].map((m) => [m[1], m[2] === "true"]),
+      inserts.flatMap((insert) =>
+        [...insert.matchAll(/\('([a-z_]+)', (true|false)/g)].map((m) => [m[1], m[2] === "true"]),
+      ),
     );
     expect(seeded).toEqual(MODULE_FLAG_DEFAULTS);
   });

@@ -31,6 +31,7 @@ import { LlmModule } from "./llm/llm.module";
 import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
 import { PublicChatModule } from "./public-chat/public-chat.module";
 import { TranslateModule } from "./translate/translate.module";
+import { HistoryModule } from "./history/history.module";
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { TranslateModule } from "./translate/translate.module";
     AdminAssistantModule,
     PublicChatModule,
     TranslateModule,
+    HistoryModule,
   ],
 })
 export class AppModule {}

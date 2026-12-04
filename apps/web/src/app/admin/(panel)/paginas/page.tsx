@@ -41,6 +41,7 @@ const PAGE_KEYS = [
   { key: "sobre", label: "Sobre" },
   { key: "associacao", label: "Associação" },
   { key: "patrocinadores", label: "Patrocinadores" },
+  { key: "historia", label: "História" },
 ] as const;
 
 export default function AdminPaginasPage() {

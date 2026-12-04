@@ -12,3 +12,4 @@ export { CmsAssociationSponsors1765000000000 } from "./migrations/1765000000000-
 export { MembersPaymentsCharges1765100000000 } from "./migrations/1765100000000-MembersPaymentsCharges";
 export { MemberModalitiesAndFicha1765200000000 } from "./migrations/1765200000000-MemberModalitiesAndFicha";
 export { TranslationCache1765300000000 } from "./migrations/1765300000000-TranslationCache";
+export { ClubHistory1765400000000 } from "./migrations/1765400000000-ClubHistory";

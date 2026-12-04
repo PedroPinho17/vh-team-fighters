@@ -26,7 +26,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/contactos",
     "/privacidade",
   ]
-    .filter((path) => isPathEnabled(path, modules))
+    .filter((path) => {
+      if (path === "/historia" && !modules.history) return false;
+      return isPathEnabled(path, modules);
+    })
     .map((path) => ({
       url: `${siteUrl}${path}`,
       changeFrequency: path === "" ? "weekly" : "weekly",

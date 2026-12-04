@@ -94,6 +94,7 @@ export const PAGE_CONTENT_KEYS = [
   "sobre",
   "associacao",
   "patrocinadores",
+  "historia",
 ] as const;
 
 export type PageContentKey = (typeof PAGE_CONTENT_KEYS)[number];
@@ -112,6 +113,7 @@ export const MODULE_FLAG_KEYS = [
   "faq",
   "association",
   "sponsors",
+  "history",
 ] as const;
 
 export type ModuleFlagKey = (typeof MODULE_FLAG_KEYS)[number];
@@ -134,4 +136,5 @@ export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   faq: false,
   association: false,
   sponsors: false,
+  history: true,
 };

@@ -71,12 +71,16 @@ export function NavDropdown({
   useEffect(() => {
     if (!open) return;
     function onPointer(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) closeMenu();
+      if (!rootRef.current?.contains(e.target as Node)) {
+        clearTimers();
+        setOpen(false);
+      }
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        closeMenu();
+        clearTimers();
+        setOpen(false);
         rootRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
       }
     }

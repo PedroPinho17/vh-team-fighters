@@ -31,6 +31,14 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   associationWhatsapp!: string | null;
 
+  /** Club founding year shown on /historia (never translated). */
+  @Column({ type: "int", nullable: true })
+  historyFoundedYear!: number | null;
+
+  /** Founder / head coach name on /historia (never translated). */
+  @Column({ type: "text", nullable: true })
+  historyFounderName!: string | null;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 

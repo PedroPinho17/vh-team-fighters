@@ -71,6 +71,31 @@ export const UI_COPY = {
     ),
     scheduleLink: pack("Ver horários", "See schedule", "Ver horarios", "Voir les horaires"),
   },
+  history: {
+    title: pack("História", "History", "Historia", "Histoire"),
+    metaDescription: pack(
+      "A história da VH Team Fighters em Lobão.",
+      "The story of VH Team Fighters in Lobão.",
+      "La historia de VH Team Fighters en Lobão.",
+      "L'histoire de VH Team Fighters à Lobão.",
+    ),
+    founded: pack("Fundação", "Founded", "Fundación", "Fondation"),
+    founder: pack("Fundador / Coach", "Founder / Coach", "Fundador / Coach", "Fondateur / Coach"),
+    timeline: pack("Linha temporal", "Timeline", "Línea temporal", "Chronologie"),
+    gallery: pack("Momentos", "Moments", "Momentos", "Moments"),
+    empty: pack(
+      "A história do clube está a ser preparada. Volta em breve.",
+      "The club's story is being prepared. Check back soon.",
+      "La historia del club se está preparando. Vuelve pronto.",
+      "L'histoire du club est en préparation. Reviens bientôt.",
+    ),
+    exampleNote: pack(
+      "Texto de exemplo — substituir no backoffice",
+      "Sample text — replace in the back office",
+      "Texto de ejemplo — sustituir en el backoffice",
+      "Texte d'exemple — à remplacer dans le back-office",
+    ),
+  },
   enrollment: {
     name: pack("Nome", "Name", "Nombre", "Nom"),
     email: pack("Email", "Email", "Email", "E-mail"),

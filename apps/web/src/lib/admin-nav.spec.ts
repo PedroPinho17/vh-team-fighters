@@ -150,7 +150,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(22);
+    expect(hrefs).toHaveLength(23);
   });
 
   it("an EDITOR only sees Painel under club management, never billing or Módulos", () => {
