@@ -24,22 +24,26 @@ export class ScheduleService {
     const slots = await this.slots.find({
       where: { published: true },
       order: { sortOrder: "ASC", startTime: "ASC" },
+      relations: ["modalityRef"],
     });
-    await this.redis.setJson(CACHE_KEY, slots, 120);
-    return slots;
+    const presented = slots.map((slot) => this.present(slot));
+    await this.redis.setJson(CACHE_KEY, presented, 120);
+    return presented;
   }
 
   async listAdmin() {
-    return this.slots.find({
+    const slots = await this.slots.find({
       order: { sortOrder: "ASC", day: "ASC" },
+      relations: ["modalityRef"],
     });
+    return slots.map((slot) => this.present(slot));
   }
 
   async create(dto: UpsertSlotDto) {
     const data = await this.withSyncedModality(dto);
     const slot = await this.slots.save(this.slots.create(data));
     await this.redis.del(CACHE_KEY);
-    return slot;
+    return this.present(slot);
   }
 
   async update(id: string, dto: UpsertSlotDto) {
@@ -48,7 +52,7 @@ export class ScheduleService {
     const data = await this.withSyncedModality(dto, existing);
     const slot = await this.slots.save(Object.assign(existing, stripUndefined(data)));
     await this.redis.del(CACHE_KEY);
-    return slot;
+    return this.present(slot);
   }
 
   async remove(id: string) {
@@ -60,9 +64,24 @@ export class ScheduleService {
   }
 
   async get(id: string) {
-    const slot = await this.slots.findOneBy({ id });
+    const slot = await this.slots.findOne({
+      where: { id },
+      relations: ["modalityRef"],
+    });
     if (!slot) throw new NotFoundException();
-    return slot;
+    return this.present(slot);
+  }
+
+  /**
+   * When modalityId is set, catalogue name is the source of truth for display.
+   * Free-text slots (no FK) keep the legacy column. Drop nested relation from JSON.
+   */
+  private present(slot: TrainingSlot): TrainingSlot {
+    const { modalityRef, ...rest } = slot;
+    return {
+      ...rest,
+      modality: modalityRef?.name ?? slot.modality,
+    } as TrainingSlot;
   }
 
   /**

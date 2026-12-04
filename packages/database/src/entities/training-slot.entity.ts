@@ -18,7 +18,10 @@ export class TrainingSlot extends BaseIdEntity {
   @Column({ type: "text" })
   modality!: string;
 
-  /** Catalogue modality. `modality` text stays in sync for older clients. */
+  /**
+   * Canonical catalogue link. Prefer this over the legacy `modality` text column
+   * (kept short-term for i18n / seed / admin free-text; API resolves the display name).
+   */
   @Index("TrainingSlot_modalityId_idx")
   @Column({ type: "text", nullable: true })
   modalityId!: string | null;

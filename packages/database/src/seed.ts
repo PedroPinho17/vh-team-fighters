@@ -390,6 +390,19 @@ async function main() {
       ]);
     }
 
+    // Link Kickboxing slots to the catalogue when still free-text-only.
+    // "Sparring / Técnica" stays without FK on purpose (admin free-text label).
+    const kickboxing = await modalities.findOne({ where: { slug: "kickboxing" } });
+    if (kickboxing) {
+      await slots
+        .createQueryBuilder()
+        .update(TrainingSlot)
+        .set({ modalityId: kickboxing.id })
+        .where(`LOWER(TRIM(modality)) = LOWER(TRIM(:name))`, { name: kickboxing.name })
+        .andWhere(`"modalityId" IS NULL`)
+        .execute();
+    }
+
     if ((await faqItems.count()) === 0) {
       await faqItems.save([
         faqItems.create({

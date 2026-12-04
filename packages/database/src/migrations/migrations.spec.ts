@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MigrationInterface, QueryRunner } from "typeorm";
 import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
 import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
 import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-ContentTranslationUpdatedByFk";
 import { PaymentChargeMemberFk1765800000000 } from "./1765800000000-PaymentChargeMemberFk";
+import { TrainingSlotModalityCanonical1765900000000 } from "./1765900000000-TrainingSlotModalityCanonical";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -278,5 +279,46 @@ describe("PaymentChargeMemberFk1765800000000", () => {
     expect(joined).toContain('DROP CONSTRAINT IF EXISTS "Payment_charge_member_fkey"');
     expect(joined).toContain('ADD CONSTRAINT "Payment_chargeId_fkey"');
     expect(joined).toContain('DROP CONSTRAINT IF EXISTS "Charge_id_memberId_key"');
+  });
+});
+
+describe("TrainingSlotModalityCanonical1765900000000", () => {
+  const migration = new TrainingSlotModalityCanonical1765900000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("TrainingSlotModalityCanonical1765900000000");
+  });
+
+  it("up backfills null FKs, aligns drifted text, then reports orphans", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(find(sql, 'UPDATE "TrainingSlot" AS ts')).toBeGreaterThanOrEqual(0);
+    expect(find(sql, 'AND ts."modalityId" IS NULL')).toBeGreaterThanOrEqual(0);
+    expect(joined).toContain('SET "modality" = m."name"');
+    expect(joined).toContain('ts."modality" IS DISTINCT FROM m."name"');
+    expect(find(sql, 'WHERE ts."modalityId" IS NULL')).toBeGreaterThan(
+      find(sql, 'SET "modality" = m."name"'),
+    );
+  });
+
+  it("up warns about unmatched slots but does not throw", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const queryRunner = {
+      query: async (sql: string) => {
+        if (sql.includes('WHERE ts."modalityId" IS NULL') && sql.includes("SELECT")) {
+          return [{ id: "slot-orphan", modality: "Sparring / Técnica" }];
+        }
+        return [];
+      },
+    } as unknown as QueryRunner;
+    await expect(migration.up(queryRunner)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("slot-orphan"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Sparring / Técnica"));
+    warn.mockRestore();
+  });
+
+  it("down is a no-op (data-only)", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([]);
   });
 });

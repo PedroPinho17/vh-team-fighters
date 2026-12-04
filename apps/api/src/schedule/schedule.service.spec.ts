@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
 
 describe("ScheduleService", () => {
   const slots = {
     find: vi.fn(),
+    findOne: vi.fn(),
     findOneBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
@@ -20,15 +21,45 @@ describe("ScheduleService", () => {
     service = new ScheduleService(slots as never, redis as never, modalities as never);
   });
 
-  it("listPublic caches on miss", async () => {
+  it("listPublic caches on miss with resolved modality names", async () => {
     redis.getJson.mockResolvedValue(null);
-    slots.find.mockResolvedValue([]);
-    await expect(service.listPublic()).resolves.toEqual([]);
+    slots.find.mockResolvedValue([
+      {
+        id: "linked",
+        modality: "Stale text",
+        modalityId: "m1",
+        modalityRef: { id: "m1", name: "Kickboxing" },
+        published: true,
+      },
+      {
+        id: "orphan",
+        modality: "Sparring / Técnica",
+        modalityId: null,
+        modalityRef: null,
+        published: true,
+      },
+    ]);
+    const result = await service.listPublic();
     expect(slots.find).toHaveBeenCalledWith({
       where: { published: true },
       order: { sortOrder: "ASC", startTime: "ASC" },
+      relations: ["modalityRef"],
     });
-    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", [], 120);
+    expect(result).toEqual([
+      {
+        id: "linked",
+        modality: "Kickboxing",
+        modalityId: "m1",
+        published: true,
+      },
+      {
+        id: "orphan",
+        modality: "Sparring / Técnica",
+        modalityId: null,
+        published: true,
+      },
+    ]);
+    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", result, 120);
   });
 
   it("listPublic returns cache hit without querying", async () => {
@@ -37,15 +68,62 @@ describe("ScheduleService", () => {
     expect(slots.find).not.toHaveBeenCalled();
   });
 
-  it("get throws when missing", async () => {
-    slots.findOneBy.mockResolvedValue(null);
+  it("get resolves modality from relation and throws when missing", async () => {
+    slots.findOne.mockResolvedValue(null);
     await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
+
+    slots.findOne.mockResolvedValue({
+      id: "s1",
+      modality: "Old",
+      modalityId: "m1",
+      modalityRef: { id: "m1", name: "Boxe" },
+    });
+    await expect(service.get("s1")).resolves.toEqual({
+      id: "s1",
+      modality: "Boxe",
+      modalityId: "m1",
+    });
+    expect(slots.findOne).toHaveBeenCalledWith({
+      where: { id: "s1" },
+      relations: ["modalityRef"],
+    });
   });
 
   it("create invalidates cache", async () => {
-    slots.save.mockResolvedValue({ id: "s1" });
+    slots.save.mockResolvedValue({ id: "s1", modality: "Kickboxing" });
     await service.create({ day: "MONDAY" } as never);
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
+  });
+
+  it("create with modalityId copies catalogue name", async () => {
+    modalities.findOneBy.mockResolvedValue({ id: "m1", name: "Kickboxing" });
+    slots.save.mockImplementation(async (entity) => entity);
+    const result = await service.create({
+      day: "MONDAY",
+      startTime: "19:00",
+      endTime: "20:30",
+      modality: "ignored",
+      modalityId: "m1",
+    } as never);
+    expect(modalities.findOneBy).toHaveBeenCalledWith({ id: "m1" });
+    expect(slots.create).toHaveBeenCalledWith(
+      expect.objectContaining({ modality: "Kickboxing", modalityId: "m1" }),
+    );
+    expect(result.modality).toBe("Kickboxing");
+  });
+
+  it("create with unknown modalityId returns 400", async () => {
+    modalities.findOneBy.mockResolvedValue(null);
+    await expect(
+      service.create({
+        day: "MONDAY",
+        startTime: "19:00",
+        endTime: "20:30",
+        modality: "X",
+        modalityId: "missing",
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(slots.save).not.toHaveBeenCalled();
   });
 
   it("update invalidates cache and keeps omitted fields", async () => {
@@ -67,9 +145,21 @@ describe("ScheduleService", () => {
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
-  it("listAdmin orders by sortOrder then day", async () => {
-    slots.find.mockResolvedValue([]);
-    await service.listAdmin();
-    expect(slots.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC", day: "ASC" } });
+  it("listAdmin orders by sortOrder then day and resolves modality", async () => {
+    slots.find.mockResolvedValue([
+      {
+        id: "s1",
+        modality: "Stale",
+        modalityId: "m1",
+        modalityRef: { id: "m1", name: "Boxe" },
+      },
+    ]);
+    await expect(service.listAdmin()).resolves.toEqual([
+      { id: "s1", modality: "Boxe", modalityId: "m1" },
+    ]);
+    expect(slots.find).toHaveBeenCalledWith({
+      order: { sortOrder: "ASC", day: "ASC" },
+      relations: ["modalityRef"],
+    });
   });
 });
