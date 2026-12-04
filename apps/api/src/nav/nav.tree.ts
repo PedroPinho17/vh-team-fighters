@@ -101,19 +101,43 @@ function compareRows(a: Pick<NavRow, "sortOrder" | "label">, b: Pick<NavRow, "so
  * or not in `rows` (hidden / dangling) is dropped together with its subtree.
  */
 export function buildTree<T extends NavRow, N>(rows: readonly T[], toNode: (row: T, children: N[]) => N): N[] {
+  return buildTreeInternal(rows, toNode, { includeDetachedTopLevel: false });
+}
+
+export function buildTreeInternal<T extends NavRow, N>(
+  rows: readonly T[],
+  toNode: (row: T, children: N[]) => N,
+  options: { includeDetachedTopLevel: boolean },
+): N[] {
   const byParent = new Map<string | null, T[]>();
   for (const row of rows) {
     const list = byParent.get(row.parentId) ?? [];
     list.push(row);
     byParent.set(row.parentId, list);
   }
+  const visited = new Set<string>();
   const walk = (parentId: string | null, seen: Set<string>): N[] =>
     (byParent.get(parentId) ?? [])
       .slice()
       .sort(compareRows)
-      .filter((row) => !seen.has(row.id))
-      .map((row) => toNode(row, walk(row.id, new Set(seen).add(row.id))));
-  return walk(null, new Set());
+      .filter((row) => !seen.has(row.id) && !visited.has(row.id))
+      .map((row) => {
+        visited.add(row.id);
+        return toNode(row, walk(row.id, new Set(seen).add(row.id)));
+      });
+
+  const roots = walk(null, new Set());
+  if (!options.includeDetachedTopLevel) return roots;
+
+  const detached = rows
+    .slice()
+    .sort(compareRows)
+    .filter((row) => !visited.has(row.id))
+    .map((row) => {
+      visited.add(row.id);
+      return toNode(row, walk(row.id, new Set([row.id])));
+    });
+  return [...roots, ...detached];
 }
 
 /** Public tree of the visible rows (a hidden parent hides its children). */

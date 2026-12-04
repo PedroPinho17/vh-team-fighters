@@ -31,7 +31,7 @@ import { RedisService } from "../redis/redis.service";
 import type { CreateNavItemDto, ReorderNavDto, UpdateNavItemDto } from "./nav.dto";
 import {
   buildPublicTree,
-  buildTree,
+  buildTreeInternal,
   contentKeyOf,
   filterPublicTree,
   hiddenReasonOf,
@@ -247,7 +247,9 @@ export class NavService {
   async listAdmin(): Promise<AdminNavNode[]> {
     const rows = await this.items.find({ order: { sortOrder: "ASC" } });
     const ctx = await this.loadFilterContext(rows);
-    return buildTree<NavItem, AdminNavNode>(rows, (row, children) => ({
+    return buildTreeInternal<NavItem, AdminNavNode>(
+      rows,
+      (row, children) => ({
       id: row.id,
       key: row.key,
       parentId: row.parentId,
@@ -260,7 +262,9 @@ export class NavService {
       updatedAt: row.updatedAt,
       publicHiddenReason: hiddenReasonOf(row, ctx),
       children,
-    }));
+      }),
+      { includeDetachedTopLevel: true },
+    );
   }
 
   async getAdmin(id: string): Promise<NavItem> {
@@ -270,8 +274,10 @@ export class NavService {
   }
 
   async create(dto: CreateNavItemDto, actor: NavActor): Promise<NavItem> {
-    const saved = await this.run(() =>
+    const saved = await this.run(
+      () =>
       this.dataSource.transaction(async (manager) => {
+        await this.lockTree(manager);
         const repo = manager.getRepository(NavItem);
         const all = await repo.find();
         const parentId = dto.parentId ?? null;
@@ -307,6 +313,7 @@ export class NavService {
         );
         return row;
       }),
+      { foreignKey: { status: "badRequest", message: NAV_MESSAGES.parentNotFound } },
     );
     await this.invalidate();
     return saved;
@@ -318,8 +325,10 @@ export class NavService {
     );
     if (changedFields.length === 0) throw new BadRequestException(NAV_MESSAGES.emptyUpdate);
 
-    const { saved, labelChanged } = await this.run(() =>
+    const { saved, labelChanged } = await this.run(
+      () =>
       this.dataSource.transaction(async (manager) => {
+        await this.lockTree(manager);
         const repo = manager.getRepository(NavItem);
         const all = await repo.find();
         const row = all.find((item) => item.id === id);
@@ -358,6 +367,7 @@ export class NavService {
         );
         return { saved: result, labelChanged: result.label !== previousLabel };
       }),
+      { foreignKey: { status: "badRequest", message: NAV_MESSAGES.parentNotFound } },
     );
     await this.invalidate();
     if (labelChanged) await this.translations.enqueueStaleDeeplRefresh("nav_item", saved.id);
@@ -365,8 +375,10 @@ export class NavService {
   }
 
   async remove(id: string, actor: NavActor): Promise<{ ok: true }> {
-    await this.run(() =>
+    await this.run(
+      () =>
       this.dataSource.transaction(async (manager) => {
+        await this.lockTree(manager);
         const repo = manager.getRepository(NavItem);
         const row = await repo.findOneBy({ id });
         if (!row) throw new NotFoundException(NAV_MESSAGES.notFound);
@@ -386,6 +398,7 @@ export class NavService {
           manager,
         );
       }),
+      { foreignKey: { status: "conflict", message: NAV_MESSAGES.hasChildren } },
     );
     await this.translations.deleteForEntity("nav_item", id);
     await this.invalidate();
@@ -394,8 +407,10 @@ export class NavService {
 
   /** Moves / reorders several items at once; the whole batch is validated as one tree. */
   async reorder(dto: ReorderNavDto, actor: NavActor): Promise<{ ok: true; updated: number }> {
-    const updated = await this.run(() =>
+    const updated = await this.run(
+      () =>
       this.dataSource.transaction(async (manager) => {
+        await this.lockTree(manager);
         const repo = manager.getRepository(NavItem);
         const all = await repo.find();
         const byId = new Map(all.map((row) => [row.id, row]));
@@ -432,6 +447,7 @@ export class NavService {
         );
         return changed.length;
       }),
+      { foreignKey: { status: "badRequest", message: NAV_MESSAGES.parentNotFound } },
     );
     await this.invalidate();
     return { ok: true, updated };
@@ -447,13 +463,26 @@ export class NavService {
     if (maxDepth(rows) > NAV_MAX_DEPTH) throw new BadRequestException(NAV_MESSAGES.tooDeep);
   }
 
-  /** Maps database constraint violations raced past the pre-checks to clean 409s. */
-  private async run<T>(work: () => Promise<T>): Promise<T> {
+  /** Serialises nav writes; every create/update/delete/reorder takes this lock first. */
+  private async lockTree(manager: { query: (sql: string) => Promise<unknown> }): Promise<void> {
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtext('nav_item'))`);
+  }
+
+  /** Maps database constraint violations raced past the pre-checks to clean API errors. */
+  private async run<T>(
+    work: () => Promise<T>,
+    options?: { foreignKey?: { status: "badRequest" | "conflict"; message: string } },
+  ): Promise<T> {
     try {
       return await work();
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(NAV_MESSAGES.keyTaken);
-      if (isForeignKeyViolation(error)) throw new ConflictException(NAV_MESSAGES.hasChildren);
+      if (isForeignKeyViolation(error) && options?.foreignKey) {
+        if (options.foreignKey.status === "badRequest") {
+          throw new BadRequestException(options.foreignKey.message);
+        }
+        throw new ConflictException(options.foreignKey.message);
+      }
       throw error;
     }
   }

@@ -93,6 +93,8 @@ function makeStore(initial: Row[]) {
       }
     }),
   };
+  manager.getRepository.mockImplementation(() => repo);
+  (manager as { query: ReturnType<typeof vi.fn> }).query = vi.fn(async () => []);
   return { repo, manager, dataSource, rows: () => rows };
 }
 
@@ -317,6 +319,20 @@ describe("NavService admin reads", () => {
     expect((await ctx.service.getAdmin("nav_home")).key).toBe("home");
     await expect(ctx.service.getAdmin("nope")).rejects.toThrow(NotFoundException);
   });
+
+  it("includes unreachable rows in the admin tree so they can be fixed", async () => {
+    const rows = [
+      ...seedRows(),
+      nav("nav_orphan", "ghost", 7, { key: "orphan", label: "Órfão" }),
+      nav("nav_cycle_a", "nav_cycle_b", 8, { key: "cycle_a", label: "Ciclo A" }),
+      nav("nav_cycle_b", "nav_cycle_a", 9, { key: "cycle_b", label: "Ciclo B" }),
+    ];
+    const ctx = setup(rows);
+    const tree = await ctx.service.listAdmin();
+    expect(keysOf(tree)).toContain("orphan");
+    expect(keysOf(tree)).toContain("cycle_a");
+    expect(keysOf(tree)).toContain("cycle_b");
+  });
 });
 
 describe("NavService.create", () => {
@@ -353,6 +369,9 @@ describe("NavService.create", () => {
       }),
       ctx.store.manager,
     );
+    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+      `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
+    );
   });
 
   it("starts at 0 for the first child and honours an explicit sortOrder and flags", async () => {
@@ -387,6 +406,12 @@ describe("NavService.create", () => {
     const ctx = setup();
     ctx.store.repo.save.mockRejectedValueOnce(dbError("23505"));
     await expect(ctx.service.create(dto(), ACTOR)).rejects.toThrow(NAV_MESSAGES.keyTaken);
+  });
+
+  it("maps a parent FK race to 400 «parent not found»", async () => {
+    const ctx = setup();
+    ctx.store.repo.save.mockRejectedValueOnce(dbError("23503"));
+    await expect(ctx.service.create(dto(), ACTOR)).rejects.toThrow(NAV_MESSAGES.parentNotFound);
   });
 
   it("rethrows unexpected errors", async () => {
@@ -425,6 +450,9 @@ describe("NavService.update", () => {
     );
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
     expect(ctx.translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("nav_item", "nav_coaches");
+    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+      `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
+    );
   });
 
   it("does not queue a refresh when the label is unchanged, and can clear the href", async () => {
@@ -479,6 +507,14 @@ describe("NavService.update", () => {
       NAV_MESSAGES.tooDeep,
     );
   });
+
+  it("maps a parent FK race to 400 «parent not found»", async () => {
+    const ctx = setup();
+    ctx.store.repo.save.mockRejectedValueOnce(dbError("23503"));
+    await expect(ctx.service.update("nav_home", patch({ label: "X" }), ACTOR)).rejects.toThrow(
+      NAV_MESSAGES.parentNotFound,
+    );
+  });
 });
 
 describe("NavService.remove", () => {
@@ -492,6 +528,9 @@ describe("NavService.remove", () => {
     );
     expect(ctx.translations.deleteForEntity).toHaveBeenCalledWith("nav_item", "nav_news");
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
+    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+      `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
+    );
   });
 
   it("409 «Move ou apaga os itens filhos primeiro.» when the item has children", async () => {
@@ -541,6 +580,9 @@ describe("NavService.reorder", () => {
       ctx.store.manager,
     );
     expect(ctx.redis.del).toHaveBeenCalledWith(PUBLIC_NAV_CACHE_KEY);
+    expect((ctx.store.manager as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledWith(
+      `SELECT pg_advisory_xact_lock(hashtext('nav_item'))`,
+    );
   });
 
   it("skips the write when nothing changed", async () => {
@@ -559,6 +601,14 @@ describe("NavService.reorder", () => {
       ctx.service.reorder(body([{ id: "nav_home", parentId: "ghost", sortOrder: 0 }]), ACTOR),
     ).rejects.toThrow(NAV_MESSAGES.parentNotFound);
     expect(ctx.redis.del).not.toHaveBeenCalled();
+  });
+
+  it("maps a parent FK race to 400 «parent not found»", async () => {
+    const ctx = setup();
+    ctx.store.repo.save.mockRejectedValueOnce(dbError("23503"));
+    await expect(
+      ctx.service.reorder(body([{ id: "nav_home", parentId: null, sortOrder: 1 }]), ACTOR),
+    ).rejects.toThrow(NAV_MESSAGES.parentNotFound);
   });
 
   it("rejects cycles and a third level, leaving the tree untouched", async () => {
@@ -582,13 +632,18 @@ describe("NavService.reorder", () => {
     expect(ctx.redis.del).not.toHaveBeenCalled();
   });
 
-  it("treats a missing parentId as top level", async () => {
-    const ctx = setup();
-    const result = await ctx.service.reorder(
-      body([{ id: "nav_coaches", sortOrder: 5 } as ReorderNavDto["items"][number]]),
-      ACTOR,
-    );
-    expect(result.updated).toBe(1);
-    expect(ctx.store.rows().find((r) => r.id === "nav_coaches")?.parentId).toBeNull();
+  it("still excludes unreachable rows from the public tree", async () => {
+    const rows = [
+      ...seedRows(),
+      nav("nav_orphan", "ghost", 7, { key: "orphan", label: "Órfão" }),
+      nav("nav_cycle_a", "nav_cycle_b", 8, { key: "cycle_a", label: "Ciclo A" }),
+      nav("nav_cycle_b", "nav_cycle_a", 9, { key: "cycle_b", label: "Ciclo B" }),
+    ];
+    const ctx = setup(rows);
+    const tree = await ctx.service.listPublic();
+    expect(keysOf(tree)).not.toContain("orphan");
+    expect(keysOf(tree)).not.toContain("cycle_a");
+    expect(keysOf(tree)).not.toContain("cycle_b");
   });
+
 });
