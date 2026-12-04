@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TRANSLATABLE_FIELDS } from "@vh/shared";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
@@ -12,6 +12,7 @@ import { useAdminSave, publishSite } from "@/hooks/use-admin-save";
 import { publishedMessage } from "@/lib/admin-feedback";
 import {
   DEEPL_UNAVAILABLE_HINT,
+  anyDirty,
   fetchDeeplStatus,
   fetchEntityTranslations,
   fieldLabel,
@@ -39,6 +40,11 @@ export type EntityTranslationsPanelProps = {
   /** Blocks every action (e.g. the Portuguese form has unsaved edits). */
   disabled?: boolean;
   disabledReason?: string;
+  /**
+   * True while any translation tab holds text that was typed and not saved. The page ORs it
+   * with its own dirty flag so leaving or switching entity warns about lost translations too.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 export const UNSAVED_PT_REASON =
@@ -55,8 +61,14 @@ export function EntityTranslationsPanel({
   title = "Traduções",
   disabled = false,
   disabledReason,
+  onDirtyChange,
 }: EntityTranslationsPanelProps) {
   const [data, setData] = useState<EntityTranslations | null>(null);
+  const [dirtyFlags, setDirtyFlags] = useState<Record<string, boolean>>({});
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
+  const panelDirty = anyDirty(dirtyFlags);
+  const reportedDirty = useRef(false);
   const [deeplConfigured, setDeeplConfigured] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { toast, dismiss, saving, run, showSuccess } = useAdminSave();
@@ -76,6 +88,23 @@ export function EntityTranslationsPanel({
     setData(null);
     void reload();
   }, [reload]);
+
+  const setFieldDirty = useCallback((field: string, dirty: boolean) => {
+    setDirtyFlags((prev) => (Boolean(prev[field]) === dirty ? prev : { ...prev, [field]: dirty }));
+  }, []);
+
+  useEffect(() => {
+    if (reportedDirty.current === panelDirty) return;
+    reportedDirty.current = panelDirty;
+    onDirtyRef.current?.(panelDirty);
+  }, [panelDirty]);
+  // Leaving the page: never leave the parent believing there are unsaved translations.
+  useEffect(
+    () => () => {
+      if (reportedDirty.current) onDirtyRef.current?.(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     fetchDeeplStatus()
@@ -145,7 +174,8 @@ export function EntityTranslationsPanel({
       <div className="space-y-6">
         {visible.map((entry) => (
           <TranslationField
-            key={`${entityType}.${entry.field}`}
+            // The entity id is part of the key: switching entity drops the drafts of the old one.
+            key={`${id ?? "new"}.${entityType}.${entry.field}`}
             label={entry.label ?? fieldLabel(entry.field)}
             entityType={entityType}
             entityId={id}
@@ -156,6 +186,7 @@ export function EntityTranslationsPanel({
             deeplConfigured={deeplConfigured}
             disabled={disabled}
             onTranslationsChanged={(change) => void onChanged(change)}
+            onDirtyChange={(dirty) => setFieldDirty(entry.field, dirty)}
           />
         ))}
       </div>

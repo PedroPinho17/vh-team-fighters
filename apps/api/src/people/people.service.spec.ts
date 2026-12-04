@@ -13,11 +13,12 @@ describe("PeopleService", () => {
     remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: PeopleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PeopleService(people as never, redis as never);
+    service = new PeopleService(people as never, redis as never, translations as never);
   });
 
   it("listPublic returns cached data on hit", async () => {
@@ -108,6 +109,22 @@ describe("PeopleService", () => {
     people.findOneBy.mockResolvedValue(null);
     await expect(service.remove("missing")).rejects.toBeInstanceOf(NotFoundException);
     expect(redis.del).not.toHaveBeenCalled();
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
+  });
+
+  it("remove drops the person's translations after deleting it", async () => {
+    people.findOneBy.mockResolvedValue({ id: "p1" });
+    people.remove.mockResolvedValue({});
+    await service.remove("p1");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("person", "p1");
+    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+  });
+
+  it("update queues a refresh of the stale DeepL translations", async () => {
+    people.findOneBy.mockResolvedValue({ id: "p1", bio: "Bio" });
+    people.save.mockImplementation(async (entity) => entity);
+    await service.update("p1", { bio: "Nova bio" } as never);
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("person", "p1");
   });
 
   it("listAdmin orders by role then sortOrder", async () => {

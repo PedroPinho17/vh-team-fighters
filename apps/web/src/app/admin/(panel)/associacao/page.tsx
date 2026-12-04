@@ -53,7 +53,9 @@ export default function AdminAssociacaoPage() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -82,7 +84,7 @@ export default function AdminAssociacaoPage() {
   }
 
   function startEdit(item: AssociationPost) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       title: item.title,
       category: item.category,
@@ -283,6 +285,7 @@ export default function AdminAssociacaoPage() {
           entityType="association_post"
           entityId={editingId}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "title", ptValue: form.title },

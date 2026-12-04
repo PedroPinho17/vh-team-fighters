@@ -42,6 +42,7 @@ describe("content translations over HTTP", () => {
     isDeeplConfigured: vi.fn(),
     upsertManual: vi.fn(),
     deleteOverride: vi.fn(),
+    resetToAutomatic: vi.fn(),
     generate: vi.fn(),
   };
   const audit = { record: vi.fn() };
@@ -88,11 +89,18 @@ describe("content translations over HTTP", () => {
       session: {},
     });
     service.listByEntity.mockResolvedValue({ items: [] });
-    service.listStaleMissing.mockResolvedValue({ items: [], counts: {}, total: 0, truncated: false });
+    service.listStaleMissing.mockResolvedValue({ items: [], counts: {}, total: 0, limit: 100, offset: 0 });
+    service.resetToAutomatic.mockResolvedValue({ deleted: 1, regenerated: true, tags: ["posts"] });
     service.isDeeplConfigured.mockReturnValue(true);
     service.upsertManual.mockResolvedValue({ item: {}, tags: ["posts"] });
     service.deleteOverride.mockResolvedValue({ deleted: 1, tags: ["posts"] });
-    service.generate.mockResolvedValue({ generated: 2, skipped: 1, items: [], tags: ["posts"] });
+    service.generate.mockResolvedValue({
+      generated: 2,
+      skipped: 1,
+      items: [],
+      keptManual: [],
+      tags: ["posts"],
+    });
     audit.record.mockResolvedValue({});
   });
 
@@ -153,9 +161,77 @@ describe("content translations over HTTP", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ deleted: 1, tags: ["posts"] });
+    expect(service.resetToAutomatic).not.toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "content_translation.delete", entityType: "post" }),
     );
+  });
+
+  it("DELETE ?regenerate=true removes the override and asks DeepL again in one request", async () => {
+    const res = await request(app.getHttpServer()).delete(
+      "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en&regenerate=true",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ deleted: 1, regenerated: true, tags: ["posts"] });
+    expect(service.resetToAutomatic).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: "post", field: "title", locale: "en", regenerate: true }),
+      "ed-1",
+    );
+    expect(service.deleteOverride).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "content_translation.delete",
+        metadata: { field: "title", locale: "en", deleted: 1, regenerated: true },
+      }),
+    );
+  });
+
+  it("DELETE ?regenerate=true answers 200 with regenerated: false when DeepL did not reply", async () => {
+    service.resetToAutomatic.mockResolvedValue({
+      deleted: 1,
+      regenerated: false,
+      message: "Tradução manual removida. O DeepL não respondeu.",
+      tags: ["posts"],
+    });
+    const res = await request(app.getHttpServer()).delete(
+      "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en&regenerate=true",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ regenerated: false, tags: ["posts"] });
+    expect(res.body.message).toContain("O DeepL não respondeu");
+  });
+
+  it("DELETE ?regenerate=false behaves like a plain delete", async () => {
+    await request(app.getHttpServer()).delete(
+      "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en&regenerate=false",
+    );
+    expect(service.deleteOverride).toHaveBeenCalled();
+    expect(service.resetToAutomatic).not.toHaveBeenCalled();
+  });
+
+  it("POST generate forwards overwriteManual", async () => {
+    await request(app.getHttpServer())
+      .post("/api/admin/translations/generate")
+      .send({ entityType: "post", entityId: "p1", field: "title", locale: "en", overwriteManual: true });
+    expect(service.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ overwriteManual: true }),
+      "ed-1",
+    );
+    const bad = await request(app.getHttpServer())
+      .post("/api/admin/translations/generate")
+      .send({ entityType: "post", entityId: "p1", overwriteManual: "yes" });
+    expect(bad.status).toBe(400);
+  });
+
+  it("overview forwards limit and offset and rejects bad pages", async () => {
+    const server = app.getHttpServer();
+    expect((await request(server).get("/api/admin/translations/overview?limit=20&offset=40")).status).toBe(200);
+    expect(service.listStaleMissing).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 20, offset: 40 }),
+    );
+    expect((await request(server).get("/api/admin/translations/overview?limit=0")).status).toBe(400);
+    expect((await request(server).get("/api/admin/translations/overview?limit=501")).status).toBe(400);
+    expect((await request(server).get("/api/admin/translations/overview?offset=-1")).status).toBe(400);
   });
 
   it("POST generate audits the counts", async () => {
@@ -166,7 +242,7 @@ describe("content translations over HTTP", () => {
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "content_translation.generate",
-        metadata: { field: null, locale: "fr", generated: 2, skipped: 1 },
+        metadata: { field: null, locale: "fr", generated: 2, skipped: 1, overwriteManual: false },
       }),
     );
   });

@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PUBLIC_LOCALES_NON_PT } from "@vh/shared";
 import { authClient } from "@/lib/auth-client";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   AREA_FILTER_OPTIONS,
   LOCALE_NAMES_PT,
+  OVERVIEW_PAGE_SIZE,
   STATUS_FILTER_OPTIONS,
+  overviewPageInfo,
   areaLabel,
   attentionCount,
   editHrefForEntity,
@@ -32,22 +35,33 @@ export default function AdminTranslationsPage() {
   const [overview, setOverview] = useState<TranslationsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [offset, setOffset] = useState(0);
+
+  // A different filter always starts again from the first page.
+  const changeFilter = <T,>(set: (value: T) => void) => (value: T) => {
+    setOffset(0);
+    set(value);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setOverview(await fetchTranslationsOverview({ area, locale, status }));
+      setOverview(
+        await fetchTranslationsOverview({ area, locale, status, limit: OVERVIEW_PAGE_SIZE, offset }),
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível carregar as traduções.");
     } finally {
       setLoading(false);
     }
-  }, [area, locale, status]);
+  }, [area, locale, status, offset]);
 
   useEffect(() => {
     if (session) void load();
   }, [session, load]);
+
+  const pageInfo = overview ? overviewPageInfo(overview) : null;
 
   return (
     <div className="space-y-6">
@@ -95,7 +109,7 @@ export default function AdminTranslationsPage() {
             id="filter-area"
             className={SELECT_CLASS}
             value={area}
-            onChange={(e) => setArea(e.target.value as "" | TranslationArea)}
+            onChange={(e) => changeFilter(setArea)(e.target.value as "" | TranslationArea)}
           >
             <option value="">Todas</option>
             {AREA_FILTER_OPTIONS.map((option) => (
@@ -113,7 +127,7 @@ export default function AdminTranslationsPage() {
             id="filter-locale"
             className={SELECT_CLASS}
             value={locale}
-            onChange={(e) => setLocale(e.target.value as "" | NonPtLocale)}
+            onChange={(e) => changeFilter(setLocale)(e.target.value as "" | NonPtLocale)}
           >
             <option value="">Todos</option>
             {PUBLIC_LOCALES_NON_PT.map((code) => (
@@ -131,7 +145,7 @@ export default function AdminTranslationsPage() {
             id="filter-status"
             className={SELECT_CLASS}
             value={status}
-            onChange={(e) => setStatus(e.target.value as "" | TranslationStatus)}
+            onChange={(e) => changeFilter(setStatus)(e.target.value as "" | TranslationStatus)}
           >
             <option value="">Todos</option>
             {STATUS_FILTER_OPTIONS.map((option) => (
@@ -207,11 +221,35 @@ export default function AdminTranslationsPage() {
           </tbody>
         </table>
       </div>
-      {overview?.truncated ? (
-        <p className="text-xs text-muted">
-          A mostrar os primeiros {overview.items.length} de {overview.total}. Usa os filtros para
-          ver o resto.
-        </p>
+      {pageInfo && pageInfo.total > 0 ? (
+        <nav
+          aria-label="Paginação das traduções"
+          className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"
+        >
+          <p aria-live="polite">
+            {pageInfo.from}–{pageInfo.to} de {pageInfo.total}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={loading || !pageInfo.hasPrev}
+              onClick={() => setOffset(pageInfo.prevOffset)}
+            >
+              Anterior
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={loading || !pageInfo.hasNext}
+              onClick={() => setOffset(pageInfo.nextOffset)}
+            >
+              Seguinte
+            </Button>
+          </div>
+        </nav>
       ) : null}
     </div>
   );

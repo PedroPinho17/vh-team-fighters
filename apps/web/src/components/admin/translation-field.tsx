@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LONG_TEXT_FIELDS } from "@vh/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,16 +8,22 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
+  CONFIRM_OVERWRITE_MANUAL,
   LOCALE_NAMES_PT,
   LOCALE_TAB_LABELS,
+  RESET_NOT_REGENERATED_MESSAGE,
   TRANSLATION_LOCALES,
-  deleteManualTranslation,
   fieldActionState,
   findItem,
   generateTranslations,
+  hasUnsavedDrafts,
+  nextTabLocale,
+  resetTranslation,
   saveManualTranslation,
   statusBadge,
   tabValue,
+  translationPanelId,
+  translationTabId,
   type ContentEntityType,
   type NonPtLocale,
   type TranslationItem,
@@ -49,6 +55,8 @@ export type TranslationFieldProps = {
   onTranslationsChanged: (change: TranslationChange) => void;
   /** Tab open on first render (tests, deep links). */
   initialLocale?: TranslationLocale;
+  /** True while a translation was typed (EN / ES / FR) and not saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 /**
@@ -69,14 +77,47 @@ export function TranslationField({
   multiline,
   onTranslationsChanged,
   initialLocale = "pt",
+  onDirtyChange,
 }: TranslationFieldProps) {
   const [locale, setLocale] = useState<TranslationLocale>(initialLocale);
   const [drafts, setDrafts] = useState<Partial<Record<NonPtLocale, string>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const tabRefs = useRef<Partial<Record<TranslationLocale, HTMLButtonElement | null>>>({});
   const long = multiline ?? LONG_TEXT_FIELDS.has(field);
-  const inputId = `tr-${entityType}-${field}-${locale}`;
+  /** Stable across tabs, so the tab and panel ids do not change while navigating. */
+  const baseId = `tr-${entityType}-${field}`;
+  const inputId = `${baseId}-${locale}`;
+  const panelId = translationPanelId(baseId);
   const locked = disabled || entityId == null;
+
+  // Drafts count as unsaved changes (the page warns before leaving / switching entity).
+  const dirty = hasUnsavedDrafts(items, field, drafts);
+  const reportedDirty = useRef(false);
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
+  useEffect(() => {
+    if (reportedDirty.current === dirty) return;
+    reportedDirty.current = dirty;
+    onDirtyRef.current?.(dirty);
+  }, [dirty]);
+  useEffect(
+    () => () => {
+      if (reportedDirty.current) {
+        reportedDirty.current = false;
+        onDirtyRef.current?.(false);
+      }
+    },
+    [],
+  );
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, code: TranslationLocale) {
+    const target = nextTabLocale(code, event.key);
+    if (!target) return;
+    event.preventDefault();
+    setLocale(target);
+    tabRefs.current[target]?.focus();
+  }
 
   const activeLocale = locale === "pt" ? null : locale;
   const item = activeLocale ? findItem(items, field, activeLocale) : undefined;
@@ -123,8 +164,17 @@ export function TranslationField({
 
   function generate() {
     if (!activeLocale || entityId == null) return;
+    // A manual translation is never replaced silently: the admin has to confirm it.
+    const replacesManual = item?.source === "manual";
+    if (replacesManual && !window.confirm(CONFIRM_OVERWRITE_MANUAL)) return;
     void perform(async () => {
-      const result = await generateTranslations({ entityType, entityId, field, locale: activeLocale });
+      const result = await generateTranslations({
+        entityType,
+        entityId,
+        field,
+        locale: activeLocale,
+        ...(replacesManual ? { overwriteManual: true } : {}),
+      });
       return {
         tags: result.tags,
         message:
@@ -138,16 +188,14 @@ export function TranslationField({
   function reset() {
     if (!activeLocale || entityId == null) return;
     void perform(async () => {
-      await deleteManualTranslation({ entityType, entityId, field, locale: activeLocale });
-      // Back to automatic: ask DeepL for a fresh suggestion when it is configured.
-      const regenerated = deeplConfigured
-        ? await generateTranslations({ entityType, entityId, field, locale: activeLocale })
-        : null;
+      // One request: remove the manual text and regenerate, so nothing is left half done.
+      const result = await resetTranslation({ entityType, entityId, field, locale: activeLocale });
       return {
-        tags: regenerated?.tags ?? [],
-        message: regenerated
+        // The caller revalidates these even when DeepL did not answer: the manual text is gone.
+        tags: result.tags,
+        message: result.regenerated
           ? `Tradução (${LOCALE_TAB_LABELS[activeLocale]}) reposta para a automática.`
-          : `Tradução manual (${LOCALE_TAB_LABELS[activeLocale]}) removida.`,
+          : (result.message ?? RESET_NOT_REGENERATED_MESSAGE),
       };
     }, activeLocale);
   }
@@ -169,11 +217,17 @@ export function TranslationField({
             return (
               <button
                 key={code}
+                ref={(node) => {
+                  tabRefs.current[code] = node;
+                }}
+                id={translationTabId(baseId, code)}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls={`${inputId}-panel`}
+                aria-controls={panelId}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setLocale(code)}
+                onKeyDown={(event) => onTabKeyDown(event, code)}
                 className={cn(
                   "inline-flex min-h-9 min-w-11 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
                   selected
@@ -200,7 +254,12 @@ export function TranslationField({
         </div>
       </div>
 
-      <div id={`${inputId}-panel`} role="tabpanel" className="space-y-2">
+      <div
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={translationTabId(baseId, locale)}
+        className="space-y-2"
+      >
         {activeLocale == null ? (
           <>
             {long ? (

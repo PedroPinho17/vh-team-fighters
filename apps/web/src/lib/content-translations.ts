@@ -64,12 +64,44 @@ export type OverviewItem = {
 
 export type LocaleCounts = Record<TranslationStatus, number>;
 
+/** One page of the overview: `total` counts every match, `items` only this page. */
 export type TranslationsOverview = {
   counts: Record<NonPtLocale, LocaleCounts>;
   total: number;
-  truncated: boolean;
+  limit: number;
+  offset: number;
   items: OverviewItem[];
 };
+
+export const OVERVIEW_PAGE_SIZE = 100;
+
+export type OverviewPageInfo = {
+  /** 1-based position of the first and last row shown ("1–100 de 240"). */
+  from: number;
+  to: number;
+  total: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+  prevOffset: number;
+  nextOffset: number;
+};
+
+/** Pagination numbers for the /admin/traducoes table. */
+export function overviewPageInfo(
+  overview: Pick<TranslationsOverview, "total" | "limit" | "offset"> & { items: readonly unknown[] },
+): OverviewPageInfo {
+  const { total, limit, offset } = overview;
+  const shown = overview.items.length;
+  return {
+    from: shown === 0 ? 0 : offset + 1,
+    to: offset + shown,
+    total,
+    hasPrev: offset > 0,
+    hasNext: offset + shown < total,
+    prevOffset: Math.max(0, offset - limit),
+    nextOffset: offset + limit,
+  };
+}
 
 // ------------------------------------------------------------------- status copy
 
@@ -159,7 +191,8 @@ const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   sponsor: ADMIN_AREA_TAGS.sponsors,
   association_post: ADMIN_AREA_TAGS.associacao,
   history_milestone: ADMIN_AREA_TAGS.history,
-  history_page: ADMIN_AREA_TAGS.history,
+  // The history page copy also feeds the aggregated site-content payload ("pages").
+  history_page: [...ADMIN_AREA_TAGS.history, ...ADMIN_AREA_TAGS.pages],
   contact_settings: ADMIN_AREA_TAGS.contact,
   gallery_item: ADMIN_AREA_TAGS.gallery,
 };
@@ -253,6 +286,69 @@ export function fieldActionState(opts: {
   };
 }
 
+// --------------------------------------------------------- unsaved drafts (dirty)
+
+/** True when any non-PT tab holds text that was typed but not saved yet. */
+export function hasUnsavedDrafts(
+  items: readonly TranslationItem[] | null | undefined,
+  field: string,
+  drafts: Partial<Record<NonPtLocale, string>>,
+): boolean {
+  return (Object.keys(drafts) as NonPtLocale[]).some((locale) =>
+    isDraftDirty(findItem(items, field, locale), drafts[locale]),
+  );
+}
+
+/** Dirty flags of several fields (keyed by field) -> is any of them dirty. */
+export function anyDirty(flags: Readonly<Record<string, boolean>>): boolean {
+  return Object.values(flags).some(Boolean);
+}
+
+/** Combine the form's own dirty flag with the unsaved translation drafts. */
+export function combinedDirty(formDirty: boolean, translationDirty: boolean): boolean {
+  return formDirty || translationDirty;
+}
+
+// ------------------------------------------------------------- tabs (keyboard)
+
+/** Stable ids that tie a tab to its panel (aria-controls / aria-labelledby). */
+export function translationTabId(baseId: string, code: TranslationLocale): string {
+  return `${baseId}-tab-${code}`;
+}
+
+export function translationPanelId(baseId: string): string {
+  return `${baseId}-panel`;
+}
+
+/**
+ * Roving-tabindex keyboard model of the PT | EN | ES | FR tablist: arrows move (and wrap),
+ * Home/End jump to the ends. Returns the locale to select and focus, or null for other keys.
+ */
+export function nextTabLocale(
+  current: TranslationLocale,
+  key: string,
+  order: readonly TranslationLocale[] = TRANSLATION_LOCALES,
+): TranslationLocale | null {
+  const index = order.indexOf(current);
+  if (index < 0) return null;
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return order[(index + 1) % order.length];
+    case "ArrowLeft":
+    case "ArrowUp":
+      return order[(index - 1 + order.length) % order.length];
+    case "Home":
+      return order[0];
+    case "End":
+      return order[order.length - 1];
+    default:
+      return null;
+  }
+}
+
+export const CONFIRM_OVERWRITE_MANUAL = "Substituir a tradução manual pela do DeepL?";
+
 /** Sum of every locale's counts for the "needs attention" summary. */
 export function attentionCount(counts: LocaleCounts): number {
   return counts.missing + counts.stale;
@@ -280,11 +376,15 @@ export function fetchTranslationsOverview(filters: {
   area?: TranslationArea | "";
   locale?: NonPtLocale | "";
   status?: TranslationStatus | "";
+  limit?: number;
+  offset?: number;
 }): Promise<TranslationsOverview> {
   const query = new URLSearchParams();
   if (filters.area) query.set("area", filters.area);
   if (filters.locale) query.set("locale", filters.locale);
   if (filters.status) query.set("status", filters.status);
+  query.set("limit", String(filters.limit ?? OVERVIEW_PAGE_SIZE));
+  query.set("offset", String(filters.offset ?? 0));
   const suffix = query.toString();
   return adminFetch<TranslationsOverview>(`${BASE}/overview${suffix ? `?${suffix}` : ""}`);
 }
@@ -304,8 +404,34 @@ export function generateTranslations(input: {
   entityId: string;
   field?: string;
   locale?: NonPtLocale;
-}): Promise<MutationTags & { generated: number; skipped: number; items: TranslationItem[] }> {
+  /** Only set after the admin confirmed it: replaces a manual translation with DeepL's. */
+  overwriteManual?: boolean;
+}): Promise<
+  MutationTags & {
+    generated: number;
+    skipped: number;
+    items: TranslationItem[];
+    keptManual?: TranslationItem[];
+  }
+> {
   return adminFetch(`${BASE}/generate`, { method: "POST", body: JSON.stringify(input) });
+}
+
+export type ResetResult = MutationTags & { deleted: number; regenerated: boolean; message?: string };
+
+/** Shown when the manual text was removed but DeepL did not answer. */
+export const RESET_NOT_REGENERATED_MESSAGE =
+  "Tradução manual removida. O DeepL não respondeu, a página mostra o texto em português até gerar de novo.";
+
+/** «Repor automática»: remove the manual text and regenerate in one atomic request. */
+export function resetTranslation(input: {
+  entityType: ContentEntityType;
+  entityId: string;
+  field: string;
+  locale: NonPtLocale;
+}): Promise<ResetResult> {
+  const query = new URLSearchParams({ ...input, regenerate: "true" });
+  return adminFetch(`${BASE}?${query}`, { method: "DELETE" });
 }
 
 export function deleteManualTranslation(input: {

@@ -98,6 +98,27 @@ describe("header language switcher", () => {
     expect(mobileHeaderFits(375)).toBe(true);
   });
 
+  it("fits the full nav + language switcher + enrol CTA at the 1200px breakpoint in every language", () => {
+    // From 1200px the bar uses the compact styles: 11px labels, gap-2, px-3 CTA (11px, 0.1em).
+    const usable = 1200 - 40;
+    const gaps = 2 * 8; // bar gap between nav, switcher and CTA
+    for (const locale of PUBLIC_LOCALES) {
+      const copy = t(locale);
+      const labels = [
+        copy.nav["/"],
+        copy.nav["group.clube"],
+        copy.nav["/modalidades"],
+        copy.nav["/horarios"],
+        copy.nav["group.novidades"],
+        copy.nav["/associacao"],
+        copy.nav["/contactos"],
+      ];
+      const cta = 24 + Math.ceil(copy.cta.enroll.trim().length * 9);
+      const needed = estimateNavWidth(labels) + LANGUAGE_SWITCHER_PX + cta + gaps;
+      expect(needed, `${locale}: ${needed}px needed of ${usable}px`).toBeLessThanOrEqual(usable);
+    }
+  });
+
   it("puts a full-width selector with 44px targets at the top of the drawer", () => {
     expect(LANGUAGE_TOUCH_PX).toBeGreaterThanOrEqual(44);
     expect(select).toMatch(/min-h-11/);

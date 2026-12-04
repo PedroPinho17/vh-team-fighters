@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_DEEPL_BUDGET_MS } from "../translate/translate.service";
 import { hashSourceText } from "./content-hash";
 import { ContentTranslationResolver } from "./content-translation.resolver";
+import { staleRefreshQuery } from "./stale-refresh-query";
 
 function insertQb() {
   const qb: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -32,8 +34,20 @@ function row(partial: Partial<Row> & Pick<Row, "field" | "value" | "source" | "s
 
 const POST = { id: "p1", slug: "treino", title: "Treino de boxe", excerpt: "Resumo", body: "Corpo" };
 
+describe("staleRefreshQuery", () => {
+  it("numbers the placeholders and keeps user text out of the SQL", () => {
+    const [sql, params] = staleRefreshQuery([
+      { id: "a", value: "x'; DROP TABLE y; --", sourceHash: "h" },
+      { id: "b", value: "z", sourceHash: "k" },
+    ]);
+    expect(sql).toContain("($1::text, $2::text, $3::text), ($4::text, $5::text, $6::text)");
+    expect(sql).not.toContain("DROP TABLE");
+    expect(params).toEqual(["a", "x'; DROP TABLE y; --", "h", "b", "z", "k"]);
+  });
+});
+
 describe("ContentTranslationResolver precedence", () => {
-  const rows = { find: vi.fn(), createQueryBuilder: vi.fn(), update: vi.fn() };
+  const rows = { find: vi.fn(), createQueryBuilder: vi.fn(), update: vi.fn(), query: vi.fn() };
   const translate = {
     translateTextsWithStatus: vi.fn(),
     localizeInPlace: vi.fn(),
@@ -48,6 +62,7 @@ describe("ContentTranslationResolver precedence", () => {
     rows.find.mockResolvedValue([]);
     rows.createQueryBuilder.mockReturnValue(qb);
     rows.update.mockResolvedValue({});
+    rows.query.mockResolvedValue([]);
     translate.isConfigured.mockReturnValue(true);
     translate.localizeInPlace.mockResolvedValue(true);
     translate.translateTextsWithStatus.mockImplementation(async (texts: string[]) => ({
@@ -118,11 +133,28 @@ describe("ContentTranslationResolver precedence", () => {
     const { value } = await resolver.localize(POST, "/api/public/posts/treino", "en", []);
     expect(translate.translateTextsWithStatus).toHaveBeenCalledWith(["Treino de boxe"], "en");
     expect(value).toMatchObject({ title: "EN:Treino de boxe", excerpt: "Summary" });
-    expect(rows.update).toHaveBeenCalledWith(
-      { id: "r-title", source: "deepl" },
-      { value: "EN:Treino de boxe", sourceHash: hashSourceText("Treino de boxe"), updatedBy: null },
-    );
+    expect(rows.update).not.toHaveBeenCalled();
+    expect(rows.query).toHaveBeenCalledTimes(1);
+    const [sql, params] = rows.query.mock.calls[0] as [string, string[]];
+    expect(sql).toMatch(/UPDATE "ContentTranslation" AS ct SET .* FROM \(VALUES \(\$1::text, \$2::text, \$3::text\)\) AS v/);
+    expect(sql).toContain(`ct."source" = 'deepl'`);
+    expect(params).toEqual(["r-title", "EN:Treino de boxe", hashSourceText("Treino de boxe")]);
     expect(qb.execute).not.toHaveBeenCalled();
+  });
+
+  it("refreshes several stale rows with ONE parameterized UPDATE ... FROM (VALUES ...)", async () => {
+    rows.find.mockResolvedValue([
+      row({ field: "title", value: "Old title", source: "deepl", sourceHash: "h1", id: "r-title" }),
+      row({ field: "excerpt", value: "Old summary", source: "deepl", sourceHash: "h2", id: "r-excerpt" }),
+      row({ field: "body", value: "Old body", source: "deepl", sourceHash: "h3", id: "r-body" }),
+    ]);
+    await resolver.localize(POST, "/api/public/posts/treino", "en", []);
+    expect(rows.query).toHaveBeenCalledTimes(1);
+    const [sql, params] = rows.query.mock.calls[0] as [string, string[]];
+    expect(sql.match(/\(\$\d+::text/g)).toHaveLength(3);
+    expect(params).toHaveLength(9);
+    expect(params.filter((_, index) => index % 3 === 0)).toEqual(["r-title", "r-excerpt", "r-body"]);
+    expect(rows.update).not.toHaveBeenCalled();
   });
 
   it("4. without a DeepL key the Portuguese stays and nothing is stored", async () => {
@@ -234,5 +266,75 @@ describe("ContentTranslationResolver precedence", () => {
     const original = structuredClone(POST);
     await resolver.localize(POST, "/api/public/posts/treino", "en", []);
     expect(POST).toEqual(original);
+  });
+
+  describe("a slow or failing DeepL never blocks the render", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("answers with the Portuguese text within the public budget when DeepL never replies", async () => {
+      vi.useFakeTimers();
+      translate.translateTextsWithStatus.mockReturnValue(new Promise(() => {}));
+      let settled = false;
+      const pending = resolver
+        .localize(POST, "/api/public/posts/treino", "en", [])
+        .then((result) => {
+          settled = true;
+          return result;
+        });
+
+      await vi.advanceTimersByTimeAsync(PUBLIC_DEEPL_BUDGET_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const { value, complete } = await pending;
+
+      expect(PUBLIC_DEEPL_BUDGET_MS).toBe(2500);
+      expect(value).toMatchObject({ title: POST.title, excerpt: POST.excerpt, body: POST.body });
+      expect(complete).toBe(false);
+      // Nothing was translated, so nothing is stored.
+      expect(qb.execute).not.toHaveBeenCalled();
+      expect(rows.query).not.toHaveBeenCalled();
+    });
+
+    it("keeps a manual translation and falls back to Portuguese only for the slow fields", async () => {
+      vi.useFakeTimers();
+      rows.find.mockResolvedValue([
+        row({ field: "title", value: "Boxing class", source: "manual", sourceHash: hashSourceText(POST.title) }),
+      ]);
+      translate.translateTextsWithStatus.mockReturnValue(new Promise(() => {}));
+      const pending = resolver.localize(POST, "/api/public/posts/treino", "en", []);
+      await vi.advanceTimersByTimeAsync(PUBLIC_DEEPL_BUDGET_MS);
+      const { value } = await pending;
+      expect(value).toMatchObject({ title: "Boxing class", excerpt: POST.excerpt, body: POST.body });
+    });
+
+    it("falls back to Portuguese when the DeepL call rejects", async () => {
+      translate.translateTextsWithStatus.mockRejectedValue(new Error("boom"));
+      const { value, complete } = await resolver.localize(POST, "/api/public/posts/treino", "en", []);
+      expect(value).toMatchObject({ title: POST.title });
+      expect(complete).toBe(false);
+    });
+
+    it("does not await persistence: the response returns while the INSERT is still pending", async () => {
+      let release!: () => void;
+      qb.execute.mockReturnValue(new Promise<void>((resolve) => (release = resolve)));
+      const result = await resolver.localize(POST, "/api/public/posts/treino", "en", []);
+      expect(result.value).toMatchObject({ title: "EN:Treino de boxe" });
+      expect(qb.execute).toHaveBeenCalledTimes(1);
+      release();
+    });
+
+    it("does not await the stale-row UPDATE either", async () => {
+      rows.find.mockResolvedValue([
+        row({ field: "title", value: "Old", source: "deepl", sourceHash: "old-hash", id: "r-title" }),
+        row({ field: "excerpt", value: "Summary", source: "deepl", sourceHash: hashSourceText("Resumo") }),
+        row({ field: "body", value: "Body", source: "deepl", sourceHash: hashSourceText("Corpo") }),
+      ]);
+      rows.query.mockReturnValue(new Promise(() => {}));
+      const result = await resolver.localize(POST, "/api/public/posts/treino", "en", []);
+      expect(result.value).toMatchObject({ title: "EN:Treino de boxe" });
+      expect(rows.query).toHaveBeenCalledTimes(1);
+    });
   });
 });

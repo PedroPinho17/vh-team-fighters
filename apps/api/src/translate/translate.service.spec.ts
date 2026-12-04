@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
 import { UserRole } from "@vh/database";
@@ -7,7 +7,13 @@ import { ROLES_KEY } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { parsePublicLocale } from "./public-locale";
 import { publicTextFields } from "./public-text-fields";
-import { DEEPL_FAILED, DEEPL_NOT_CONFIGURED, TranslateService } from "./translate.service";
+import {
+  DEEPL_FAILED,
+  DEEPL_NOT_CONFIGURED,
+  PUBLIC_DEEPL_BUDGET_MS,
+  TranslateService,
+  withBudget,
+} from "./translate.service";
 import {
   ADMIN_TRANSLATE_LIMIT,
   ADMIN_TRANSLATE_RATE_LIMITED,
@@ -19,6 +25,10 @@ const { translateText } = vi.hoisted(() => ({ translateText: vi.fn() }));
 vi.mock("deepl-node", () => ({
   DeepLClient: class {
     translateText = translateText;
+    options: unknown;
+    constructor(_key: string, options: unknown) {
+      this.options = options;
+    }
   },
 }));
 
@@ -74,6 +84,48 @@ describe("TranslateService", () => {
     cache.find.mockResolvedValue([]);
     cache.createQueryBuilder.mockReturnValue(saved);
     service = new TranslateService(cache as never);
+  });
+
+  describe("public render budget", () => {
+    const optionsOfCall = (index: number) =>
+      (translateText.mock.contexts[index] as { options: unknown }).options;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("public requests use a client without retries; admin generation keeps retries and a long timeout", async () => {
+      process.env.DEEPL_API_KEY = "unit-test-key";
+      service.onModuleInit();
+      translateText.mockResolvedValue([{ text: "Boxing" }]);
+
+      await service.translateTexts(["Boxe"], "en");
+      expect(optionsOfCall(0)).toEqual({ maxRetries: 0, minTimeout: PUBLIC_DEEPL_BUDGET_MS });
+
+      await service.translateForContent(["Luta"], "en");
+      expect(optionsOfCall(1)).toEqual({ maxRetries: 1, minTimeout: 8000 });
+      expect(PUBLIC_DEEPL_BUDGET_MS).toBe(2500);
+    });
+
+    it("a DeepL that never answers returns the Portuguese text within the budget (incomplete)", async () => {
+      process.env.DEEPL_API_KEY = "unit-test-key";
+      service.onModuleInit();
+      translateText.mockReturnValue(new Promise(() => {}));
+      vi.useFakeTimers();
+
+      const pending = service.translateTextsWithStatus(["Boxe"], "en");
+      await vi.advanceTimersByTimeAsync(PUBLIC_DEEPL_BUDGET_MS);
+      await expect(pending).resolves.toEqual({ texts: ["Boxe"], complete: false });
+    });
+
+    it("withBudget resolves with the work when it is fast and clears its timer", async () => {
+      vi.useFakeTimers();
+      await expect(withBudget(Promise.resolve("ok"), 2500, () => "late")).resolves.toEqual({
+        value: "ok",
+        timedOut: false,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("returns Portuguese immediately", async () => {

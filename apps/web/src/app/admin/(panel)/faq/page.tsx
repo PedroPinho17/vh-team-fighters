@@ -38,7 +38,9 @@ export default function AdminFaqPage() {
   const [form, setForm] = useState(empty);
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -66,7 +68,7 @@ export default function AdminFaqPage() {
   }
 
   function startEdit(item: FaqItem) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       question: item.question,
       answer: item.answer,
@@ -214,6 +216,7 @@ export default function AdminFaqPage() {
           entityType="faq_item"
           entityId={editingId}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "question", ptValue: form.question },

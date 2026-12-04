@@ -17,6 +17,7 @@ describe("SiteContentService", () => {
   const faq = { find: vi.fn() };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const modules = { isEnabled: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: SiteContentService;
 
   beforeEach(() => {
@@ -28,6 +29,7 @@ describe("SiteContentService", () => {
       faq as never,
       redis as never,
       modules as never,
+      translations as never,
     );
   });
 
@@ -100,6 +102,20 @@ describe("SiteContentService", () => {
       const saved = await service.upsertPage("sobre", { title: "Sobre nós", intro: undefined } as never);
       expect(saved).toMatchObject({ key: "sobre", title: "Sobre nós", intro: "Mantém" });
       expect(redis.del).toHaveBeenCalledWith("public:site-content");
+    });
+
+    it("queues the stale DeepL refresh with the right entity reference", async () => {
+      pages.save.mockImplementation(async (x) => x);
+      pages.findOneBy.mockResolvedValue({ id: "pg1", key: "sobre", title: "Sobre" });
+      await service.upsertPage("sobre", { title: "Sobre nós" } as never);
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenLastCalledWith("page_content", "pg1");
+
+      pages.findOneBy.mockResolvedValue({ id: "pg2", key: "historia", title: "História" });
+      await service.upsertPage("historia", { title: "A nossa história" } as never);
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenLastCalledWith(
+        "history_page",
+        "historia",
+      );
     });
 
     it("creates a missing known key", async () => {

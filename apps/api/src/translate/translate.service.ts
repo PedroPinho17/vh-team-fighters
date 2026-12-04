@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
+import * as Sentry from "@sentry/nestjs";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { TranslationCache } from "@vh/database";
@@ -18,6 +19,54 @@ export const DEEPL_NOT_CONFIGURED =
 export const DEEPL_FAILED = "Não foi possível traduzir neste momento. Tenta novamente.";
 
 const CHUNK_CHARS = 5000;
+
+/**
+ * Total time a public request may spend waiting for DeepL. Past it the page renders the
+ * Portuguese text; the translation is picked up on a later request (cache / stored row).
+ */
+export const PUBLIC_DEEPL_BUDGET_MS = 2500;
+
+/** Admin generation (explicit button, background refresh): DeepL gets time and one retry. */
+const ADMIN_DEEPL_OPTIONS = { maxRetries: 1, minTimeout: 8000 } as const;
+/** Public render: no retries and the same ceiling as the budget. */
+const PUBLIC_DEEPL_OPTIONS = { maxRetries: 0, minTimeout: PUBLIC_DEEPL_BUDGET_MS } as const;
+
+type DeeplMode = "public" | "admin";
+
+/**
+ * Resolves with `work`, or with `onTimeout()` once `ms` pass (the work keeps running in the
+ * background but its result is ignored by the caller). The timer never keeps Node alive.
+ */
+export async function withBudget<T>(
+  work: Promise<T>,
+  ms: number,
+  onTimeout: () => T,
+): Promise<{ value: T; timedOut: boolean }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ value: T; timedOut: boolean }>((resolve) => {
+    timer = setTimeout(() => resolve({ value: onTimeout(), timedOut: true }), ms);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([work.then((value) => ({ value, timedOut: false })), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Warning line plus a Sentry breadcrumb for a public translation that fell back to Portuguese. */
+export function noteDeeplFallback(logger: Logger, reason: string): void {
+  logger.warn(`Tradução pública em português (${reason}).`);
+  try {
+    Sentry.addBreadcrumb({
+      category: "deepl",
+      level: "warning",
+      message: `Tradução pública em português (${reason})`,
+    });
+  } catch {
+    // Sentry is optional: never let observability break a render.
+  }
+}
 
 /** Identifiers and contact fields that must never be sent to DeepL, even by mistake. */
 const NEVER_TRANSLATE = new Set([
@@ -77,7 +126,10 @@ type CacheRow = {
 @Injectable()
 export class TranslateService implements OnModuleInit {
   private readonly logger = new Logger(TranslateService.name);
+  /** Admin / background client: long timeout, one retry. */
   private client: DeepLClient | null = null;
+  /** Public render client: no retries, short timeout. */
+  private publicClient: DeepLClient | null = null;
 
   constructor(
     @InjectRepository(TranslationCache)
@@ -91,9 +143,11 @@ export class TranslateService implements OnModuleInit {
         "DEEPL_API_KEY em falta. O site público mantém o texto em português.",
       );
       this.client = null;
+      this.publicClient = null;
       return;
     }
-    this.client = new DeepLClient(key, { maxRetries: 1, minTimeout: 8000 });
+    this.client = new DeepLClient(key, { ...ADMIN_DEEPL_OPTIONS });
+    this.publicClient = new DeepLClient(key, { ...PUBLIC_DEEPL_OPTIONS });
   }
 
   isConfigured(): boolean {
@@ -115,17 +169,25 @@ export class TranslateService implements OnModuleInit {
     texts: string[],
     targetLocale: PublicLocale,
   ): Promise<TranslationResult> {
+    const fallback = (): TranslationResult => ({
+      texts: texts.map((text) => (typeof text === "string" ? text : "")),
+      complete: !this.isConfigured(),
+    });
     try {
-      return await this.doTranslate(texts, targetLocale, false, true);
+      // Public render: bounded wait, no retries. A slow DeepL never blocks the page.
+      const { value, timedOut } = await withBudget(
+        this.doTranslate(texts, targetLocale, false, true, "public", Date.now() + PUBLIC_DEEPL_BUDGET_MS),
+        PUBLIC_DEEPL_BUDGET_MS,
+        fallback,
+      );
+      if (timedOut) noteDeeplFallback(this.logger, "DeepL demorou demasiado");
+      return value;
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
       this.logger.warn(
         `Tradução pública ignorada (${error instanceof Error ? error.name : "erro"}).`,
       );
-      return {
-        texts: texts.map((text) => (typeof text === "string" ? text : "")),
-        complete: !this.isConfigured(),
-      };
+      return fallback();
     }
   }
 
@@ -206,6 +268,8 @@ export class TranslateService implements OnModuleInit {
     targetLocale: PublicLocale,
     strict: boolean,
     persist: boolean,
+    mode: DeeplMode = "admin",
+    deadline?: number,
   ): Promise<TranslationResult> {
     const output = texts.map((text) => (typeof text === "string" ? text : ""));
     if (targetLocale === "pt" || output.length === 0) return { texts: output, complete: true };
@@ -229,11 +293,12 @@ export class TranslateService implements OnModuleInit {
     }
 
     if (misses.size > 0) {
-      if (!this.client) {
+      const client = mode === "public" ? this.publicClient : this.client;
+      if (!client) {
         if (strict) throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
       } else {
         try {
-          const fresh = await this.callDeepl([...misses.entries()], targetLang);
+          const fresh = await this.callDeepl([...misses.entries()], targetLang, client, deadline);
           const rows: CacheRow[] = [];
           for (const [hash, source] of misses) {
             const translated = fresh.get(hash);
@@ -290,9 +355,9 @@ export class TranslateService implements OnModuleInit {
   private async callDeepl(
     misses: Array<[string, string]>,
     targetLang: "en-GB" | "es" | "fr",
+    client: DeepLClient,
+    deadline?: number,
   ): Promise<Map<string, string>> {
-    const client = this.client;
-    if (!client) return new Map();
     const out = new Map<string, string>();
     // Plain sentences keep the simple request; text with links, code, HTML, emails or
     // prices goes through tag_handling=xml with those parts behind placeholders.
@@ -302,7 +367,7 @@ export class TranslateService implements OnModuleInit {
       .map(([hash, source]) => ({ hash, ...protectMarkup(source) }));
 
     for (const chunk of chunkByChars(plain, CHUNK_CHARS)) {
-      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, false);
+      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, false, deadline);
       chunk.forEach((entry, index) => {
         const text = list[index]?.text;
         if (typeof text === "string" && text.length > 0) out.set(entry[0], text);
@@ -311,7 +376,7 @@ export class TranslateService implements OnModuleInit {
 
     const byHash = new Map(marked.map((item) => [item.hash, item]));
     for (const chunk of chunkByChars(marked.map((item) => [item.hash, item.xml]), CHUNK_CHARS)) {
-      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, true);
+      const list = await this.requestDeepl(client, chunk.map((entry) => entry[1]), targetLang, true, deadline);
       chunk.forEach((entry, index) => {
         const text = list[index]?.text;
         const item = byHash.get(entry[0]);
@@ -329,7 +394,10 @@ export class TranslateService implements OnModuleInit {
     texts: string[],
     targetLang: "en-GB" | "es" | "fr",
     xml: boolean,
+    deadline?: number,
   ): Promise<TextResult[]> {
+    // Public path: do not start another DeepL request once the render budget is spent.
+    if (deadline !== undefined && Date.now() >= deadline) throw new Error("DeepLBudgetExceeded");
     const results = await client.translateText(
       texts,
       "pt",

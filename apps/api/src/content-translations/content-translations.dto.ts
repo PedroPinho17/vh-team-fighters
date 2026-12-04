@@ -1,9 +1,14 @@
+import { Transform, Type } from "class-transformer";
 import {
+  IsBoolean,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   ValidationArguments,
   ValidationOptions,
   registerDecorator,
@@ -72,6 +77,13 @@ export class UpsertTranslationDto extends EntityRefDto {
   value!: string;
 }
 
+/** Query strings arrive as text: "true" / "1" are true, anything else is false. */
+const toBoolean = ({ value }: { value: unknown }) =>
+  value === true || value === "true" || value === "1";
+
+export const OVERVIEW_PAGE_SIZE = 100;
+export const OVERVIEW_MAX_PAGE_SIZE = 500;
+
 export class DeleteTranslationQueryDto extends EntityRefDto {
   @IsString()
   @IsTranslatableField()
@@ -79,6 +91,15 @@ export class DeleteTranslationQueryDto extends EntityRefDto {
 
   @IsIn([...PUBLIC_LOCALES_NON_PT], { message: LOCALE_MESSAGE })
   locale!: NonPtLocale;
+
+  /**
+   * "Repor automática" in one request: removes the manual override and asks DeepL for a
+   * fresh suggestion. The answer says whether DeepL replied (`regenerated`).
+   */
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  regenerate?: boolean;
 }
 
 export class GenerateTranslationsDto extends EntityRefDto {
@@ -92,6 +113,14 @@ export class GenerateTranslationsDto extends EntityRefDto {
   @IsOptional()
   @IsIn([...PUBLIC_LOCALES_NON_PT], { message: LOCALE_MESSAGE })
   locale?: NonPtLocale;
+
+  /**
+   * Replace a manual translation with the DeepL one. Default false: a manual override is
+   * never touched by "Gerar com DeepL" / "Traduzir tudo".
+   */
+  @IsOptional()
+  @IsBoolean()
+  overwriteManual?: boolean;
 }
 
 export class TranslationsOverviewQueryDto {
@@ -106,4 +135,18 @@ export class TranslationsOverviewQueryDto {
   @IsOptional()
   @IsIn([...TRANSLATION_STATUSES], { message: "Estado inválido." })
   status?: TranslationStatus;
+
+  /** Page size (default 100, at most 500). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: "Limite inválido." })
+  @Min(1, { message: "Limite inválido." })
+  @Max(OVERVIEW_MAX_PAGE_SIZE, { message: "Limite inválido." })
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: "Deslocamento inválido." })
+  @Min(0, { message: "Deslocamento inválido." })
+  offset?: number;
 }

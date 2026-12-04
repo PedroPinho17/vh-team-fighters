@@ -26,6 +26,25 @@ type Props = {
   locale?: PublicLocale;
 };
 
+/**
+ * Large-screen grid of the footer, keyed by the number of grid children (the brand block plus
+ * the link columns). Written out in full because Tailwind only emits classes it can read
+ * literally, and `repeat(auto-fit, ...)` is not valid inside a mixed track list.
+ */
+const FOOTER_GRID: Record<number, string> = {
+  1: "lg:grid-cols-[1fr]",
+  2: "lg:grid-cols-[1.2fr_minmax(9rem,1fr)]",
+  3: "lg:grid-cols-[1.2fr_repeat(2,minmax(9rem,1fr))]",
+  4: "lg:grid-cols-[1.2fr_repeat(3,minmax(9rem,1fr))]",
+  5: "lg:grid-cols-[1.2fr_repeat(4,minmax(9rem,1fr))]",
+};
+
+/** Grid class for a footer with `columnCount` link columns next to the brand block. */
+export function footerGridClass(columnCount: number): string {
+  const total = Math.min(5, Math.max(1, Math.trunc(columnCount) + 1));
+  return FOOTER_GRID[total];
+}
+
 function mapsSearchUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
@@ -91,7 +110,9 @@ export function SiteFooter({
         </div>
       )}
 
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:grid-cols-2 lg:grid-cols-[1.2fr_repeat(auto-fit,minmax(9rem,1fr))]">
+      <div
+        className={`mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:grid-cols-2 ${footerGridClass(columns.length)}`}
+      >
         <div>
           <div className="flex items-center gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}

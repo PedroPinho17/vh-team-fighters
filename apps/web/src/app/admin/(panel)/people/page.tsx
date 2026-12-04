@@ -49,7 +49,9 @@ export default function AdminPeoplePage() {
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ form, photoKey });
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -72,7 +74,7 @@ export default function AdminPeoplePage() {
   }
 
   function startEdit(p: Person) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       role: p.role,
       name: p.name,
@@ -215,6 +217,7 @@ export default function AdminPeoplePage() {
           entityType="person"
           entityId={editingId}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "bio", ptValue: form.bio },

@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { GalleryItem } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
@@ -14,6 +15,7 @@ export class GalleryService {
     @InjectRepository(GalleryItem)
     private readonly items: Repository<GalleryItem>,
     private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async listPublic() {
@@ -42,6 +44,7 @@ export class GalleryService {
     if (!existing) throw new NotFoundException();
     const item = await this.items.save(Object.assign(existing, stripUndefined(dto)));
     await this.redis.del(CACHE_KEY);
+    await this.translations.enqueueStaleDeeplRefresh("gallery_item", item.id);
     return item;
   }
 
@@ -49,6 +52,7 @@ export class GalleryService {
     const existing = await this.items.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     await this.items.remove(existing);
+    await this.translations.deleteForEntity("gallery_item", id);
     await this.redis.del(CACHE_KEY);
     return { ok: true };
   }

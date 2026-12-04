@@ -1,25 +1,41 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TRANSLATABLE_FIELDS } from "@vh/shared";
 import { ADMIN_AREA_TAGS, SITE_TAGS } from "@/lib/cache-tags";
 import {
   AREA_FILTER_OPTIONS,
+  CONFIRM_OVERWRITE_MANUAL,
   DEEPL_UNAVAILABLE_HINT,
   FIELD_LABELS_PT,
+  OVERVIEW_PAGE_SIZE,
+  RESET_NOT_REGENERATED_MESSAGE,
   SAVE_PT_FIRST_HINT,
   STATUS_FILTER_OPTIONS,
+  anyDirty,
   attentionCount,
+  combinedDirty,
   editHrefForEntity,
+  fetchTranslationsOverview,
   fieldActionState,
   fieldLabel,
   findItem,
   generateSummary,
+  generateTranslations,
+  hasUnsavedDrafts,
   isDraftDirty,
+  nextTabLocale,
+  overviewPageInfo,
+  resetTranslation,
   statusBadge,
   statusLabelLower,
   tabValue,
+  translationPanelId,
+  translationTabId,
   translationTagsForEntity,
   type TranslationItem,
 } from "@/lib/content-translations";
+
+const { adminFetch } = vi.hoisted(() => ({ adminFetch: vi.fn() }));
+vi.mock("@/lib/admin-api", () => ({ adminFetch }));
 
 function item(partial: Partial<TranslationItem> = {}): TranslationItem {
   return {
@@ -142,7 +158,12 @@ describe("entity helpers", () => {
     }
     expect(translationTagsForEntity("post")).toEqual(ADMIN_AREA_TAGS.posts);
     expect(translationTagsForEntity("history_milestone")).toEqual(ADMIN_AREA_TAGS.history);
-    expect(translationTagsForEntity("history_page")).toEqual(ADMIN_AREA_TAGS.history);
+    // The history page copy is also part of the aggregated site-content payload ("pages").
+    expect(translationTagsForEntity("history_page")).toEqual([
+      ...ADMIN_AREA_TAGS.history,
+      ...ADMIN_AREA_TAGS.pages,
+    ]);
+    expect(translationTagsForEntity("history_page")).toEqual(expect.arrayContaining(["pages", "history"]));
     expect(translationTagsForEntity("site_settings")).toEqual(expect.arrayContaining(["site-settings", "associacao"]));
   });
 
@@ -159,6 +180,140 @@ describe("entity helpers", () => {
       for (const field of fields) expect(FIELD_LABELS_PT[field], field).toBeTruthy();
     }
     expect(fieldLabel("unknownField")).toBe("unknownField");
+  });
+});
+
+describe("unsaved drafts", () => {
+  const stored = [item({ field: "title", locale: "en", value: "Boxing" })];
+
+  it("a typed, unsaved translation makes the field dirty", () => {
+    expect(hasUnsavedDrafts(stored, "title", {})).toBe(false);
+    expect(hasUnsavedDrafts(stored, "title", { en: "Box" })).toBe(true);
+    expect(hasUnsavedDrafts(stored, "title", { es: "Boxeo" })).toBe(true);
+  });
+
+  it("a draft equal to what is stored is not a change", () => {
+    expect(hasUnsavedDrafts(stored, "title", { en: "Boxing" })).toBe(false);
+    expect(hasUnsavedDrafts(null, "title", { fr: "" })).toBe(false);
+  });
+
+  it("aggregates fields and combines with the form's own flag", () => {
+    expect(anyDirty({})).toBe(false);
+    expect(anyDirty({ title: false, body: false })).toBe(false);
+    expect(anyDirty({ title: false, body: true })).toBe(true);
+    expect(combinedDirty(false, false)).toBe(false);
+    expect(combinedDirty(true, false)).toBe(true);
+    expect(combinedDirty(false, true)).toBe(true);
+  });
+});
+
+describe("tabs keyboard model", () => {
+  it("arrows move and wrap around PT | EN | ES | FR", () => {
+    expect(nextTabLocale("pt", "ArrowRight")).toBe("en");
+    expect(nextTabLocale("fr", "ArrowRight")).toBe("pt");
+    expect(nextTabLocale("pt", "ArrowLeft")).toBe("fr");
+    expect(nextTabLocale("es", "ArrowLeft")).toBe("en");
+    expect(nextTabLocale("en", "ArrowDown")).toBe("es");
+    expect(nextTabLocale("en", "ArrowUp")).toBe("pt");
+  });
+
+  it("Home and End jump to the first and last tab", () => {
+    expect(nextTabLocale("es", "Home")).toBe("pt");
+    expect(nextTabLocale("en", "End")).toBe("fr");
+  });
+
+  it("ignores other keys so Tab and typing keep working", () => {
+    for (const key of ["Tab", "Enter", " ", "a", "Escape"]) {
+      expect(nextTabLocale("en", key)).toBeNull();
+    }
+  });
+
+  it("builds ids that tie each tab to its panel", () => {
+    expect(translationTabId("tr-post-title", "es")).toBe("tr-post-title-tab-es");
+    expect(translationPanelId("tr-post-title")).toBe("tr-post-title-panel");
+  });
+});
+
+describe("overview pagination", () => {
+  const items = (count: number) => Array.from({ length: count }, () => ({}));
+
+  it("describes the first, a middle and the last page", () => {
+    expect(overviewPageInfo({ total: 240, limit: 100, offset: 0, items: items(100) })).toMatchObject({
+      from: 1,
+      to: 100,
+      hasPrev: false,
+      hasNext: true,
+      nextOffset: 100,
+    });
+    expect(overviewPageInfo({ total: 240, limit: 100, offset: 100, items: items(100) })).toMatchObject({
+      from: 101,
+      to: 200,
+      hasPrev: true,
+      hasNext: true,
+      prevOffset: 0,
+    });
+    expect(overviewPageInfo({ total: 240, limit: 100, offset: 200, items: items(40) })).toMatchObject({
+      from: 201,
+      to: 240,
+      hasPrev: true,
+      hasNext: false,
+    });
+  });
+
+  it("handles an empty result", () => {
+    expect(overviewPageInfo({ total: 0, limit: 100, offset: 0, items: [] })).toMatchObject({
+      from: 0,
+      to: 0,
+      hasPrev: false,
+      hasNext: false,
+    });
+  });
+});
+
+describe("API calls", () => {
+  beforeEach(() => {
+    adminFetch.mockReset();
+    adminFetch.mockResolvedValue({ tags: [] });
+  });
+
+  it("generate never sends overwriteManual unless asked to", async () => {
+    await generateTranslations({ entityType: "post", entityId: "p1" });
+    expect(JSON.parse(adminFetch.mock.calls[0][1].body)).toEqual({ entityType: "post", entityId: "p1" });
+    await generateTranslations({
+      entityType: "post",
+      entityId: "p1",
+      field: "title",
+      locale: "en",
+      overwriteManual: true,
+    });
+    expect(JSON.parse(adminFetch.mock.calls[1][1].body)).toMatchObject({ overwriteManual: true });
+  });
+
+  it("«Repor automática» is one DELETE with regenerate=true", async () => {
+    await resetTranslation({ entityType: "post", entityId: "p1", field: "title", locale: "en" });
+    expect(adminFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = adminFetch.mock.calls[0];
+    expect(init.method).toBe("DELETE");
+    expect(url).toContain("/api/admin/translations?");
+    expect(new URLSearchParams(url.split("?")[1]).get("regenerate")).toBe("true");
+  });
+
+  it("the overview asks for a page", async () => {
+    await fetchTranslationsOverview({ status: "missing", offset: 200 });
+    const query = new URLSearchParams(adminFetch.mock.calls[0][0].split("?")[1]);
+    expect(query.get("status")).toBe("missing");
+    expect(query.get("limit")).toBe(String(OVERVIEW_PAGE_SIZE));
+    expect(query.get("offset")).toBe("200");
+  });
+
+  it("the not-regenerated copy tells the admin what the page shows", () => {
+    expect(RESET_NOT_REGENERATED_MESSAGE).toBe(
+      "Tradução manual removida. O DeepL não respondeu, a página mostra o texto em português até gerar de novo.",
+    );
+  });
+
+  it("confirm copy for replacing a manual translation", () => {
+    expect(CONFIRM_OVERWRITE_MANUAL).toBe("Substituir a tradução manual pela do DeepL?");
   });
 });
 

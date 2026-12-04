@@ -13,6 +13,7 @@ import {
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { AssociacaoController } from "./associacao.controller";
@@ -71,6 +72,10 @@ describe("associacao HTTP", () => {
         { provide: getRepositoryToken(SiteSettings), useValue: settings },
         { provide: RedisService, useValue: redis },
         { provide: ModulesService, useValue: modules },
+        {
+          provide: ContentTranslationsService,
+          useValue: { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() },
+        },
       ],
     }).compile();
 

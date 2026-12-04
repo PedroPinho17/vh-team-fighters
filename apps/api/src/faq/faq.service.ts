@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { FaqItem } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { SiteContentService } from "../site-content/site-content.service";
 import { UpsertFaqDto } from "./faq.dto";
@@ -12,6 +13,7 @@ export class FaqService {
     @InjectRepository(FaqItem)
     private readonly faq: Repository<FaqItem>,
     @Inject(SiteContentService) private readonly siteContent: SiteContentService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   listAdmin() {
@@ -29,6 +31,7 @@ export class FaqService {
     if (!existing) throw new NotFoundException("Pergunta não encontrada");
     const saved = await this.faq.save(Object.assign(existing, stripUndefined(dto)));
     await this.siteContent.invalidatePublic();
+    await this.translations.enqueueStaleDeeplRefresh("faq_item", saved.id);
     return saved;
   }
 
@@ -36,6 +39,7 @@ export class FaqService {
     const existing = await this.faq.findOneBy({ id });
     if (!existing) throw new NotFoundException("Pergunta não encontrada");
     await this.faq.remove(existing);
+    await this.translations.deleteForEntity("faq_item", id);
     await this.siteContent.invalidatePublic();
     return { ok: true };
   }

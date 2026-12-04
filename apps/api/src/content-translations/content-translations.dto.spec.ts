@@ -86,6 +86,35 @@ describe("content translation DTOs", () => {
     ]);
   });
 
+  it("generate: overwriteManual is an optional boolean that defaults to nothing", async () => {
+    const base = { entityType: "post", entityId: "p1" };
+    expect(await errorProps(GenerateTranslationsDto, { ...base, overwriteManual: true })).toEqual([]);
+    expect(await errorProps(GenerateTranslationsDto, { ...base, overwriteManual: false })).toEqual([]);
+    expect(await errorProps(GenerateTranslationsDto, { ...base, overwriteManual: "yes" })).toEqual([
+      "overwriteManual",
+    ]);
+    expect(plainToInstance(GenerateTranslationsDto, base).overwriteManual).toBeUndefined();
+  });
+
+  it("delete query: regenerate comes from the query string as text", async () => {
+    const base = { entityType: "post", entityId: "p1", field: "title", locale: "es" };
+    expect(plainToInstance(DeleteTranslationQueryDto, { ...base, regenerate: "true" }).regenerate).toBe(true);
+    expect(plainToInstance(DeleteTranslationQueryDto, { ...base, regenerate: "false" }).regenerate).toBe(false);
+    expect(plainToInstance(DeleteTranslationQueryDto, base).regenerate).toBeUndefined();
+    expect(await errorProps(DeleteTranslationQueryDto, { ...base, regenerate: "true" })).toEqual([]);
+  });
+
+  it("overview pagination: limit 1..500 and offset >= 0", async () => {
+    expect(await errorProps(TranslationsOverviewQueryDto, { limit: "100", offset: "0" })).toEqual([]);
+    expect(await errorProps(TranslationsOverviewQueryDto, { limit: "500" })).toEqual([]);
+    expect(await errorProps(TranslationsOverviewQueryDto, { limit: "501" })).toEqual(["limit"]);
+    expect(await errorProps(TranslationsOverviewQueryDto, { limit: "0", offset: "-1" })).toEqual([
+      "limit",
+      "offset",
+    ]);
+    expect(await errorProps(TranslationsOverviewQueryDto, { limit: "abc" })).toEqual(["limit"]);
+  });
+
   it("overview filters are optional and constrained", async () => {
     expect(await errorProps(TranslationsOverviewQueryDto, {})).toEqual([]);
     expect(

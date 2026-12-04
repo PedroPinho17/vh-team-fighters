@@ -3,6 +3,7 @@ import type { MigrationInterface, QueryRunner } from "typeorm";
 import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
 import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
+import { ContentTranslationUpdatedByFk1765700000000 } from "./1765700000000-ContentTranslationUpdatedByFk";
 
 /** Records every SQL statement a migration issues, whitespace-normalised. */
 function recorder() {
@@ -201,5 +202,30 @@ describe("ContentTranslations1765600000000", () => {
     expect(joined).toContain('DROP TABLE IF EXISTS "ContentTranslation"');
     expect(find(sql, "DROP INDEX")).toBeLessThan(find(sql, "DROP TABLE"));
     expect(joined).not.toMatch(/DROP TABLE IF EXISTS "(?!ContentTranslation")/);
+  });
+});
+
+describe("ContentTranslationUpdatedByFk1765700000000", () => {
+  const migration = new ContentTranslationUpdatedByFk1765700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("ContentTranslationUpdatedByFk1765700000000");
+  });
+
+  it("up clears dangling authors, then adds the FK to user(id) with ON DELETE SET NULL", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(find(sql, "SET \"updatedBy\" = NULL")).toBeGreaterThanOrEqual(0);
+    expect(find(sql, "SET \"updatedBy\" = NULL")).toBeLessThan(find(sql, "ADD CONSTRAINT"));
+    expect(joined).toContain('ADD CONSTRAINT "ContentTranslation_updatedBy_fkey"');
+    expect(joined).toContain('FOREIGN KEY ("updatedBy") REFERENCES "user"("id")');
+    expect(joined).toContain("ON DELETE SET NULL");
+  });
+
+  it("down drops only that constraint, idempotently", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      'ALTER TABLE "ContentTranslation" DROP CONSTRAINT IF EXISTS "ContentTranslation_updatedBy_fkey"',
+    ]);
   });
 });

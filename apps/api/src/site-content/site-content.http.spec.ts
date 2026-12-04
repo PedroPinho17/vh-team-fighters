@@ -7,6 +7,7 @@ import request from "supertest";
 import { FaqItem, Modality, PageContent, SiteSettings, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
@@ -45,6 +46,10 @@ async function createApp(dto: typeof UpdatePageContentDto | typeof UpdateSiteSet
       { provide: getRepositoryToken(FaqItem), useValue: { find: vi.fn() } },
       { provide: RedisService, useValue: redis },
       { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(false) } },
+      {
+        provide: ContentTranslationsService,
+        useValue: { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() },
+      },
     ],
   }).compile();
   const app = moduleRef.createNestApplication();

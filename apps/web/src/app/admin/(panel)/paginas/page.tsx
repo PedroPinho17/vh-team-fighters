@@ -54,7 +54,9 @@ export default function AdminPaginasPage() {
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
   const [form, setForm] = useState<PageForm>(() => pageToForm(null));
   const { dirty, markClean } = useDirtyState(form);
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({ saving, dirty, idleLabel: "Guardar página" });
 
   async function load() {
@@ -74,7 +76,7 @@ export default function AdminPaginasPage() {
 
   function selectPage(key: string) {
     if (key === selectedKey) return;
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     setSelectedKey(key);
   }
 
@@ -170,6 +172,7 @@ export default function AdminPaginasPage() {
         entityType="page_content"
         entityId={pages.find((p) => p.key === selectedKey)?.id}
         disabled={dirty}
+        onDirtyChange={setTranslationDirty}
         disabledReason={UNSAVED_PT_REASON}
         fields={[
           { field: "title", ptValue: form.title },

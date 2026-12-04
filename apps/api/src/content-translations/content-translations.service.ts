@@ -5,7 +5,9 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import type { Queue } from "bullmq";
 import type { DataSource, EntityTarget, FindOptionsWhere, ObjectLiteral } from "typeorm";
 import { Repository } from "typeorm";
 import {
@@ -30,6 +32,7 @@ import {
   TRANSLATABLE_FIELDS,
   TRANSLATION_AREAS,
   areaOfEntityType,
+  isKnownField,
   ptFieldText,
   translatableEntityTypes,
   translationStatus,
@@ -49,13 +52,19 @@ import { cacheDel } from "../common/redis-cache";
 import { RedisService } from "../redis/redis.service";
 import { TranslateService } from "../translate/translate.service";
 import { hashSourceText } from "./content-hash";
-import type {
-  DeleteTranslationQueryDto,
-  GenerateTranslationsDto,
-  UpsertTranslationDto,
+import {
+  CONTENT_TRANSLATION_REFRESH_QUEUE,
+  REFRESH_JOB_OPTIONS,
+  refreshJobId,
+  type ContentTranslationRefreshJob,
+} from "./content-translation-refresh.constants";
+import { staleRefreshQuery } from "./stale-refresh-query";
+import {
+  OVERVIEW_PAGE_SIZE,
+  type DeleteTranslationQueryDto,
+  type GenerateTranslationsDto,
+  type UpsertTranslationDto,
 } from "./content-translations.dto";
-
-export const OVERVIEW_LIMIT = 1000;
 
 export const ENTITY_NOT_FOUND = "Conteúdo não encontrado.";
 export const NO_TRANSLATABLE_FIELDS = "Este tipo de conteúdo não tem textos traduzíveis.";
@@ -63,6 +72,8 @@ export const EMPTY_TRANSLATION =
   "Escreve a tradução ou usa «Repor automática» para voltar ao texto do DeepL.";
 export const EMPTY_SOURCE =
   "Escreve primeiro o texto em português; só depois pode ser traduzido.";
+export const RESET_NOT_REGENERATED =
+  "Tradução manual removida. O DeepL não respondeu, a página mostra o texto em português até gerar de novo.";
 
 /** One (field, locale) cell of an entity's translations. */
 export type TranslationItem = {
@@ -99,16 +110,31 @@ export type OverviewItem = {
 
 export type LocaleCounts = Record<TranslationStatus, number>;
 
+/** One page of the overview: `total` counts every match, `items` only this page. */
 export type TranslationsOverview = {
   counts: Record<NonPtLocale, LocaleCounts>;
   total: number;
-  truncated: boolean;
+  limit: number;
+  offset: number;
   items: OverviewItem[];
 };
 
 export type MutationResult<T> = T & { tags: string[] };
 
 type LoadedEntity = { id: string; label: string; values: Record<string, string> };
+
+/** Columns besides the translatable ones that labelOf() reads. */
+const LABEL_COLUMNS: Partial<Record<ContentEntityType, readonly string[]>> = {
+  page_content: ["key"],
+  history_page: ["key"],
+  person: ["name"],
+  gallery_item: ["imageKey"],
+};
+
+/** The overview only needs the id, the Portuguese text and the label of each entity. */
+function listColumns(type: ContentEntityType): string[] {
+  return [...new Set(["id", ...TRANSLATABLE_FIELDS[type], ...(LABEL_COLUMNS[type] ?? [])])];
+}
 
 const ENTITY_TARGETS: Partial<Record<ContentEntityType, EntityTarget<ObjectLiteral>>> = {
   site_home: SiteHome,
@@ -162,7 +188,11 @@ const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> =
   sponsor: { keys: [], tags: ["sponsors"] },
   association_post: { keys: [PUBLIC_ASSOCIACAO_CACHE_KEY], tags: ["associacao"] },
   history_milestone: { keys: [PUBLIC_HISTORY_CACHE_KEY], tags: ["history"] },
-  history_page: { keys: [PUBLIC_HISTORY_CACHE_KEY], tags: ["history"] },
+  // The history page is a PageContent too: the pages bundle (site-content) lists it.
+  history_page: {
+    keys: [PUBLIC_HISTORY_CACHE_KEY, PUBLIC_SITE_CONTENT_CACHE_KEY],
+    tags: ["history", "pages"],
+  },
   contact_settings: { keys: [], tags: ["contact"] },
   gallery_item: { keys: ["public:gallery"], tags: ["gallery"] },
 };
@@ -209,6 +239,8 @@ export class ContentTranslationsService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(TranslateService) private readonly translate: TranslateService,
     @Inject(RedisService) private readonly redis: RedisService,
+    @InjectQueue(CONTENT_TRANSLATION_REFRESH_QUEUE)
+    private readonly refreshQueue: Queue<ContentTranslationRefreshJob>,
   ) {}
 
   isDeeplConfigured(): boolean {
@@ -260,16 +292,17 @@ export class ContentTranslationsService {
 
   private async listEntities(type: ContentEntityType): Promise<LoadedEntity[]> {
     const repo = this.repoFor(type);
+    const select = listColumns(type) as never;
     if (type === "site_home" || type === "site_settings") {
-      const rows = await repo.find({ order: { createdAt: "ASC" }, take: 1 });
+      const rows = await repo.find({ select, order: { createdAt: "ASC" }, take: 1 });
       return rows.map((row) => this.toLoaded(type, row));
     }
     if (type === "history_page") {
-      const page = await repo.findOneBy({ key: HISTORY_PAGE_KEY });
+      const page = await repo.findOne({ select, where: { key: HISTORY_PAGE_KEY } });
       return page ? [this.toLoaded(type, page, HISTORY_PAGE_KEY)] : [];
     }
     const where = LIST_WHERE[type];
-    const rows = await repo.find(where ? { where } : {});
+    const rows = await repo.find(where ? { select, where } : { select });
     return rows
       .filter((row) => !(type === "page_content" && row.key === HISTORY_PAGE_KEY))
       .map((row) => this.toLoaded(type, row));
@@ -323,7 +356,11 @@ export class ContentTranslationsService {
     area?: TranslationArea;
     locale?: NonPtLocale;
     status?: TranslationStatus;
+    limit?: number;
+    offset?: number;
   }): Promise<TranslationsOverview> {
+    const limit = filters.limit ?? OVERVIEW_PAGE_SIZE;
+    const offset = filters.offset ?? 0;
     const types = filters.area
       ? [...TRANSLATION_AREAS[filters.area].entityTypes]
       : translatableEntityTypes();
@@ -337,7 +374,10 @@ export class ContentTranslationsService {
     for (const type of types) {
       const entities = await this.listEntities(type as ContentEntityType);
       if (!entities.length) continue;
-      const stored = await this.rows.find({ where: { entityType: type } });
+      const stored = await this.rows.find({
+        select: ["entityId", "field", "locale", "source", "sourceHash"],
+        where: { entityType: type },
+      });
       const byCell = new Map(stored.map((row) => [cellKey(row.entityId, row.field, row.locale), row]));
       for (const entity of entities) {
         for (const field of TRANSLATABLE_FIELDS[type as ContentEntityType]) {
@@ -369,8 +409,9 @@ export class ContentTranslationsService {
     return {
       counts,
       total: filtered.length,
-      truncated: filtered.length > OVERVIEW_LIMIT,
-      items: filtered.slice(0, OVERVIEW_LIMIT),
+      limit,
+      offset,
+      items: filtered.slice(offset, offset + limit),
     };
   }
 
@@ -427,14 +468,62 @@ export class ContentTranslationsService {
   }
 
   /**
-   * "Gerar com DeepL". With a field: always refreshes that field (a fresh manual override
-   * is still kept). Without one: only fields that are empty or have an out-of-date DeepL
-   * text, so manual work and good translations are never touched.
+   * "Remove the manual override and fetch DeepL again" in one call. The manual row is
+   * deleted first; when DeepL cannot answer the field simply falls back to the Portuguese
+   * text and `regenerated` is false (never an error: the removal already happened).
+   */
+  async resetToAutomatic(
+    query: DeleteTranslationQueryDto,
+    userId: string | null,
+  ): Promise<MutationResult<{ deleted: number; regenerated: boolean; message?: string }>> {
+    const removed = await this.deleteOverride(query);
+    try {
+      const generated = await this.generate(
+        {
+          entityType: query.entityType,
+          entityId: query.entityId,
+          field: query.field,
+          locale: query.locale,
+        },
+        userId,
+      );
+      if (generated.generated > 0) {
+        return {
+          deleted: removed.deleted,
+          regenerated: true,
+          tags: [...new Set([...removed.tags, ...generated.tags])],
+        };
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Repor automática sem DeepL (${error instanceof Error ? error.name : "erro"}).`,
+      );
+    }
+    return {
+      deleted: removed.deleted,
+      regenerated: false,
+      message: RESET_NOT_REGENERATED,
+      tags: removed.tags,
+    };
+  }
+
+  /**
+   * "Gerar com DeepL". A manual override is NEVER replaced unless `overwriteManual` is true
+   * (the user confirmed it); a stale manual row is kept and returned in `keptManual` so the
+   * UI can flag it. With a field: always refreshes that field. Without one: only fields that
+   * are empty or have an out-of-date DeepL text.
    */
   async generate(
     dto: GenerateTranslationsDto,
     userId: string | null,
-  ): Promise<MutationResult<{ generated: number; skipped: number; items: TranslationItem[] }>> {
+  ): Promise<
+    MutationResult<{
+      generated: number;
+      skipped: number;
+      items: TranslationItem[];
+      keptManual: TranslationItem[];
+    }>
+  > {
     const entity = await this.requireEntity(dto.entityType, dto.entityId);
     const fields = dto.field ? [dto.field] : [...TRANSLATABLE_FIELDS[dto.entityType]];
     const locales: readonly NonPtLocale[] = dto.locale ? [dto.locale] : PUBLIC_LOCALES_NON_PT;
@@ -444,6 +533,7 @@ export class ContentTranslationsService {
     const byCell = new Map(stored.map((row) => [cellKey(entity.id, row.field, row.locale), row]));
 
     let skipped = 0;
+    const keptManual: TranslationItem[] = [];
     const jobs = new Map<NonPtLocale, Array<{ field: string; pt: string; hash: string }>>();
     for (const field of fields) {
       const pt = entity.values[field] ?? "";
@@ -452,11 +542,15 @@ export class ContentTranslationsService {
       for (const locale of locales) {
         const row = byCell.get(cellKey(entity.id, field, locale));
         const fresh = row?.sourceHash === hash;
-        const keep = dto.field
-          ? row?.source === "manual" && fresh
-          : row != null && (row.source === "manual" || fresh);
+        const manual = row?.source === "manual";
+        const keep = manual
+          ? dto.overwriteManual !== true
+          : dto.field
+            ? false
+            : row != null && fresh;
         if (keep) {
           skipped += 1;
+          if (row && manual) keptManual.push(this.itemOf(dto.entityType, entity, row));
           continue;
         }
         const list = jobs.get(locale) ?? [];
@@ -496,8 +590,103 @@ export class ContentTranslationsService {
       generated: saved.length,
       skipped,
       items: saved.map((row) => this.itemOf(dto.entityType, entity, row)),
+      keptManual,
       tags,
     };
+  }
+
+  // ------------------------------------------------------------ orphans and refresh
+
+  /**
+   * Drops every translation of a deleted entity. Called AFTER the entity was removed, so a
+   * failed removal keeps its translations. Best effort: a failure here only leaves
+   * unreachable rows behind and must not turn a successful delete into an error.
+   */
+  async deleteForEntity(type: ContentEntityType, entityId: string): Promise<number> {
+    let deleted = 0;
+    try {
+      const result = await this.rows.delete({ entityType: type, entityId });
+      deleted = result.affected ?? 0;
+    } catch (error) {
+      this.logger.warn(
+        `Traduções órfãs de ${type} não removidas (${error instanceof Error ? error.name : "erro"}).`,
+      );
+      return 0;
+    }
+    if (deleted > 0) await this.invalidateCachesFor(type);
+    return deleted;
+  }
+
+  /**
+   * Queues a background job that retranslates the stale DeepL rows of an entity after its
+   * Portuguese text was saved (manual rows are never touched). Deduplicated per entity;
+   * skipped without a DeepL key. Never throws: a Redis outage must not fail the save.
+   */
+  async enqueueStaleDeeplRefresh(type: ContentEntityType, entityId: string): Promise<boolean> {
+    if (!this.translate.isConfigured() || TRANSLATABLE_FIELDS[type].length === 0) return false;
+    try {
+      await this.refreshQueue.add(
+        "refresh",
+        { entityType: type, entityId },
+        { ...REFRESH_JOB_OPTIONS, jobId: refreshJobId(type, entityId) },
+      );
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Atualização de traduções não agendada (${error instanceof Error ? error.name : "erro"}).`,
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Job body: retranslates the DeepL rows whose Portuguese changed (admin timeout and
+   * retries). Manual rows are not selected, and the UPDATE only matches `source = deepl`,
+   * so an override saved while the job ran survives. A failed language is retried by
+   * BullMQ after the others were stored.
+   */
+  async refreshStaleDeepl(type: ContentEntityType, entityId: string): Promise<{ refreshed: number }> {
+    if (!this.translate.isConfigured()) return { refreshed: 0 };
+    const entity = await this.loadEntity(type, entityId);
+    if (!entity) return { refreshed: 0 };
+    const deeplRows = await this.rows.find({
+      where: { entityType: type, entityId: entity.id, source: "deepl" },
+    });
+
+    const byLocale = new Map<NonPtLocale, Array<{ row: ContentTranslation; pt: string; hash: string }>>();
+    for (const row of deeplRows) {
+      const pt = entity.values[row.field] ?? "";
+      if (!pt.trim() || !isKnownField(type, row.field)) continue;
+      const hash = hashSourceText(pt);
+      if (row.sourceHash === hash) continue;
+      const locale = row.locale as NonPtLocale;
+      const list = byLocale.get(locale) ?? [];
+      list.push({ row, pt, hash });
+      byLocale.set(locale, list);
+    }
+
+    let refreshed = 0;
+    let failure: unknown = null;
+    for (const [locale, list] of byLocale) {
+      try {
+        const texts = await this.translate.translateForContent(
+          list.map((job) => job.pt),
+          locale,
+        );
+        const updates = list.map((job, index) => ({
+          id: job.row.id,
+          value: texts[index],
+          sourceHash: job.hash,
+        }));
+        await this.rows.query(...staleRefreshQuery(updates));
+        refreshed += updates.length;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    if (refreshed > 0) await this.invalidateCachesFor(type);
+    if (failure) throw failure;
+    return { refreshed };
   }
 
   private itemOf(

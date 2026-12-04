@@ -30,7 +30,9 @@ export default function AdminDefinicoesPage() {
     null,
     `${formVersion}:${settings ? "loaded" : "empty"}`,
   );
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({ saving, dirty, idleLabel: "Guardar definições" });
 
   useEffect(() => {
@@ -157,6 +159,7 @@ export default function AdminDefinicoesPage() {
           entityType="site_settings"
           entityId={settings.id}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "footerSlogan", label: "Slogan (rodapé)", ptValue: settings.footerSlogan ?? "" },

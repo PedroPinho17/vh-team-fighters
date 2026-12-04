@@ -5,9 +5,15 @@ import { In, Repository } from "typeorm";
 import { ContentTranslation } from "@vh/database";
 import { normalizeSourceText } from "@vh/shared";
 import { parsePublicLocale, type PublicLocale } from "../translate/public-locale";
-import { TranslateService } from "../translate/translate.service";
+import {
+  PUBLIC_DEEPL_BUDGET_MS,
+  TranslateService,
+  noteDeeplFallback,
+  withBudget,
+} from "../translate/translate.service";
 import { hashSourceText } from "./content-hash";
 import { collectContentSlots, type ContentSlot } from "./public-entity-map";
+import { staleRefreshQuery, type StaleUpdate } from "./stale-refresh-query";
 
 const rowKey = (entityType: string, entityId: string, field: string) =>
   `${entityType}\u0000${entityId}\u0000${field}`;
@@ -24,10 +30,15 @@ type StoredRow = Pick<
  *   1. manual override (even if the Portuguese changed since: the admin sees it as
  *      "desatualizada" and decides)
  *   2. DeepL row whose sourceHash still matches the current Portuguese
- *   3. live DeepL (through TranslateService / TranslationCache), stored as a deepl row
+ *   3. live DeepL (through TranslateService / TranslationCache), stored as a deepl row.
+ *      Bounded by PUBLIC_DEEPL_BUDGET_MS and without retries: a slow DeepL must never
+ *      hold the page, the field just stays in Portuguese for this request
  *   4. the Portuguese text
  * Texts without an entity (schedule, navigation labels, association hours) keep going
  * through the legacy text-based translation.
+ *
+ * Rows found by (3) are stored in the background (fire and forget): the response never
+ * waits for the database.
  */
 @Injectable()
 export class ContentTranslationResolver {
@@ -59,14 +70,11 @@ export class ContentTranslationResolver {
     }
 
     const { slots, covered } = collectContentSlots(path, clone);
-    let complete = true;
-    if (slots.length) complete = await this.applySlots(slots, locale);
-    const legacyComplete = await this.translate.localizeInPlace(
-      clone,
-      locale,
-      legacyFields,
-      covered,
-    );
+    // The two walkers touch disjoint texts, so they share one budget instead of adding up.
+    const [complete, legacyComplete] = await Promise.all([
+      slots.length ? this.applySlots(slots, locale) : Promise.resolve(true),
+      this.translate.localizeInPlace(clone, locale, legacyFields, covered),
+    ]);
     return { value: clone, complete: complete && legacyComplete };
   }
 
@@ -87,13 +95,23 @@ export class ContentTranslationResolver {
     }
     if (!live.length) return true;
 
-    const result = await this.translate.translateTextsWithStatus(
-      live.map((item) => item.slot.pt),
-      locale,
-    );
+    const sources = live.map((item) => item.slot.pt);
     const configured = this.translate.isConfigured();
+    let result: { texts: string[]; complete: boolean };
+    try {
+      const bounded = await withBudget(
+        this.translate.translateTextsWithStatus(sources, locale),
+        PUBLIC_DEEPL_BUDGET_MS,
+        () => ({ texts: [...sources], complete: !configured }),
+      );
+      result = bounded.value;
+      if (bounded.timedOut) noteDeeplFallback(this.logger, "DeepL demorou demasiado");
+    } catch (error) {
+      noteDeeplFallback(this.logger, error instanceof Error ? error.name : "erro");
+      result = { texts: [...sources], complete: !configured };
+    }
     const inserts: Array<Record<string, unknown>> = [];
-    const updates: Array<{ id: string; value: string; sourceHash: string }> = [];
+    const updates: StaleUpdate[] = [];
 
     live.forEach((item, index) => {
       const text = result.texts[index];
@@ -120,7 +138,8 @@ export class ContentTranslationResolver {
       }
     });
 
-    await this.persist(inserts, updates);
+    // Fire and forget: persist() never rejects and the response must not wait for Postgres.
+    if (inserts.length || updates.length) void this.persist(inserts, updates);
     return result.complete;
   }
 
@@ -150,9 +169,10 @@ export class ContentTranslationResolver {
     return found;
   }
 
+  /** Never rejects: a failed write only costs a retranslation on a later request. */
   private async persist(
     inserts: Array<Record<string, unknown>>,
-    updates: Array<{ id: string; value: string; sourceHash: string }>,
+    updates: StaleUpdate[],
   ): Promise<void> {
     try {
       if (inserts.length) {
@@ -164,13 +184,7 @@ export class ContentTranslationResolver {
           .orIgnore()
           .execute();
       }
-      for (const update of updates) {
-        // Only deepl rows: a manual override saved meanwhile must not be overwritten.
-        await this.rows.update(
-          { id: update.id, source: "deepl" },
-          { value: update.value, sourceHash: update.sourceHash, updatedBy: null },
-        );
-      }
+      if (updates.length) await this.rows.query(...staleRefreshQuery(updates));
     } catch (error) {
       this.logger.warn(
         `Não foi possível gravar traduções de conteúdo (${error instanceof Error ? error.name : "erro"}).`,

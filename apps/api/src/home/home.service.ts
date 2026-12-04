@@ -1,7 +1,8 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { SiteHome } from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { PUBLIC_HOME_CACHE_KEY } from "../common/cache-keys";
@@ -16,6 +17,7 @@ export class HomeService {
     @InjectRepository(SiteHome)
     private readonly homes: Repository<SiteHome>,
     private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async getPublic() {
@@ -46,6 +48,7 @@ export class HomeService {
       ? await this.homes.save(Object.assign(existing[0], stripUndefined(dto)))
       : await this.homes.save(this.homes.create(dto));
     await this.invalidatePublicCache();
+    await this.translations.enqueueStaleDeeplRefresh("site_home", home.id);
     return home;
   }
 }

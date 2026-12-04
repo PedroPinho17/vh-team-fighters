@@ -73,7 +73,16 @@ export default function AdminHistoriaPage() {
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const metaDirty = useDirtyState(meta);
   const milestoneDirty = useDirtyState(form);
-  useUnsavedChangesWarning(metaDirty.dirty || milestoneDirty.dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too (intro and milestone panels).
+  const [metaTranslationDirty, setMetaTranslationDirty] = useState(false);
+  const [milestoneTranslationDirty, setMilestoneTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(
+    metaDirty.dirty ||
+      milestoneDirty.dirty ||
+      metaTranslationDirty ||
+      milestoneTranslationDirty,
+    saving,
+  );
   const metaButton = saveButtonState({ saving, dirty: metaDirty.dirty, idleLabel: "Guardar intro" });
   const milestoneButton = saveButtonState({
     saving,
@@ -116,7 +125,12 @@ export default function AdminHistoriaPage() {
   }
 
   function startEdit(item: Milestone) {
-    if (milestoneDirty.dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if (
+      (milestoneDirty.dirty || milestoneTranslationDirty) &&
+      !confirm(ADMIN_DISCARD_CONFIRM)
+    ) {
+      return;
+    }
     const next = {
       year: String(item.year),
       title: item.title,
@@ -306,6 +320,7 @@ export default function AdminHistoriaPage() {
         entityType="history_page"
         entityId={hasPage ? "historia" : null}
         disabled={metaDirty.dirty}
+        onDirtyChange={setMetaTranslationDirty}
         disabledReason={UNSAVED_PT_REASON}
         fields={[
           { field: "title", ptValue: meta.title },
@@ -367,6 +382,7 @@ export default function AdminHistoriaPage() {
           entityType="history_milestone"
           entityId={editingId}
           disabled={milestoneDirty.dirty}
+          onDirtyChange={setMilestoneTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "title", ptValue: form.title },

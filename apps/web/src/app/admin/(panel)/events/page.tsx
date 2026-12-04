@@ -55,7 +55,9 @@ export default function AdminEventsPage() {
   const [imageKey, setImageKey] = useState<string | null>(null);
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ form, imageKey });
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -78,7 +80,7 @@ export default function AdminEventsPage() {
   }
 
   function startEdit(e: EventItem) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       title: e.title,
       date: toLocalInput(e.date),
@@ -218,6 +220,7 @@ export default function AdminEventsPage() {
           entityType="event"
           entityId={editingId}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "title", ptValue: form.title },

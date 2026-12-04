@@ -9,6 +9,7 @@ import { Repository } from "typeorm";
 import { MemberModality, Modality, TrainingSlot } from "@vh/database";
 import { stripUndefined } from "../common/strip-undefined";
 import { isForeignKeyViolation, isUniqueViolation } from "../common/db-errors";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { SiteContentService } from "../site-content/site-content.service";
 import { UpsertModalityDto } from "./modalities.dto";
@@ -30,6 +31,7 @@ export class ModalitiesService {
     @InjectRepository(TrainingSlot)
     private readonly slots: Repository<TrainingSlot>,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   listAdmin() {
@@ -59,6 +61,7 @@ export class ModalitiesService {
       );
       if (saved.name !== previousName) await this.syncSlotNames(saved.id, saved.name);
       await this.siteContent.invalidatePublic();
+      await this.translations.enqueueStaleDeeplRefresh("modality", saved.id);
       return saved;
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -81,6 +84,7 @@ export class ModalitiesService {
       if (isForeignKeyViolation(error)) throw new ConflictException(MODALITY_IN_USE);
       throw error;
     }
+    await this.translations.deleteForEntity("modality", id);
     await this.siteContent.invalidatePublic();
     return { ok: true };
   }

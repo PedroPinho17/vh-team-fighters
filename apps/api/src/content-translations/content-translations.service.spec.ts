@@ -6,8 +6,9 @@ import {
   ContentTranslationsService,
   EMPTY_SOURCE,
   EMPTY_TRANSLATION,
-  OVERVIEW_LIMIT,
+  RESET_NOT_REGENERATED,
 } from "./content-translations.service";
+import { OVERVIEW_PAGE_SIZE } from "./content-translations.dto";
 
 type Row = {
   id: string;
@@ -48,7 +49,9 @@ describe("ContentTranslationsService", () => {
     create: vi.fn((value: object) => ({ ...value })),
     save: vi.fn(),
     delete: vi.fn(),
+    query: vi.fn(),
   };
+  const queue = { add: vi.fn() };
   const dataSource = {
     getRepository: vi.fn((target: unknown) =>
       target === Post ? posts : target === PageContent ? pages : target === SiteHome ? homes : null,
@@ -79,6 +82,8 @@ describe("ContentTranslationsService", () => {
     );
     rows.save.mockImplementation(async (value: unknown) => value);
     rows.delete.mockResolvedValue({ affected: 1 });
+    rows.query.mockResolvedValue([]);
+    queue.add.mockResolvedValue({});
     translate.isConfigured.mockReturnValue(true);
     translate.translateForContent.mockImplementation(async (texts: string[], locale: string) =>
       texts.map((text) => `${locale}:${text}`),
@@ -89,6 +94,7 @@ describe("ContentTranslationsService", () => {
       dataSource as never,
       translate as never,
       redis as never,
+      queue as never,
     );
   });
 
@@ -319,6 +325,182 @@ describe("ContentTranslationsService", () => {
         NotFoundException,
       );
     });
+
+    describe("manual translations are never overwritten by default", () => {
+      const staleManual = () =>
+        row({ field: "title", locale: "en", source: "manual", sourceHash: "old-hash", id: "man-en", value: "My title" });
+
+      it("a stale manual row is kept and flagged, with or without a field", async () => {
+        stored = [staleManual()];
+        const withField = await service.generate(
+          { entityType: "post", entityId: "p1", field: "title", locale: "en" },
+          "u",
+        );
+        expect(translate.translateForContent).not.toHaveBeenCalled();
+        expect(rows.save).not.toHaveBeenCalled();
+        expect(withField.generated).toBe(0);
+        expect(withField.skipped).toBe(1);
+        expect(withField.keptManual).toEqual([
+          expect.objectContaining({ field: "title", locale: "en", source: "manual", status: "stale", value: "My title" }),
+        ]);
+
+        const bulk = await service.generate({ entityType: "post", entityId: "p1", locale: "en" }, "u");
+        expect(bulk.keptManual).toHaveLength(1);
+        expect(rows.save.mock.calls.flatMap((call) => call[0] as Row[]).some((r) => r.id === "man-en")).toBe(false);
+      });
+
+      it("a fresh manual row is kept even when the field is asked for explicitly", async () => {
+        stored = [row({ field: "title", locale: "en", source: "manual", sourceHash: hashSourceText("Treino") })];
+        const result = await service.generate(
+          { entityType: "post", entityId: "p1", field: "title", locale: "en", overwriteManual: false },
+          "u",
+        );
+        expect(result.generated).toBe(0);
+        expect(result.keptManual[0]?.status).toBe("manual");
+      });
+
+      it("overwriteManual: true replaces the manual row with the DeepL text", async () => {
+        stored = [staleManual()];
+        const result = await service.generate(
+          { entityType: "post", entityId: "p1", field: "title", locale: "en", overwriteManual: true },
+          "u",
+        );
+        expect(translate.translateForContent).toHaveBeenCalledWith(["Treino"], "en");
+        expect(result.generated).toBe(1);
+        expect(result.keptManual).toEqual([]);
+        expect(rows.save.mock.calls[0][0]).toEqual([
+          expect.objectContaining({
+            id: "man-en",
+            source: "deepl",
+            value: "en:Treino",
+            sourceHash: hashSourceText("Treino"),
+          }),
+        ]);
+      });
+    });
+  });
+
+  describe("resetToAutomatic", () => {
+    const query = { entityType: "post" as const, entityId: "p1", field: "title", locale: "en" as const };
+
+    it("deletes the manual row, asks DeepL once and reports regenerated", async () => {
+      stored = [];
+      const result = await service.resetToAutomatic(query, "u");
+      expect(rows.delete).toHaveBeenCalledWith(expect.objectContaining({ source: "manual", field: "title", locale: "en" }));
+      expect(translate.translateForContent).toHaveBeenCalledWith(["Treino"], "en");
+      expect(result).toMatchObject({ deleted: 1, regenerated: true, tags: ["posts"] });
+      expect(result.message).toBeUndefined();
+    });
+
+    it("still succeeds (regenerated: false + message) when DeepL fails: the manual row is gone", async () => {
+      translate.translateForContent.mockRejectedValue(new ServiceUnavailableException("DeepL em baixo"));
+      const result = await service.resetToAutomatic(query, "u");
+      expect(rows.delete).toHaveBeenCalled();
+      expect(rows.save).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        deleted: 1,
+        regenerated: false,
+        message: RESET_NOT_REGENERATED,
+        tags: ["posts"],
+      });
+    });
+
+    it("never touches other fields or languages", async () => {
+      await service.resetToAutomatic(query, "u");
+      const saved = (rows.save.mock.calls[0]?.[0] ?? []) as Row[];
+      expect(saved.every((r) => r.field === "title" && r.locale === "en")).toBe(true);
+    });
+  });
+
+  describe("deleteForEntity", () => {
+    it("deletes every translation of the entity and drops its caches", async () => {
+      rows.delete.mockResolvedValue({ affected: 4 });
+      await expect(service.deleteForEntity("post", "p1")).resolves.toBe(4);
+      expect(rows.delete).toHaveBeenCalledWith({ entityType: "post", entityId: "p1" });
+      expect(redis.del).toHaveBeenCalledWith("public:posts");
+    });
+
+    it("skips the cache work when there was nothing to delete", async () => {
+      rows.delete.mockResolvedValue({ affected: 0 });
+      await expect(service.deleteForEntity("post", "p1")).resolves.toBe(0);
+      expect(redis.del).not.toHaveBeenCalled();
+    });
+
+    it("never fails the caller when the database errors", async () => {
+      rows.delete.mockRejectedValue(new Error("db down"));
+      await expect(service.deleteForEntity("post", "p1")).resolves.toBe(0);
+    });
+  });
+
+  describe("stale DeepL refresh job", () => {
+    it("enqueues one deduplicated job per entity (job id without a colon)", async () => {
+      await expect(service.enqueueStaleDeeplRefresh("post", "p1")).resolves.toBe(true);
+      expect(queue.add).toHaveBeenCalledWith(
+        "refresh",
+        { entityType: "post", entityId: "p1" },
+        expect.objectContaining({ jobId: "post-p1", delay: expect.any(Number) }),
+      );
+    });
+
+    it("is skipped without a DeepL key and for types without translatable text", async () => {
+      translate.isConfigured.mockReturnValue(false);
+      await expect(service.enqueueStaleDeeplRefresh("post", "p1")).resolves.toBe(false);
+      translate.isConfigured.mockReturnValue(true);
+      await expect(service.enqueueStaleDeeplRefresh("sponsor", "s1")).resolves.toBe(false);
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("never fails a save when the queue is down", async () => {
+      queue.add.mockRejectedValue(new Error("redis down"));
+      await expect(service.enqueueStaleDeeplRefresh("post", "p1")).resolves.toBe(false);
+    });
+
+    it("refreshes only stale deepl rows, in one batched UPDATE restricted to source = deepl", async () => {
+      stored = [
+        row({ field: "title", locale: "en", source: "deepl", sourceHash: "old", id: "d-title-en" }),
+        row({ field: "excerpt", locale: "en", source: "deepl", sourceHash: hashSourceText("Resumo"), id: "d-fresh" }),
+        row({ field: "body", locale: "es", source: "deepl", sourceHash: "old", id: "d-body-es" }),
+      ];
+      const result = await service.refreshStaleDeepl("post", "p1");
+      expect(result).toEqual({ refreshed: 2 });
+      // The lookup itself only asks for deepl rows: a manual row is never a candidate.
+      expect(rows.find).toHaveBeenCalledWith({
+        where: { entityType: "post", entityId: "p1", source: "deepl" },
+      });
+      expect(translate.translateForContent).toHaveBeenCalledWith(["Treino"], "en");
+      expect(translate.translateForContent).toHaveBeenCalledWith(["Corpo"], "es");
+      expect(rows.query).toHaveBeenCalledTimes(2);
+      const [sql, params] = rows.query.mock.calls[0] as [string, string[]];
+      expect(sql).toContain(`"source" = 'deepl'`);
+      expect(params).toEqual(["d-title-en", "en:Treino", hashSourceText("Treino")]);
+      expect(redis.del).toHaveBeenCalledWith("public:posts");
+    });
+
+    it("does nothing without a key, for a deleted entity or when nothing is stale", async () => {
+      translate.isConfigured.mockReturnValue(false);
+      await expect(service.refreshStaleDeepl("post", "p1")).resolves.toEqual({ refreshed: 0 });
+      translate.isConfigured.mockReturnValue(true);
+      await expect(service.refreshStaleDeepl("post", "gone")).resolves.toEqual({ refreshed: 0 });
+      stored = [row({ field: "title", locale: "en", source: "deepl", sourceHash: hashSourceText("Treino") })];
+      await expect(service.refreshStaleDeepl("post", "p1")).resolves.toEqual({ refreshed: 0 });
+      expect(translate.translateForContent).not.toHaveBeenCalled();
+    });
+
+    it("stores the languages that worked and rethrows so BullMQ retries the rest", async () => {
+      stored = [
+        row({ field: "title", locale: "en", source: "deepl", sourceHash: "old", id: "a" }),
+        row({ field: "title", locale: "es", source: "deepl", sourceHash: "old", id: "b" }),
+      ];
+      translate.translateForContent.mockImplementation(async (texts: string[], locale: string) => {
+        if (locale === "en") throw new ServiceUnavailableException("down");
+        return texts.map((text) => `${locale}:${text}`);
+      });
+      await expect(service.refreshStaleDeepl("post", "p1")).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(rows.query).toHaveBeenCalledTimes(1);
+      expect((rows.query.mock.calls[0][1] as string[])[0]).toBe("b");
+    });
   });
 
   describe("listStaleMissing", () => {
@@ -329,7 +511,8 @@ describe("ContentTranslationsService", () => {
       ];
       const overview = await service.listStaleMissing({ area: "posts" });
       expect(overview.total).toBe(9);
-      expect(overview.truncated).toBe(false);
+      expect(overview.limit).toBe(OVERVIEW_PAGE_SIZE);
+      expect(overview.offset).toBe(0);
       expect(overview.counts.en).toEqual({ missing: 2, deepl: 1, manual: 0, stale: 0 });
       expect(overview.counts.es).toEqual({ missing: 2, deepl: 0, manual: 0, stale: 1 });
       expect(overview.counts.fr).toEqual({ missing: 3, deepl: 0, manual: 0, stale: 0 });
@@ -353,13 +536,37 @@ describe("ContentTranslationsService", () => {
       expect(overview.items.every((item) => item.field === "title")).toBe(true);
     });
 
-    it("caps the list but reports the real total", async () => {
+    it("returns one page (default 100) but reports the real total and counts", async () => {
       const many = Array.from({ length: 400 }, (_, i) => ({ id: `p${i}`, title: `T${i}`, excerpt: "e", body: "b" }));
       posts.find.mockResolvedValue(many);
       const overview = await service.listStaleMissing({ area: "posts" });
       expect(overview.total).toBe(400 * 9);
-      expect(overview.items).toHaveLength(OVERVIEW_LIMIT);
-      expect(overview.truncated).toBe(true);
+      expect(overview.items).toHaveLength(OVERVIEW_PAGE_SIZE);
+      expect(overview.counts.en.missing).toBe(400 * 3);
+    });
+
+    it("pages with limit and offset", async () => {
+      const many = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, title: `T${i}`, excerpt: "e", body: "b" }));
+      posts.find.mockResolvedValue(many);
+      const first = await service.listStaleMissing({ area: "posts", limit: 4, offset: 0 });
+      const second = await service.listStaleMissing({ area: "posts", limit: 4, offset: 4 });
+      expect(first.items).toHaveLength(4);
+      expect(second.items).toHaveLength(4);
+      expect(second.offset).toBe(4);
+      expect(second.items[0]).not.toEqual(first.items[0]);
+      const last = await service.listStaleMissing({ area: "posts", limit: 50, offset: 80 });
+      expect(last.items).toHaveLength(10);
+      expect(last.total).toBe(90);
+    });
+
+    it("selects only the id, the translatable columns and the label columns", async () => {
+      await service.listStaleMissing({ area: "posts" });
+      expect(posts.find).toHaveBeenCalledWith(
+        expect.objectContaining({ select: ["id", "title", "excerpt", "body"] }),
+      );
+      expect(rows.find).toHaveBeenCalledWith(
+        expect.objectContaining({ select: ["entityId", "field", "locale", "source", "sourceHash"] }),
+      );
     });
 
     it("excludes the history page from the generic pages area", async () => {
@@ -379,6 +586,9 @@ describe("ContentTranslationsService", () => {
       expect(await service.invalidateCachesFor("plan")).toEqual(["plans"]);
       expect(await service.invalidateCachesFor("history_milestone")).toEqual(["history"]);
       expect(redis.del).toHaveBeenLastCalledWith("public:history");
+      // The history page is a PageContent: the pages bundle (site-content) lists it too.
+      expect(await service.invalidateCachesFor("history_page")).toEqual(["history", "pages"]);
+      expect(redis.del).toHaveBeenLastCalledWith("public:history", "public:site-content");
       expect(await service.invalidateCachesFor("person")).toEqual(["people"]);
       expect(redis.del).toHaveBeenLastCalledWith(
         "public:people:all",

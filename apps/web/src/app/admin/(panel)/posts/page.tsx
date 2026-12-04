@@ -54,7 +54,9 @@ export default function AdminPostsPage() {
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ form, coverKey });
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
     saving,
     dirty,
@@ -77,7 +79,7 @@ export default function AdminPostsPage() {
   }
 
   function startEdit(p: Post) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
     const next = {
       title: p.title,
       slug: p.slug,
@@ -205,6 +207,7 @@ export default function AdminPostsPage() {
             entityType="post"
             entityId={editingId}
             disabled={dirty}
+            onDirtyChange={setTranslationDirty}
             disabledReason={UNSAVED_PT_REASON}
             fields={[
               { field: "title", ptValue: form.title },

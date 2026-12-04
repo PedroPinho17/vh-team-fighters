@@ -103,6 +103,28 @@ describe("TranslationField", () => {
     expect(render({ field: "title", initialLocale: "en" })).not.toContain("<textarea");
   });
 
+  it("follows the ARIA tabs pattern: roving tabindex and linked tab and panel ids", () => {
+    const html = render({ initialLocale: "es" });
+    // Only the selected tab is in the tab order.
+    expect(html).toMatch(/id="tr-post-title-tab-es"[^>]*aria-selected="true"[^>]*tabindex="0"/);
+    for (const code of ["pt", "en", "fr"]) {
+      expect(html).toMatch(new RegExp(`id="tr-post-title-tab-${code}"[^>]*aria-selected="false"[^>]*tabindex="-1"`));
+    }
+    expect(html).toContain('role="tablist"');
+    // Every tab controls the panel, and the panel is labelled by the open tab.
+    expect(html.match(/aria-controls="tr-post-title-panel"/g)).toHaveLength(4);
+    expect(html).toMatch(/id="tr-post-title-panel"[^>]*role="tabpanel"[^>]*aria-labelledby="tr-post-title-tab-es"/);
+  });
+
+  it("keeps the same tab and panel ids on every tab", () => {
+    const pt = render({ initialLocale: "pt" });
+    const fr = render({ initialLocale: "fr" });
+    for (const html of [pt, fr]) {
+      expect(html).toContain('id="tr-post-title-panel"');
+      expect(html).toContain('id="tr-post-title-tab-en"');
+    }
+  });
+
   it("marks translated tabs with a status dot", () => {
     const html = render();
     expect(html).toContain("bg-sky-400");

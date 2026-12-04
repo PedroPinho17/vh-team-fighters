@@ -15,6 +15,8 @@ import {
   PageContent,
   SiteSettings,
 } from "@vh/database";
+import { pageEntityRef } from "@vh/shared";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { ModulesService } from "../modules/modules.service";
 import { stripUndefined } from "../common/strip-undefined";
@@ -44,6 +46,7 @@ export class SiteContentService {
     private readonly faq: Repository<FaqItem>,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ModulesService) private readonly modules: ModulesService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async getPublicBundle() {
@@ -98,6 +101,7 @@ export class SiteContentService {
         );
     // The association page also shows hours / address / Instagram / WhatsApp from these settings.
     await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
+    await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);
     return saved;
   }
 
@@ -127,6 +131,8 @@ export class SiteContentService {
             }),
           );
       await this.invalidatePublic();
+      const ref = pageEntityRef(saved);
+      await this.translations.enqueueStaleDeeplRefresh(ref.entityType, ref.entityId);
       return saved;
     } catch (error) {
       if (isUniqueViolation(error)) {

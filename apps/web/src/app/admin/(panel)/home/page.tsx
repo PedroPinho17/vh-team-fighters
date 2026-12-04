@@ -120,7 +120,9 @@ export default function AdminHomeContentPage() {
       .catch(console.error);
   }, [session, applyHome]);
 
-  useUnsavedChangesWarning(dirty, saving);
+  // Unsaved text in a translation tab counts as unsaved work too.
+  const [translationDirty, setTranslationDirty] = useState(false);
+  useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({ saving, dirty });
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -328,6 +330,7 @@ export default function AdminHomeContentPage() {
           entityType="site_home"
           entityId={home.id}
           disabled={dirty}
+          onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "heroTitle", label: "Título hero", ptValue: fields.heroTitle },

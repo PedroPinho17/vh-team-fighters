@@ -29,6 +29,13 @@ import {
 } from "./content-translations.dto";
 import { ContentTranslationsService } from "./content-translations.service";
 
+type MutationOutcome = {
+  deleted: number;
+  tags: string[];
+  regenerated?: boolean;
+  message?: string;
+};
+
 export const GENERATE_LIMIT = 30;
 export const GENERATE_WINDOW_MS = 10 * 60 * 1000;
 export const GENERATE_RATE_LIMITED =
@@ -68,6 +75,8 @@ export class ContentTranslationsController implements OnModuleInit {
       area: query.area,
       locale: query.locale,
       status: query.status,
+      limit: query.limit,
+      offset: query.offset,
     });
   }
 
@@ -90,12 +99,29 @@ export class ContentTranslationsController implements OnModuleInit {
 
   @Delete()
   async remove(@Query() query: DeleteTranslationQueryDto, @CurrentUser() user: SessionUser) {
-    const result = await this.translations.deleteOverride(query);
+    let result: MutationOutcome;
+    if (!query.regenerate) {
+      result = await this.translations.deleteOverride(query);
+    } else if (await this.limiter.allow(user.id)) {
+      // One request: delete the manual text and ask DeepL again (never fails the removal).
+      result = await this.translations.resetToAutomatic(query, user.id);
+    } else {
+      result = {
+        ...(await this.translations.deleteOverride(query)),
+        regenerated: false,
+        message: GENERATE_RATE_LIMITED,
+      };
+    }
     await this.record(user, {
       action: "content_translation.delete",
       entityType: query.entityType,
       entityId: query.entityId,
-      metadata: { field: query.field, locale: query.locale, deleted: result.deleted },
+      metadata: {
+        field: query.field,
+        locale: query.locale,
+        deleted: result.deleted,
+        ...("regenerated" in result ? { regenerated: result.regenerated } : {}),
+      },
     });
     return result;
   }
@@ -115,6 +141,7 @@ export class ContentTranslationsController implements OnModuleInit {
         locale: dto.locale ?? null,
         generated: result.generated,
         skipped: result.skipped,
+        overwriteManual: dto.overwriteManual === true,
       },
     });
     return result;

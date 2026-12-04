@@ -11,11 +11,12 @@ describe("GalleryService", () => {
     remove: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: GalleryService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new GalleryService(items as never, redis as never);
+    service = new GalleryService(items as never, redis as never, translations as never);
   });
 
   it("listPublic cache hit", async () => {
@@ -67,11 +68,13 @@ describe("GalleryService", () => {
     await service.remove("g1");
     expect(items.remove).toHaveBeenCalledWith({ id: "g1" });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("gallery_item", "g1");
   });
 
   it("remove throws NotFound for unknown id", async () => {
     items.findOneBy.mockResolvedValue(null);
     await expect(service.remove("missing")).rejects.toBeInstanceOf(NotFoundException);
     expect(redis.del).not.toHaveBeenCalled();
+    expect(translations.deleteForEntity).not.toHaveBeenCalled();
   });
 });
