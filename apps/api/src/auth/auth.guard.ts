@@ -9,6 +9,7 @@ import {
 import { fromNodeHeaders } from "better-auth/node";
 import { UserRole } from "@vh/database";
 import { auth, type SessionUser } from "./auth";
+import { DEACTIVATED_ACCOUNT_MESSAGE } from "./reject-deactivated-session";
 
 export type { SessionUser };
 
@@ -28,6 +29,10 @@ export class AuthGuard implements CanActivate {
     if (!session?.user) {
       throw new UnauthorizedException();
     }
+    const user = session.user as SessionUser;
+    if (user.active === false) {
+      throw new ForbiddenException(DEACTIVATED_ACCOUNT_MESSAGE);
+    }
     req.user = session.user;
     req.session = session.session;
     return true;
@@ -46,7 +51,7 @@ export class AdminGuard implements CanActivate {
     }
     const user = session.user as SessionUser;
     if (user.active === false) {
-      throw new ForbiddenException("Conta desactivada.");
+      throw new ForbiddenException(DEACTIVATED_ACCOUNT_MESSAGE);
     }
     const role = user.role;
     if (!role || !BACKOFFICE_ROLES.has(role)) {

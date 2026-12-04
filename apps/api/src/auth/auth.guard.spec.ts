@@ -55,6 +55,23 @@ describe("AuthGuard", () => {
     expect(req.user).toEqual(user);
     expect(req.session).toEqual(session);
   });
+
+  it("throws ForbiddenException «Conta desactivada.» when the user is inactive", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "u1", email: "a@example.com", active: false },
+      session: {},
+    });
+    await expect(guard.canActivate(fakeContext({ headers: {} }))).rejects.toMatchObject({
+      status: 403,
+      message: "Conta desactivada.",
+    });
+  });
+
+  it("treats a missing active flag as active", async () => {
+    const user = { id: "u1", email: "a@example.com" };
+    getSession.mockResolvedValue({ user, session: {} });
+    await expect(guard.canActivate(fakeContext({ headers: {} }))).resolves.toBe(true);
+  });
 });
 
 describe("AdminGuard", () => {

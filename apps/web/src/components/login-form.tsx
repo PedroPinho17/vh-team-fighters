@@ -9,7 +9,9 @@ import { Label } from "@/components/ui/label";
 import { isBackofficeRole } from "@/lib/roles";
 import { safeAdminNext } from "@/lib/safe-next";
 
-type SessionUserLike = { role?: string; mustChangePassword?: boolean } | undefined;
+type SessionUserLike =
+  | { role?: string; mustChangePassword?: boolean; active?: boolean }
+  | undefined;
 
 /**
  * Where a signed-in user should go, or null when they have no backoffice access.
@@ -17,6 +19,7 @@ type SessionUserLike = { role?: string; mustChangePassword?: boolean } | undefin
  * for users with role NONE.
  */
 function destinationFor(user: SessionUserLike): string | null {
+  if (user?.active === false) return null;
   if (user?.mustChangePassword) return "/admin/change-password";
   if (!isBackofficeRole(user?.role)) return null;
   const next =
@@ -26,15 +29,32 @@ function destinationFor(user: SessionUserLike): string | null {
   return next ?? "/admin";
 }
 
+function reasonMessage(): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get("reason") === "deactivated"
+    ? "Conta desactivada."
+    : "";
+}
+
 export function LoginForm() {
   const router = useRouter();
-  const [error, setError] = useState("");
+  const [error, setError] = useState(reasonMessage);
   const [loading, setLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const { data: session, isPending } = authClient.useSession();
-  const destination = session ? destinationFor(session.user as SessionUserLike) : null;
-  const noAccess = Boolean(session) && destination === null;
+  const sessionUser = session?.user as SessionUserLike;
+  const deactivatedSession = Boolean(session) && sessionUser?.active === false;
+  const destination = session && !deactivatedSession ? destinationFor(sessionUser) : null;
+  const noAccess = Boolean(session) && !deactivatedSession && destination === null;
+
+  useEffect(() => {
+    if (!isPending && deactivatedSession) {
+      void authClient.signOut().finally(() => {
+        router.replace("/admin/login?reason=deactivated");
+      });
+    }
+  }, [isPending, deactivatedSession, router]);
 
   useEffect(() => {
     if (!isPending && destination) {
@@ -119,7 +139,7 @@ export function LoginForm() {
     );
   }
 
-  if (isPending || session) {
+  if (isPending || deactivatedSession || session) {
     return <p className="text-center text-muted">A redirecionar...</p>;
   }
 

@@ -362,6 +362,18 @@ describe("admin routes HTTP guards", () => {
     });
   }
 
+  it("POST /api/admin/me/change-password → 403 for a deactivated user (AuthGuard)", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "u1", role: "ADMIN", mustChangePassword: true, active: false },
+      session: {},
+    });
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/me/change-password")
+      .send({ currentPassword: "OldPassword12!", newPassword: "NewPassword12!" });
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe("Conta desactivada.");
+  });
+
   it("covers all six history admin routes", () => {
     expect(HISTORY_ADMIN_ROUTES).toHaveLength(6);
   });

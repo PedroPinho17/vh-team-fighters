@@ -4,8 +4,10 @@ import { Pool } from "pg";
 import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
 import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
+import { rejectDeactivatedSession } from "./reject-deactivated-session";
 
 export { authEmailPassword, authUserDefaults } from "./auth.config";
+export { DEACTIVATED_ACCOUNT_MESSAGE, rejectDeactivatedSession } from "./reject-deactivated-session";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 const authUrl = process.env.BETTER_AUTH_URL ?? appUrl;
@@ -92,6 +94,13 @@ export const auth = betterAuth({
       },
     },
   },
+  databaseHooks: {
+    session: {
+      create: {
+        before: rejectDeactivatedSession,
+      },
+    },
+  },
   plugins: [
     passkey({
       rpID,
@@ -107,6 +116,6 @@ export type SessionUser = {
   name: string;
   role?: string;
   mustChangePassword?: boolean;
-  /** false = account deactivated by a Super Admin (see AdminGuard). */
+  /** false = account deactivated by a Super Admin (AuthGuard / AdminGuard). */
   active?: boolean;
 };

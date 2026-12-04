@@ -89,10 +89,11 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const user = session?.user as
-    | { role?: string; mustChangePassword?: boolean }
+    | { role?: string; mustChangePassword?: boolean; active?: boolean }
     | undefined;
   const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
+  const deactivated = user?.active === false;
   const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, role, modules));
 
   useEffect(() => {
@@ -118,16 +119,30 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   }, [isPending, session, router]);
 
   useEffect(() => {
-    if (!isPending && session && mustChangePassword) {
-      router.replace("/admin/change-password");
+    if (!isPending && session && deactivated) {
+      void authClient.signOut().finally(() => {
+        router.replace("/admin/login?reason=deactivated");
+      });
     }
-  }, [isPending, session, mustChangePassword, router]);
+  }, [isPending, session, deactivated, router]);
 
   useEffect(() => {
-    if (!isPending && session && !mustChangePassword && !isBackofficeRole(role)) {
+    if (!isPending && session && !deactivated && mustChangePassword) {
+      router.replace("/admin/change-password");
+    }
+  }, [isPending, session, deactivated, mustChangePassword, router]);
+
+  useEffect(() => {
+    if (
+      !isPending &&
+      session &&
+      !deactivated &&
+      !mustChangePassword &&
+      !isBackofficeRole(role)
+    ) {
       router.replace("/admin/login");
     }
-  }, [isPending, session, mustChangePassword, role, router]);
+  }, [isPending, session, deactivated, mustChangePassword, role, router]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -149,7 +164,13 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     };
   }, [mobileOpen]);
 
-  if (isPending || !session || mustChangePassword || !isBackofficeRole(role)) {
+  if (
+    isPending ||
+    !session ||
+    deactivated ||
+    mustChangePassword ||
+    !isBackofficeRole(role)
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
         A verificar sessão...
