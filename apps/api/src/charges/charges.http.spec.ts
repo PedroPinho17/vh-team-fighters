@@ -30,7 +30,14 @@ import { RemindersController } from "../reminders/reminders.controller";
 import { RunRemindersDto } from "../reminders/reminders.dto";
 import { RemindersService } from "../reminders/reminders.service";
 import { mockQb } from "../testing/query-builder.mock";
-import { GenerateChargesDto, RecordPaymentDto, WaiveChargeDto } from "./charges.dto";
+import { UpdatePaymentDto } from "../payments/payments.dto";
+import {
+  CreateOneOffChargeDto,
+  GenerateChargesDto,
+  RecordPaymentDto,
+  UpdateChargeDto,
+  WaiveChargeDto,
+} from "./charges.dto";
 import { ChargesController } from "./charges.controller";
 import { ChargesService } from "./charges.service";
 
@@ -130,6 +137,9 @@ describe("billing admin HTTP (roles + module gating)", () => {
     ["get", "/api/admin/charges"],
     ["get", "/api/admin/charges/summary"],
     ["get", "/api/admin/charges/export"],
+    ["post", "/api/admin/charges/one-off"],
+    ["patch", "/api/admin/charges/c1"],
+    ["delete", "/api/admin/charges/c1"],
     ["patch", "/api/admin/charges/c1/waive"],
     ["post", "/api/admin/charges/c1/payments"],
     ["get", "/api/admin/members"],
@@ -140,6 +150,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
     ["delete", "/api/admin/members/m1"],
     ["post", "/api/admin/enrollments/e1/convert-to-athlete"],
     ["get", "/api/admin/payments"],
+    ["patch", "/api/admin/payments/pay1"],
     ["delete", "/api/admin/payments/pay1"],
     ["post", "/api/admin/reminders/run"],
     ["get", "/api/admin/audit-logs"],
@@ -301,6 +312,41 @@ describe("billing DTO validation", () => {
     expect((await errorsOf(RecordPaymentDto, { method: "CASH", amountCents: 0 })).length).toBeGreaterThan(0);
     expect((await errorsOf(RecordPaymentDto, { method: "CASH", amountCents: 1.5 })).length).toBeGreaterThan(0);
     expect((await errorsOf(RecordPaymentDto, { method: "CASH", paidAt: "ontem" })).length).toBeGreaterThan(0);
+  });
+
+  it("CreateOneOffChargeDto", async () => {
+    const ok = { memberId: "m1", amountCents: 1500, dueDate: "2026-05-10" };
+    expect(await errorsOf(CreateOneOffChargeDto, ok)).toHaveLength(0);
+    expect(
+      await errorsOf(CreateOneOffChargeDto, { ...ok, planId: "p1", description: "Kimono" }),
+    ).toHaveLength(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, memberId: "" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, amountCents: 0 })).length).toBeGreaterThan(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, amountCents: 1.5 })).length).toBeGreaterThan(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, dueDate: "10/05/2026" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, kind: "OTHER" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(CreateOneOffChargeDto, { ...ok, period: "2026-05" })).length).toBeGreaterThan(0);
+  });
+
+  it("UpdateChargeDto", async () => {
+    expect(await errorsOf(UpdateChargeDto, { dueDate: "2026-05-10" })).toHaveLength(0);
+    expect(await errorsOf(UpdateChargeDto, { amountCents: 2000 })).toHaveLength(0);
+    expect((await errorsOf(UpdateChargeDto, { amountCents: 0 })).length).toBeGreaterThan(0);
+    expect((await errorsOf(UpdateChargeDto, { dueDate: "amanhã" })).length).toBeGreaterThan(0);
+    // period is part of the unique key and can never be edited
+    expect((await errorsOf(UpdateChargeDto, { period: "2026-06" })).length).toBeGreaterThan(0);
+  });
+
+  it("UpdatePaymentDto", async () => {
+    expect(await errorsOf(UpdatePaymentDto, { method: PaymentMethod.CARD })).toHaveLength(0);
+    expect(
+      await errorsOf(UpdatePaymentDto, { amountCents: 500, paidAt: "2026-03-01T10:00:00.000Z", notes: null }),
+    ).toHaveLength(0);
+    expect((await errorsOf(UpdatePaymentDto, { method: "BITCOIN" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(UpdatePaymentDto, { amountCents: 0 })).length).toBeGreaterThan(0);
+    expect((await errorsOf(UpdatePaymentDto, { paidAt: "ontem" })).length).toBeGreaterThan(0);
+    // memberId must stay equal to Charge.memberId, so it is not editable
+    expect((await errorsOf(UpdatePaymentDto, { memberId: "m2" })).length).toBeGreaterThan(0);
   });
 
   it("RunRemindersDto", async () => {

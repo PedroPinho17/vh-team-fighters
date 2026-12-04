@@ -29,6 +29,86 @@ export function buildPaymentBody(input: {
   return body;
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** One-off charges carry a synthetic period (`OO` + 8 hex); show a readable label. */
+export function isOneOffPeriod(period: string): boolean {
+  return /^OO[0-9a-f]{8}$/.test(period);
+}
+
+export function chargePeriodLabel(period: string): string {
+  return isOneOffPeriod(period) ? "Avulsa" : period;
+}
+
+/** The amount is frozen once a payment exists or the charge is PAID (the API answers 409). */
+export function canEditChargeAmount(charge: { status: string; paidCents: number }): boolean {
+  return charge.status !== "PAID" && charge.paidCents === 0;
+}
+
+/** Hard delete is only allowed with no payments and not PAID; otherwise use «Isentar». */
+export function canDeleteCharge(charge: { status: string; paidCents: number }): boolean {
+  return canEditChargeAmount(charge);
+}
+
+export function buildOneOffBody(input: {
+  memberId: string;
+  euros: string;
+  dueDate: string;
+  planId?: string;
+  description?: string;
+}): {
+  memberId: string;
+  amountCents: number;
+  dueDate: string;
+  planId?: string;
+  description?: string;
+} | null {
+  const amountCents = eurosInputToCents(input.euros);
+  if (!input.memberId || amountCents == null || amountCents < 1) return null;
+  if (!DATE_RE.test(input.dueDate)) return null;
+  const body: {
+    memberId: string;
+    amountCents: number;
+    dueDate: string;
+    planId?: string;
+    description?: string;
+  } = { memberId: input.memberId, amountCents, dueDate: input.dueDate };
+  if (input.planId) body.planId = input.planId;
+  const description = input.description?.trim();
+  if (description) body.description = description;
+  return body;
+}
+
+/** Only the fields that changed. `null` = invalid input; `{}` = nothing changed. */
+export function buildChargeUpdateBody(
+  charge: { amountCents: number; dueDate: string },
+  input: { euros: string; dueDate: string },
+): { amountCents?: number; dueDate?: string } | null {
+  const body: { amountCents?: number; dueDate?: string } = {};
+  const amountCents = eurosInputToCents(input.euros);
+  if (amountCents == null || amountCents < 1) return null;
+  if (!DATE_RE.test(input.dueDate)) return null;
+  if (amountCents !== charge.amountCents) body.amountCents = amountCents;
+  if (input.dueDate !== charge.dueDate.slice(0, 10)) body.dueDate = input.dueDate;
+  return body;
+}
+
+/** Only the fields that changed. `null` = invalid input; `{}` = nothing changed. */
+export function buildPaymentUpdateBody(
+  payment: { amountCents: number; method: PaymentMethod; paidAt: string },
+  input: { euros: string; method: PaymentMethod; paidAt: string },
+): { amountCents?: number; method?: PaymentMethod; paidAt?: string } | null {
+  const amountCents = eurosInputToCents(input.euros);
+  if (amountCents == null || amountCents < 1) return null;
+  if (!DATE_RE.test(input.paidAt)) return null;
+  const body: { amountCents?: number; method?: PaymentMethod; paidAt?: string } = {};
+  if (amountCents !== payment.amountCents) body.amountCents = amountCents;
+  if (input.method !== payment.method) body.method = input.method;
+  // Keep the original time of day unless the day itself changed.
+  if (input.paidAt !== payment.paidAt.slice(0, 10)) body.paidAt = `${input.paidAt}T12:00:00.000Z`;
+  return body;
+}
+
 /** Button label and fallback filename for /admin/pagamentos exports. */
 export function chargesExportDescriptor(input: {
   period: string;

@@ -17,15 +17,23 @@ import {
   currentPeriodMonth,
   currentPeriodYear,
   formatDatePt,
+  type AdminPlan,
   type ChargeRow,
   type ChargeStatus,
+  type MemberListItem,
   type PaymentMethod,
   type PlanKind,
   PAYMENT_METHOD_LABEL,
   PLAN_KIND_LABEL,
 } from "@/lib/billing";
 import {
+  buildChargeUpdateBody,
+  buildOneOffBody,
   buildPaymentBody,
+  buildPaymentUpdateBody,
+  canDeleteCharge,
+  canEditChargeAmount,
+  chargePeriodLabel,
   chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
@@ -103,6 +111,30 @@ export default function AdminPagamentosPage() {
 
   const [remindPreview, setRemindPreview] = useState<ReminderResult | null>(null);
 
+  // One-off charge ("Nova cobrança")
+  const [newOpen, setNewOpen] = useState(false);
+  const [newMemberSearch, setNewMemberSearch] = useState("");
+  const [newMembers, setNewMembers] = useState<MemberListItem[]>([]);
+  const [newMemberId, setNewMemberId] = useState("");
+  const [newPlans, setNewPlans] = useState<AdminPlan[]>([]);
+  const [newPlanId, setNewPlanId] = useState("");
+  const [newEuros, setNewEuros] = useState("");
+  const [newDueDate, setNewDueDate] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+
+  // Edit charge
+  const [editCharge, setEditCharge] = useState<ChargeRow | null>(null);
+  const [editEuros, setEditEuros] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+
+  // Edit payment
+  const [editPayment, setEditPayment] = useState<{ payment: PaymentRow; charge: ChargeRow } | null>(
+    null,
+  );
+  const [editPayEuros, setEditPayEuros] = useState("");
+  const [editPayMethod, setEditPayMethod] = useState<PaymentMethod>("CASH");
+  const [editPayDate, setEditPayDate] = useState("");
+
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
     if (period.trim()) params.set("period", period.trim());
@@ -145,6 +177,195 @@ export default function AdminPagamentosPage() {
     if (access.payments) setGenKind("TRAINING");
     else if (access.membership) setGenKind("MEMBERSHIP");
   }, [access.ready, access.payments, access.membership]);
+
+  // Member picker of the one-off modal: debounced server-side search.
+  useEffect(() => {
+    if (!newOpen) return;
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      const qs = new URLSearchParams({ limit: "20" });
+      if (newMemberSearch.trim()) qs.set("search", newMemberSearch.trim());
+      adminFetch<{ items: MemberListItem[] }>(`/api/admin/members?${qs}`)
+        .then((data) => {
+          if (!cancelled) setNewMembers(data.items ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setNewMembers([]);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [newOpen, newMemberSearch]);
+
+  function openNew() {
+    setModalError("");
+    setNewMemberSearch("");
+    setNewMemberId("");
+    setNewPlanId("");
+    setNewEuros("");
+    setNewDueDate(new Date().toISOString().slice(0, 10));
+    setNewDescription("");
+    setNewOpen(true);
+    adminFetch<AdminPlan[]>("/api/admin/plans?active=true")
+      .then((plans) => setNewPlans(plans))
+      .catch(() => setNewPlans([]));
+  }
+
+  async function submitNew(e: FormEvent) {
+    e.preventDefault();
+    const body = buildOneOffBody({
+      memberId: newMemberId,
+      euros: newEuros,
+      dueDate: newDueDate,
+      planId: newPlanId,
+      description: newDescription,
+    });
+    if (!body) {
+      setModalError("Escolhe o sócio e indica um valor e uma data de vencimento válidos.");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    setModalError("");
+    try {
+      await adminFetch("/api/admin/charges/one-off", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      setNewOpen(false);
+      setMsg("Cobrança avulsa criada.");
+      await load();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "Erro ao criar cobrança.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit(c: ChargeRow) {
+    setModalError("");
+    setEditCharge(c);
+    setEditEuros(formatCentsAsEuros(c.amountCents));
+    setEditDueDate(c.dueDate.slice(0, 10));
+  }
+
+  async function submitEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editCharge) return;
+    const body = buildChargeUpdateBody(editCharge, { euros: editEuros, dueDate: editDueDate });
+    if (!body) {
+      setModalError("Valor ou data de vencimento inválidos.");
+      return;
+    }
+    if (Object.keys(body).length === 0) {
+      setModalError("Não há alterações para guardar.");
+      return;
+    }
+    if (
+      body.amountCents !== undefined &&
+      !confirm(
+        `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
+          "Só é possível enquanto não existirem pagamentos. A ação fica registada na auditoria.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    setModalError("");
+    try {
+      await adminFetch(`/api/admin/charges/${editCharge.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      setEditCharge(null);
+      setMsg("Cobrança atualizada.");
+      await load();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "Erro ao atualizar cobrança.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteCharge(c: ChargeRow) {
+    if (
+      !confirm(
+        `Eliminar a cobrança de ${c.member?.fullName ?? "—"} (${chargePeriodLabel(c.period)}, ${formatCentsAsEuros(c.amountCents)} €)? ` +
+          "Só é possível se não tiver pagamentos e não estiver paga — nesse caso usa «Isentar». " +
+          "A cobrança desaparece da lista e dos totais; a ação fica registada na auditoria.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      await adminFetch(`/api/admin/charges/${c.id}`, { method: "DELETE" });
+      setMsg("Cobrança eliminada.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao eliminar cobrança.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEditPayment(payment: PaymentRow, charge: ChargeRow) {
+    setModalError("");
+    setEditPayment({ payment, charge });
+    setEditPayEuros(formatCentsAsEuros(payment.amountCents));
+    setEditPayMethod(payment.method);
+    setEditPayDate(payment.paidAt.slice(0, 10));
+  }
+
+  async function submitEditPayment(e: FormEvent) {
+    e.preventDefault();
+    if (!editPayment) return;
+    const { payment, charge } = editPayment;
+    const body = buildPaymentUpdateBody(payment, {
+      euros: editPayEuros,
+      method: editPayMethod,
+      paidAt: editPayDate,
+    });
+    if (!body) {
+      setModalError("Valor ou data de pagamento inválidos.");
+      return;
+    }
+    if (Object.keys(body).length === 0) {
+      setModalError("Não há alterações para guardar.");
+      return;
+    }
+    if (
+      body.amountCents !== undefined &&
+      !confirm(
+        `Alterar o valor do pagamento de ${formatCentsAsEuros(payment.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
+          `O estado da cobrança será recalculado (pendente / parcial / paga) e o total pago não pode ultrapassar ${formatCentsAsEuros(charge.amountCents)} €. ` +
+          "A ação fica registada na auditoria.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    setModalError("");
+    try {
+      await adminFetch(`/api/admin/payments/${payment.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      setEditPayment(null);
+      setVoidCharge(null);
+      setMsg("Pagamento atualizado.");
+      await load();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "Erro ao atualizar pagamento.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
@@ -339,7 +560,14 @@ export default function AdminPagamentosPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => {
+            <Button type="button" size="sm" onClick={openNew}>
+              Nova cobrança
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
                 setModalError("");
                 setGenOpen(true);
               }}
@@ -478,7 +706,7 @@ export default function AdminPagamentosPage() {
                   </td>
                   <td className="px-3 py-3">{PLAN_KIND_LABEL[c.kind]}</td>
                   <td className="px-3 py-3">{c.plan?.name ?? "—"}</td>
-                  <td className="px-3 py-3 whitespace-nowrap">{c.period}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">{chargePeriodLabel(c.period)}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{formatDatePt(c.dueDate)}</td>
                   <td className="px-3 py-3 whitespace-nowrap text-xs">
                     {formatCentsAsEuros(c.amountCents)} € / {formatCentsAsEuros(c.paidCents)} € /{" "}
@@ -514,10 +742,33 @@ export default function AdminPagamentosPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => openVoid(c)}
-                          aria-label="Anular pagamento"
-                          title="Anular pagamento"
+                          aria-label="Editar ou anular pagamentos"
+                          title="Editar ou anular pagamentos"
                         >
-                          Anular
+                          Pagamentos
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEdit(c)}
+                        aria-label="Editar cobrança"
+                        title="Editar cobrança"
+                      >
+                        Editar
+                      </Button>
+                      {canDeleteCharge(c) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => deleteCharge(c)}
+                          aria-label="Eliminar cobrança"
+                          title="Eliminar cobrança"
+                        >
+                          Eliminar
                         </Button>
                       )}
                       {isWhatsAppActionVisible(c) && c.whatsappUrl && (
@@ -595,7 +846,7 @@ export default function AdminPagamentosPage() {
         <Modal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
           <form className="space-y-3" onSubmit={submitPay}>
             <p className="text-sm text-muted">
-              {payCharge.member?.fullName} · {payCharge.period} · em falta{" "}
+              {payCharge.member?.fullName} · {chargePeriodLabel(payCharge.period)} · em falta{" "}
               <strong>{formatCentsAsEuros(payCharge.remainingCents)} €</strong>
             </p>
             <div className="space-y-1">
@@ -661,7 +912,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {voidCharge && (
-        <Modal title="Anular pagamento" error={modalError} onClose={() => setVoidCharge(null)}>
+        <Modal title="Pagamentos da cobrança" error={modalError} onClose={() => setVoidCharge(null)}>
           <div className="space-y-3">
             {!voidPayments.length && (
               <p className="text-sm text-muted">Sem pagamentos nesta cobrança.</p>
@@ -677,12 +928,202 @@ export default function AdminPagamentosPage() {
                   </p>
                   <p className="text-xs text-muted">{formatDatePt(p.paidAt)}</p>
                 </div>
-                <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => voidPayment(p.id)}>
-                  Anular
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => openEditPayment(p, voidCharge)}
+                  >
+                    Editar
+                  </Button>
+                  <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => voidPayment(p.id)}>
+                    Anular
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
+        </Modal>
+      )}
+
+      {editPayment && (
+        <Modal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)}>
+          <form className="space-y-3" onSubmit={submitEditPayment}>
+            <p className="text-sm text-muted">
+              {editPayment.charge.member?.fullName} · {chargePeriodLabel(editPayment.charge.period)} ·
+              valor da cobrança <strong>{formatCentsAsEuros(editPayment.charge.amountCents)} €</strong>
+            </p>
+            <div className="space-y-1">
+              <Label>Valor (€)</Label>
+              <Input value={editPayEuros} onChange={(e) => setEditPayEuros(e.target.value)} required />
+              <p className="text-xs text-muted">
+                Alterar o valor recalcula o estado da cobrança (pendente / parcial / paga).
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label>Método</Label>
+              <select
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                value={editPayMethod}
+                onChange={(e) => setEditPayMethod(e.target.value as PaymentMethod)}
+              >
+                {METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {PAYMENT_METHOD_LABEL[m]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label>Data do pagamento</Label>
+              <Input
+                type="date"
+                value={editPayDate}
+                onChange={(e) => setEditPayDate(e.target.value)}
+                required
+                className="border-line-strong bg-ink text-cream"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditPayment(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Guardar
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {editCharge && (
+        <Modal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)}>
+          <form className="space-y-3" onSubmit={submitEdit}>
+            <p className="text-sm text-muted">
+              {editCharge.member?.fullName} · {chargePeriodLabel(editCharge.period)} ·{" "}
+              {editCharge.plan?.name ?? "—"}
+            </p>
+            <div className="space-y-1">
+              <Label>Valor (€)</Label>
+              <Input
+                value={editEuros}
+                onChange={(e) => setEditEuros(e.target.value)}
+                disabled={!canEditChargeAmount(editCharge)}
+                required
+              />
+              {!canEditChargeAmount(editCharge) && (
+                <p className="text-xs text-muted">
+                  O valor não pode ser alterado: a cobrança tem pagamentos ou já está paga. Edita ou
+                  anula primeiro os pagamentos.
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>Vencimento</Label>
+              <Input
+                type="date"
+                value={editDueDate}
+                onChange={(e) => setEditDueDate(e.target.value)}
+                required
+                className="border-line-strong bg-ink text-cream"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditCharge(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Guardar
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {newOpen && (
+        <Modal title="Nova cobrança" error={modalError} onClose={() => setNewOpen(false)}>
+          <form className="space-y-3" onSubmit={submitNew}>
+            <p className="text-xs text-muted">
+              Cobrança avulsa (equipamento, evento, …). Fica pendente e aparece como «Avulsa» no período.
+            </p>
+            <div className="space-y-1">
+              <Label>Sócio / atleta</Label>
+              <Input
+                value={newMemberSearch}
+                onChange={(e) => setNewMemberSearch(e.target.value)}
+                placeholder="Pesquisar por nome, email, n.º sócio"
+                className="border-line-strong bg-ink text-cream"
+              />
+              <select
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                value={newMemberId}
+                onChange={(e) => setNewMemberId(e.target.value)}
+                required
+              >
+                <option value="">Escolher…</option>
+                {newMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName}
+                    {m.memberNumber ? ` (N.º ${m.memberNumber})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Valor (€)</Label>
+                <Input value={newEuros} onChange={(e) => setNewEuros(e.target.value)} required />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento</Label>
+                <Input
+                  type="date"
+                  value={newDueDate}
+                  onChange={(e) => setNewDueDate(e.target.value)}
+                  required
+                  className="border-line-strong bg-ink text-cream"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>Plano (opcional)</Label>
+              <select
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                value={newPlanId}
+                onChange={(e) => setNewPlanId(e.target.value)}
+              >
+                <option value="">Plano atual do sócio</option>
+                {newPlans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({PLAN_KIND_LABEL[p.kind]})
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted">
+                A cobrança fica associada a um plano. Sem escolha, usa o plano atual do sócio.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label>Descrição (opcional)</Label>
+              <Textarea
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                rows={2}
+                maxLength={500}
+              />
+              <p className="text-xs text-muted">Guardada apenas na auditoria (a cobrança não tem campo de notas).</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setNewOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Criar cobrança
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
 

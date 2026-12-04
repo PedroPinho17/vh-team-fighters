@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
 
@@ -85,6 +86,43 @@ export function dueDateFromPeriod(
     return `${parsed.year}-01-${String(day).padStart(2, "0")}`;
   }
   return `${parsed.year}-${String(parsed.month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * One-off charges share the (memberId, planId, period) unique key with generated ones, and
+ * `Charge.period` is `varchar(10)`. A synthetic period `OO` + 8 hex chars (exactly 10)
+ * keeps every one-off distinct from `YYYY-MM` / `YYYY` and from other one-offs.
+ */
+export const ONE_OFF_PERIOD_RE = /^OO[0-9a-f]{8}$/;
+
+export function newOneOffPeriod(): string {
+  return `OO${randomBytes(4).toString("hex")}`;
+}
+
+export function isOneOffPeriod(period: string): boolean {
+  return ONE_OFF_PERIOD_RE.test(period);
+}
+
+/** `YYYY-MM-DD` that is a real calendar day. */
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** paidAt may be up to one day ahead (timezone slack), never further. */
+export const MAX_FUTURE_PAID_AT_MS = 24 * 60 * 60 * 1000;
+
+/** Parse a client-supplied paidAt; 400 when invalid or more than a day in the future. */
+export function parsePaidAt(raw: string): Date {
+  const paidAt = new Date(raw);
+  if (Number.isNaN(paidAt.getTime())) {
+    throw new BadRequestException("Data de pagamento inválida.");
+  }
+  if (paidAt.getTime() > Date.now() + MAX_FUTURE_PAID_AT_MS) {
+    throw new BadRequestException("A data de pagamento não pode estar no futuro.");
+  }
+  return paidAt;
 }
 
 export function moduleKeyForKind(kind: PlanKind): "payments" | "membership" {

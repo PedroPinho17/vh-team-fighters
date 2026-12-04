@@ -1,8 +1,19 @@
-import { Controller, Delete, Get, Inject, Param, Query, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { UpdatePaymentDto } from "./payments.dto";
 import { PaymentsService } from "./payments.service";
 
 @Controller("api/admin/payments")
@@ -24,6 +35,15 @@ export class PaymentsController {
     @Query("limit") limit?: string,
   ) {
     return this.payments.list({ chargeId, memberId, method, kind, from, to, search, page, limit });
+  }
+
+  @Patch(":id")
+  update(
+    @Param("id") id: string,
+    @Body() dto: UpdatePaymentDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.payments.updatePayment(id, dto, { id: user.id, role: user.role });
   }
 
   @Delete(":id")

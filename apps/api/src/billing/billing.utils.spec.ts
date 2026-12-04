@@ -9,12 +9,47 @@ import {
   dueDateFromPeriod,
   formatEurosCsv,
   isChargeOverdue,
+  isOneOffPeriod,
+  isValidIsoDate,
   moduleKeyForKind,
+  newOneOffPeriod,
+  parsePaidAt,
   parsePeriod,
   remainingCents,
   todayUtcDateString,
 } from "./billing.utils";
 import { escapeLike, parseBool, parsePagination } from "./pagination";
+
+describe("one-off periods, ISO dates and paidAt", () => {
+  it("newOneOffPeriod fits varchar(10), is unique-ish and never parses as a real period", () => {
+    const a = newOneOffPeriod();
+    const b = newOneOffPeriod();
+    expect(a).toHaveLength(10);
+    expect(a).not.toBe(b);
+    expect(isOneOffPeriod(a)).toBe(true);
+    expect(() => parsePeriod(a)).toThrow(BadRequestException);
+    expect(isOneOffPeriod("2026-03")).toBe(false);
+    expect(isOneOffPeriod("2026")).toBe(false);
+  });
+
+  it("isValidIsoDate accepts only real calendar days", () => {
+    expect(isValidIsoDate("2026-02-28")).toBe(true);
+    expect(isValidIsoDate("2028-02-29")).toBe(true);
+    expect(isValidIsoDate("2026-02-29")).toBe(false);
+    expect(isValidIsoDate("2026-13-01")).toBe(false);
+    expect(isValidIsoDate("2026-3-1")).toBe(false);
+    expect(isValidIsoDate("")).toBe(false);
+  });
+
+  it("parsePaidAt rejects invalid dates and dates beyond one day ahead", () => {
+    expect(parsePaidAt("2026-01-05").toISOString()).toBe("2026-01-05T00:00:00.000Z");
+    expect(() => parsePaidAt("ontem")).toThrow(BadRequestException);
+    expect(() => parsePaidAt(new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString())).toThrow(
+      BadRequestException,
+    );
+    expect(() => parsePaidAt(new Date(Date.now() + 3600 * 1000).toISOString())).not.toThrow();
+  });
+});
 
 describe("billing.utils", () => {
   it("todayUtcDateString formats as YYYY-MM-DD in UTC", () => {

@@ -9,11 +9,13 @@ import {
   BillingCycle,
   Charge,
   ChargeStatus,
+  Member,
   Payment,
   PaymentMethod,
+  Plan,
   PlanKind,
 } from "@vh/database";
-import { ChargesService, EXPORT_MAX_ROWS } from "./charges.service";
+import { DELETE_CHARGE_CONFLICT, ChargesService, EXPORT_MAX_ROWS } from "./charges.service";
 import { PaymentsService } from "../payments/payments.service";
 import { mockQb } from "../testing/query-builder.mock";
 
@@ -56,15 +58,31 @@ describe("ChargesService", () => {
   const members = { createQueryBuilder: vi.fn() };
   const plans = { find: vi.fn() };
   const payments = { createQueryBuilder: vi.fn() };
-  const txCharges = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x) };
+  const txCharges = {
+    createQueryBuilder: vi.fn(),
+    save: vi.fn(async (x) => x),
+    create: vi.fn((x) => ({ id: "c-new", ...x })),
+    delete: vi.fn(async () => ({ affected: 1 })),
+  };
   const txPayments = {
     createQueryBuilder: vi.fn(),
     create: vi.fn((x) => ({ id: "pay-1", ...x })),
     save: vi.fn(async (x) => x),
+    count: vi.fn(async () => 0),
   };
+  const txMembers = { findOneBy: vi.fn() };
+  const txPlans = { findOneBy: vi.fn() };
   const manager = {
     getRepository: vi.fn((entity: unknown) =>
-      entity === Charge ? txCharges : entity === Payment ? txPayments : undefined,
+      entity === Charge
+        ? txCharges
+        : entity === Payment
+          ? txPayments
+          : entity === Member
+            ? txMembers
+            : entity === Plan
+              ? txPlans
+              : undefined,
     ),
     createQueryBuilder: vi.fn(),
   };
@@ -88,6 +106,9 @@ describe("ChargesService", () => {
     }
     audit.record.mockResolvedValue(undefined);
     modules.isEnabled.mockResolvedValue(true);
+    txPayments.count.mockResolvedValue(0);
+    txMembers.findOneBy.mockReset();
+    txPlans.findOneBy.mockReset();
     charges.create.mockImplementation((x) => x);
     service = new ChargesService(
       charges as never,
@@ -408,6 +429,317 @@ describe("ChargesService", () => {
       await expect(
         service.waive("nope", { waivedReason: "Bolsa" }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("createOneOff", () => {
+    const dto = { memberId: "m1", amountCents: 2500, dueDate: "2026-06-15", description: "Kimono" };
+
+    beforeEach(() => {
+      txMembers.findOneBy.mockResolvedValue({
+        id: "m1",
+        trainingPlanId: "plan-t",
+        membershipPlanId: "plan-m",
+      });
+      txPlans.findOneBy.mockImplementation(async ({ id }: { id: string }) =>
+        id === "plan-m"
+          ? { id: "plan-m", kind: PlanKind.MEMBERSHIP }
+          : id === "plan-t"
+            ? { id: "plan-t", kind: PlanKind.TRAINING }
+            : null,
+      );
+    });
+
+    it("creates a PENDING charge with a synthetic period and audits it in the transaction", async () => {
+      const res = await service.createOneOff(dto, { id: "u1", role: "ADMIN" });
+      expect(res).toMatchObject({
+        memberId: "m1",
+        planId: "plan-t",
+        kind: PlanKind.TRAINING,
+        amountCents: 2500,
+        dueDate: "2026-06-15",
+        status: ChargeStatus.PENDING,
+      });
+      // varchar(10) + UNIQUE (memberId, planId, period): fits the column, never YYYY-MM.
+      expect(res.period).toMatch(/^OO[0-9a-f]{8}$/);
+      expect(res.period).toHaveLength(10);
+      expect(txCharges.save).toHaveBeenCalled();
+      expect(charges.save).not.toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CHARGE_CREATED",
+          entityType: "Charge",
+          actorUserId: "u1",
+          metadata: expect.objectContaining({ oneOff: true, description: "Kimono" }),
+        }),
+        manager,
+      );
+      // No BullMQ work happens inside (or after) a one-off creation.
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("two one-offs for the same member and plan get different periods", async () => {
+      const a = await service.createOneOff(dto);
+      const b = await service.createOneOff(dto);
+      expect(a.period).not.toBe(b.period);
+    });
+
+    it("uses an explicit planId and takes kind from the plan", async () => {
+      const res = await service.createOneOff({ ...dto, planId: "plan-m" });
+      expect(res).toMatchObject({ planId: "plan-m", kind: PlanKind.MEMBERSHIP });
+    });
+
+    it("falls back to the member's membership plan when kind=MEMBERSHIP", async () => {
+      const res = await service.createOneOff({ ...dto, kind: PlanKind.MEMBERSHIP });
+      expect(res).toMatchObject({ planId: "plan-m", kind: PlanKind.MEMBERSHIP });
+    });
+
+    it("falls back to the membership plan when the member has no training plan", async () => {
+      txMembers.findOneBy.mockResolvedValue({ id: "m1", trainingPlanId: null, membershipPlanId: "plan-m" });
+      const res = await service.createOneOff(dto);
+      expect(res.planId).toBe("plan-m");
+    });
+
+    it("400 when no plan can be resolved (Charge.planId is NOT NULL)", async () => {
+      txMembers.findOneBy.mockResolvedValue({ id: "m1", trainingPlanId: null, membershipPlanId: null });
+      await expect(service.createOneOff(dto)).rejects.toBeInstanceOf(BadRequestException);
+      expect(txCharges.save).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("404 when the member does not exist", async () => {
+      txMembers.findOneBy.mockResolvedValue(null);
+      await expect(service.createOneOff(dto)).rejects.toBeInstanceOf(NotFoundException);
+      expect(txCharges.save).not.toHaveBeenCalled();
+    });
+
+    it("404 when the plan does not exist", async () => {
+      await expect(service.createOneOff({ ...dto, planId: "nope" })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it("400 when kind and plan disagree", async () => {
+      await expect(
+        service.createOneOff({ ...dto, planId: "plan-m", kind: PlanKind.TRAINING }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each(["2026-02-31", "2026-13-01", "15/06/2026"])("400 for the invalid dueDate %s", async (dueDate) => {
+      await expect(service.createOneOff({ ...dto, dueDate })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it("403 when the module of the plan kind is disabled", async () => {
+      modules.isEnabled.mockImplementation(async (key: string) => key !== "payments");
+      await expect(service.createOneOff(dto)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(txCharges.save).not.toHaveBeenCalled();
+    });
+
+    it("an audit failure fails the creation (the insert rolls back with it)", async () => {
+      audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
+      await expect(service.createOneOff(dto)).rejects.toThrow("audit insert failed");
+      expect(audit.record.mock.calls[0][1]).toBe(manager);
+    });
+  });
+
+  describe("update", () => {
+    function lockForUpdate(charge: unknown, payments = 0) {
+      const qb = mockQb({ getOne: charge });
+      txCharges.createQueryBuilder.mockReturnValue(qb);
+      txPayments.count.mockResolvedValue(payments);
+      return qb;
+    }
+
+    it("changes dueDate and amount of an unpaid charge without payments, under a FOR UPDATE lock", async () => {
+      const qb = lockForUpdate(makeCharge());
+      const res = await service.update(
+        "c1",
+        { dueDate: "2026-07-01", amountCents: 4000 },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      expect(res).toMatchObject({ dueDate: "2026-07-01", amountCents: 4000, period: "2026-03" });
+      expect(txCharges.save).toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CHARGE_UPDATED",
+          entityId: "c1",
+          metadata: expect.objectContaining({
+            before: { dueDate: "2999-03-08", amountCents: 3000 },
+            after: { dueDate: "2026-07-01", amountCents: 4000 },
+          }),
+        }),
+        manager,
+      );
+    });
+
+    it("never changes the period (unique key) nor the status", async () => {
+      lockForUpdate(makeCharge({ status: ChargeStatus.WAIVED }));
+      const res = await service.update("c1", { amountCents: 100 });
+      expect(res.period).toBe("2026-03");
+      expect(res.status).toBe(ChargeStatus.WAIVED);
+    });
+
+    it("409 when changing the amount and payments exist", async () => {
+      lockForUpdate(makeCharge({ status: ChargeStatus.PARTIAL }), 1);
+      await expect(service.update("c1", { amountCents: 5000 })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(txCharges.save).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("409 when changing the amount of a PAID charge (even if the count says zero)", async () => {
+      lockForUpdate(makeCharge({ status: ChargeStatus.PAID }), 0);
+      await expect(service.update("c1", { amountCents: 5000 })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(txCharges.save).not.toHaveBeenCalled();
+    });
+
+    it("still allows moving the dueDate when payments exist or the charge is PAID", async () => {
+      lockForUpdate(makeCharge({ status: ChargeStatus.PAID }), 2);
+      const res = await service.update("c1", { dueDate: "2026-08-01" });
+      expect(res.dueDate).toBe("2026-08-01");
+      expect(txPayments.count).not.toHaveBeenCalled();
+    });
+
+    it("an unchanged amount is not a change (no 409 with payments)", async () => {
+      lockForUpdate(makeCharge({ status: ChargeStatus.PARTIAL }), 1);
+      await expect(service.update("c1", { amountCents: 3000, dueDate: "2026-08-01" })).resolves.toMatchObject({
+        amountCents: 3000,
+        dueDate: "2026-08-01",
+      });
+    });
+
+    it("a description is audit-only: it never touches Charge columns", async () => {
+      lockForUpdate(makeCharge());
+      const res = await service.update("c1", { description: "nota" });
+      expect(res).not.toHaveProperty("description");
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ description: "nota" }) }),
+        manager,
+      );
+    });
+
+    it("400 with nothing to change, 400 for an invalid date (before any transaction)", async () => {
+      await expect(service.update("c1", {})).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.update("c1", { dueDate: "2026-02-30" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it("404 when the charge does not exist", async () => {
+      lockForUpdate(null);
+      await expect(service.update("nope", { dueDate: "2026-08-01" })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it("403 when the module is disabled", async () => {
+      modules.isEnabled.mockResolvedValue(false);
+      lockForUpdate(makeCharge());
+      await expect(service.update("c1", { dueDate: "2026-08-01" })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it("an audit failure fails the update (same transaction)", async () => {
+      lockForUpdate(makeCharge());
+      audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
+      await expect(service.update("c1", { amountCents: 100 })).rejects.toThrow("audit insert failed");
+      expect(audit.record.mock.calls[0][1]).toBe(manager);
+    });
+  });
+
+  describe("remove", () => {
+    function lockForRemove(charge: unknown, payments = 0) {
+      const qb = mockQb({ getOne: charge });
+      txCharges.createQueryBuilder.mockReturnValue(qb);
+      txPayments.count.mockResolvedValue(payments);
+      return qb;
+    }
+
+    it("deletes a charge with zero payments that is not PAID, auditing in the transaction", async () => {
+      const qb = lockForRemove(makeCharge());
+      const res = await service.remove("c1", { id: "u1", role: "ADMIN" });
+      expect(res).toEqual({ ok: true });
+      expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      expect(txPayments.count).toHaveBeenCalledWith({ where: { chargeId: "c1" } });
+      expect(txCharges.delete).toHaveBeenCalledWith({ id: "c1" });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "CHARGE_DELETED", entityId: "c1" }),
+        manager,
+      );
+    });
+
+    it("counts payments BEFORE deleting (never relies on ON DELETE CASCADE)", async () => {
+      lockForRemove(makeCharge());
+      const order: string[] = [];
+      txPayments.count.mockImplementation(async () => {
+        order.push("count");
+        return 0;
+      });
+      txCharges.delete.mockImplementation(async () => {
+        order.push("delete");
+        return { affected: 1 };
+      });
+      await service.remove("c1");
+      expect(order).toEqual(["count", "delete"]);
+    });
+
+    it("also deletes a WAIVED charge that has no payments", async () => {
+      lockForRemove(makeCharge({ status: ChargeStatus.WAIVED }));
+      await expect(service.remove("c1")).resolves.toEqual({ ok: true });
+      expect(txCharges.delete).toHaveBeenCalled();
+    });
+
+    it("409 with the «Dispensar» message when payments exist", async () => {
+      lockForRemove(makeCharge({ status: ChargeStatus.PARTIAL }), 2);
+      const err = await service.remove("c1").catch((e) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err.message).toBe(DELETE_CHARGE_CONFLICT);
+      expect(err.message).toBe(
+        "Esta cobrança tem pagamentos ou já está paga. Usa «Dispensar» em vez de eliminar.",
+      );
+      expect(txCharges.delete).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("409 when a WAIVED charge still has payments (counted, not inferred from status)", async () => {
+      lockForRemove(makeCharge({ status: ChargeStatus.WAIVED }), 1);
+      await expect(service.remove("c1")).rejects.toBeInstanceOf(ConflictException);
+      expect(txCharges.delete).not.toHaveBeenCalled();
+    });
+
+    it("409 when the charge is PAID", async () => {
+      lockForRemove(makeCharge({ status: ChargeStatus.PAID }), 0);
+      await expect(service.remove("c1")).rejects.toBeInstanceOf(ConflictException);
+      expect(txCharges.delete).not.toHaveBeenCalled();
+    });
+
+    it("404 when the charge does not exist", async () => {
+      lockForRemove(null);
+      await expect(service.remove("nope")).rejects.toBeInstanceOf(NotFoundException);
+      expect(txCharges.delete).not.toHaveBeenCalled();
+    });
+
+    it("403 when the module is disabled", async () => {
+      modules.isEnabled.mockResolvedValue(false);
+      lockForRemove(makeCharge());
+      await expect(service.remove("c1")).rejects.toBeInstanceOf(ForbiddenException);
+      expect(txCharges.delete).not.toHaveBeenCalled();
+    });
+
+    it("an audit failure fails the delete (the delete rolls back with it)", async () => {
+      lockForRemove(makeCharge());
+      audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
+      await expect(service.remove("c1")).rejects.toThrow("audit insert failed");
+      expect(audit.record.mock.calls[0][1]).toBe(manager);
     });
   });
 

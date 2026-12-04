@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -16,7 +17,13 @@ import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { GenerateChargesDto, RecordPaymentDto, WaiveChargeDto } from "./charges.dto";
+import {
+  CreateOneOffChargeDto,
+  GenerateChargesDto,
+  RecordPaymentDto,
+  UpdateChargeDto,
+  WaiveChargeDto,
+} from "./charges.dto";
 import { ChargesService } from "./charges.service";
 
 const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
@@ -73,6 +80,25 @@ export class ChargesController {
     // true when the export hit EXPORT_MAX_ROWS (5000) and was cut short.
     res.setHeader("X-Export-Truncated", file.truncated ? "true" : "false");
     return new StreamableFile(file.buffer);
+  }
+
+  @Post("one-off")
+  createOneOff(@Body() dto: CreateOneOffChargeDto, @CurrentUser() user: SessionUser) {
+    return this.charges.createOneOff(dto, actorOf(user));
+  }
+
+  @Patch(":id")
+  update(
+    @Param("id") id: string,
+    @Body() dto: UpdateChargeDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.charges.update(id, dto, actorOf(user));
+  }
+
+  @Delete(":id")
+  remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    return this.charges.remove(id, actorOf(user));
   }
 
   @Patch(":id/waive")

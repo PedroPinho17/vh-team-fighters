@@ -70,3 +70,66 @@ export class RecordPaymentDto {
   @MaxLength(2000)
   notes?: string | null;
 }
+
+const trimString = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim() : value;
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE_MESSAGE = "Data inválida (use AAAA-MM-DD).";
+
+export class CreateOneOffChargeDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  memberId!: string;
+
+  /**
+   * `Charge.planId` is NOT NULL. When omitted the service falls back to the member's
+   * current plan (see `kind`); without either it answers 400.
+   */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  planId?: string;
+
+  /** Only used with the fallback above, to choose which member plan applies. */
+  @IsOptional()
+  @IsEnum(PlanKind)
+  kind?: PlanKind;
+
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  amountCents!: number;
+
+  @Matches(ISO_DATE_RE, { message: ISO_DATE_MESSAGE })
+  dueDate!: string;
+
+  /** Not a Charge column: kept in the CHARGE_CREATED audit metadata only. */
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}
+
+export class UpdateChargeDto {
+  @IsOptional()
+  @Matches(ISO_DATE_RE, { message: ISO_DATE_MESSAGE })
+  dueDate?: string;
+
+  /** Only accepted while the charge has no payments and is not PAID (otherwise 409). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  amountCents?: number;
+
+  /** Not a Charge column: recorded in the CHARGE_UPDATED audit metadata only. */
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}

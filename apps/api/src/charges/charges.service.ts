@@ -19,7 +19,6 @@ import {
   Payment,
   Plan,
   PlanKind,
-  ReminderType,
 } from "@vh/database";
 import {
   buildPaymentReminderMessage,
@@ -31,6 +30,9 @@ import {
   dueDateFromPeriod,
   formatEurosCsv,
   isChargeOverdue,
+  isValidIsoDate,
+  newOneOffPeriod,
+  parsePaidAt,
   parsePeriod,
   remainingCents,
   todayUtcDateString,
@@ -38,12 +40,15 @@ import {
 import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
 import { escapeLike, parseBool, parsePagination } from "../billing/pagination";
 import { ModulesService } from "../modules/modules.service";
+import { enqueueReceiptJob } from "../billing/receipt-queue";
+import { EMAIL_REMINDERS_QUEUE } from "../reminders/reminders.constants";
 import {
-  EMAIL_REMINDERS_QUEUE,
-  REMINDER_JOB_OPTIONS,
-  type ReminderJobData,
-} from "../reminders/reminders.constants";
-import { GenerateChargesDto, RecordPaymentDto, WaiveChargeDto } from "./charges.dto";
+  CreateOneOffChargeDto,
+  GenerateChargesDto,
+  RecordPaymentDto,
+  UpdateChargeDto,
+  WaiveChargeDto,
+} from "./charges.dto";
 import { buildChargesCsv, renderChargesPdf, type ChargeRow } from "./charges-export";
 
 export type Actor = { id?: string | null; role?: string | null };
@@ -62,6 +67,8 @@ export type ChargeFilters = {
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 const INSERT_CHUNK = 500;
 export const EXPORT_MAX_ROWS = 5000;
+export const DELETE_CHARGE_CONFLICT =
+  "Esta cobrança tem pagamentos ou já está paga. Usa «Dispensar» em vez de eliminar.";
 
 /** Download name that follows the filter actually applied to the file. */
 export function chargesExportFilename(input: {
@@ -89,9 +96,6 @@ export function chargesExportFilename(input: {
   } else slug = "filtradas";
   return `cobrancas-${slug}-${period}.${input.format}`;
 }
-/** paidAt may be up to one day ahead (timezone slack), never further. */
-const MAX_FUTURE_PAID_AT_MS = 24 * 60 * 60 * 1000;
-
 function sumCents(raw: { sum?: string | number | null } | undefined): number {
   return Number(raw?.sum ?? 0);
 }
@@ -327,6 +331,196 @@ export class ChargesService {
     });
   }
 
+  // ── one-off / edit / delete ──────────────────────────────────────────────
+
+  /**
+   * Ad-hoc PENDING charge (equipment, event fee, …).
+   *
+   * Schema constraints (see Charge entity): `planId` and `kind` are NOT NULL, `period` is
+   * varchar(10) and part of UNIQUE (memberId, planId, period), and there is no description
+   * column. So: the plan is the given one or the member's current plan; `period` is a
+   * synthetic `OO<8 hex>` value (never collides with YYYY-MM / YYYY); `description` is
+   * stored in the CHARGE_CREATED audit metadata only.
+   */
+  async createOneOff(dto: CreateOneOffChargeDto, actor: Actor = {}) {
+    if (!isValidIsoDate(dto.dueDate)) {
+      throw new BadRequestException("Data de vencimento inválida (use AAAA-MM-DD).");
+    }
+    const memberId = dto.memberId.trim();
+
+    // Row + audit commit together; nothing is queued here.
+    return this.dataSource.transaction(async (manager) => {
+      const member = await manager.getRepository(Member).findOneBy({ id: memberId });
+      if (!member) throw new NotFoundException("Sócio não encontrado");
+
+      let planId = dto.planId?.trim() || null;
+      if (!planId) {
+        planId =
+          dto.kind === PlanKind.MEMBERSHIP
+            ? member.membershipPlanId
+            : dto.kind === PlanKind.TRAINING
+              ? member.trainingPlanId
+              : (member.trainingPlanId ?? member.membershipPlanId);
+      }
+      if (!planId) {
+        throw new BadRequestException(
+          "Indica um plano: o sócio não tem plano atribuído para esta cobrança.",
+        );
+      }
+      const plan = await manager.getRepository(Plan).findOneBy({ id: planId });
+      if (!plan) throw new NotFoundException("Plano não encontrado");
+      if (dto.kind && plan.kind !== dto.kind) {
+        throw new BadRequestException("O plano não corresponde ao tipo indicado.");
+      }
+      await assertKindModule(this.modules, plan.kind);
+
+      const chargeRepo = manager.getRepository(Charge);
+      const saved = await chargeRepo.save(
+        chargeRepo.create({
+          memberId: member.id,
+          planId: plan.id,
+          kind: plan.kind,
+          period: newOneOffPeriod(),
+          amountCents: dto.amountCents,
+          dueDate: dto.dueDate,
+          status: ChargeStatus.PENDING,
+          waivedReason: null,
+        }),
+      );
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_CREATED",
+          entityType: "Charge",
+          entityId: saved.id,
+          metadata: {
+            oneOff: true,
+            memberId: saved.memberId,
+            planId: saved.planId,
+            kind: saved.kind,
+            period: saved.period,
+            amountCents: saved.amountCents,
+            dueDate: saved.dueDate,
+            description: dto.description ?? null,
+          },
+        },
+        manager,
+      );
+      return saved;
+    });
+  }
+
+  /**
+   * Edit the due date and/or amount. The amount is frozen once a payment exists or the
+   * charge is PAID (409): changing it would silently invalidate the status. The charge row
+   * is locked FOR UPDATE, so a payment cannot slip in between the check and the save.
+   * `period` is never touched (part of the unique key).
+   */
+  async update(id: string, dto: UpdateChargeDto, actor: Actor = {}) {
+    if (dto.dueDate === undefined && dto.amountCents === undefined && dto.description === undefined) {
+      throw new BadRequestException("Indica o que alterar (vencimento ou valor).");
+    }
+    if (dto.dueDate !== undefined && !isValidIsoDate(dto.dueDate)) {
+      throw new BadRequestException("Data de vencimento inválida (use AAAA-MM-DD).");
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+
+      const before = { dueDate: charge.dueDate, amountCents: charge.amountCents };
+      const amountChanges =
+        dto.amountCents !== undefined && dto.amountCents !== charge.amountCents;
+      if (amountChanges) {
+        if (charge.status === ChargeStatus.PAID) {
+          throw new ConflictException("Não é possível alterar o valor de uma cobrança já paga.");
+        }
+        const paymentCount = await manager
+          .getRepository(Payment)
+          .count({ where: { chargeId: id } });
+        if (paymentCount > 0) {
+          throw new ConflictException(
+            "Não é possível alterar o valor de uma cobrança com pagamentos registados. Anula os pagamentos primeiro.",
+          );
+        }
+        charge.amountCents = dto.amountCents as number;
+      }
+      if (dto.dueDate !== undefined) charge.dueDate = dto.dueDate;
+
+      const saved = await chargeRepo.save(charge);
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_UPDATED",
+          entityType: "Charge",
+          entityId: id,
+          metadata: {
+            memberId: saved.memberId,
+            before,
+            after: { dueDate: saved.dueDate, amountCents: saved.amountCents },
+            description: dto.description ?? null,
+          },
+        },
+        manager,
+      );
+      return saved;
+    });
+  }
+
+  /**
+   * Hard delete, only for a charge with ZERO Payment rows that is not PAID.
+   * Payment.chargeId is ON DELETE CASCADE, so the database would happily wipe payments:
+   * the guard therefore lives here (counted under the charge lock, before the delete) and
+   * must never be dropped. Otherwise 409 → use «Dispensar» (waive).
+   */
+  async remove(id: string, actor: Actor = {}) {
+    return this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+
+      const paymentCount = await manager.getRepository(Payment).count({ where: { chargeId: id } });
+      if (charge.status === ChargeStatus.PAID || paymentCount > 0) {
+        throw new ConflictException(DELETE_CHARGE_CONFLICT);
+      }
+
+      await chargeRepo.delete({ id: charge.id });
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_DELETED",
+          entityType: "Charge",
+          entityId: id,
+          metadata: {
+            memberId: charge.memberId,
+            planId: charge.planId,
+            kind: charge.kind,
+            period: charge.period,
+            amountCents: charge.amountCents,
+            dueDate: charge.dueDate,
+            status: charge.status,
+          },
+        },
+        manager,
+      );
+      return { ok: true };
+    });
+  }
+
   // ── export ───────────────────────────────────────────────────────────────
 
   async exportCharges(filters: ChargeFilters & { format?: string }, actor: Actor = {}) {
@@ -409,16 +603,7 @@ export class ChargesService {
   // ── payments ─────────────────────────────────────────────────────────────
 
   async recordPayment(id: string, dto: RecordPaymentDto, actor: Actor = {}) {
-    let paidAt = new Date();
-    if (dto.paidAt) {
-      paidAt = new Date(dto.paidAt);
-      if (Number.isNaN(paidAt.getTime())) {
-        throw new BadRequestException("Data de pagamento inválida.");
-      }
-      if (paidAt.getTime() > Date.now() + MAX_FUTURE_PAID_AT_MS) {
-        throw new BadRequestException("A data de pagamento não pode estar no futuro.");
-      }
-    }
+    const paidAt = dto.paidAt ? parsePaidAt(dto.paidAt) : new Date();
 
     const { payment, charge, paidCents } = await this.dataSource.transaction(async (manager) => {
       const chargeRepo = manager.getRepository(Charge);
@@ -514,19 +699,12 @@ export class ChargesService {
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
-  private async enqueueReceipt(chargeId: string, paymentId: string) {
-    if (!this.queue) return;
-    try {
-      if (!(await this.modules.isEnabled("email_reminders"))) return;
-      const data: ReminderJobData = { type: ReminderType.RECEIPT, chargeId, paymentId };
-      await this.queue.add("receipt", data, {
-        ...REMINDER_JOB_OPTIONS,
-        jobId: `${ReminderType.RECEIPT}-${paymentId}`,
-      });
-    } catch (error) {
-      // The payment is already committed; a failed enqueue must not fail the request.
-      this.logger.warn(`Could not enqueue receipt for payment ${paymentId}: ${String(error)}`);
-    }
+  private enqueueReceipt(chargeId: string, paymentId: string) {
+    return enqueueReceiptJob(
+      { queue: this.queue, modules: this.modules, logger: this.logger },
+      chargeId,
+      paymentId,
+    );
   }
 
   private async paidFor(repo: Repository<Payment>, chargeId: string): Promise<number> {

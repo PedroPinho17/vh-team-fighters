@@ -134,6 +134,10 @@ erDiagram
 | Charge → Payment | 1:N | FK composta `(chargeId, memberId)` → `Charge(id, memberId)`, `ON DELETE CASCADE` |
 | Charge único | `(memberId, planId, period)` | Idempotência da geração |
 
+> **Bloqueio ao nível do serviço (não da BD):** como `Payment.chargeId` é `ON DELETE CASCADE`, a BD apagaria os pagamentos ao apagar uma cobrança. Por isso `ChargesService.remove` (`DELETE /api/admin/charges/:id`) **conta** as linhas de `Payment` (com a cobrança bloqueada `FOR UPDATE`) **antes** de apagar e responde 409 se existirem pagamentos ou se a cobrança estiver `PAID` («Usa «Dispensar» em vez de eliminar»). Nunca confiar no `CASCADE` para limpar pagamentos; não remover esta guarda. O CASCADE continua a aplicar-se a `ReminderLog` (lembretes da cobrança eliminada desaparecem com ela).
+>
+> **Cobranças avulsas:** `Charge` não tem coluna de descrição/notas, `planId` e `kind` são `NOT NULL` e `period` é `varchar(10)` (parte da UK). Uma cobrança avulsa usa o plano indicado (ou o plano actual do sócio) e um `period` sintético `OO` + 8 hex (ex.: `OO3fa91c07`), que nunca colide com `YYYY-MM`/`YYYY` nem com outras avulsas; a descrição só fica em `AuditLog.metadata` (`CHARGE_CREATED`). Sem migração.
+
 ---
 
 ## 2. Diagrama ER — autenticação (Better Auth)

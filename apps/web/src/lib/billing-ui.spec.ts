@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 import { formatCentsAsEuros } from "@vh/shared";
 import {
   ALREADY_CONVERTED_MESSAGE,
+  buildChargeUpdateBody,
+  buildOneOffBody,
   buildPaymentBody,
+  buildPaymentUpdateBody,
+  canDeleteCharge,
+  canEditChargeAmount,
+  chargePeriodLabel,
   chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
   isAlreadyConvertedConflict,
+  isOneOffPeriod,
   isWhatsAppActionVisible,
   navShowsEmailReminders,
   pageInfo,
@@ -200,5 +207,61 @@ describe("planSelectOptions", () => {
 
   it("ignores a missing current plan", () => {
     expect(planSelectOptions(active, null)).toHaveLength(1);
+  });
+});
+
+describe("one-off charges and edit helpers", () => {
+  it("recognises the synthetic one-off period and labels it", () => {
+    expect(isOneOffPeriod("OO0a1b2c3d")).toBe(true);
+    expect(isOneOffPeriod("2026-03")).toBe(false);
+    expect(chargePeriodLabel("OO0a1b2c3d")).toBe("Avulsa");
+    expect(chargePeriodLabel("2026-03")).toBe("2026-03");
+  });
+
+  it("amount edit and delete are blocked with payments or when PAID", () => {
+    expect(canEditChargeAmount({ status: "PENDING", paidCents: 0 })).toBe(true);
+    expect(canEditChargeAmount({ status: "WAIVED", paidCents: 0 })).toBe(true);
+    expect(canEditChargeAmount({ status: "PARTIAL", paidCents: 500 })).toBe(false);
+    expect(canEditChargeAmount({ status: "PAID", paidCents: 0 })).toBe(false);
+    expect(canDeleteCharge({ status: "PENDING", paidCents: 0 })).toBe(true);
+    expect(canDeleteCharge({ status: "PARTIAL", paidCents: 500 })).toBe(false);
+  });
+
+  it("buildOneOffBody validates and trims", () => {
+    expect(
+      buildOneOffBody({ memberId: "m1", euros: "12,50", dueDate: "2026-06-15", description: "  Kimono " }),
+    ).toEqual({ memberId: "m1", amountCents: 1250, dueDate: "2026-06-15", description: "Kimono" });
+    expect(
+      buildOneOffBody({ memberId: "m1", euros: "5", dueDate: "2026-06-15", planId: "p1" }),
+    ).toEqual({ memberId: "m1", amountCents: 500, dueDate: "2026-06-15", planId: "p1" });
+    expect(buildOneOffBody({ memberId: "", euros: "5", dueDate: "2026-06-15" })).toBeNull();
+    expect(buildOneOffBody({ memberId: "m1", euros: "0", dueDate: "2026-06-15" })).toBeNull();
+    expect(buildOneOffBody({ memberId: "m1", euros: "abc", dueDate: "2026-06-15" })).toBeNull();
+    expect(buildOneOffBody({ memberId: "m1", euros: "5", dueDate: "15/06/2026" })).toBeNull();
+  });
+
+  it("buildChargeUpdateBody sends only what changed", () => {
+    const charge = { amountCents: 3000, dueDate: "2026-03-08" };
+    expect(buildChargeUpdateBody(charge, { euros: "30,00", dueDate: "2026-03-08" })).toEqual({});
+    expect(buildChargeUpdateBody(charge, { euros: "35,00", dueDate: "2026-03-08" })).toEqual({
+      amountCents: 3500,
+    });
+    expect(buildChargeUpdateBody(charge, { euros: "30,00", dueDate: "2026-04-01" })).toEqual({
+      dueDate: "2026-04-01",
+    });
+    expect(buildChargeUpdateBody(charge, { euros: "x", dueDate: "2026-04-01" })).toBeNull();
+    expect(buildChargeUpdateBody(charge, { euros: "30", dueDate: "" })).toBeNull();
+  });
+
+  it("buildPaymentUpdateBody sends only what changed and keeps the day when untouched", () => {
+    const payment = { amountCents: 1000, method: "CASH" as const, paidAt: "2026-03-10T12:00:00.000Z" };
+    expect(buildPaymentUpdateBody(payment, { euros: "10,00", method: "CASH", paidAt: "2026-03-10" })).toEqual({});
+    expect(buildPaymentUpdateBody(payment, { euros: "8,00", method: "CARD", paidAt: "2026-03-09" })).toEqual({
+      amountCents: 800,
+      method: "CARD",
+      paidAt: "2026-03-09T12:00:00.000Z",
+    });
+    expect(buildPaymentUpdateBody(payment, { euros: "0", method: "CASH", paidAt: "2026-03-10" })).toBeNull();
+    expect(buildPaymentUpdateBody(payment, { euros: "10", method: "CASH", paidAt: "" })).toBeNull();
   });
 });

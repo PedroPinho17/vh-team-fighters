@@ -41,9 +41,11 @@ describe("PaymentsService", () => {
   const txPayments = {
     findOneBy: vi.fn(),
     delete: vi.fn(async () => ({ affected: 1 })),
+    save: vi.fn(async (x) => x),
     createQueryBuilder: vi.fn(),
   };
   const txCharges = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x) };
+  const queue = { add: vi.fn() };
   const manager = {
     getRepository: vi.fn((entity: unknown) =>
       entity === Charge ? txCharges : entity === Payment ? txPayments : undefined,
@@ -59,6 +61,7 @@ describe("PaymentsService", () => {
     payments.createQueryBuilder.mockReset();
     txPayments.createQueryBuilder.mockReset();
     txCharges.createQueryBuilder.mockReset();
+    queue.add.mockReset();
     modules.isEnabled.mockImplementation(async (key: string) =>
       key === "payments" || key === "membership" || key === "email_reminders"
         ? true
@@ -70,6 +73,7 @@ describe("PaymentsService", () => {
       dataSource as never,
       modules as never,
       audit as never,
+      queue as never,
     );
   });
 
@@ -181,6 +185,204 @@ describe("PaymentsService", () => {
 
       expect(qb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
         kinds: [PlanKind.MEMBERSHIP],
+      });
+    });
+  });
+
+  describe("updatePayment", () => {
+    const basePayment = () => ({
+      id: "pay-1",
+      chargeId: "c1",
+      memberId: "m1",
+      amountCents: 1000,
+      method: PaymentMethod.CASH,
+      paidAt: new Date("2026-03-10T12:00:00.000Z"),
+      reference: null,
+      notes: null,
+    });
+    const makeCharge = (over: Record<string, unknown> = {}) => ({
+      id: "c1",
+      memberId: "m1",
+      amountCents: 3000,
+      status: ChargeStatus.PARTIAL,
+      kind: PlanKind.TRAINING,
+      ...over,
+    });
+
+    /** `others` = sum of the charge's other payments (excluding this one). */
+    function setup(charge: unknown, others: number) {
+      const qb = mockQb({ getOne: charge });
+      txCharges.createQueryBuilder.mockReturnValue(qb);
+      const sumQb = mockQb({ getRawOne: { sum: String(others) } });
+      txPayments.createQueryBuilder.mockReturnValue(sumQb);
+      txPayments.findOneBy.mockImplementation(async () => basePayment());
+      return { lockQb: qb, sumQb };
+    }
+
+    it("amount change recalculates the charge status in the same transaction (PARTIAL → PAID)", async () => {
+      const { lockQb, sumQb } = setup(makeCharge(), 2000);
+      const res = await service.updatePayment(
+        "pay-1",
+        { amountCents: 1000 },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(lockQb.setLock).toHaveBeenCalledWith("pessimistic_write");
+      // The sum excludes the edited payment (others + new amount).
+      expect(sumQb.andWhere).toHaveBeenCalledWith("p.id <> :id", { id: "pay-1" });
+      expect(res.charge).toMatchObject({ status: ChargeStatus.PAID, paidCents: 3000, remainingCents: 0 });
+      expect(txCharges.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ChargeStatus.PAID }),
+      );
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "PAYMENT_UPDATED",
+          entityId: "pay-1",
+          actorUserId: "u1",
+          metadata: expect.objectContaining({ chargeId: "c1", memberId: "m1", chargeStatus: ChargeStatus.PAID }),
+        }),
+        manager,
+      );
+    });
+
+    it("lowering the amount of a PAID charge's payment moves it back to PARTIAL", async () => {
+      setup(makeCharge({ status: ChargeStatus.PAID }), 2000);
+      const res = await service.updatePayment("pay-1", { amountCents: 500 });
+      expect(res.charge).toMatchObject({ status: ChargeStatus.PARTIAL, paidCents: 2500, remainingCents: 500 });
+      expect(txCharges.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ChargeStatus.PARTIAL }),
+      );
+    });
+
+    it("method / paidAt only: payment saved, charge status untouched and not re-saved", async () => {
+      setup(makeCharge(), 500);
+      const res = await service.updatePayment("pay-1", {
+        method: PaymentMethod.CARD,
+        paidAt: "2026-03-05T10:00:00.000Z",
+      });
+      expect(txPayments.save).toHaveBeenCalledWith(
+        expect.objectContaining({ method: PaymentMethod.CARD, amountCents: 1000 }),
+      );
+      expect(res.payment.paidAt).toEqual(new Date("2026-03-05T10:00:00.000Z"));
+      expect(txCharges.save).not.toHaveBeenCalled();
+      expect(res.charge.status).toBe(ChargeStatus.PARTIAL);
+      // Amount unchanged → no receipt side effect.
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("keeps Payment.memberId equal to Charge.memberId", async () => {
+      setup(makeCharge({ memberId: "m-charge" }), 0);
+      txPayments.findOneBy.mockImplementation(async () => ({ ...basePayment(), memberId: "m-stale" }));
+      await service.updatePayment("pay-1", { method: PaymentMethod.TRANSFER });
+      expect(txPayments.save).toHaveBeenCalledWith(expect.objectContaining({ memberId: "m-charge" }));
+    });
+
+    it("a WAIVED charge keeps its status (as voidPayment does)", async () => {
+      setup(makeCharge({ status: ChargeStatus.WAIVED }), 0);
+      const res = await service.updatePayment("pay-1", { amountCents: 500 });
+      expect(txCharges.save).not.toHaveBeenCalled();
+      expect(res.charge.status).toBe(ChargeStatus.WAIVED);
+    });
+
+    it("400 when others + new amount exceeds the charge amount", async () => {
+      setup(makeCharge(), 2500);
+      await expect(service.updatePayment("pay-1", { amountCents: 600 })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(txPayments.save).not.toHaveBeenCalled();
+      expect(txCharges.save).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("400 with nothing to change; 400 for a paidAt in the future / invalid (before the transaction)", async () => {
+      await expect(service.updatePayment("pay-1", {})).rejects.toBeInstanceOf(BadRequestException);
+      const nextWeek = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+      await expect(service.updatePayment("pay-1", { paidAt: nextWeek })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(service.updatePayment("pay-1", { paidAt: "x" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it("404 when the payment does not exist", async () => {
+      txPayments.findOneBy.mockResolvedValue(null);
+      await expect(service.updatePayment("nope", { amountCents: 1 })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("404 when the charge is missing", async () => {
+      txPayments.findOneBy.mockImplementation(async () => basePayment());
+      txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: null }));
+      await expect(service.updatePayment("pay-1", { amountCents: 1 })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it("404 when a concurrent void wins the race (payment gone on re-read under the lock)", async () => {
+      setup(makeCharge(), 0);
+      txPayments.findOneBy.mockReset();
+      txPayments.findOneBy.mockResolvedValueOnce(basePayment()).mockResolvedValueOnce(null);
+      await expect(service.updatePayment("pay-1", { amountCents: 500 })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(txPayments.findOneBy).toHaveBeenCalledTimes(2);
+      expect(txPayments.save).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("403 when the charge kind module is disabled", async () => {
+      modules.isEnabled.mockResolvedValue(false);
+      setup(makeCharge(), 0);
+      await expect(service.updatePayment("pay-1", { amountCents: 500 })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(txPayments.save).not.toHaveBeenCalled();
+    });
+
+    it("an audit failure fails the edit (same transaction) and queues no receipt", async () => {
+      setup(makeCharge(), 0);
+      audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
+      await expect(service.updatePayment("pay-1", { amountCents: 500 })).rejects.toThrow(
+        "audit insert failed",
+      );
+      expect(audit.record.mock.calls[0][1]).toBe(manager);
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("enqueues the receipt only AFTER commit, and only when the amount changed", async () => {
+      setup(makeCharge(), 0);
+      let transactionDone = false;
+      dataSource.transaction.mockImplementationOnce(async (cb: (m: unknown) => unknown) => {
+        const out = await cb(manager);
+        transactionDone = true;
+        return out;
+      });
+      queue.add.mockImplementation(async () => {
+        expect(transactionDone).toBe(true);
+        return undefined;
+      });
+      await service.updatePayment("pay-1", { amountCents: 800 });
+      expect(queue.add).toHaveBeenCalledWith(
+        "receipt",
+        { type: "RECEIPT", chargeId: "c1", paymentId: "pay-1" },
+        expect.objectContaining({ jobId: "RECEIPT-pay-1" }),
+      );
+    });
+
+    it("skips the receipt when email_reminders is off, and survives a queue failure", async () => {
+      setup(makeCharge(), 0);
+      modules.isEnabled.mockImplementation(async (key: string) => key !== "email_reminders");
+      await service.updatePayment("pay-1", { amountCents: 800 });
+      expect(queue.add).not.toHaveBeenCalled();
+
+      modules.isEnabled.mockResolvedValue(true);
+      queue.add.mockRejectedValueOnce(new Error("redis down"));
+      await expect(service.updatePayment("pay-1", { amountCents: 700 })).resolves.toMatchObject({
+        payment: expect.objectContaining({ amountCents: 700 }),
       });
     });
   });

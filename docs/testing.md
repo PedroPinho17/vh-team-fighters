@@ -37,8 +37,9 @@ Helper de query builder: `apps/api/src/testing/query-builder.mock.ts` (`mockQb`)
 | --- | --- | --- |
 | `MembersService` | `members.service.spec.ts` | CRUD, conversão de inscrição, export |
 | `EnrollmentsService` | `enrollments.service.spec.ts`, `enrollments.dto.spec.ts` | Criação pública (honeypot/rate limit); admin: `getById`, criar, editar contacto, eliminar (409 se já convertida), auditoria |
-| `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export |
-| `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`) |
+| `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export; cobrança avulsa (`createOneOff`: período sintético, plano do sócio, 400/404/403), edição (`update`: 409 com pagamentos/`PAID`, lock `FOR UPDATE`, período intocado) e eliminação (`remove`: conta pagamentos **antes** do delete, 409 «Dispensar», nunca depende do `CASCADE`); auditoria na transacção |
+| `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`); edição (`updatePayment`: recálculo do estado da cobrança na mesma transacção, excesso → 400, `memberId` = `Charge.memberId`, auditoria `PAYMENT_UPDATED`, recibo só após commit e tolerante a falha da fila) |
+| Rotas HTTP admin de cobranças/pagamentos | `charges.http.spec.ts`, `auth/admin-routes.http.spec.ts` | `POST /charges/one-off`, `PATCH`/`DELETE /charges/:id`, `PATCH /payments/:id`: 401 sem sessão, 403 EDITOR; DTOs (`period`/`memberId` não editáveis) |
 
 **Meta pedagógica:** ≥ **70% de linhas** nestes serviços.  
 **Meta de CI (global):** limiares em `apps/api/vitest.config.ts` = cobertura actual do repo **arredondada para baixo** (anti-regressão). Se a cobertura global descer, `test:cov` falha.

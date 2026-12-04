@@ -2,16 +2,28 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import { Queue } from "bullmq";
 import { DataSource, Repository } from "typeorm";
 import { Charge, ChargeStatus, Payment, PaymentMethod, PlanKind } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
-import { chargeStatusFromPaid, remainingCents } from "../billing/billing.utils";
+import {
+  chargeStatusFromPaid,
+  formatEurosCsv,
+  parsePaidAt,
+  remainingCents,
+} from "../billing/billing.utils";
 import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
 import { escapeLike, parsePagination } from "../billing/pagination";
+import { enqueueReceiptJob } from "../billing/receipt-queue";
 import { ModulesService } from "../modules/modules.service";
+import { EMAIL_REMINDERS_QUEUE } from "../reminders/reminders.constants";
+import type { UpdatePaymentDto } from "./payments.dto";
 
 export type PaymentFilters = {
   chargeId?: string;
@@ -29,11 +41,14 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue?: Queue,
   ) {}
 
   async list(filters: PaymentFilters) {
@@ -120,6 +135,136 @@ export class PaymentsService {
       total,
       page,
       limit,
+    };
+  }
+
+  /**
+   * Edit paidAt / method / amount (and reference / notes) of a payment. Same locking as
+   * recordPayment / voidPayment: the charge row is locked FOR UPDATE, then the payment is
+   * re-read, so concurrent mutations on the same charge are serialised. An amount change
+   * recomputes the charge status in the same transaction (a WAIVED charge keeps its status,
+   * as in voidPayment). Payment.memberId is re-pinned to Charge.memberId. The receipt is
+   * queued only after commit.
+   */
+  async updatePayment(
+    id: string,
+    dto: UpdatePaymentDto,
+    actor: { id?: string | null; role?: string | null } = {},
+  ) {
+    if (
+      dto.paidAt === undefined &&
+      dto.method === undefined &&
+      dto.amountCents === undefined &&
+      dto.reference === undefined &&
+      dto.notes === undefined
+    ) {
+      throw new BadRequestException("Indica o que alterar no pagamento.");
+    }
+    const paidAt = dto.paidAt ? parsePaidAt(dto.paidAt) : undefined;
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const paymentRepo = manager.getRepository(Payment);
+      const chargeRepo = manager.getRepository(Charge);
+
+      const found = await paymentRepo.findOneBy({ id });
+      if (!found) throw new NotFoundException("Pagamento não encontrado");
+
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id: found.chargeId })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+
+      // Re-read under the lock (a concurrent void may have won the race).
+      const payment = await paymentRepo.findOneBy({ id });
+      if (!payment) throw new NotFoundException("Pagamento não encontrado");
+
+      const before = {
+        amountCents: payment.amountCents,
+        method: payment.method,
+        paidAt: payment.paidAt,
+      };
+
+      const raw = await paymentRepo
+        .createQueryBuilder("p")
+        .select("COALESCE(SUM(p.amountCents), 0)", "sum")
+        .where("p.chargeId = :chargeId", { chargeId: charge.id })
+        .andWhere("p.id <> :id", { id: payment.id })
+        .getRawOne<{ sum: string }>();
+      const othersCents = Number(raw?.sum ?? 0);
+
+      const amountCents = dto.amountCents ?? payment.amountCents;
+      if (othersCents + amountCents > charge.amountCents) {
+        throw new BadRequestException(
+          `O valor excede o montante da cobrança (máx. ${formatEurosCsv(
+            Math.max(0, charge.amountCents - othersCents),
+          )} €).`,
+        );
+      }
+
+      payment.amountCents = amountCents;
+      if (dto.method !== undefined) payment.method = dto.method;
+      if (paidAt) payment.paidAt = paidAt;
+      if (dto.reference !== undefined) payment.reference = dto.reference;
+      if (dto.notes !== undefined) payment.notes = dto.notes;
+      // Never let it drift: the composite FK (chargeId, memberId) enforces this too.
+      payment.memberId = charge.memberId;
+      const saved = await paymentRepo.save(payment);
+
+      const paidCents = othersCents + amountCents;
+      if (charge.status !== ChargeStatus.WAIVED) {
+        const next = chargeStatusFromPaid(charge.amountCents, paidCents);
+        if (next !== charge.status) {
+          charge.status = next;
+          await chargeRepo.save(charge);
+        }
+      }
+      // Same transaction: a failed audit write rolls the edit back.
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "PAYMENT_UPDATED",
+          entityType: "Payment",
+          entityId: id,
+          metadata: {
+            chargeId: charge.id,
+            memberId: charge.memberId,
+            before,
+            after: {
+              amountCents: saved.amountCents,
+              method: saved.method,
+              paidAt: saved.paidAt,
+            },
+            chargeStatus: charge.status,
+          },
+        },
+        manager,
+      );
+      return { payment: saved, charge, paidCents, amountChanged: before.amountCents !== amountCents };
+    });
+
+    // Side effect after commit. The worker skips a receipt already SENT for this payment,
+    // so an edit never produces a second email; it only covers a receipt never sent.
+    if (result.amountChanged) {
+      await enqueueReceiptJob(
+        { queue: this.queue, modules: this.modules, logger: this.logger },
+        result.charge.id,
+        result.payment.id,
+      );
+    }
+
+    return {
+      payment: result.payment,
+      charge: {
+        id: result.charge.id,
+        status: result.charge.status,
+        amountCents: result.charge.amountCents,
+        paidCents: result.paidCents,
+        remainingCents: remainingCents(result.charge.amountCents, result.paidCents),
+      },
     };
   }
 
