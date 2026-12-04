@@ -9,7 +9,7 @@ import {
 import { Observable, mergeMap } from "rxjs";
 import { parsePublicLocale } from "./public-locale";
 import { publicTextFields } from "./public-text-fields";
-import { TranslateService } from "./translate.service";
+import { ContentTranslationResolver } from "../content-translations/content-translation.resolver";
 
 /**
  * Set on a public response whose translation is incomplete (DeepL configured but down or
@@ -24,7 +24,9 @@ type HeaderTarget = { setHeader?: (name: string, value: string) => unknown; head
 export class PublicLocaleInterceptor implements NestInterceptor {
   private readonly logger = new Logger(PublicLocaleInterceptor.name);
 
-  constructor(@Inject(TranslateService) private readonly translate: TranslateService) {}
+  constructor(
+    @Inject(ContentTranslationResolver) private readonly resolver: ContentTranslationResolver,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp();
@@ -47,7 +49,7 @@ export class PublicLocaleInterceptor implements NestInterceptor {
     return next.handle().pipe(
       mergeMap(async (data) => {
         try {
-          const result = await this.translate.localizeWithStatus(data, locale, fields);
+          const result = await this.resolver.localize(data, path, locale, fields);
           if (!result.complete) markFallback();
           return result.value;
         } catch (error) {

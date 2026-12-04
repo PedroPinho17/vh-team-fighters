@@ -144,13 +144,25 @@ describe("grouped admin sidebar", () => {
       "Inscrições",
       "Assistente",
     ]);
-    expect(groups[2].items.map((s) => s.label)).toEqual(["Definições", "Segurança", "Módulos"]);
+    expect(groups[2].items.map((s) => s.label)).toEqual([
+      "Definições",
+      "Traduções",
+      "Segurança",
+      "Módulos",
+    ]);
   });
 
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(23);
+    expect(hrefs).toHaveLength(24);
+  });
+
+  it("an EDITOR sees Traduções (the editor translates content) but not Segurança", () => {
+    const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn));
+    const system = groups.find((g) => g.key === "system")?.items.map((s) => s.href);
+    expect(system).toContain("/admin/traducoes");
+    expect(system).not.toContain("/admin/security");
   });
 
   it("an EDITOR only sees Painel under club management, never billing or Módulos", () => {

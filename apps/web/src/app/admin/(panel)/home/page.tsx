@@ -9,6 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { saveButtonState } from "@/lib/admin-feedback";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { useAdminSave } from "@/hooks/use-admin-save";
@@ -22,6 +26,7 @@ import {
 } from "@/lib/home-sections";
 
 type Home = {
+  id?: string;
   heroTitle: string;
   heroSubtitle: string;
   bodyText: string;
@@ -318,6 +323,24 @@ export default function AdminHomeContentPage() {
           {button.label}
         </Button>
       </form>
+      <div className="mt-6 max-w-3xl">
+        <EntityTranslationsPanel
+          entityType="site_home"
+          entityId={home.id}
+          disabled={dirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "heroTitle", label: "Título hero", ptValue: fields.heroTitle },
+            { field: "heroSubtitle", label: "Subtítulo", ptValue: fields.heroSubtitle },
+            { field: "ctaPrimaryLabel", label: "CTA principal (label)", ptValue: fields.ctaPrimaryLabel },
+            { field: "ctaSecondaryLabel", label: "CTA secundário (label)", ptValue: fields.ctaSecondaryLabel },
+            { field: "quickInfoCtaLabel", label: "CTA faixa rápida (label)", ptValue: fields.quickInfoCtaLabel },
+            // The form pre-fills «O clube» from the legacy text; only the stored value is translatable.
+            { field: "clubIntro", label: "Introdução «O clube»", ptValue: home.clubIntro ? fields.clubIntro : "" },
+            { field: "bodyText", label: "Texto (legado / fallback)", ptValue: fields.bodyText },
+          ]}
+        />
+      </div>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </>
   );

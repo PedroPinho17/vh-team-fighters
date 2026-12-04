@@ -162,13 +162,43 @@ export class TranslateService implements OnModuleInit {
       );
       return { value, complete: !this.isConfigured() };
     }
+    const complete = await this.localizeInPlace(clone, locale, fields);
+    return { value: clone, complete };
+  }
+
+  /**
+   * Translate `fields` on a value the caller already owns (no clone). `covered` lists
+   * keys handled elsewhere (entity translations) that must not be sent to DeepL again.
+   * Resolves to false when DeepL is configured but some text stayed Portuguese.
+   */
+  async localizeInPlace(
+    value: unknown,
+    locale: PublicLocale,
+    fields: readonly string[],
+    covered?: WeakMap<object, Set<string>>,
+  ): Promise<boolean> {
+    if (locale === "pt" || value == null || fields.length === 0) return true;
     const slots: string[] = [];
     const writes: Array<(next: string) => void> = [];
-    collectText(clone, new Set(fields), slots, writes);
-    if (!slots.length) return { value: clone, complete: true };
+    collectText(value, new Set(fields), slots, writes, null, covered);
+    if (!slots.length) return true;
     const translated = await this.translateTextsWithStatus(slots, locale);
     translated.texts.forEach((text, index) => writes[index]?.(text));
-    return { value: clone, complete: translated.complete };
+    return translated.complete;
+  }
+
+  /**
+   * Admin "Gerar com DeepL" for CMS entity fields. Missing key is a 503 and a partial or
+   * failed DeepL answer is a 503 too, so Portuguese is never stored as a translation.
+   * Results are also kept in TranslationCache like any public CMS text.
+   */
+  async translateForContent(texts: string[], targetLocale: PublicLocale): Promise<string[]> {
+    if (!this.isConfigured()) {
+      throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
+    }
+    const result = await this.doTranslate(texts, targetLocale, true, true);
+    if (!result.complete) throw new ServiceUnavailableException(DEEPL_FAILED);
+    return result.texts;
   }
 
   private async doTranslate(
@@ -359,14 +389,16 @@ function collectText(
   slots: string[],
   writes: Array<(next: string) => void>,
   parentKey: string | null = null,
+  covered?: WeakMap<object, Set<string>>,
 ) {
   if (Array.isArray(node)) {
-    for (const item of node) collectText(item, fields, slots, writes, parentKey);
+    for (const item of node) collectText(item, fields, slots, writes, parentKey, covered);
     return;
   }
   if (!node || typeof node !== "object" || node instanceof Date) return;
   for (const [key, value] of Object.entries(node)) {
     if (NEVER_TRANSLATE.has(key)) continue;
+    if (covered?.get(node)?.has(key)) continue;
     const wanted = fields.has(key) || (parentKey != null && fields.has(`${parentKey}.${key}`));
     if (wanted && typeof value === "string") {
       slots.push(value);
@@ -389,6 +421,6 @@ function collectText(
       });
       continue;
     }
-    if (value && typeof value === "object") collectText(value, fields, slots, writes, key);
+    if (value && typeof value === "object") collectText(value, fields, slots, writes, key, covered);
   }
 }

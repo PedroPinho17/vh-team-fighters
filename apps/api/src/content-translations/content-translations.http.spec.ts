@@ -1,0 +1,217 @@
+import "reflect-metadata";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { AdminGuard } from "../auth/auth.guard";
+import { RolesGuard } from "../auth/roles.guard";
+import { AuditService } from "../billing/audit.service";
+import { RedisService } from "../redis/redis.service";
+import { ContentTranslationsController } from "./content-translations.controller";
+import {
+  DeleteTranslationQueryDto,
+  GenerateTranslationsDto,
+  GetTranslationsQueryDto,
+  TranslationsOverviewQueryDto,
+  UpsertTranslationDto,
+} from "./content-translations.dto";
+import { ContentTranslationsService } from "./content-translations.service";
+
+const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+
+vi.mock("../auth/auth", () => ({ auth: { api: { getSession } } }));
+vi.mock("better-auth/node", () => ({ fromNodeHeaders: (headers: unknown) => headers }));
+
+const ROUTES: Array<{ method: "get" | "put" | "delete" | "post"; path: string }> = [
+  { method: "get", path: "/api/admin/translations?entityType=post&entityId=p1" },
+  { method: "get", path: "/api/admin/translations/overview" },
+  { method: "get", path: "/api/admin/translations/deepl-status" },
+  { method: "put", path: "/api/admin/translations" },
+  { method: "delete", path: "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en" },
+  { method: "post", path: "/api/admin/translations/generate" },
+];
+
+const body = { entityType: "post", entityId: "p1", field: "title", locale: "en", value: "Boxing" };
+
+describe("content translations over HTTP", () => {
+  let app: INestApplication;
+  const service = {
+    listByEntity: vi.fn(),
+    listStaleMissing: vi.fn(),
+    isDeeplConfigured: vi.fn(),
+    upsertManual: vi.fn(),
+    deleteOverride: vi.fn(),
+    generate: vi.fn(),
+  };
+  const audit = { record: vi.fn() };
+  const limiterRedis = { client: null };
+
+  beforeAll(async () => {
+    // esbuild (vitest) does not emit decorator metadata, so Nest's ValidationPipe cannot see
+    // the DTO classes. Declare what tsc would emit so the real validation (and its 400s) runs.
+    const proto = ContentTranslationsController.prototype;
+    const declare = (method: string, ...types: unknown[]) =>
+      Reflect.defineMetadata("design:paramtypes", types, proto, method);
+    declare("list", GetTranslationsQueryDto);
+    declare("overview", TranslationsOverviewQueryDto);
+    declare("upsert", UpsertTranslationDto, Object);
+    declare("remove", DeleteTranslationQueryDto, Object);
+    declare("generate", GenerateTranslationsDto, Object);
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [ContentTranslationsController],
+      providers: [
+        Reflector,
+        AdminGuard,
+        RolesGuard,
+        { provide: ContentTranslationsService, useValue: service },
+        { provide: AuditService, useValue: audit },
+        { provide: RedisService, useValue: limiterRedis },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getSession.mockResolvedValue({
+      user: { id: "ed-1", role: "EDITOR", mustChangePassword: false },
+      session: {},
+    });
+    service.listByEntity.mockResolvedValue({ items: [] });
+    service.listStaleMissing.mockResolvedValue({ items: [], counts: {}, total: 0, truncated: false });
+    service.isDeeplConfigured.mockReturnValue(true);
+    service.upsertManual.mockResolvedValue({ item: {}, tags: ["posts"] });
+    service.deleteOverride.mockResolvedValue({ deleted: 1, tags: ["posts"] });
+    service.generate.mockResolvedValue({ generated: 2, skipped: 1, items: [], tags: ["posts"] });
+    audit.record.mockResolvedValue({});
+  });
+
+  for (const route of ROUTES) {
+    it(`${route.method.toUpperCase()} ${route.path} → 401 without a session`, async () => {
+      getSession.mockResolvedValue(null);
+      const res = await request(app.getHttpServer())[route.method](route.path);
+      expect(res.status).toBe(401);
+    });
+
+    it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
+      getSession.mockResolvedValue({
+        user: { id: "none-1", role: "NONE", mustChangePassword: false },
+        session: {},
+      });
+      const res = await request(app.getHttpServer())[route.method](route.path);
+      expect(res.status).toBe(403);
+    });
+  }
+
+  it.each(["EDITOR", "ADMIN", "SUPER_ADMIN"])("%s can read, write and generate", async (role) => {
+    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: {} });
+    const server = app.getHttpServer();
+    expect((await request(server).get("/api/admin/translations?entityType=post&entityId=p1")).status).toBe(200);
+    expect((await request(server).get("/api/admin/translations/overview?area=posts&locale=en&status=stale")).status).toBe(200);
+    expect((await request(server).put("/api/admin/translations").send(body)).status).toBe(200);
+    expect((await request(server).post("/api/admin/translations/generate").send({ entityType: "post", entityId: "p1" })).status).toBe(201);
+  });
+
+  it("GET deepl-status tells the UI whether DeepL is configured", async () => {
+    const res = await request(app.getHttpServer()).get("/api/admin/translations/deepl-status");
+    expect(res.body).toEqual({ configured: true });
+    service.isDeeplConfigured.mockReturnValue(false);
+    expect((await request(app.getHttpServer()).get("/api/admin/translations/deepl-status")).body).toEqual({
+      configured: false,
+    });
+  });
+
+  it("PUT saves as the session user and writes an audit log", async () => {
+    const res = await request(app.getHttpServer()).put("/api/admin/translations").send(body);
+    expect(res.status).toBe(200);
+    expect(service.upsertManual).toHaveBeenCalledWith(expect.objectContaining(body), "ed-1");
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "content_translation.update",
+        entityType: "post",
+        entityId: "p1",
+        actorUserId: "ed-1",
+        actorRole: "EDITOR",
+        metadata: { field: "title", locale: "en", source: "manual" },
+      }),
+    );
+  });
+
+  it("DELETE removes the override and audits it", async () => {
+    const res = await request(app.getHttpServer()).delete(
+      "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ deleted: 1, tags: ["posts"] });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "content_translation.delete", entityType: "post" }),
+    );
+  });
+
+  it("POST generate audits the counts", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/translations/generate")
+      .send({ entityType: "post", entityId: "p1", locale: "fr" });
+    expect(res.status).toBe(201);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "content_translation.generate",
+        metadata: { field: null, locale: "fr", generated: 2, skipped: 1 },
+      }),
+    );
+  });
+
+  it("an audit failure does not turn a saved translation into an error", async () => {
+    audit.record.mockRejectedValue(new Error("audit down"));
+    const res = await request(app.getHttpServer()).put("/api/admin/translations").send(body);
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects unknown entity types, fields, locales and extra properties with 400", async () => {
+    const server = app.getHttpServer();
+    const put = (patch: object) => request(server).put("/api/admin/translations").send({ ...body, ...patch });
+    expect((await put({ entityType: "user" })).status).toBe(400);
+    expect((await put({ field: "slug" })).status).toBe(400);
+    expect((await put({ locale: "pt" })).status).toBe(400);
+    expect((await put({ value: "x".repeat(20001) })).status).toBe(400);
+    expect((await put({ extra: true })).status).toBe(400);
+    expect(service.upsertManual).not.toHaveBeenCalled();
+
+    expect((await request(server).get("/api/admin/translations?entityType=nope&entityId=1")).status).toBe(400);
+    expect((await request(server).get("/api/admin/translations/overview?status=weird")).status).toBe(400);
+    expect(
+      (await request(server).delete("/api/admin/translations?entityType=post&entityId=p1&field=slug&locale=en")).status,
+    ).toBe(400);
+    expect(
+      (await request(server).post("/api/admin/translations/generate").send({ entityType: "post", entityId: "p1", locale: "de" }))
+        .status,
+    ).toBe(400);
+    expect(service.generate).not.toHaveBeenCalled();
+  });
+
+  it("rate limits DeepL generation per user (429)", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "burst-user", role: "ADMIN", mustChangePassword: false },
+      session: {},
+    });
+    let last = 0;
+    for (let i = 0; i < 31; i += 1) {
+      last = (
+        await request(app.getHttpServer())
+          .post("/api/admin/translations/generate")
+          .send({ entityType: "post", entityId: "p1" })
+      ).status;
+    }
+    expect(last).toBe(429);
+  });
+});

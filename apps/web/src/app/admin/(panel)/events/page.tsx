@@ -10,6 +10,10 @@ import { Label } from "@/components/ui/label";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -209,6 +213,20 @@ export default function AdminEventsPage() {
           )}
         </div>
       </form>
+      {editingId && (
+        <EntityTranslationsPanel
+          entityType="event"
+          entityId={editingId}
+          disabled={dirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "title", ptValue: form.title },
+            { field: "location", ptValue: form.location },
+            { field: "description", ptValue: form.description },
+            { field: "result", ptValue: form.result },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {events.map((e) => (

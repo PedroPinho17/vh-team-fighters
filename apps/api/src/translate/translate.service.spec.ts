@@ -444,3 +444,51 @@ describe("POST /api/admin/translate guards", () => {
     ]);
   });
 });
+
+describe("TranslateService content helpers", () => {
+  const cache = { find: vi.fn(), createQueryBuilder: vi.fn() };
+  let service: TranslateService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    delete process.env.DEEPL_API_KEY;
+    cache.find.mockResolvedValue([]);
+    cache.createQueryBuilder.mockReturnValue(insertQb());
+    service = new TranslateService(cache as never);
+  });
+
+  it("translateForContent is a 503 without a key and never returns Portuguese as a translation", async () => {
+    service.onModuleInit();
+    await expect(service.translateForContent(["Boxe"], "en")).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(translateText).not.toHaveBeenCalled();
+  });
+
+  it("translateForContent is strict: DeepL failures are a 503, not a silent fallback", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockRejectedValue(Object.assign(new Error("quota"), { name: "QuotaExceededError" }));
+    await expect(service.translateForContent(["Boxe"], "en")).rejects.toThrow(DEEPL_FAILED);
+  });
+
+  it("translateForContent translates and keeps the result in TranslationCache", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockResolvedValue([{ text: "Boxing" }]);
+    await expect(service.translateForContent(["Boxe"], "en")).resolves.toEqual(["Boxing"]);
+    expect(cache.createQueryBuilder).toHaveBeenCalled();
+  });
+
+  it("localizeInPlace skips keys covered by entity translations", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockImplementation(async (chunk: string[]) => chunk.map((text) => ({ text: `EN ${text}` })));
+    const node = { title: "Já traduzido", note: "Nota" };
+    const covered = new WeakMap<object, Set<string>>([[node, new Set(["title"])]]);
+    const complete = await service.localizeInPlace({ rows: [node] }, "en", ["title", "note"], covered);
+    expect(complete).toBe(true);
+    expect(node).toEqual({ title: "Já traduzido", note: "EN Nota" });
+    expect(translateText.mock.calls[0][0]).toEqual(["Nota"]);
+  });
+});

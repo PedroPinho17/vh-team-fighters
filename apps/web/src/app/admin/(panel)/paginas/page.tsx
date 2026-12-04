@@ -9,6 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -162,6 +166,19 @@ export default function AdminPaginasPage() {
           </Button>
         </div>
       </form>
+      <EntityTranslationsPanel
+        entityType="page_content"
+        entityId={pages.find((p) => p.key === selectedKey)?.id}
+        disabled={dirty}
+        disabledReason={UNSAVED_PT_REASON}
+        fields={[
+          { field: "title", ptValue: form.title },
+          { field: "intro", ptValue: form.intro },
+          { field: "bodyMarkdown", label: "Corpo (markdown)", ptValue: form.bodyMarkdown },
+          { field: "seoTitle", ptValue: form.seoTitle },
+          { field: "seoDescription", ptValue: form.seoDescription },
+        ]}
+      />
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

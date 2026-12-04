@@ -11,6 +11,10 @@ import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -221,6 +225,19 @@ export default function AdminModalidadesPage() {
           )}
         </div>
       </form>
+      {editingId && (
+        <EntityTranslationsPanel
+          entityType="modality"
+          entityId={editingId}
+          disabled={dirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "name", ptValue: form.name },
+            { field: "shortDescription", ptValue: form.shortDescription },
+            { field: "description", ptValue: form.description },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {items.map((item) => (

@@ -1,6 +1,10 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -205,6 +209,19 @@ export default function AdminFaqPage() {
           )}
         </div>
       </form>
+      {editingId && (
+        <EntityTranslationsPanel
+          entityType="faq_item"
+          entityId={editingId}
+          disabled={dirty}
+          disabledReason={UNSAVED_PT_REASON}
+          fields={[
+            { field: "question", ptValue: form.question },
+            { field: "answer", ptValue: form.answer },
+            { field: "category", ptValue: form.category },
+          ]}
+        />
+      )}
 
       <ul className="space-y-2">
         {items.map((item) => (

@@ -4,6 +4,10 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { AdminToast } from "@/components/admin/admin-toast";
+import {
+  EntityTranslationsPanel,
+  UNSAVED_PT_REASON,
+} from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
@@ -360,6 +364,18 @@ export default function AdminPlanosPage() {
             )}
           </div>
         </form>
+        {editingId && (
+          <EntityTranslationsPanel
+            entityType="plan"
+            entityId={editingId}
+            disabled={dirty}
+            disabledReason={UNSAVED_PT_REASON}
+            fields={[
+              { field: "name", ptValue: form.name },
+              { field: "description", ptValue: form.description },
+            ]}
+          />
+        )}
 
         <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full min-w-[640px] text-left text-sm">
