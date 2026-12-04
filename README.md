@@ -30,6 +30,7 @@
 - [Segurança e RGPD](#segurança-e-rgpd)
 - [Deploy](#deploy)
 - [Documentação](#documentação)
+- [Documentação de engenharia](#documentação-de-engenharia)
 - [Autor](#autor)
 
 ---
@@ -183,7 +184,8 @@ Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
 | `pnpm build` | Build de produção de todos os pacotes |
 | `pnpm lint` | Lint de todo o monorepo |
 | `pnpm typecheck` | Verificação de tipos (API + web) |
-| `pnpm test` | Testes da API |
+| `pnpm test` | Testes da API, web e database |
+| `pnpm test:cov` | Testes da API **com cobertura** (limiares; usado no CI) |
 | `pnpm smoke` | Smoke test contra a API em execução |
 | `pnpm docker:up` / `docker:down` | Liga ou desliga os serviços locais |
 | `pnpm db:migrate` | Cria e aplica migrações (desenvolvimento) |
@@ -197,7 +199,7 @@ O pipeline de CI (`.github/workflows/ci.yml`) corre em cada *push* e *pull reque
 | Job | O que valida |
 | --- | --- |
 | `audit` | Análise de vulnerabilidades nas dependências (Trivy, HIGH/CRITICAL) |
-| `test` | Migrações + seed, typecheck, lint, testes da API, build e teste de backup/restore |
+| `test` | Migrações + seed, typecheck, lint, testes da API com `test:cov`, build e teste de backup/restore |
 | `docker` | Build das imagens Docker da API e da web |
 | `compose-smoke` | Levanta a stack completa e testa API, upload de media e site |
 
@@ -231,6 +233,18 @@ Os detalhes estão em [`docker/COOLIFY.md`](docker/COOLIFY.md).
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): operação, backups e resolução de problemas
 - [`docker/COOLIFY.md`](docker/COOLIFY.md): guia de deploy
 - [`.env.example`](.env.example): referência de todas as variáveis de ambiente
+
+## Documentação de engenharia
+
+Material de requisitos, modelo de dados e testes (curso de engenharia de software, alinhado ao código actual):
+
+| Documento | Conteúdo |
+| --- | --- |
+| [`docs/LEARNING.md`](docs/LEARNING.md) | Guia de aprendizagem + auto-avaliação |
+| [`docs/requirements.md`](docs/requirements.md) | Actores, RF/RNF, diagrama e casos de uso detalhados |
+| [`docs/activity-diagrams.md`](docs/activity-diagrams.md) | Diagramas de atividades (inscrição, billing, CMS) |
+| [`docs/database.md`](docs/database.md) | ER Mermaid, 1FN/2FN/3FN e desnormalização |
+| [`docs/testing.md`](docs/testing.md) | Estratégia de testes, mocks e cobertura (`test:cov`) |
 
 ## Autor
 
