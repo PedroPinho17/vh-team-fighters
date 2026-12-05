@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import { passkey } from "@better-auth/passkey";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { Pool } from "pg";
 import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
 import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
+import { guardPasskeyDelete } from "./passkey-delete-guard";
 import { rejectDeactivatedSession } from "./reject-deactivated-session";
 
 export { authEmailPassword, authUserDefaults } from "./auth.config";
@@ -100,6 +102,18 @@ export const auth = betterAuth({
         before: rejectDeactivatedSession,
       },
     },
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Better Auth's own delete-passkey skips the Nest last-method rule — enforce it here too.
+      if (ctx.path !== "/passkey/delete-passkey") return;
+      const session = await getSessionFromCtx(ctx).catch(() => null);
+      await guardPasskeyDelete({
+        path: ctx.path,
+        userId: session?.user?.id,
+        pool: authPool,
+      });
+    }),
   },
   plugins: [
     passkey({

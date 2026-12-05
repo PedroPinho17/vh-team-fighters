@@ -542,6 +542,7 @@ export function MembersGrid({
     if (
       !(await confirmDanger({
         text: `Arquivar ou remover «${m.fullName}»? Se houver histórico financeiro, o estado passará a «Saiu».`,
+        confirmText: "Arquivar",
       }))
     ) {
       return;

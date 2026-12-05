@@ -143,7 +143,7 @@ export default function AdminProfilePage() {
     setNameError("");
     try {
       await patchProfile({ name: trimmed });
-      showSuccess("Nome actualizado.");
+      showSuccess("Nome actualizado.", { link: false });
     } catch (err) {
       setNameError(errorText(err, "Não foi possível guardar o nome."));
     } finally {
@@ -158,7 +158,7 @@ export default function AdminProfilePage() {
     try {
       const { key } = await uploadImage(file, "avatars");
       await patchProfile({ image: key });
-      showSuccess("Foto de perfil actualizada.");
+      showSuccess("Foto de perfil actualizada.", { link: false });
     } catch (err) {
       setAvatarError(errorText(err, "Não foi possível actualizar a foto."));
     } finally {
@@ -178,7 +178,7 @@ export default function AdminProfilePage() {
     setAvatarError("");
     try {
       await patchProfile({ image: null });
-      showSuccess("Foto de perfil removida.");
+      showSuccess("Foto de perfil removida.", { link: false });
     } catch (err) {
       setAvatarError(errorText(err, "Não foi possível remover a foto."));
     } finally {
@@ -203,7 +203,7 @@ export default function AdminProfilePage() {
       setCurrent("");
       setNext("");
       setConfirmPwd("");
-      showSuccess("Password alterada.");
+      showSuccess("Password alterada.", { link: false });
     } catch (err) {
       setPasswordError(errorText(err, "Não foi possível alterar a password."));
     } finally {
@@ -227,7 +227,7 @@ export default function AdminProfilePage() {
       }
       setPasskeyName("");
       await Promise.all([loadPasskeys(), loadMethods()]);
-      showSuccess("Passkey registada.");
+      showSuccess("Passkey registada.", { link: false });
     } catch (err) {
       setPasskeyError(errorText(err, "Falha ao registar a passkey."));
     } finally {
@@ -250,7 +250,7 @@ export default function AdminProfilePage() {
       });
       setEditingId(null);
       await loadPasskeys();
-      showSuccess("Passkey renomeada.");
+      showSuccess("Passkey renomeada.", { link: false });
     } catch (err) {
       setPasskeyError(errorText(err, "Não foi possível renomear a passkey."));
     } finally {
@@ -276,7 +276,7 @@ export default function AdminProfilePage() {
         method: "DELETE",
       });
       await Promise.all([loadPasskeys(), loadMethods()]);
-      showSuccess("Passkey removida.");
+      showSuccess("Passkey removida.", { link: false });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setPasskeyError(err.message || LAST_PASSKEY_BLOCK_MESSAGE);
@@ -334,7 +334,7 @@ export default function AdminProfilePage() {
               ref={fileRef}
               id="perfil-avatar"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               className="sr-only"
               onChange={(e) => void onAvatarFile(e.target.files?.[0])}
             />

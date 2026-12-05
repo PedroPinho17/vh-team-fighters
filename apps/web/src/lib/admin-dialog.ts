@@ -161,3 +161,12 @@ export async function toastError(text: string): Promise<void> {
     },
   });
 }
+
+/** Close only a visible admin toast — never an open confirm dialog. */
+export async function dismissAdminToast(): Promise<void> {
+  const Swal = await loadSwal();
+  const popup = Swal.getPopup?.();
+  if (popup?.classList.contains("admin-swal-toast")) {
+    Swal.close();
+  }
+}

@@ -4,6 +4,7 @@ const fire = vi.fn();
 const close = vi.fn();
 const stopTimer = vi.fn();
 const resumeTimer = vi.fn();
+const getPopup = vi.fn();
 
 vi.mock("sweetalert2", () => ({
   default: {
@@ -11,6 +12,7 @@ vi.mock("sweetalert2", () => ({
     close,
     stopTimer,
     resumeTimer,
+    getPopup,
   },
 }));
 
@@ -21,6 +23,7 @@ describe("admin-dialog", () => {
   beforeEach(() => {
     fire.mockReset();
     close.mockReset();
+    getPopup.mockReset();
     vi.resetModules();
   });
 
@@ -106,5 +109,17 @@ describe("admin-dialog", () => {
       }),
     );
     expect((fire.mock.calls[0][0] as { toast?: boolean }).toast).toBeUndefined();
+  });
+
+  it("dismissAdminToast closes only toast popups, not confirms", async () => {
+    getPopup.mockReturnValue({ classList: { contains: (c: string) => c === "admin-swal-toast" } });
+    const { dismissAdminToast } = await import("./admin-dialog");
+    await dismissAdminToast();
+    expect(close).toHaveBeenCalledTimes(1);
+
+    close.mockClear();
+    getPopup.mockReturnValue({ classList: { contains: () => false } });
+    await dismissAdminToast();
+    expect(close).not.toHaveBeenCalled();
   });
 });

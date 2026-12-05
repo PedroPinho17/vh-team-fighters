@@ -537,7 +537,14 @@ export default function AdminPagamentosPage() {
   }
 
   async function voidPayment(id: string) {
-    if (!(await confirmDanger({ text: "Anular este pagamento? A ação fica registada na auditoria." }))) return;
+    if (
+      !(await confirmDanger({
+        text: "Anular este pagamento? A ação fica registada na auditoria.",
+        confirmText: "Anular",
+      }))
+    ) {
+      return;
+    }
     setBusy(true);
     setMsg("");
     setModalError("");

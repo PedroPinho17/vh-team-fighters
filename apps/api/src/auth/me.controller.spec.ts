@@ -45,6 +45,25 @@ describe("MeController", () => {
   const media = {
     tryDeleteAvatar: vi.fn().mockResolvedValue(undefined),
   };
+  const dataSource = {
+    transaction: vi.fn(async (work: (m: unknown) => Promise<unknown>) => {
+      const manager = {
+        findOne: vi.fn(async (_entity: unknown, opts?: { where?: Record<string, unknown> }) => {
+          const where = opts?.where ?? {};
+          if ("providerId" in where) {
+            return accounts.findOne({ where } as never);
+          }
+          if ("userId" in where && "id" in where) {
+            return passkeys.findOne({ where } as never);
+          }
+          return { id: "u1" };
+        }),
+        count: vi.fn(async (_entity: unknown, opts?: unknown) => passkeys.count(opts as never)),
+        delete: vi.fn(async (_entity: unknown, criteria: unknown) => passkeys.delete(criteria as never)),
+      };
+      return work(manager);
+    }),
+  };
   let controller: MeController;
 
   beforeEach(() => {
@@ -55,6 +74,7 @@ describe("MeController", () => {
       passkeys as never,
       audit as never,
       media as never,
+      dataSource as never,
     );
   });
 

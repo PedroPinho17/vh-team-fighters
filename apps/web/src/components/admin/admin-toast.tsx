@@ -7,7 +7,7 @@ import {
   type AdminToastLink,
   type AdminToastModel,
 } from "@/lib/admin-feedback";
-import { toastError, toastSuccess } from "@/lib/admin-dialog";
+import { dismissAdminToast, toastError, toastSuccess } from "@/lib/admin-dialog";
 
 export type UseAdminToastResult = {
   /** Kept for API compatibility; always null — toasts render via SweetAlert2. */
@@ -23,9 +23,7 @@ export type UseAdminToastResult = {
  */
 export function useAdminToast(): UseAdminToastResult {
   const dismiss = useCallback(() => {
-    void import("sweetalert2").then(({ default: Swal }) => {
-      Swal.close();
-    });
+    void dismissAdminToast();
   }, []);
 
   const showSuccess = useCallback<UseAdminToastResult["showSuccess"]>((message, options) => {

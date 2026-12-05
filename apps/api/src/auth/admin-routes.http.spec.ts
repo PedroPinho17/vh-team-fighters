@@ -57,7 +57,7 @@ import { UsersService } from "../users/users.service";
 import { NavController } from "../nav/nav.controller";
 import { NavService } from "../nav/nav.service";
 import { RedisService } from "../redis/redis.service";
-import { getRepositoryToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { Account, Passkey, User } from "@vh/database";
 import { MeController } from "./me.controller";
 
@@ -383,6 +383,18 @@ describe("admin routes HTTP guards", () => {
         {
           provide: getRepositoryToken(Passkey),
           useValue: { findOne: stub, count: stub, save: stub, delete: stub },
+        },
+        {
+          provide: getDataSourceToken(),
+          useValue: {
+            transaction: vi.fn(async (work: (m: unknown) => unknown) =>
+              work({
+                findOne: stub,
+                count: stub,
+                delete: stub,
+              }),
+            ),
+          },
         },
       ],
     }).compile();

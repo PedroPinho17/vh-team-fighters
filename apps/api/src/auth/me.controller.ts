@@ -13,10 +13,10 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request, Response } from "express";
-import { Not, Repository } from "typeorm";
+import { DataSource, Not, Repository } from "typeorm";
 import {
   Account,
   CREDENTIAL_PROVIDER_ID,
@@ -30,6 +30,7 @@ import { MediaService } from "../media/media.service";
 import { auth } from "./auth";
 import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
 import { forwardSetCookies } from "./forward-set-cookies";
+import { LAST_AUTH_METHOD_MESSAGE } from "./last-auth-method";
 import {
   ChangePasswordDto,
   PasskeyAddedDto,
@@ -46,9 +47,6 @@ const COMMON_WEAK_PASSWORDS = new Set([
   "qwertyuiopas",
   "adminadmin12",
 ]);
-
-const LAST_AUTH_METHOD_MESSAGE =
-  "Não podes remover o último método de acesso. Adiciona uma password ou outra passkey primeiro.";
 
 const AVATAR_CLAIMED_MESSAGE =
   "Esta imagem de perfil já está associada a outra conta.";
@@ -83,6 +81,8 @@ export class MeController {
     private readonly passkeys: Repository<Passkey>,
     private readonly audit: AuditService,
     private readonly media: MediaService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   @Get()
@@ -229,31 +229,41 @@ export class MeController {
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(...BACKOFFICE_ROLES)
   async deletePasskey(@CurrentUser() session: SessionUser, @Param("id") id: string) {
-    const passkey = await this.passkeys.findOne({ where: { id, userId: session.id } });
-    if (!passkey) {
-      throw new NotFoundException("Passkey não encontrada.");
-    }
+    const deleted = await this.dataSource.transaction(async (manager) => {
+      // Serialize last-method checks against concurrent deletes.
+      await manager.findOne(User, {
+        where: { id: session.id },
+        lock: { mode: "pessimistic_write" },
+      });
 
-    const [credential, passkeyCount] = await Promise.all([
-      this.accounts.findOne({
-        where: { userId: session.id, providerId: CREDENTIAL_PROVIDER_ID },
-        select: { id: true },
-      }),
-      this.passkeys.count({ where: { userId: session.id } }),
-    ]);
+      const passkey = await manager.findOne(Passkey, { where: { id, userId: session.id } });
+      if (!passkey) {
+        throw new NotFoundException("Passkey não encontrada.");
+      }
 
-    if (!credential && passkeyCount <= 1) {
-      throw new ConflictException(LAST_AUTH_METHOD_MESSAGE);
-    }
+      const [credential, passkeyCount] = await Promise.all([
+        manager.findOne(Account, {
+          where: { userId: session.id, providerId: CREDENTIAL_PROVIDER_ID },
+          select: { id: true },
+        }),
+        manager.count(Passkey, { where: { userId: session.id } }),
+      ]);
 
-    await this.passkeys.delete({ id: passkey.id, userId: session.id });
+      if (!credential && passkeyCount <= 1) {
+        throw new ConflictException(LAST_AUTH_METHOD_MESSAGE);
+      }
+
+      await manager.delete(Passkey, { id: passkey.id, userId: session.id });
+      return passkey;
+    });
+
     await this.audit.record({
       actorUserId: session.id,
       actorRole: session.role ?? null,
       action: "PROFILE_PASSKEY_DELETED",
       entityType: "passkey",
-      entityId: passkey.id,
-      metadata: { name: passkey.name },
+      entityId: deleted.id,
+      metadata: { name: deleted.name },
     });
     return { ok: true };
   }
@@ -320,4 +330,5 @@ export class MeController {
   }
 }
 
-export { LAST_AUTH_METHOD_MESSAGE, AVATAR_CLAIMED_MESSAGE };
+export { AVATAR_CLAIMED_MESSAGE };
+export { LAST_AUTH_METHOD_MESSAGE } from "./last-auth-method";
