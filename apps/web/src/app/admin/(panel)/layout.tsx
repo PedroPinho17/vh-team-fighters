@@ -54,6 +54,7 @@ import {
   type AdminNavIcon,
 } from "@/lib/admin-nav";
 import { ASSISTANT_PATH, showAssistantShortcut } from "@/lib/assistant-shortcut";
+import { AdminDocumentTitle } from "@/components/admin/admin-document-title";
 
 const ICONS: Record<AdminNavIcon, typeof Home> = {
   dashboard: LayoutDashboard,
@@ -305,6 +306,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
 
   return (
     <div className="min-h-screen bg-ink text-cream">
+      <AdminDocumentTitle />
       <div className="flex min-h-screen">
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">
           <div className="border-b border-line px-5 py-5">

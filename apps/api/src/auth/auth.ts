@@ -4,9 +4,15 @@ import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { Pool } from "pg";
 import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
-import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
+import {
+  authCookieAttributes,
+  authEmailPassword,
+  authPasswordResetRateLimit,
+  authUserDefaults,
+} from "./auth.config";
 import { guardPasskeyDelete } from "./passkey-delete-guard";
 import { rejectDeactivatedSession } from "./reject-deactivated-session";
+import { sendResetPasswordEmail } from "./send-reset-password-email";
 
 export { authEmailPassword, authUserDefaults } from "./auth.config";
 export { DEACTIVATED_ACCOUNT_MESSAGE, rejectDeactivatedSession } from "./reject-deactivated-session";
@@ -69,7 +75,27 @@ export const auth = betterAuth({
   baseURL: authUrl,
   basePath: "/api/auth",
   trustedOrigins,
-  emailAndPassword: { ...authEmailPassword },
+  emailAndPassword: {
+    ...authEmailPassword,
+    sendResetPassword: async ({ user, url }) => {
+      await sendResetPasswordEmail({ to: user.email, name: user.name ?? "", url });
+    },
+  },
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 100,
+    customRules: {
+      "/request-password-reset": {
+        window: authPasswordResetRateLimit.requestWindow,
+        max: authPasswordResetRateLimit.requestMax,
+      },
+      "/reset-password": {
+        window: authPasswordResetRateLimit.resetWindow,
+        max: authPasswordResetRateLimit.resetMax,
+      },
+    },
+  },
   advanced: {
     // httpOnly + SameSite=Lax + Secure in production (see authCookieAttributes).
     defaultCookieAttributes: authCookieAttributes({ ...process.env, authUrl }),

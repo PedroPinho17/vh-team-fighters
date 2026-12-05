@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldLabel } from "@/components/ui/field";
 import {
   BillingAccessGate,
   useBillingAccess,
@@ -314,13 +316,15 @@ export default function AdminPlanosPage() {
             <option value="MONTHLY">Mensal</option>
             <option value="ANNUAL">Anual</option>
           </select>
-          <Label>Preço (euros)</Label>
-          <Input
+          <FieldLabel htmlFor="plan-price" required>
+            Preço (euros)
+          </FieldLabel>
+          <EuroInput
+            id="plan-price"
             value={form.priceEuros}
-            onChange={(e) => setForm((f) => ({ ...f, priceEuros: e.target.value }))}
+            onChange={(euros) => setForm((f) => ({ ...f, priceEuros: euros }))}
             placeholder="25,00"
             required
-            inputMode="decimal"
           />
           <Label>Dia de vencimento (1–28)</Label>
           <Input

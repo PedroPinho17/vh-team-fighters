@@ -33,8 +33,15 @@ export function middleware(request: NextRequest) {
   headers.set(PATHNAME_HEADER, pathname);
 
   if (isAdminPath(pathname)) {
-    const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
-    if (!isLogin && !hasSessionCookie(request)) {
+    // Public auth pages (no session required). change-password still needs a session.
+    const isPublicAuth =
+      pathname === "/admin/login" ||
+      pathname.startsWith("/admin/login/") ||
+      pathname === "/admin/forgot-password" ||
+      pathname.startsWith("/admin/forgot-password/") ||
+      pathname === "/admin/reset-password" ||
+      pathname.startsWith("/admin/reset-password/");
+    if (!isPublicAuth && !hasSessionCookie(request)) {
       const login = new URL("/admin/login", request.url);
       // Honoured by the login form only via safeAdminNext (same-origin /admin paths).
       login.searchParams.set("next", pathname + request.nextUrl.search);

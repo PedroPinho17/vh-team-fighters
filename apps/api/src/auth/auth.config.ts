@@ -3,6 +3,16 @@ export const authEmailPassword = {
   enabled: true,
   disableSignUp: true,
   minPasswordLength: 12,
+  /** Token de reposição (segundos). Better Auth default is 3600. */
+  resetPasswordTokenExpiresIn: 3600,
+} as const;
+
+/** Rate limits for password reset endpoints (window seconds / max requests). */
+export const authPasswordResetRateLimit = {
+  requestWindow: 300,
+  requestMax: 5,
+  resetWindow: 60,
+  resetMax: 5,
 } as const;
 
 export const authUserDefaults = {

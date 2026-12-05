@@ -1,11 +1,14 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
+import { PasswordInput } from "@/components/ui/password-input";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { isBackofficeRole } from "@/lib/roles";
 import { safeAdminNext } from "@/lib/safe-next";
 
@@ -42,6 +45,9 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [hideSignal, setHideSignal] = useState(0);
+  const [email, setEmail] = useState("admin@vhteamfighters.local");
+  const [password, setPassword] = useState("");
   const { data: session, isPending } = authClient.useSession();
   const sessionUser = session?.user as SessionUserLike;
   const deactivatedSession = Boolean(session) && sessionUser?.active === false;
@@ -95,21 +101,28 @@ export function LoginForm() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError("");
-    const form = new FormData(e.currentTarget);
-    const email = String(form.get("email"));
-    const password = String(form.get("password"));
-    const { error: err } = await authClient.signIn.email({ email, password });
-    setLoading(false);
+    const normalizedEmail = normalizeTextInput(email, "email");
+    const { error: err } = await authClient.signIn.email({
+      email: normalizedEmail,
+      password,
+    });
     if (err) {
+      setLoading(false);
       setError(err.message ?? "Falha no login");
+      requestAnimationFrame(() => focusFirstInvalidField(e.currentTarget));
       return;
     }
+    setHideSignal((n) => n + 1);
+    setPassword("");
     await goAdmin();
+    setLoading(false);
   }
 
   async function onPasskey() {
+    if (passkeyLoading) return;
     setPasskeyLoading(true);
     setError("");
     const { error: err } = await authClient.signIn.passkey();
@@ -147,6 +160,7 @@ export function LoginForm() {
     <form
       onSubmit={onSubmit}
       className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl"
+      noValidate
     >
       <div className="mb-2 flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -157,33 +171,40 @@ export function LoginForm() {
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="email" className="text-cream/70">
+        <FieldLabel htmlFor="email" className="text-cream/70" required>
           Email
-        </Label>
+        </FieldLabel>
         <Input
           id="email"
           name="email"
           type="email"
           autoComplete="username webauthn"
-          defaultValue="admin@vhteamfighters.local"
+          inputMode="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
+          aria-invalid={error ? true : undefined}
           className="border-line-strong bg-field text-cream"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password" className="text-cream/70">
+        <FieldLabel htmlFor="password" className="text-cream/70" required>
           Password
-        </Label>
-        <Input
+        </FieldLabel>
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password webauthn"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
           required
+          hideSignal={hideSignal}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "login-error" : undefined}
           className="border-line-strong bg-field text-cream"
         />
       </div>
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      <FieldError id="login-error">{error}</FieldError>
       <Button type="submit" disabled={loading} className="w-full">
         {loading ? "A entrar..." : "Entrar"}
       </Button>
@@ -196,6 +217,11 @@ export function LoginForm() {
       >
         {passkeyLoading ? "A aguardar dispositivo..." : "Entrar com Passkey"}
       </Button>
+      <p className="text-center text-sm text-muted">
+        <Link href="/admin/forgot-password" className="underline hover:text-cream">
+          Esqueci-me da palavra-passe
+        </Link>
+      </p>
     </form>
   );
 }

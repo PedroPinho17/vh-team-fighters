@@ -17,6 +17,16 @@ import { mediaUrl } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { PasswordInput } from "@/components/ui/password-input";
+import { focusFirstInvalidField } from "@/lib/form-ux";
+import {
+  PASSWORD_MIN_LENGTH,
+  passwordStrength,
+  passwordStrengthLabel,
+  passwordsMatch,
+  validatePasswordChange,
+} from "@/lib/password-ux";
 
 type Profile = {
   id: string;
@@ -70,7 +80,15 @@ export default function AdminProfilePage() {
   const [next, setNext] = useState("");
   const [confirmPwd, setConfirmPwd] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState<{
+    current?: string;
+    next?: string;
+    confirm?: string;
+  }>({});
   const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordHideSignal, setPasswordHideSignal] = useState(0);
+  const pwdStrength = passwordStrength(next);
+  const pwdMatch = passwordsMatch(next, confirmPwd);
 
   const [passkeyName, setPasskeyName] = useState("");
   const [passkeyBusy, setPasskeyBusy] = useState(false);
@@ -188,14 +206,28 @@ export default function AdminProfilePage() {
 
   async function onChangePassword(e: FormEvent) {
     e.preventDefault();
+    if (savingPassword) return;
+    const errors = validatePasswordChange({
+      current,
+      next,
+      confirm: confirmPwd,
+      requireCurrent: true,
+    });
+    setPasswordFieldErrors({
+      current: errors.current,
+      next: errors.next,
+      confirm: errors.confirm,
+    });
     const invalid = validateProfilePasswordChange({ current, next, confirm: confirmPwd });
     if (invalid) {
       setPasswordError(invalid);
+      requestAnimationFrame(() => focusFirstInvalidField(e.currentTarget));
       return;
     }
     setSavingPassword(true);
     setPasswordError("");
     try {
+      // API always uses revokeOtherSessions: true (other devices are signed out).
       await adminFetch("/api/admin/me/change-password", {
         method: "POST",
         body: JSON.stringify({ currentPassword: current, newPassword: next }),
@@ -203,7 +235,11 @@ export default function AdminProfilePage() {
       setCurrent("");
       setNext("");
       setConfirmPwd("");
-      showSuccess("Password alterada.", { link: false });
+      setPasswordFieldErrors({});
+      setPasswordHideSignal((n) => n + 1);
+      showSuccess("Password alterada. As sessões noutros dispositivos foram terminadas.", {
+        link: false,
+      });
     } catch (err) {
       setPasswordError(errorText(err, "Não foi possível alterar a password."));
     } finally {
@@ -406,43 +442,77 @@ export default function AdminProfilePage() {
         <p className="text-sm text-muted">
           {methods?.hasPassword === false
             ? "Esta conta ainda não tem password. Entra com passkey."
-            : "Alterar a password não termina a tua sessão."}
+            : `Mínimo ${PASSWORD_MIN_LENGTH} caracteres. A sessão neste dispositivo mantém-se; as outras são terminadas.`}
         </p>
-        <form onSubmit={onChangePassword} className="space-y-4">
+        <form onSubmit={onChangePassword} className="space-y-4" noValidate>
           <div className="space-y-2">
-            <Label htmlFor="perfil-current">Password actual</Label>
-            <Input
+            <FieldLabel htmlFor="perfil-current" required>
+              Password actual
+            </FieldLabel>
+            <PasswordInput
               id="perfil-current"
-              type="password"
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
               autoComplete="current-password"
               required
+              hideSignal={passwordHideSignal}
+              aria-invalid={passwordFieldErrors.current ? true : undefined}
+              aria-describedby={passwordFieldErrors.current ? "perfil-current-err" : undefined}
             />
+            <FieldError id="perfil-current-err">{passwordFieldErrors.current}</FieldError>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="perfil-new">Nova password</Label>
-            <Input
+            <FieldLabel htmlFor="perfil-new" required>
+              Nova password
+            </FieldLabel>
+            <PasswordInput
               id="perfil-new"
-              type="password"
               value={next}
               onChange={(e) => setNext(e.target.value)}
               autoComplete="new-password"
-              minLength={12}
+              minLength={PASSWORD_MIN_LENGTH}
               required
+              hideSignal={passwordHideSignal}
+              aria-invalid={passwordFieldErrors.next ? true : undefined}
+              aria-describedby={
+                [passwordFieldErrors.next ? "perfil-new-err" : null, next ? "perfil-strength" : null]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             />
+            {next ? (
+              <FieldHint id="perfil-strength">{passwordStrengthLabel(pwdStrength)}</FieldHint>
+            ) : null}
+            <FieldError id="perfil-new-err">{passwordFieldErrors.next}</FieldError>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="perfil-confirm">Confirmar nova password</Label>
-            <Input
+            <FieldLabel htmlFor="perfil-confirm" required>
+              Confirmar nova password
+            </FieldLabel>
+            <PasswordInput
               id="perfil-confirm"
-              type="password"
               value={confirmPwd}
               onChange={(e) => setConfirmPwd(e.target.value)}
               autoComplete="new-password"
-              minLength={12}
+              minLength={PASSWORD_MIN_LENGTH}
               required
+              hideSignal={passwordHideSignal}
+              aria-invalid={passwordFieldErrors.confirm ? true : undefined}
+              aria-describedby={
+                [
+                  passwordFieldErrors.confirm ? "perfil-confirm-err" : null,
+                  confirmPwd ? "perfil-match" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             />
+            {confirmPwd ? (
+              <FieldHint id="perfil-match">
+                {pwdMatch ? "As passwords coincidem." : "As passwords ainda não coincidem."}
+              </FieldHint>
+            ) : null}
+            <FieldError id="perfil-confirm-err">{passwordFieldErrors.confirm}</FieldError>
           </div>
           {passwordError && (
             <p className="text-sm text-red-300" role="alert">

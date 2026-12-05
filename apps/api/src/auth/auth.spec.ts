@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
+import {
+  authCookieAttributes,
+  authEmailPassword,
+  authPasswordResetRateLimit,
+  authUserDefaults,
+} from "./auth.config";
 
 describe("auth hardening (runtime config)", () => {
   it("disables public email/password sign-up", () => {
@@ -13,6 +18,12 @@ describe("auth hardening (runtime config)", () => {
 
   it("requires min password length of 12", () => {
     expect(authEmailPassword.minPasswordLength).toBe(12);
+  });
+
+  it("configures password reset token expiry and rate limits", () => {
+    expect(authEmailPassword.resetPasswordTokenExpiresIn).toBe(3600);
+    expect(authPasswordResetRateLimit.requestMax).toBeLessThanOrEqual(5);
+    expect(authPasswordResetRateLimit.requestWindow).toBeGreaterThanOrEqual(60);
   });
 });
 
