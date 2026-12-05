@@ -36,7 +36,8 @@ import {
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { cn } from "@/lib/utils";
+import { cn, mediaUrl } from "@/lib/utils";
+import { PROFILE_PATH } from "@/lib/admin-profile";
 import { isBackofficeRole, normalizeRole, roleLabel } from "@/lib/roles";
 import {
   getPublicModules,
@@ -83,6 +84,32 @@ const ICONS: Record<AdminNavIcon, typeof Home> = {
   menu: ListTree,
 };
 
+function ProfileAvatar({
+  image,
+  name,
+  version,
+}: {
+  image?: string | null;
+  name?: string | null;
+  version?: string | number | Date | null;
+}) {
+  const src = mediaUrl(image, version);
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt="" className="h-8 w-8 shrink-0 rounded-full border border-line object-cover" />
+    );
+  }
+  return (
+    <span
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-panel text-xs font-semibold text-muted"
+      aria-hidden
+    >
+      {(name ?? "?").charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
@@ -91,7 +118,13 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const user = session?.user as
-    | { role?: string; mustChangePassword?: boolean; active?: boolean }
+    | {
+        role?: string;
+        mustChangePassword?: boolean;
+        active?: boolean;
+        image?: string | null;
+        updatedAt?: string | Date | null;
+      }
     | undefined;
   const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
@@ -230,6 +263,14 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     return (
       <div className="space-y-0.5 border-t border-line p-3">
         <Link
+          href={PROFILE_PATH}
+          aria-current={pathname === PROFILE_PATH ? "page" : undefined}
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+        >
+          <UserCog className="h-4 w-4 text-muted" aria-hidden />
+          Perfil
+        </Link>
+        <Link
           href="/"
           target="_blank"
           className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
@@ -292,12 +333,18 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
                 VH ADMIN
               </Link>
             </div>
-            <p className="hidden text-sm text-muted md:block">
-              Olá, <span className="text-cream">{session.user.name}</span>
-              <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-[11px] uppercase tracking-widest text-cream/80">
-                {roleLabel(role)}
+            <Link
+              href={PROFILE_PATH}
+              className="hidden items-center gap-3 text-sm text-muted hover:text-cream md:flex"
+            >
+              <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
+              <span>
+                Olá, <span className="text-cream">{session.user.name}</span>
+                <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-[11px] uppercase tracking-widest text-cream/80">
+                  {roleLabel(role)}
+                </span>
               </span>
-            </p>
+            </Link>
             <Link
               href="/"
               target="_blank"
@@ -341,12 +388,19 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
                 <X className="h-5 w-5" aria-hidden />
               </button>
             </div>
-            <p className="border-b border-line px-5 py-3 text-sm text-muted">
-              {session.user.name}
-              <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
-                {roleLabel(role)}
+            <Link
+              href={PROFILE_PATH}
+              onClick={() => setMobileOpen(false)}
+              className="flex min-h-11 items-center gap-3 border-b border-line px-5 py-3 text-sm text-muted hover:text-cream"
+            >
+              <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
+              <span>
+                {session.user.name}
+                <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
+                  {roleLabel(role)}
+                </span>
               </span>
-            </p>
+            </Link>
             <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Backoffice (móvel)">
               <NavGroups onNavigate={() => setMobileOpen(false)} />
             </nav>
