@@ -69,7 +69,10 @@ vi.mock("./auth", () => ({
   auth: {
     api: {
       getSession,
-      changePassword: vi.fn(),
+      changePassword: vi.fn().mockResolvedValue({
+        headers: { getSetCookie: () => [], get: () => null },
+        response: { ok: true },
+      }),
     },
   },
 }));
@@ -210,6 +213,12 @@ const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/
 const NAV_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/nav"));
 const TRANSLATION_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) =>
   r.path.startsWith("/api/admin/translations"),
+);
+const ME_ROUTES = ADMIN_ROUTES.filter(
+  (r) => r.path === "/api/admin/me" || r.path.startsWith("/api/admin/me/"),
+);
+const ME_ADMIN_GUARD_ROUTES = ME_ROUTES.filter(
+  (r) => !(r.method === "post" && r.path === "/api/admin/me/change-password"),
 );
 
 describe("admin routes HTTP guards", () => {
@@ -411,6 +420,76 @@ describe("admin routes HTTP guards", () => {
       .send({ currentPassword: "OldPassword12!", newPassword: "NewPassword12!" });
     expect(res.status).toBe(403);
     expect(res.body.message).toBe("Conta desactivada.");
+  });
+
+  it("covers all me profile routes", () => {
+    expect(ME_ROUTES).toHaveLength(7);
+    expect(ME_ADMIN_GUARD_ROUTES).toHaveLength(6);
+  });
+
+  describe("me routes reject role NONE", () => {
+    for (const route of ME_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "none-1", role: "NONE", mustChangePassword: false, active: true },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path).send({});
+        expect(res.status).toBe(403);
+      });
+    }
+  });
+
+  describe("me routes reject deactivated accounts", () => {
+    for (const route of ME_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} → 403 when active is false`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "off-1", role: "ADMIN", mustChangePassword: false, active: false },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path).send({});
+        expect(res.status).toBe(403);
+      });
+    }
+  });
+
+  describe("me AdminGuard routes reject mustChangePassword", () => {
+    for (const route of ME_ADMIN_GUARD_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} → 403 when mustChangePassword`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "mcp-1", role: "EDITOR", mustChangePassword: true, active: true },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path).send({});
+        expect(res.status).toBe(403);
+      });
+    }
+
+    it("POST /api/admin/me/change-password stays reachable with mustChangePassword", async () => {
+      getSession.mockResolvedValue({
+        user: { id: "mcp-1", role: "EDITOR", mustChangePassword: true, active: true },
+        session: {},
+      });
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/me/change-password")
+        .send({ currentPassword: "OldPassword12!", newPassword: "NewPassword12!" });
+      expect(res.status).not.toBe(401);
+      expect(res.status).not.toBe(403);
+    });
+  });
+
+  describe("me routes allow EDITOR past the guards", () => {
+    for (const route of ME_ROUTES) {
+      it(`${route.method.toUpperCase()} ${route.path} is not 401/403 for EDITOR`, async () => {
+        getSession.mockResolvedValue({
+          user: { id: "ed-1", role: "EDITOR", mustChangePassword: false, active: true },
+          session: {},
+        });
+        const res = await request(app.getHttpServer())[route.method](route.path).send({});
+        expect(res.status).not.toBe(401);
+        expect(res.status).not.toBe(403);
+      });
+    }
   });
 
   it("covers all six history admin routes", () => {

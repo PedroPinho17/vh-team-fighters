@@ -318,4 +318,27 @@ describe("MeController", () => {
       expect.objectContaining({ action: "PROFILE_PASSKEY_RENAMED" }),
     );
   });
+
+  it("passkeyRegistered audits an owned passkey", async () => {
+    passkeys.findOne.mockResolvedValue({ id: "pk1", userId: "u1", name: "Laptop" });
+    await expect(
+      controller.passkeyRegistered(user, { id: "pk1", name: "Portátil" }),
+    ).resolves.toEqual({ ok: true });
+    expect(passkeys.findOne).toHaveBeenCalledWith({ where: { id: "pk1", userId: "u1" } });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "PROFILE_PASSKEY_ADDED",
+        entityId: "pk1",
+        metadata: { name: "Portátil" },
+      }),
+    );
+  });
+
+  it("passkeyRegistered 404s for a foreign or missing passkey", async () => {
+    passkeys.findOne.mockResolvedValue(null);
+    await expect(
+      controller.passkeyRegistered(user, { id: "foreign" }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
 });
