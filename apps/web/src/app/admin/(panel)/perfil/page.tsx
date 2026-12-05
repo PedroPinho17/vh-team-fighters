@@ -9,6 +9,7 @@ import {
   canRemovePasskey,
   formatPasskeyDate,
   LAST_PASSKEY_BLOCK_MESSAGE,
+  refreshAdminSession,
   validateProfilePasswordChange,
 } from "@/lib/admin-profile";
 import { roleLabel } from "@/lib/roles";
@@ -43,7 +44,7 @@ function errorText(err: unknown, fallback: string): string {
 
 async function refreshSession() {
   try {
-    await authClient.getSession({ query: { disableCookieCache: true } });
+    await refreshAdminSession(authClient);
   } catch {
     // The profile is already saved; a stale header is not worth an error.
   }

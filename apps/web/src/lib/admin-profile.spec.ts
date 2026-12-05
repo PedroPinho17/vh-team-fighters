@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canRemovePasskey,
   formatPasskeyDate,
   LAST_PASSKEY_BLOCK_MESSAGE,
   PROFILE_PASSKEYS_PATH,
   PROFILE_PATH,
+  refreshAdminSession,
   validateProfilePasswordChange,
 } from "./admin-profile";
 
@@ -78,5 +79,15 @@ describe("profile entry points", () => {
     );
     expect(src).toContain("PROFILE_PASSKEYS_PATH");
     expect(src).not.toContain("addPasskey");
+  });
+});
+
+describe("refreshAdminSession", () => {
+  it("reloads the session without cookie cache and notifies $sessionSignal", async () => {
+    const getSession = vi.fn().mockResolvedValue({ data: { user: { name: "Novo" } } });
+    const notify = vi.fn();
+    await refreshAdminSession({ getSession, $store: { notify } });
+    expect(getSession).toHaveBeenCalledWith({ query: { disableCookieCache: true } });
+    expect(notify).toHaveBeenCalledWith("$sessionSignal");
   });
 });

@@ -8,6 +8,21 @@ export const LAST_PASSKEY_BLOCK_MESSAGE =
 
 export const PASSWORD_MIN_LENGTH = 12;
 
+/** Minimal auth-client surface used after a profile save. */
+export type SessionRefreshClient = {
+  getSession: (opts?: { query?: { disableCookieCache?: boolean } }) => Promise<unknown>;
+  $store: { notify: (signal: string) => void };
+};
+
+/**
+ * Reload the Better Auth session (bypass cookie cache) and nudge useSession()
+ * so the admin header avatar/name update without a full page reload.
+ */
+export async function refreshAdminSession(client: SessionRefreshClient): Promise<void> {
+  await client.getSession({ query: { disableCookieCache: true } });
+  client.$store.notify("$sessionSignal");
+}
+
 /** A passkey can only be removed if the account keeps at least one other way in. */
 export function canRemovePasskey(hasPassword: boolean, passkeyCount: number): boolean {
   return !(!hasPassword && passkeyCount <= 1);
