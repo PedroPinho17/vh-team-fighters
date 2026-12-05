@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import {
   EMPTY_MENU_FORM,
@@ -85,12 +86,12 @@ export default function AdminMenuPage() {
     markClean(next);
   }
 
-  function confirmDiscard(): boolean {
-    return !(dirty || translationDirty) || confirm(ADMIN_DISCARD_CONFIRM);
+  async function confirmDiscard(): Promise<boolean> {
+    return !(dirty || translationDirty) || (await confirm({ text: ADMIN_DISCARD_CONFIRM }));
   }
 
-  function startEdit(node: AdminNavNode) {
-    if (!confirmDiscard()) return;
+  async function startEdit(node: AdminNavNode) {
+    if (!(await confirmDiscard())) return;
     const next = formFromNode(node);
     setEditing(node);
     setKeyTouched(true);
@@ -99,8 +100,8 @@ export default function AdminMenuPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function startChild(parent: AdminNavNode) {
-    if (!confirmDiscard()) return;
+  async function startChild(parent: AdminNavNode) {
+    if (!(await confirmDiscard())) return;
     resetForm({ ...EMPTY_MENU_FORM, parentId: parent.id });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -154,7 +155,7 @@ export default function AdminMenuPage() {
   }
 
   async function remove(node: AdminNavNode) {
-    if (!confirm(buildMenuDeleteConfirm(node))) return;
+    if (!(await confirmDanger({ text: buildMenuDeleteConfirm(node) }))) return;
     const ok = await run(() => adminFetch(`/api/admin/nav/${node.id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.menu,
       kind: "delete",
@@ -188,8 +189,8 @@ export default function AdminMenuPage() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => {
-              if (confirmDiscard()) resetForm();
+            onClick={async () => {
+              if (await confirmDiscard()) resetForm();
             }}
           >
             Novo item

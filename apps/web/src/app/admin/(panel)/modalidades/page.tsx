@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,8 +67,8 @@ export default function AdminModalidadesPage() {
     markClean({ form: empty, imageUrl: null });
   }
 
-  function startEdit(item: Modality) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(item: Modality) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       name: item.name,
       slug: item.slug,
@@ -127,7 +128,7 @@ export default function AdminModalidadesPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "esta modalidade"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta modalidade") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/modalities/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.modalities,
       kind: "delete",

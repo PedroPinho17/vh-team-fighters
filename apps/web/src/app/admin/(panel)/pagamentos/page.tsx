@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -265,10 +266,11 @@ export default function AdminPagamentosPage() {
     }
     if (
       body.amountCents !== undefined &&
-      !confirm(
-        `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
+      !(await confirm({
+        text:
+          `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
           "Só é possível enquanto não existirem pagamentos. A ação fica registada na auditoria.",
-      )
+      }))
     ) {
       return;
     }
@@ -292,11 +294,12 @@ export default function AdminPagamentosPage() {
 
   async function deleteCharge(c: ChargeRow) {
     if (
-      !confirm(
-        `Eliminar a cobrança de ${c.member?.fullName ?? "—"} (${chargePeriodLabel(c.period)}, ${formatCentsAsEuros(c.amountCents)} €)? ` +
+      !(await confirmDanger({
+        text:
+          `Eliminar a cobrança de ${c.member?.fullName ?? "—"} (${chargePeriodLabel(c.period)}, ${formatCentsAsEuros(c.amountCents)} €)? ` +
           "Só é possível se não tiver pagamentos e não estiver paga — nesse caso usa «Isentar». " +
           "A cobrança desaparece da lista e dos totais; a ação fica registada na auditoria.",
-      )
+      }))
     ) {
       return;
     }
@@ -340,11 +343,12 @@ export default function AdminPagamentosPage() {
     }
     if (
       body.amountCents !== undefined &&
-      !confirm(
-        `Alterar o valor do pagamento de ${formatCentsAsEuros(payment.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
+      !(await confirm({
+        text:
+          `Alterar o valor do pagamento de ${formatCentsAsEuros(payment.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
           `O estado da cobrança será recalculado (pendente / parcial / paga) e o total pago não pode ultrapassar ${formatCentsAsEuros(charge.amountCents)} €. ` +
           "A ação fica registada na auditoria.",
-      )
+      }))
     ) {
       return;
     }
@@ -533,7 +537,7 @@ export default function AdminPagamentosPage() {
   }
 
   async function voidPayment(id: string) {
-    if (!confirm("Anular este pagamento? A ação fica registada na auditoria.")) return;
+    if (!(await confirmDanger({ text: "Anular este pagamento? A ação fica registada na auditoria." }))) return;
     setBusy(true);
     setMsg("");
     setModalError("");

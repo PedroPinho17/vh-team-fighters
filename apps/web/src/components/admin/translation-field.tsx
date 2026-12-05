@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { confirm } from "@/lib/admin-dialog";
 import { cn } from "@/lib/utils";
 import {
   CONFIRM_OVERWRITE_MANUAL,
@@ -162,11 +163,11 @@ export function TranslationField({
     }, activeLocale);
   }
 
-  function generate() {
+  async function generate() {
     if (!activeLocale || entityId == null) return;
     // A manual translation is never replaced silently: the admin has to confirm it.
     const replacesManual = item?.source === "manual";
-    if (replacesManual && !window.confirm(CONFIRM_OVERWRITE_MANUAL)) return;
+    if (replacesManual && !(await confirm({ text: CONFIRM_OVERWRITE_MANUAL }))) return;
     void perform(async () => {
       const result = await generateTranslations({
         entityType,

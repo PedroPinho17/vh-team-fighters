@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,8 +75,8 @@ export default function AdminPeoplePage() {
     markClean({ form: empty, photoKey: null });
   }
 
-  function startEdit(p: Person) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(p: Person) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       role: p.role,
       name: p.name,
@@ -128,7 +129,7 @@ export default function AdminPeoplePage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label) }))) return;
     const ok = await run(() => adminFetch(`/api/admin/people/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.people,
       kind: "delete",

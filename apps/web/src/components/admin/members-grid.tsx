@@ -10,6 +10,7 @@ import {
 } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -539,9 +540,9 @@ export function MembersGrid({
 
   async function archiveMember(m: MemberListItem) {
     if (
-      !confirm(
-        `Arquivar ou remover «${m.fullName}»? Se houver histórico financeiro, o estado passará a «Saiu».`,
-      )
+      !(await confirmDanger({
+        text: `Arquivar ou remover «${m.fullName}»? Se houver histórico financeiro, o estado passará a «Saiu».`,
+      }))
     ) {
       return;
     }
@@ -569,9 +570,9 @@ export function MembersGrid({
     const amountCents = c.remainingCents;
     if (amountCents < 1) return;
     if (
-      !confirm(
-        `Registar pagamento de ${formatEuroDisplay(amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]}) para ${c.period}?`,
-      )
+      !(await confirm({
+        text: `Registar pagamento de ${formatEuroDisplay(amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]}) para ${c.period}?`,
+      }))
     ) {
       return;
     }

@@ -9,6 +9,7 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,8 +74,8 @@ export default function AdminSchedulePage() {
     markClean(empty);
   }
 
-  function startEdit(s: Slot) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(s: Slot) {
+    if (dirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       day: s.day,
       startTime: s.startTime,
@@ -124,7 +125,7 @@ export default function AdminSchedulePage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "este horário"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "este horário") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/schedule/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.schedule,
       kind: "delete",

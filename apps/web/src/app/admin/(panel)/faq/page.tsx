@@ -14,6 +14,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,8 +69,8 @@ export default function AdminFaqPage() {
     markClean(empty);
   }
 
-  function startEdit(item: FaqItem) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(item: FaqItem) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       question: item.question,
       answer: item.answer,
@@ -118,7 +119,7 @@ export default function AdminFaqPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "esta pergunta"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta pergunta") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/faq/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.faq,
       kind: "delete",

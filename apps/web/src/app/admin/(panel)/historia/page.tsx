@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -124,10 +125,10 @@ export default function AdminHistoriaPage() {
     milestoneDirty.markClean(emptyMilestone);
   }
 
-  function startEdit(item: Milestone) {
+  async function startEdit(item: Milestone) {
     if (
       (milestoneDirty.dirty || milestoneTranslationDirty) &&
-      !confirm(ADMIN_DISCARD_CONFIRM)
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
     ) {
       return;
     }
@@ -207,7 +208,7 @@ export default function AdminHistoriaPage() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Apagar este marco?")) return;
+    if (!(await confirmDanger({ text: "Apagar este marco?" }))) return;
     const ok = await run(
       () => adminFetch(`/api/admin/history/milestones/${id}`, { method: "DELETE" }),
       { tags: ADMIN_AREA_TAGS.history, kind: "delete" },

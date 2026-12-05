@@ -1,0 +1,116 @@
+/* SweetAlert2 themed to the admin dark panel (bg-ink / bg-panel, cream, accent). */
+
+.swal2-container.admin-swal-container {
+  z-index: 10000;
+}
+
+.swal2-popup.admin-swal-popup {
+  background: var(--panel);
+  color: var(--cream);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  font-family: var(--font-body), system-ui, sans-serif;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+}
+
+.swal2-popup.admin-swal-popup .swal2-title {
+  color: var(--cream);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.swal2-popup.admin-swal-popup .swal2-html-container {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.swal2-popup.admin-swal-popup .swal2-actions {
+  gap: 0.5rem;
+}
+
+.swal2-popup.admin-swal-popup .swal2-styled.swal2-confirm {
+  background: var(--accent) !important;
+  color: var(--cream) !important;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none !important;
+  font-weight: 600;
+  padding: 0.55rem 1.1rem;
+}
+
+.swal2-popup.admin-swal-popup .swal2-styled.swal2-confirm:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.swal2-popup.admin-swal-popup .swal2-styled.swal2-cancel {
+  background: transparent !important;
+  color: var(--cream) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 0;
+  box-shadow: none !important;
+  font-weight: 600;
+  padding: 0.55rem 1.1rem;
+}
+
+.swal2-popup.admin-swal-popup .swal2-styled.swal2-cancel:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.swal2-popup.admin-swal-popup.admin-swal-danger .swal2-styled.swal2-confirm {
+  background: var(--accent-strong) !important;
+}
+
+.swal2-popup.admin-swal-toast {
+  background: var(--panel);
+  color: var(--cream);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  padding: 0.85rem 1rem;
+  font-size: 0.875rem;
+}
+
+.swal2-popup.admin-swal-toast.admin-swal-toast-error {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+}
+
+.swal2-popup.admin-swal-toast .swal2-html-container {
+  color: inherit;
+  margin: 0;
+  text-align: left;
+  white-space: pre-line;
+}
+
+.swal2-popup.admin-swal-toast .admin-swal-toast-link {
+  display: inline-flex;
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+  text-decoration: none;
+}
+
+.swal2-popup.admin-swal-toast .admin-swal-toast-link:hover {
+  color: var(--cream);
+}
+
+.swal2-popup.admin-swal-toast .swal2-timer-progress-bar {
+  background: var(--accent);
+}
+
+.swal2-popup.admin-swal-toast .swal2-close {
+  color: var(--muted);
+  font-size: 1.35rem;
+}
+
+.swal2-popup.admin-swal-toast .swal2-close:hover,
+.swal2-popup.admin-swal-toast .swal2-close:focus {
+  color: var(--cream);
+}

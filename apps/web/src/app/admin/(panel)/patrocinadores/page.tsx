@@ -10,6 +10,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,8 +88,8 @@ export default function AdminPatrocinadoresPage() {
     markClean({ form: empty, logoUrl: null });
   }
 
-  function startEdit(item: SponsorAdmin) {
-    if (dirty && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(item: SponsorAdmin) {
+    if (dirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       name: item.name,
       websiteUrl: item.websiteUrl ?? "",
@@ -163,7 +164,7 @@ export default function AdminPatrocinadoresPage() {
 
   async function remove(id: string, label: string) {
     if (!canManageInternal) return;
-    if (!confirm(buildDeleteConfirm(label, "este patrocinador"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "este patrocinador") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/sponsors/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.sponsors,
       kind: "delete",

@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { normalizeRole, roleLabel, type AppRole } from "@/lib/roles";
 import {
   USERS_PAGE_SIZE,
@@ -162,9 +163,9 @@ export default function AdminUtilizadoresPage() {
     }
   }
 
-  function toggleActive(user: AdminUser) {
+  async function toggleActive(user: AdminUser) {
     const next = !user.active;
-    if (!confirm(buildToggleActiveConfirm(user, next))) return;
+    if (!(await confirm({ text: buildToggleActiveConfirm(user, next) }))) return;
     void runRowAction(async () => {
       await adminFetch<AdminUser>(`/api/admin/users/${user.id}`, {
         method: "PATCH",
@@ -174,8 +175,8 @@ export default function AdminUtilizadoresPage() {
     });
   }
 
-  function resetPassword(user: AdminUser) {
-    if (!confirm(buildResetPasswordConfirm(user))) return;
+  async function resetPassword(user: AdminUser) {
+    if (!(await confirm({ text: buildResetPasswordConfirm(user) }))) return;
     void runRowAction(async () => {
       showCredentials(
         await adminFetch<UserCredentialsResponse>(`/api/admin/users/${user.id}/reset-password`, {
@@ -185,8 +186,8 @@ export default function AdminUtilizadoresPage() {
     });
   }
 
-  function remove(user: AdminUser) {
-    if (!confirm(buildDeleteUserConfirm(user))) return;
+  async function remove(user: AdminUser) {
+    if (!(await confirmDanger({ text: buildDeleteUserConfirm(user) }))) return;
     void runRowAction(async () => {
       const result = await adminFetch<UserDeleteResponse>(`/api/admin/users/${user.id}`, {
         method: "DELETE",

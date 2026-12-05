@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
+import { confirmDanger } from "@/lib/admin-dialog";
 import { getPublicModules, PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { type AdminPlan } from "@/lib/billing";
@@ -140,9 +141,9 @@ export default function AdminEnrollmentsPage() {
 
   async function eraseGdpr(id: string) {
     if (
-      !confirm(
-        "Apagar dados pessoais desta inscrição (RGPD)? Nome/email/telefone/mensagem serão anonimizados. Irreversível.",
-      )
+      !(await confirmDanger({
+        text: "Apagar dados pessoais desta inscrição (RGPD)? Nome/email/telefone/mensagem serão anonimizados. Irreversível.",
+      }))
     ) {
       return;
     }
@@ -241,9 +242,9 @@ export default function AdminEnrollmentsPage() {
 
   async function deleteEnrollment(target: Enrollment) {
     if (
-      !confirm(
-        `Eliminar definitivamente a inscrição de ${target.name}? Esta ação não pode ser desfeita.`,
-      )
+      !(await confirmDanger({
+        text: `Eliminar definitivamente a inscrição de ${target.name}? Esta ação não pode ser desfeita.`,
+      }))
     ) {
       return;
     }

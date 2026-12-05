@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   EntityTranslationsPanel,
@@ -125,8 +126,8 @@ export default function AdminPlanosPage() {
     markClean(next);
   }
 
-  function startEdit(plan: AdminPlan) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(plan: AdminPlan) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = planToForm(plan);
     setEditingId(plan.id);
     setForm(next);
@@ -201,7 +202,7 @@ export default function AdminPlanosPage() {
   }
 
   async function deactivate(plan: AdminPlan) {
-    if (!confirm(`Desativar o plano «${plan.name}»?`)) return;
+    if (!(await confirm({ text: `Desativar o plano «${plan.name}»?` }))) return;
     const ok = await run(
       () =>
         adminFetch(`/api/admin/plans/${plan.id}`, {
@@ -218,9 +219,9 @@ export default function AdminPlanosPage() {
 
   async function remove(plan: AdminPlan) {
     if (
-      !confirm(
-        `Remover o plano «${plan.name}»? Se houver cobranças ou membros associados, será apenas desativado.`,
-      )
+      !(await confirmDanger({
+        text: `Remover o plano «${plan.name}»? Se houver cobranças ou membros associados, será apenas desativado.`,
+      }))
     ) {
       return;
     }

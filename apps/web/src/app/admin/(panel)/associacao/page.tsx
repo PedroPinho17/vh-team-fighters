@@ -14,6 +14,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -84,8 +85,8 @@ export default function AdminAssociacaoPage() {
     markClean({ form: empty, imageUrl: null });
   }
 
-  function startEdit(item: AssociationPost) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(item: AssociationPost) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       title: item.title,
       category: item.category,
@@ -142,7 +143,7 @@ export default function AdminAssociacaoPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "esta publicação"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta publicação") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/associacao/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.associacao,
       kind: "delete",

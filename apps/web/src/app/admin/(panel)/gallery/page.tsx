@@ -13,6 +13,7 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,8 +77,8 @@ export default function AdminGalleryPage() {
     applyForm({ imageKey: null, alt: "", album: "", sortOrder: "0", published: true });
   }
 
-  function startEdit(item: Item) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(item: Item) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     setEditingId(item.id);
     applyForm({
       imageKey: item.imageKey,
@@ -123,7 +124,7 @@ export default function AdminGalleryPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "esta imagem"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta imagem") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/gallery/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.gallery,
       kind: "delete",

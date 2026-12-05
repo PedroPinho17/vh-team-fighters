@@ -13,6 +13,7 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -79,8 +80,8 @@ export default function AdminPostsPage() {
     markClean({ form: empty, coverKey: null });
   }
 
-  function startEdit(p: Post) {
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+  async function startEdit(p: Post) {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       title: p.title,
       slug: p.slug,
@@ -127,7 +128,7 @@ export default function AdminPostsPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(buildDeleteConfirm(label, "esta notícia"))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta notícia") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/posts/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.posts,
       kind: "delete",

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
+import { confirm } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,9 +75,9 @@ export default function AdminPaginasPage() {
     markClean(next);
   }, [selectedKey, pages, markClean]);
 
-  function selectPage(key: string) {
+  async function selectPage(key: string) {
     if (key === selectedKey) return;
-    if ((dirty || translationDirty) && !confirm(ADMIN_DISCARD_CONFIRM)) return;
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     setSelectedKey(key);
   }
 
