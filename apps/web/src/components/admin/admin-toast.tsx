@@ -51,5 +51,6 @@ type AdminToastProps = {
 
 /** No-op: toasts are rendered by SweetAlert2 at top-end. */
 export function AdminToast(_props: AdminToastProps) {
+  void _props;
   return null;
 }
