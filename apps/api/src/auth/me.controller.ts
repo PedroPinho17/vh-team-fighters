@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   NotFoundException,
   Param,
   Patch,
@@ -27,7 +28,6 @@ import {
 import { AuditService } from "../billing/audit.service";
 import { isMediaKey } from "../media/media-folders";
 import { MediaService } from "../media/media.service";
-import { auth } from "./auth";
 import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
 import { forwardSetCookies } from "./forward-set-cookies";
 import { LAST_AUTH_METHOD_MESSAGE } from "./last-auth-method";
@@ -79,8 +79,8 @@ export class MeController {
     private readonly accounts: Repository<Account>,
     @InjectRepository(Passkey)
     private readonly passkeys: Repository<Passkey>,
-    private readonly audit: AuditService,
-    private readonly media: MediaService,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(MediaService) private readonly media: MediaService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -284,6 +284,8 @@ export class MeController {
   ) {
     assertPasswordChangeAllowed(dto.currentPassword, dto.newPassword);
 
+    // Lazy import avoids a circular load with auth.ts (hooks → pool → …).
+    const { auth } = await import("./auth");
     const result = await auth.api.changePassword({
       body: {
         currentPassword: dto.currentPassword,
