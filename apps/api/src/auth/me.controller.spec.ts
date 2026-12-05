@@ -57,12 +57,18 @@ describe("MeController", () => {
   const req = { headers: {} } as never;
   const strong = "MySecurePass12!";
 
+  function mockRes() {
+    return { append: vi.fn() };
+  }
+
   it("rejects when new password equals current password before changePassword", async () => {
     const same = "SamePassword12!";
+    const res = mockRes();
     await expect(
-      controller.changePassword(user, { currentPassword: same, newPassword: same }, req),
+      controller.changePassword(user, { currentPassword: same, newPassword: same }, req, res as never),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(changePassword).not.toHaveBeenCalled();
+    expect(res.append).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -72,27 +78,42 @@ describe("MeController", () => {
     "qwertyuiopas",
     "adminadmin12",
   ])("rejects common weak password %s", async (weak) => {
+    const res = mockRes();
     await expect(
-      controller.changePassword(user, { currentPassword: strong, newPassword: weak }, req),
+      controller.changePassword(user, { currentPassword: strong, newPassword: weak }, req, res as never),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(changePassword).not.toHaveBeenCalled();
+    expect(res.append).not.toHaveBeenCalled();
   });
 
-  it("calls changePassword, clears mustChangePassword and audits on success", async () => {
-    changePassword.mockResolvedValue(undefined);
-    const res = await controller.changePassword(
+  it("calls changePassword, forwards Set-Cookie, clears mustChangePassword and audits", async () => {
+    const res = mockRes();
+    changePassword.mockResolvedValue({
+      headers: {
+        getSetCookie: () => ["better-auth.session_token=new; Path=/; HttpOnly"],
+        get: () => null,
+      },
+      response: { token: "new", user },
+    });
+    const body = await controller.changePassword(
       user,
       { currentPassword: strong, newPassword: "AnotherStrong1!" },
       req,
+      res as never,
     );
     expect(changePassword).toHaveBeenCalledWith(
       expect.objectContaining({
+        returnHeaders: true,
         body: expect.objectContaining({
           currentPassword: strong,
           newPassword: "AnotherStrong1!",
           revokeOtherSessions: true,
         }),
       }),
+    );
+    expect(res.append).toHaveBeenCalledWith(
+      "Set-Cookie",
+      "better-auth.session_token=new; Path=/; HttpOnly",
     );
     expect(users.update).toHaveBeenCalledWith(
       { id: "u1" },
@@ -101,7 +122,23 @@ describe("MeController", () => {
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "PROFILE_PASSWORD_CHANGED", entityId: "u1" }),
     );
-    expect(res).toEqual({ ok: true });
+    expect(body).toEqual({ ok: true });
+  });
+
+  it("does not forward Set-Cookie when changePassword fails", async () => {
+    const res = mockRes();
+    changePassword.mockRejectedValue(new Error("invalid password"));
+    await expect(
+      controller.changePassword(
+        user,
+        { currentPassword: strong, newPassword: "AnotherStrong1!" },
+        req,
+        res as never,
+      ),
+    ).rejects.toThrow("invalid password");
+    expect(res.append).not.toHaveBeenCalled();
+    expect(users.update).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it("getProfile returns the session user only", async () => {

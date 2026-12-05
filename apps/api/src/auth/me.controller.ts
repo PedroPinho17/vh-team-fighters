@@ -10,11 +10,12 @@ import {
   Patch,
   Post,
   Req,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { fromNodeHeaders } from "better-auth/node";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { Repository } from "typeorm";
 import {
   Account,
@@ -28,6 +29,7 @@ import { isMediaKey } from "../media/media-folders";
 import { MediaService } from "../media/media.service";
 import { auth } from "./auth";
 import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import { forwardSetCookies } from "./forward-set-cookies";
 import {
   ChangePasswordDto,
   PasskeyAddedDto,
@@ -242,7 +244,11 @@ export class MeController {
     return { ok: true };
   }
 
-  /** Change password even when mustChangePassword blocks AdminGuard. */
+  /**
+   * Change password even when mustChangePassword blocks AdminGuard.
+   * With revokeOtherSessions Better Auth deletes every session then sets a new
+   * session cookie — forward those Set-Cookie headers so the current browser stays signed in.
+   */
   @Post("change-password")
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(...BACKOFFICE_ROLES)
@@ -250,17 +256,21 @@ export class MeController {
     @CurrentUser() user: SessionUser,
     @Body() dto: ChangePasswordDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     assertPasswordChangeAllowed(dto.currentPassword, dto.newPassword);
 
-    await auth.api.changePassword({
+    const result = await auth.api.changePassword({
       body: {
         currentPassword: dto.currentPassword,
         newPassword: dto.newPassword,
         revokeOtherSessions: true,
       },
       headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
     });
+
+    forwardSetCookies(res, result.headers);
 
     await this.users.update({ id: user.id }, { mustChangePassword: false });
 
