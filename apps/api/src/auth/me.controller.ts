@@ -1,31 +1,41 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
   Post,
   Req,
   UseGuards,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { IsString, MinLength } from "class-validator";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request } from "express";
 import { Repository } from "typeorm";
-import { User, UserRole } from "@vh/database";
+import {
+  Account,
+  CREDENTIAL_PROVIDER_ID,
+  Passkey,
+  User,
+  UserRole,
+} from "@vh/database";
+import { AuditService } from "../billing/audit.service";
+import { isMediaKey } from "../media/media-folders";
+import { MediaService } from "../media/media.service";
 import { auth } from "./auth";
-import { AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import {
+  ChangePasswordDto,
+  PasskeyAddedDto,
+  RenamePasskeyDto,
+  UpdateProfileDto,
+} from "./me.dto";
 import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
-
-class ChangePasswordDto {
-  @IsString()
-  @MinLength(12)
-  currentPassword!: string;
-
-  @IsString()
-  @MinLength(12)
-  newPassword!: string;
-}
 
 const COMMON_WEAK_PASSWORDS = new Set([
   "password123!",
@@ -34,6 +44,9 @@ const COMMON_WEAK_PASSWORDS = new Set([
   "qwertyuiopas",
   "adminadmin12",
 ]);
+
+const LAST_AUTH_METHOD_MESSAGE =
+  "Não podes remover o último método de acesso. Adiciona uma password ou outra passkey primeiro.";
 
 function assertPasswordChangeAllowed(currentPassword: string, newPassword: string): void {
   if (newPassword === currentPassword) {
@@ -46,17 +59,193 @@ function assertPasswordChangeAllowed(currentPassword: string, newPassword: strin
   }
 }
 
+function assertAvatarKey(key: string): void {
+  if (!isMediaKey(key) || !key.startsWith("avatars/")) {
+    throw new BadRequestException("A imagem de perfil tem de ser uma chave em avatars/.");
+  }
+}
+
+const BACKOFFICE_ROLES = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR] as const;
+
 @Controller("api/admin/me")
 export class MeController {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(Account)
+    private readonly accounts: Repository<Account>,
+    @InjectRepository(Passkey)
+    private readonly passkeys: Repository<Passkey>,
+    private readonly audit: AuditService,
+    private readonly media: MediaService,
   ) {}
+
+  @Get()
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async getProfile(@CurrentUser() session: SessionUser) {
+    const user = await this.requireUser(session.id);
+    return this.toProfile(user);
+  }
+
+  @Patch()
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async updateProfile(@CurrentUser() session: SessionUser, @Body() dto: UpdateProfileDto) {
+    if (dto.name === undefined && dto.image === undefined) {
+      throw new BadRequestException("Indica o nome e/ou a imagem a actualizar.");
+    }
+
+    const user = await this.requireUser(session.id);
+    const previousImage = user.image;
+
+    if (dto.name !== undefined) {
+      user.name = dto.name;
+    }
+
+    if (dto.image !== undefined) {
+      if (dto.image !== null) {
+        assertAvatarKey(dto.image);
+      }
+      user.image = dto.image;
+    }
+
+    await this.users.save(user);
+
+    if (dto.name !== undefined) {
+      await this.audit.record({
+        actorUserId: user.id,
+        actorRole: user.role,
+        action: "PROFILE_NAME_UPDATED",
+        entityType: "user",
+        entityId: user.id,
+        metadata: { name: user.name },
+      });
+    }
+
+    if (dto.image !== undefined) {
+      const removed = dto.image === null;
+      await this.audit.record({
+        actorUserId: user.id,
+        actorRole: user.role,
+        action: removed ? "PROFILE_AVATAR_REMOVED" : "PROFILE_AVATAR_UPDATED",
+        entityType: "user",
+        entityId: user.id,
+        metadata: { image: user.image },
+      });
+      if (previousImage && previousImage !== user.image) {
+        await this.media.tryDeleteAvatar(previousImage);
+      }
+    }
+
+    return this.toProfile(user);
+  }
+
+  @Get("auth-methods")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async authMethods(@CurrentUser() session: SessionUser) {
+    const [credential, passkeyCount] = await Promise.all([
+      this.accounts.findOne({
+        where: { userId: session.id, providerId: CREDENTIAL_PROVIDER_ID },
+        select: { id: true },
+      }),
+      this.passkeys.count({ where: { userId: session.id } }),
+    ]);
+    return {
+      hasPassword: Boolean(credential),
+      passkeyCount,
+    };
+  }
+
+  @Post("passkeys/registered")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async passkeyRegistered(@CurrentUser() session: SessionUser, @Body() dto: PasskeyAddedDto) {
+    const passkey = await this.passkeys.findOne({
+      where: { id: dto.id, userId: session.id },
+    });
+    if (!passkey) {
+      throw new NotFoundException("Passkey não encontrada.");
+    }
+    await this.audit.record({
+      actorUserId: session.id,
+      actorRole: session.role ?? null,
+      action: "PROFILE_PASSKEY_ADDED",
+      entityType: "passkey",
+      entityId: passkey.id,
+      metadata: { name: dto.name ?? passkey.name },
+    });
+    return { ok: true };
+  }
+
+  @Patch("passkeys/:id")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async renamePasskey(
+    @CurrentUser() session: SessionUser,
+    @Param("id") id: string,
+    @Body() dto: RenamePasskeyDto,
+  ) {
+    const passkey = await this.passkeys.findOne({ where: { id, userId: session.id } });
+    if (!passkey) {
+      throw new NotFoundException("Passkey não encontrada.");
+    }
+    passkey.name = dto.name;
+    await this.passkeys.save(passkey);
+    await this.audit.record({
+      actorUserId: session.id,
+      actorRole: session.role ?? null,
+      action: "PROFILE_PASSKEY_RENAMED",
+      entityType: "passkey",
+      entityId: passkey.id,
+      metadata: { name: passkey.name },
+    });
+    return {
+      id: passkey.id,
+      name: passkey.name,
+      deviceType: passkey.deviceType,
+      createdAt: passkey.createdAt,
+    };
+  }
+
+  @Delete("passkeys/:id")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...BACKOFFICE_ROLES)
+  async deletePasskey(@CurrentUser() session: SessionUser, @Param("id") id: string) {
+    const passkey = await this.passkeys.findOne({ where: { id, userId: session.id } });
+    if (!passkey) {
+      throw new NotFoundException("Passkey não encontrada.");
+    }
+
+    const [credential, passkeyCount] = await Promise.all([
+      this.accounts.findOne({
+        where: { userId: session.id, providerId: CREDENTIAL_PROVIDER_ID },
+        select: { id: true },
+      }),
+      this.passkeys.count({ where: { userId: session.id } }),
+    ]);
+
+    if (!credential && passkeyCount <= 1) {
+      throw new ConflictException(LAST_AUTH_METHOD_MESSAGE);
+    }
+
+    await this.passkeys.delete({ id: passkey.id, userId: session.id });
+    await this.audit.record({
+      actorUserId: session.id,
+      actorRole: session.role ?? null,
+      action: "PROFILE_PASSKEY_DELETED",
+      entityType: "passkey",
+      entityId: passkey.id,
+      metadata: { name: passkey.name },
+    });
+    return { ok: true };
+  }
 
   /** Change password even when mustChangePassword blocks AdminGuard. */
   @Post("change-password")
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @Roles(...BACKOFFICE_ROLES)
   async changePassword(
     @CurrentUser() user: SessionUser,
     @Body() dto: ChangePasswordDto,
@@ -75,6 +264,36 @@ export class MeController {
 
     await this.users.update({ id: user.id }, { mustChangePassword: false });
 
+    await this.audit.record({
+      actorUserId: user.id,
+      actorRole: user.role ?? null,
+      action: "PROFILE_PASSWORD_CHANGED",
+      entityType: "user",
+      entityId: user.id,
+      metadata: null,
+    });
+
     return { ok: true };
   }
+
+  private async requireUser(id: string): Promise<User> {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException("Utilizador não encontrado.");
+    }
+    return user;
+  }
+
+  private toProfile(user: User) {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      image: user.image,
+      updatedAt: user.updatedAt,
+    };
+  }
 }
+
+export { LAST_AUTH_METHOD_MESSAGE };

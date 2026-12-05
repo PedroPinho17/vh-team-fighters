@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 
 const { changePassword } = vi.hoisted(() => ({
   changePassword: vi.fn(),
@@ -17,20 +17,43 @@ vi.mock("better-auth/node", () => ({
   fromNodeHeaders: (headers: unknown) => headers,
 }));
 
-import { MeController } from "./me.controller";
+import { LAST_AUTH_METHOD_MESSAGE, MeController } from "./me.controller";
 
 describe("MeController", () => {
   const users = {
     update: vi.fn().mockResolvedValue({}),
+    findOne: vi.fn(),
+    save: vi.fn(async (u: unknown) => u),
+  };
+  const accounts = {
+    findOne: vi.fn(),
+  };
+  const passkeys = {
+    count: vi.fn(),
+    findOne: vi.fn(),
+    save: vi.fn(async (p: unknown) => p),
+    delete: vi.fn().mockResolvedValue({}),
+  };
+  const audit = {
+    record: vi.fn().mockResolvedValue({}),
+  };
+  const media = {
+    tryDeleteAvatar: vi.fn().mockResolvedValue(undefined),
   };
   let controller: MeController;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    controller = new MeController(users as never);
+    controller = new MeController(
+      users as never,
+      accounts as never,
+      passkeys as never,
+      audit as never,
+      media as never,
+    );
   });
 
-  const user = { id: "u1", email: "admin@example.com", name: "Admin" };
+  const user = { id: "u1", email: "admin@example.com", name: "Admin", role: "ADMIN" };
   const req = { headers: {} } as never;
   const strong = "MySecurePass12!";
 
@@ -50,16 +73,12 @@ describe("MeController", () => {
     "adminadmin12",
   ])("rejects common weak password %s", async (weak) => {
     await expect(
-      controller.changePassword(
-        user,
-        { currentPassword: strong, newPassword: weak },
-        req,
-      ),
+      controller.changePassword(user, { currentPassword: strong, newPassword: weak }, req),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(changePassword).not.toHaveBeenCalled();
   });
 
-  it("calls changePassword and clears mustChangePassword on success", async () => {
+  it("calls changePassword, clears mustChangePassword and audits on success", async () => {
     changePassword.mockResolvedValue(undefined);
     const res = await controller.changePassword(
       user,
@@ -79,6 +98,128 @@ describe("MeController", () => {
       { id: "u1" },
       { mustChangePassword: false },
     );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_PASSWORD_CHANGED", entityId: "u1" }),
+    );
     expect(res).toEqual({ ok: true });
+  });
+
+  it("getProfile returns the session user only", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: "avatars/a.jpg",
+      updatedAt: new Date("2026-01-01"),
+    });
+    const profile = await controller.getProfile(user);
+    expect(users.findOne).toHaveBeenCalledWith({ where: { id: "u1" } });
+    expect(profile).toMatchObject({
+      id: "u1",
+      name: "Admin",
+      image: "avatars/a.jpg",
+    });
+  });
+
+  it("updateProfile renames and audits without touching another user id", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Old",
+      email: "admin@example.com",
+      role: "EDITOR",
+      image: null,
+      updatedAt: new Date(),
+    });
+    const result = await controller.updateProfile(user, { name: "Novo Nome" });
+    expect(users.save).toHaveBeenCalledWith(expect.objectContaining({ id: "u1", name: "Novo Nome" }));
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_NAME_UPDATED", entityId: "u1" }),
+    );
+    expect(result.name).toBe("Novo Nome");
+  });
+
+  it("updateProfile rejects non-avatars media keys", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: null,
+      updatedAt: new Date(),
+    });
+    await expect(
+      controller.updateProfile(user, { image: "people/x.jpg" }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it("updateProfile replaces avatar and deletes the previous avatars/ object", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: "avatars/old.jpg",
+      updatedAt: new Date(),
+    });
+    await controller.updateProfile(user, { image: "avatars/new.jpg" });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_AVATAR_UPDATED" }),
+    );
+    expect(media.tryDeleteAvatar).toHaveBeenCalledWith("avatars/old.jpg");
+  });
+
+  it("authMethods reports password and passkey count for the session user", async () => {
+    accounts.findOne.mockResolvedValue({ id: "acc1" });
+    passkeys.count.mockResolvedValue(2);
+    await expect(controller.authMethods(user)).resolves.toEqual({
+      hasPassword: true,
+      passkeyCount: 2,
+    });
+    expect(accounts.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "u1", providerId: "credential" } }),
+    );
+  });
+
+  it("deletePasskey refuses the last sign-in method when there is no password", async () => {
+    passkeys.findOne.mockResolvedValue({ id: "pk1", userId: "u1", name: "Laptop" });
+    accounts.findOne.mockResolvedValue(null);
+    passkeys.count.mockResolvedValue(1);
+    await expect(controller.deletePasskey(user, "pk1")).rejects.toBeInstanceOf(ConflictException);
+    await expect(controller.deletePasskey(user, "pk1")).rejects.toThrow(LAST_AUTH_METHOD_MESSAGE);
+    expect(passkeys.delete).not.toHaveBeenCalled();
+  });
+
+  it("deletePasskey removes a passkey owned by the session user", async () => {
+    passkeys.findOne.mockResolvedValue({ id: "pk1", userId: "u1", name: "Laptop" });
+    accounts.findOne.mockResolvedValue({ id: "acc" });
+    passkeys.count.mockResolvedValue(1);
+    await expect(controller.deletePasskey(user, "pk1")).resolves.toEqual({ ok: true });
+    expect(passkeys.delete).toHaveBeenCalledWith({ id: "pk1", userId: "u1" });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_PASSKEY_DELETED", entityId: "pk1" }),
+    );
+  });
+
+  it("deletePasskey ignores passkeys that belong to another user", async () => {
+    passkeys.findOne.mockResolvedValue(null);
+    await expect(controller.deletePasskey(user, "foreign")).rejects.toBeInstanceOf(NotFoundException);
+    expect(passkeys.delete).not.toHaveBeenCalled();
+  });
+
+  it("renamePasskey updates only the session user's passkey", async () => {
+    passkeys.findOne.mockResolvedValue({
+      id: "pk1",
+      userId: "u1",
+      name: "Old",
+      deviceType: "platform",
+      createdAt: null,
+    });
+    const result = await controller.renamePasskey(user, "pk1", { name: "Novo" });
+    expect(result.name).toBe("Novo");
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_PASSKEY_RENAMED" }),
+    );
   });
 });

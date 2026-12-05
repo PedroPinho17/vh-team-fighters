@@ -30,6 +30,9 @@ vi.mock("@aws-sdk/client-s3", () => ({
   PutBucketWebsiteCommand: vi.fn(function PutBucketWebsiteCommand(input: unknown) {
     return { type: "PutBucketWebsite", input };
   }),
+  DeleteObjectCommand: vi.fn(function DeleteObjectCommand(input: unknown) {
+    return { type: "DeleteObject", input };
+  }),
 }));
 
 vi.mock("@aws-sdk/s3-request-presigner", () => ({
@@ -94,7 +97,7 @@ describe("MediaService", () => {
     );
   });
 
-  it.each(["sponsors", "associacao", "modalities", "members"])(
+  it.each(["sponsors", "associacao", "modalities", "members", "avatars"])(
     "presigns the Phase 1B folder %j with a key the DTO validators accept",
     async (folder) => {
       getSignedUrl.mockResolvedValue("https://signed/upload");
@@ -104,6 +107,21 @@ describe("MediaService", () => {
       expect(isMediaKey(key)).toBe(true);
     },
   );
+
+  it("deleteObject removes avatars/ keys only", async () => {
+    const service = new MediaService();
+    await service.deleteObject("avatars/00000000-0000-4000-8000-000000000001.jpg");
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "DeleteObject",
+        input: expect.objectContaining({
+          Key: "avatars/00000000-0000-4000-8000-000000000001.jpg",
+        }),
+      }),
+    );
+    await expect(service.deleteObject("people/x.jpg")).rejects.toThrow(/avatars/i);
+    await expect(service.deleteObject("../avatars/x.jpg")).rejects.toThrow(/avatars/i);
+  });
 
   it.each(["image/svg+xml", "text/html", "application/xhtml+xml", "image/gif", "text/javascript"])(
     "rejects %s (only raster images: no stored XSS)",

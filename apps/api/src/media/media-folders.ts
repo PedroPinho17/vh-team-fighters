@@ -15,6 +15,7 @@ export const MEDIA_FOLDERS = [
   "modalities",
   "members",
   "history",
+  "avatars",
 ] as const;
 
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];

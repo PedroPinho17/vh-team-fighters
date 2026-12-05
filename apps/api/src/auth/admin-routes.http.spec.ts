@@ -58,7 +58,7 @@ import { NavController } from "../nav/nav.controller";
 import { NavService } from "../nav/nav.service";
 import { RedisService } from "../redis/redis.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { User } from "@vh/database";
+import { Account, Passkey, User } from "@vh/database";
 import { MeController } from "./me.controller";
 
 const { getSession } = vi.hoisted(() => ({
@@ -82,6 +82,12 @@ vi.mock("better-auth/node", () => ({
 const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete"; path: string }> =
   [
     { method: "post", path: "/api/admin/me/change-password" },
+    { method: "get", path: "/api/admin/me" },
+    { method: "patch", path: "/api/admin/me" },
+    { method: "get", path: "/api/admin/me/auth-methods" },
+    { method: "post", path: "/api/admin/me/passkeys/registered" },
+    { method: "patch", path: "/api/admin/me/passkeys/x" },
+    { method: "delete", path: "/api/admin/me/passkeys/x" },
     { method: "post", path: "/api/admin/media/presign" },
     { method: "get", path: "/api/admin/enrollments" },
     { method: "get", path: "/api/admin/enrollments/x" },
@@ -248,7 +254,7 @@ describe("admin routes HTTP guards", () => {
         RolesGuard,
         ModuleFlagGuard,
         { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(true) } },
-        { provide: MediaService, useValue: { createPresignedUpload: stub } },
+        { provide: MediaService, useValue: { createPresignedUpload: stub, tryDeleteAvatar: stub, deleteObject: stub } },
         { provide: EnrollmentsService, useValue: { listAdmin: stub, create: stub, getById: stub, createAdmin: stub, updateAdmin: stub, removeAdmin: stub } },
         { provide: PeopleService, useValue: { listAdmin: stub, get: stub, create: stub, update: stub, remove: stub } },
         { provide: PostsService, useValue: { listAdmin: stub, getAdmin: stub, create: stub, update: stub, remove: stub } },
@@ -357,7 +363,18 @@ describe("admin routes HTTP guards", () => {
           },
         },
         { provide: RedisService, useValue: { client: null } },
-        { provide: getRepositoryToken(User), useValue: { update: stub } },
+        {
+          provide: getRepositoryToken(User),
+          useValue: { update: stub, findOne: stub, save: stub },
+        },
+        {
+          provide: getRepositoryToken(Account),
+          useValue: { findOne: stub },
+        },
+        {
+          provide: getRepositoryToken(Passkey),
+          useValue: { findOne: stub, count: stub, save: stub, delete: stub },
+        },
       ],
     }).compile();
 

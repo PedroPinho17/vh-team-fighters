@@ -5,11 +5,13 @@ import {
   MEDIA_FOLDERS,
   MEDIA_MAX_BYTES,
   MEDIA_SIZE_MESSAGE,
+  isMediaKey,
   type MediaContentType,
 } from "./media-folders";
-import { BadRequestException, Injectable, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   PutBucketCorsCommand,
   PutBucketWebsiteCommand,
@@ -75,6 +77,7 @@ function createS3Client(): S3Client {
 
 @Injectable()
 export class MediaService implements OnModuleInit {
+  private readonly logger = new Logger(MediaService.name);
   private client: S3Client;
   private bucket: string;
   private publicUrl: string;
@@ -200,6 +203,32 @@ export class MediaService implements OnModuleInit {
       return `${base}/${this.bucket}/${key}`;
     }
     return `${base}/${key}`;
+  }
+
+  /**
+   * Delete a stored object. Only `avatars/` keys that pass isMediaKey() — never gallery/people/etc.
+   */
+  async deleteObject(key: string): Promise<void> {
+    const trimmed = key.trim();
+    if (!isMediaKey(trimmed) || !trimmed.startsWith("avatars/")) {
+      throw new BadRequestException("Só é permitido apagar objectos em avatars/.");
+    }
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucket,
+        Key: trimmed,
+      }),
+    );
+  }
+
+  /** Best-effort avatar cleanup — logs and swallows S3 failures. */
+  async tryDeleteAvatar(key: string | null | undefined): Promise<void> {
+    if (!key) return;
+    try {
+      await this.deleteObject(key);
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar avatar ${key}: ${String(error)}`);
+    }
   }
 
   /** Used by /api/ready */

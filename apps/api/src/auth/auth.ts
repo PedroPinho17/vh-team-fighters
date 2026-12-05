@@ -114,6 +114,8 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string;
+  /** Storage key (e.g. avatars/<uuid>.jpg) or null — rendered via mediaUrl on the web. */
+  image?: string | null;
   role?: string;
   mustChangePassword?: boolean;
   /** false = account deactivated by a Super Admin (AuthGuard / AdminGuard). */
