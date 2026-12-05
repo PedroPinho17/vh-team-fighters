@@ -20,6 +20,7 @@ import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { AuditController } from "../audit/audit.controller";
 import { AuditService } from "../billing/audit.service";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import { MembersController } from "../members/members.controller";
 import { MembersService } from "../members/members.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
@@ -110,6 +111,13 @@ describe("billing admin HTTP (roles + module gating)", () => {
         { provide: getDataSourceToken(), useValue: { transaction: vi.fn() } },
         { provide: ModulesService, useValue: modules },
         { provide: AuditService, useValue: audit },
+        {
+          provide: BillingAutomationService,
+          useValue: {
+            ensureAllMonthlyCharges: vi.fn().mockResolvedValue({ period: "2026-03", created: 0, skipped: 0 }),
+            getSettings: vi.fn(),
+          },
+        },
         { provide: MembersService, useValue: stubService },
         { provide: PaymentsService, useValue: stubService },
         { provide: RemindersService, useValue: stubService },

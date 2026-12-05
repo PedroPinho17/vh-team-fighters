@@ -133,3 +133,53 @@ export class UpdateChargeDto {
   @MaxLength(500)
   description?: string;
 }
+
+export class EnsureMonthlyDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}$/, { message: "Período inválido. Use YYYY-MM." })
+  period?: string;
+}
+
+export class OverrideChargeAmountDto {
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  amountCents!: number;
+
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "Indique o motivo da alteração." })
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class RecordMemberPaymentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  memberId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  amountCents!: number;
+
+  @IsEnum(PaymentMethod)
+  method!: PaymentMethod;
+
+  @IsOptional()
+  @IsDateString()
+  paidAt?: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(120)
+  reference?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(2000)
+  notes?: string | null;
+}

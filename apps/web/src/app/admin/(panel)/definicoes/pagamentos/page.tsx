@@ -1,0 +1,555 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { adminFetch } from "@/lib/admin-api";
+import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import {
+  BillingAccessGate,
+  useBillingAccess,
+} from "@/components/admin/billing-access";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+type BillingSettings = {
+  id: string;
+  registrationFeeCents: number;
+  chargeRegistrationOnReactivate: boolean;
+  prorateFirstMonth: boolean;
+  updatedAt: string;
+};
+
+type PriceGroup = {
+  id: string;
+  name: string;
+  monthlyPriceCents: number;
+  addOnPriceCents: number | null;
+  sortOrder: number;
+  active: boolean;
+  amountPendingConfirmation: boolean;
+};
+
+type AdminModality = {
+  id: string;
+  name: string;
+  slug: string;
+  priceGroupId?: string | null;
+};
+
+type PriceGroupForm = {
+  name: string;
+  monthlyEuros: string;
+  addOnEuros: string;
+  sortOrder: string;
+  active: boolean;
+  amountPendingConfirmation: boolean;
+};
+
+const emptyGroupForm = (): PriceGroupForm => ({
+  name: "",
+  monthlyEuros: "",
+  addOnEuros: "",
+  sortOrder: "0",
+  active: true,
+  amountPendingConfirmation: false,
+});
+
+function groupToForm(g: PriceGroup): PriceGroupForm {
+  return {
+    name: g.name,
+    monthlyEuros: formatCentsAsEuros(g.monthlyPriceCents),
+    addOnEuros: g.addOnPriceCents != null ? formatCentsAsEuros(g.addOnPriceCents) : "",
+    sortOrder: String(g.sortOrder),
+    active: g.active,
+    amountPendingConfirmation: g.amountPendingConfirmation,
+  };
+}
+
+function parseGroupPayload(form: PriceGroupForm): {
+  name: string;
+  monthlyPriceCents: number;
+  addOnPriceCents: number | null;
+  sortOrder: number;
+  active: boolean;
+  amountPendingConfirmation: boolean;
+} | null {
+  const monthly = parseEurosToCents(form.monthlyEuros.trim());
+  if (!form.name.trim() || !monthly.ok || monthly.value == null) return null;
+  let addOnPriceCents: number | null = null;
+  const addOnTrim = form.addOnEuros.trim();
+  if (addOnTrim) {
+    const addOn = parseEurosToCents(addOnTrim);
+    if (!addOn.ok || addOn.value == null) return null;
+    addOnPriceCents = addOn.value;
+  }
+  const sortOrder = Number.parseInt(form.sortOrder, 10);
+  return {
+    name: form.name.trim(),
+    monthlyPriceCents: monthly.value,
+    addOnPriceCents,
+    sortOrder: Number.isFinite(sortOrder) ? sortOrder : 0,
+    active: form.active,
+    amountPendingConfirmation: form.amountPendingConfirmation,
+  };
+}
+
+export default function AdminDefinicoesPagamentosPage() {
+  const access = useBillingAccess({ requirePayments: true });
+  const [settings, setSettings] = useState<BillingSettings | null>(null);
+  const [registrationEuros, setRegistrationEuros] = useState("");
+  const [chargeOnReactivate, setChargeOnReactivate] = useState(false);
+  const [prorateFirstMonth, setProrateFirstMonth] = useState(false);
+
+  const [groups, setGroups] = useState<PriceGroup[]>([]);
+  const [modalities, setModalities] = useState<AdminModality[]>([]);
+  const [modalityBusy, setModalityBusy] = useState<string | null>(null);
+
+  const [editingGroupId, setEditingGroupId] = useState<string | "new" | null>(null);
+  const [groupForm, setGroupForm] = useState<PriceGroupForm>(emptyGroupForm);
+
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [ensureResult, setEnsureResult] = useState("");
+
+  const activeGroups = useMemo(
+    () => groups.filter((g) => g.active).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [groups],
+  );
+
+  const modalitiesWithoutGroup = useMemo(
+    () => modalities.filter((m) => !m.priceGroupId),
+    [modalities],
+  );
+
+  const load = useCallback(async () => {
+    const [billing, priceGroups, mods] = await Promise.all([
+      adminFetch<BillingSettings>("/api/admin/billing-settings"),
+      adminFetch<{ items: PriceGroup[] }>("/api/admin/price-groups"),
+      adminFetch<AdminModality[]>("/api/admin/modalities"),
+    ]);
+    setSettings(billing);
+    setRegistrationEuros(formatCentsAsEuros(billing.registrationFeeCents));
+    setChargeOnReactivate(billing.chargeRegistrationOnReactivate);
+    setProrateFirstMonth(billing.prorateFirstMonth);
+    setGroups(priceGroups.items ?? []);
+    setModalities(mods ?? []);
+  }, []);
+
+  useEffect(() => {
+    if (!access.ready || !access.roleOk) return;
+    load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
+  }, [access.ready, access.roleOk, load]);
+
+  async function saveSettings(e: FormEvent) {
+    e.preventDefault();
+    const parsed = parseEurosToCents(registrationEuros.trim());
+    if (!parsed.ok) {
+      setMsg("Valor de inscrição inválido.");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          registrationFeeCents: parsed.value,
+          chargeRegistrationOnReactivate: chargeOnReactivate,
+          prorateFirstMonth: prorateFirstMonth,
+        }),
+      });
+      setSettings(saved);
+      setRegistrationEuros(formatCentsAsEuros(saved.registrationFeeCents));
+      setMsg("Definições de inscrição guardadas.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openNewGroup() {
+    setEditingGroupId("new");
+    setGroupForm(emptyGroupForm());
+  }
+
+  function openEditGroup(g: PriceGroup) {
+    setEditingGroupId(g.id);
+    setGroupForm(groupToForm(g));
+  }
+
+  function closeGroupEditor() {
+    setEditingGroupId(null);
+    setGroupForm(emptyGroupForm());
+  }
+
+  async function saveGroup(e: FormEvent) {
+    e.preventDefault();
+    const payload = parseGroupPayload(groupForm);
+    if (!payload) {
+      setMsg("Preenche o nome e valores em euros válidos.");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      if (editingGroupId === "new") {
+        await adminFetch("/api/admin/price-groups", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setMsg("Grupo de preços criado.");
+      } else if (editingGroupId) {
+        await adminFetch(`/api/admin/price-groups/${editingGroupId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        setMsg("Grupo de preços actualizado.");
+      }
+      closeGroupEditor();
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao guardar o grupo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteGroup(g: PriceGroup) {
+    if (
+      !(await confirmDanger({
+        text: `Eliminar o grupo «${g.name}»? Só é possível se não estiver associado a modalidades.`,
+      }))
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      await adminFetch(`/api/admin/price-groups/${g.id}`, { method: "DELETE" });
+      if (editingGroupId === g.id) closeGroupEditor();
+      setMsg("Grupo eliminado.");
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao eliminar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setModalityGroup(modalityId: string, priceGroupId: string | null) {
+    setModalityBusy(modalityId);
+    setMsg("");
+    try {
+      await adminFetch(
+        `/api/admin/billing-settings/modalities/${encodeURIComponent(modalityId)}/price-group`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ priceGroupId }),
+        },
+      );
+      setModalities((prev) =>
+        prev.map((m) => (m.id === modalityId ? { ...m, priceGroupId } : m)),
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro ao associar o grupo.");
+    } finally {
+      setModalityBusy(null);
+    }
+  }
+
+  async function runEnsureMonthly() {
+    if (
+      !(await confirm({
+        text: "Verificar e criar mensalidades em falta para todos os atletas activos no mês actual?",
+      }))
+    ) {
+      return;
+    }
+    setBusy(true);
+    setEnsureResult("");
+    setMsg("");
+    try {
+      const result = await adminFetch<{ period: string; created: number; skipped: number }>(
+        "/api/admin/charges/ensure-monthly",
+        { method: "POST", body: JSON.stringify({}) },
+      );
+      setEnsureResult(
+        `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s).`,
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro na verificação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <BillingAccessGate access={access} title="Pagamentos">
+      <div className="mx-auto max-w-4xl space-y-8">
+        <div>
+          <p className="text-sm text-muted">
+            <Link href="/admin/definicoes" className="text-accent-bright underline hover:text-cream">
+              Definições
+            </Link>
+            {" · "}
+            Pagamentos
+          </p>
+          <h1 className="mt-2 font-display text-5xl">Pagamentos</h1>
+          <p className="mt-2 text-sm text-muted">
+            Valores automáticos de inscrição e mensalidades por grupos de modalidades.
+          </p>
+        </div>
+
+        {msg && <p className="text-sm text-cream/85">{msg}</p>}
+
+        <form
+          onSubmit={saveSettings}
+          className="space-y-4 border border-line bg-panel p-5 text-cream"
+        >
+          <h2 className="font-semibold">Inscrição</h2>
+          <div className="space-y-1">
+            <Label htmlFor="registration-fee">Valor da inscrição (€)</Label>
+            <Input
+              id="registration-fee"
+              value={registrationEuros}
+              onChange={(e) => setRegistrationEuros(e.target.value)}
+              required
+              className="max-w-xs border-line-strong bg-ink text-cream"
+            />
+          </div>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={chargeOnReactivate}
+              onChange={(e) => setChargeOnReactivate(e.target.checked)}
+            />
+            <span>
+              Cobrar nova inscrição ao reativar
+              {!chargeOnReactivate && (
+                <span className="mt-0.5 block text-xs text-muted">a confirmar</span>
+              )}
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={prorateFirstMonth}
+              onChange={(e) => setProrateFirstMonth(e.target.checked)}
+            />
+            <span>
+              Proporcional no 1.º mês
+              {!prorateFirstMonth && (
+                <span className="mt-0.5 block text-xs text-muted">a confirmar</span>
+              )}
+            </span>
+          </label>
+          <Button type="submit" disabled={busy || !settings}>
+            {busy ? "A guardar…" : "Guardar inscrição"}
+          </Button>
+        </form>
+
+        <div className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Grupos de preços</h2>
+            <Button type="button" size="sm" variant="secondary" onClick={openNewGroup}>
+              Novo grupo
+            </Button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="text-xs uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="px-2 py-2">Nome</th>
+                  <th className="px-2 py-2">Mensal</th>
+                  <th className="px-2 py-2">Adicional</th>
+                  <th className="px-2 py-2">Estado</th>
+                  <th className="px-2 py-2 text-right">Acções</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <tr key={g.id} className="border-t border-line">
+                    <td className="px-2 py-2">
+                      <p className="font-medium">{g.name}</p>
+                      {g.amountPendingConfirmation && (
+                        <p className="text-xs text-amber-200/90">Valor a confirmar com o treinador</p>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      {formatCentsAsEuros(g.monthlyPriceCents)} €
+                    </td>
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      {g.addOnPriceCents != null
+                        ? `${formatCentsAsEuros(g.addOnPriceCents)} €`
+                        : "—"}
+                    </td>
+                    <td className="px-2 py-2 text-xs text-muted">
+                      {g.active ? "Activo" : "Inactivo"}
+                    </td>
+                    <td className="px-2 py-2">
+                      <div className="flex justify-end gap-1">
+                        <Button type="button" size="sm" variant="outline" onClick={() => openEditGroup(g)}>
+                          Editar
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => deleteGroup(g)}
+                        >
+                          Eliminar
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!groups.length && (
+                  <tr>
+                    <td colSpan={5} className="px-2 py-6 text-center text-muted">
+                      Sem grupos. Cria pelo menos um para associar às modalidades.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {editingGroupId && (
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-md border border-line bg-panel p-5 text-cream shadow-lg">
+              <form onSubmit={saveGroup} className="space-y-3">
+                <h3 className="font-display text-2xl">
+                  {editingGroupId === "new" ? "Novo grupo" : "Editar grupo"}
+                </h3>
+                <div>
+                  <Label>Nome</Label>
+                  <Input
+                    value={groupForm.name}
+                    onChange={(e) => setGroupForm((f) => ({ ...f, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Mensal (€)</Label>
+                  <Input
+                    value={groupForm.monthlyEuros}
+                    onChange={(e) => setGroupForm((f) => ({ ...f, monthlyEuros: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Adicional (€, opcional)</Label>
+                  <Input
+                    value={groupForm.addOnEuros}
+                    onChange={(e) => setGroupForm((f) => ({ ...f, addOnEuros: e.target.value }))}
+                    placeholder="Vazio = igual ao mensal"
+                  />
+                </div>
+                <div>
+                  <Label>Ordem</Label>
+                  <Input
+                    value={groupForm.sortOrder}
+                    onChange={(e) => setGroupForm((f) => ({ ...f, sortOrder: e.target.value }))}
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={groupForm.active}
+                    onChange={(e) => setGroupForm((f) => ({ ...f, active: e.target.checked }))}
+                  />
+                  Activo
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={groupForm.amountPendingConfirmation}
+                    onChange={(e) =>
+                      setGroupForm((f) => ({ ...f, amountPendingConfirmation: e.target.checked }))
+                    }
+                  />
+                  Valor a confirmar com o treinador
+                </label>
+                <div className="flex gap-2 pt-2">
+                  <Button type="submit" disabled={busy}>
+                    Guardar
+                  </Button>
+                  <Button type="button" variant="outline" onClick={closeGroupEditor}>
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Modalidades e grupos</h2>
+          {modalitiesWithoutGroup.length > 0 && (
+            <p className="text-sm text-amber-200/90">
+              {modalitiesWithoutGroup.length === 1
+                ? `A modalidade «${modalitiesWithoutGroup[0]?.name}» não tem grupo de preços — as mensalidades automáticas podem ficar incompletas.`
+                : `${modalitiesWithoutGroup.length} modalidades sem grupo de preços — as mensalidades automáticas podem ficar incompletas.`}
+            </p>
+          )}
+          <ul className="space-y-3">
+            {modalities.map((m) => (
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-ink p-3"
+              >
+                <span className="font-medium">{m.name}</span>
+                <select
+                  className="h-11 min-w-[12rem] rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                  value={m.priceGroupId ?? ""}
+                  disabled={modalityBusy === m.id}
+                  onChange={(e) =>
+                    void setModalityGroup(m.id, e.target.value ? e.target.value : null)
+                  }
+                >
+                  <option value="">— Sem grupo —</option>
+                  {activeGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                  {m.priceGroupId &&
+                    !activeGroups.some((g) => g.id === m.priceGroupId) &&
+                    groups
+                      .filter((g) => g.id === m.priceGroupId)
+                      .map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name} (inactivo)
+                        </option>
+                      ))}
+                </select>
+              </li>
+            ))}
+            {!modalities.length && (
+              <li className="text-sm text-muted">Sem modalidades registadas.</li>
+            )}
+          </ul>
+        </div>
+
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Mensalidades</h2>
+          <p className="text-sm text-muted">
+            Cria cobranças mensais em falta para atletas activos (fluxo automático).
+          </p>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => void runEnsureMonthly()}>
+            Verificar mensalidades em falta
+          </Button>
+          {ensureResult && <p className="text-sm text-cream/85">{ensureResult}</p>}
+        </div>
+      </div>
+    </BillingAccessGate>
+  );
+}

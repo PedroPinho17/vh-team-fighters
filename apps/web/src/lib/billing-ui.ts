@@ -1,6 +1,40 @@
 import { formatCentsAsEuros } from "@vh/shared";
 import { eurosInputToCents, type PaymentMethod } from "./billing";
 
+/** Lump-sum payment against a member's open charges (oldest first). */
+export function buildMemberPaymentBody(input: {
+  memberId: string;
+  euros: string;
+  method: PaymentMethod;
+  reference?: string;
+  notes?: string;
+  paidAt?: string;
+}): {
+  memberId: string;
+  amountCents: number;
+  method: PaymentMethod;
+  reference?: string;
+  notes?: string;
+  paidAt?: string;
+} | null {
+  const amountCents = eurosInputToCents(input.euros);
+  if (!input.memberId || amountCents == null || amountCents < 1) return null;
+  const body: {
+    memberId: string;
+    amountCents: number;
+    method: PaymentMethod;
+    reference?: string;
+    notes?: string;
+    paidAt?: string;
+  } = { memberId: input.memberId, amountCents, method: input.method };
+  const reference = input.reference?.trim();
+  const notes = input.notes?.trim();
+  if (reference) body.reference = reference;
+  if (notes) body.notes = notes;
+  if (input.paidAt?.trim()) body.paidAt = input.paidAt.trim();
+  return body;
+}
+
 export function formatEuroDisplay(cents: number): string {
   return `${formatCentsAsEuros(cents)} €`;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BadRequestException } from "@nestjs/common";
-import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
+import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
 import {
   assertPeriodMatchesCycle,
   buildCsv,
@@ -122,9 +122,12 @@ describe("billing.utils", () => {
     });
   });
 
-  it("moduleKeyForKind maps plan kinds to module flags", () => {
+  it("moduleKeyForKind maps plan and charge kinds to module flags", () => {
     expect(moduleKeyForKind(PlanKind.TRAINING)).toBe("payments");
     expect(moduleKeyForKind(PlanKind.MEMBERSHIP)).toBe("membership");
+    expect(moduleKeyForKind(ChargeKind.MONTHLY)).toBe("payments");
+    expect(moduleKeyForKind(ChargeKind.REGISTRATION)).toBe("payments");
+    expect(moduleKeyForKind(ChargeKind.MEMBERSHIP)).toBe("membership");
   });
 
   describe("CSV", () => {

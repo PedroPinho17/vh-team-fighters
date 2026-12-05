@@ -14,6 +14,7 @@ import {
   Member,
   MemberStatus,
   Payment,
+  ChargeKind,
   PlanKind,
 } from "@vh/database";
 import { MembersService } from "./members.service";
@@ -62,6 +63,11 @@ describe("MembersService", () => {
     createQueryBuilder: vi.fn(),
   };
   const modalitiesRepo = { find: vi.fn().mockResolvedValue([]) };
+  const billingAutomation = {
+    ensureAthleteOnCreate: vi.fn(async () => undefined),
+    recomputeCurrentMonthly: vi.fn(async () => 0),
+    ensureRegistrationIfReactivate: vi.fn(async () => undefined),
+  };
   // Transactional repositories used by remove().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
   const txCharges = { count: vi.fn() };
@@ -118,6 +124,7 @@ describe("MembersService", () => {
       auditLogs as never,
       memberModalities as never,
       modalitiesRepo as never,
+      billingAutomation as never,
     );
   });
 
@@ -404,14 +411,17 @@ describe("MembersService", () => {
       await service.get("m1");
       expect(charges.find).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ memberId: "m1", kind: expect.objectContaining({ _value: [PlanKind.MEMBERSHIP] }) }),
+          where: expect.objectContaining({
+            memberId: "m1",
+            kind: expect.objectContaining({ _value: [ChargeKind.MEMBERSHIP] }),
+          }),
         }),
       );
       expect(paymentsQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.MEMBERSHIP],
       });
       expect(overdueQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.MEMBERSHIP],
       });
     });
 
@@ -420,7 +430,7 @@ describe("MembersService", () => {
       const paymentsQb = stubGetQueries();
       await service.get("m1");
       expect(paymentsQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.TRAINING, PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.REGISTRATION, ChargeKind.MONTHLY, ChargeKind.MEMBERSHIP],
       });
     });
 

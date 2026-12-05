@@ -10,7 +10,7 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Queue } from "bullmq";
 import { DataSource, Repository } from "typeorm";
-import { Charge, ChargeStatus, Payment, PaymentMethod, PlanKind } from "@vh/database";
+import { Charge, ChargeKind, ChargeStatus, Payment, PaymentMethod } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
 import {
   chargeStatusFromPaid,
@@ -18,7 +18,12 @@ import {
   parsePaidAt,
   remainingCents,
 } from "../billing/billing.utils";
-import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
+import { parseChargeKindFilter } from "../billing/billing.utils";
+import {
+  assertBillingEnabled,
+  assertKindModule,
+  enabledChargeKinds,
+} from "../billing/module-access";
 import { escapeLike, parsePagination } from "../billing/pagination";
 import { enqueueReceiptJob } from "../billing/receipt-queue";
 import { ModulesService } from "../modules/modules.service";
@@ -68,17 +73,19 @@ export class PaymentsService {
     }
 
     // Validate kind before building the query (fail-fast 400; same order as method/dates).
-    let kindFilter: PlanKind | null = null;
-    const kinds: PlanKind[] = [];
+    let kindFilter: ChargeKind | null = null;
+    let kinds: ChargeKind[] = [];
     if (filters.kind) {
-      if (!(Object.values(PlanKind) as string[]).includes(filters.kind)) {
-        throw new BadRequestException("Filtro «kind» inválido (TRAINING ou MEMBERSHIP).");
+      try {
+        kindFilter = parseChargeKindFilter(filters.kind);
+      } catch {
+        throw new BadRequestException(
+          "Filtro «kind» inválido (REGISTRATION, MONTHLY, MEMBERSHIP ou TRAINING).",
+        );
       }
-      kindFilter = filters.kind as PlanKind;
       await assertKindModule(this.modules, kindFilter);
     } else {
-      if (paymentsOn) kinds.push(PlanKind.TRAINING);
-      if (membership) kinds.push(PlanKind.MEMBERSHIP);
+      kinds = enabledChargeKinds({ payments: paymentsOn, membership });
     }
 
     const qb = this.payments

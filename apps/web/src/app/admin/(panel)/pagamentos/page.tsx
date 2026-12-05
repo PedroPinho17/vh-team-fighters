@@ -19,11 +19,13 @@ import {
   currentPeriodYear,
   formatDatePt,
   type AdminPlan,
+  type ChargeKindFilter,
   type ChargeRow,
   type ChargeStatus,
   type MemberListItem,
   type PaymentMethod,
   type PlanKind,
+  CHARGE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
   PLAN_KIND_LABEL,
 } from "@/lib/billing";
@@ -81,7 +83,7 @@ const PAGE_SIZE = 50;
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [period, setPeriod] = useState(currentPeriodMonth());
-  const [kind, setKind] = useState<"" | PlanKind>("");
+  const [kind, setKind] = useState<"" | ChargeKindFilter>("");
   const [status, setStatus] = useState<"" | ChargeStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -95,8 +97,7 @@ export default function AdminPagamentosPage() {
   const [page, setPage] = useState(1);
 
   const [genOpen, setGenOpen] = useState(false);
-  const [genKind, setGenKind] = useState<PlanKind>("TRAINING");
-  const [genPeriod, setGenPeriod] = useState(currentPeriodMonth());
+  const [genPeriod, setGenPeriod] = useState(currentPeriodYear());
 
   const [payCharge, setPayCharge] = useState<ChargeRow | null>(null);
   const [payEuros, setPayEuros] = useState("");
@@ -172,12 +173,6 @@ export default function AdminPagamentosPage() {
     if (!access.ready || !access.roleOk) return;
     load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
   }, [access.ready, access.roleOk, load]);
-
-  useEffect(() => {
-    if (!access.ready) return;
-    if (access.payments) setGenKind("TRAINING");
-    else if (access.membership) setGenKind("MEMBERSHIP");
-  }, [access.ready, access.payments, access.membership]);
 
   // Member picker of the one-off modal: debounced server-side search.
   useEffect(() => {
@@ -379,7 +374,7 @@ export default function AdminPagamentosPage() {
     try {
       const result = await adminFetch<GenerateResult>("/api/admin/charges/generate", {
         method: "POST",
-        body: JSON.stringify({ period: genPeriod.trim(), kind: genKind }),
+        body: JSON.stringify({ period: genPeriod.trim(), kind: "MEMBERSHIP" as PlanKind }),
       });
       setMsg(
         `Período ${result.period}: ${result.created} criadas, ${result.skipped} ignoradas (já existiam ou plano incompatível).`,
@@ -388,6 +383,32 @@ export default function AdminPagamentosPage() {
       await load();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Erro ao gerar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onEnsureMonthly() {
+    if (
+      !(await confirm({
+        text: "Verificar e criar mensalidades em falta para todos os atletas activos?",
+      }))
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      const result = await adminFetch<{ period: string; created: number; skipped: number }>(
+        "/api/admin/charges/ensure-monthly",
+        { method: "POST", body: JSON.stringify({}) },
+      );
+      setMsg(
+        `Mensalidades (${result.period}): ${result.created} criadas, ${result.skipped} ignoradas.`,
+      );
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Erro na verificação de mensalidades.");
     } finally {
       setBusy(false);
     }
@@ -574,17 +595,31 @@ export default function AdminPagamentosPage() {
             <Button type="button" size="sm" onClick={openNew}>
               Nova cobrança
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setModalError("");
-                setGenOpen(true);
-              }}
-            >
-              Gerar período
-            </Button>
+            {access.payments && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void onEnsureMonthly()}
+              >
+                Verificar mensalidades
+              </Button>
+            )}
+            {access.membership && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setModalError("");
+                  setGenPeriod(currentPeriodYear());
+                  setGenOpen(true);
+                }}
+              >
+                Gerar quotas
+              </Button>
+            )}
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
               {chargesExportDescriptor({ period, status, overdueOnly, format: "csv" }).label}
             </Button>
@@ -652,10 +687,11 @@ export default function AdminPagamentosPage() {
             <select
               className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={kind}
-              onChange={(e) => setKind(e.target.value as "" | PlanKind)}
+              onChange={(e) => setKind(e.target.value as "" | ChargeKindFilter)}
             >
               <option value="">Todos</option>
-              {access.payments && <option value="TRAINING">Mensalidades</option>}
+              {access.payments && <option value="MONTHLY">Mensalidades</option>}
+              {access.payments && <option value="REGISTRATION">Inscrições</option>}
               {access.membership && <option value="MEMBERSHIP">Quotas</option>}
             </select>
           </div>
@@ -715,7 +751,7 @@ export default function AdminPagamentosPage() {
                       <p className="text-xs text-muted">N.º {c.member.memberNumber}</p>
                     )}
                   </td>
-                  <td className="px-3 py-3">{PLAN_KIND_LABEL[c.kind]}</td>
+                  <td className="px-3 py-3">{CHARGE_KIND_LABEL[c.kind]}</td>
                   <td className="px-3 py-3">{c.plan?.name ?? "—"}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{chargePeriodLabel(c.period)}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{formatDatePt(c.dueDate)}</td>
@@ -818,26 +854,18 @@ export default function AdminPagamentosPage() {
         />
       </div>
 
-      {genOpen && (
-        <Modal title="Gerar período" error={modalError} onClose={() => setGenOpen(false)}>
+      {genOpen && access.membership && (
+        <Modal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)}>
           <form className="space-y-3" onSubmit={onGenerate}>
-            <div className="space-y-1">
-              <Label>Tipo</Label>
-              <select
-                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                value={genKind}
-                onChange={(e) => setGenKind(e.target.value as PlanKind)}
-              >
-                {access.payments && <option value="TRAINING">Mensalidades (treino)</option>}
-                {access.membership && <option value="MEMBERSHIP">Quotas (sócios)</option>}
-              </select>
-            </div>
+            <p className="text-sm text-muted">
+              Quotas de sócio. Use YYYY para planos anuais ou YYYY-MM para mensais.
+            </p>
             <div className="space-y-1">
               <Label>Período</Label>
               <Input
                 value={genPeriod}
                 onChange={(e) => setGenPeriod(e.target.value)}
-                placeholder={genKind === "MEMBERSHIP" ? "YYYY ou YYYY-MM" : "YYYY-MM"}
+                placeholder="YYYY ou YYYY-MM"
                 required
               />
             </div>

@@ -17,13 +17,14 @@ import {
   PaymentMethod,
   Person,
   Plan,
-  PlanKind,
+  ChargeKind,
   ReminderLog,
   UserRole,
 } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { AuditService } from "../billing/audit.service";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import { ModulesService } from "../modules/modules.service";
 import { mockQb } from "../testing/query-builder.mock";
 import { MembersController } from "./members.controller";
@@ -57,7 +58,7 @@ const trainingCharge = {
   id: "c1",
   memberId: "m1",
   planId: "plan-t",
-  kind: PlanKind.TRAINING,
+  kind: ChargeKind.MONTHLY,
   period: "2026-02",
   amountCents: 3000,
   dueDate: "2026-02-08",
@@ -110,6 +111,14 @@ describe("GET /api/admin/members/:id/history", () => {
         { provide: getDataSourceToken(), useValue: { transaction: vi.fn() } },
         { provide: ModulesService, useValue: modules },
         { provide: AuditService, useValue: { record: vi.fn() } },
+        {
+          provide: BillingAutomationService,
+          useValue: {
+            ensureAthleteOnCreate: vi.fn(),
+            recomputeCurrentMonthly: vi.fn(),
+            ensureRegistrationIfReactivate: vi.fn(),
+          },
+        },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -207,14 +216,14 @@ describe("GET /api/admin/members/:id/history", () => {
     expect((await get("/api/admin/members/nope/history")).status).toBe(404);
   });
 
-  it("athlete + sócio with membership off: only TRAINING charges are read", async () => {
+  it("athlete + sócio with membership off: only REGISTRATION/MONTHLY charges are read", async () => {
     membersRepo.findOneBy.mockResolvedValue({ ...athlete, isMember: true });
     flags(true, false);
     const res = await get();
     expect(res.status).toBe(200);
     const where = chargesRepo.find.mock.calls[0][0].where;
     expect(where.memberId).toBe("m1");
-    expect(where.kind.value).toEqual([PlanKind.TRAINING]);
+    expect(where.kind.value).toEqual(["REGISTRATION", "MONTHLY"]);
     // Payments / reminders / audits are scoped to those charge ids only.
     expect(paymentsQb.andWhere).toHaveBeenCalledWith("p.chargeId IN (:...chargeIds)", {
       chargeIds: ["c1"],

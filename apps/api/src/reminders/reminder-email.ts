@@ -1,8 +1,8 @@
-import { PlanKind, ReminderType } from "@vh/database";
+import { ChargeKind, ReminderType } from "@vh/database";
 
 export type ReminderEmailInput = {
   type: ReminderType;
-  kind: PlanKind;
+  kind: ChargeKind;
   memberName: string;
   planName: string;
   period: string;
@@ -39,7 +39,12 @@ export function escapeHtml(value: string): string {
 /** Plain + HTML pt-PT copy for billing emails (no emojis). */
 export function buildReminderEmail(input: ReminderEmailInput): ReminderEmail {
   const club = input.clubName?.trim() || "VH Team Fighters";
-  const label = input.kind === PlanKind.MEMBERSHIP ? "quota de sócio" : "mensalidade";
+  const label =
+    input.kind === ChargeKind.MEMBERSHIP
+      ? "quota de sócio"
+      : input.kind === ChargeKind.REGISTRATION
+        ? "inscrição"
+        : "mensalidade";
   const amount = formatEurosPt(input.amountCents);
   const due = formatDatePt(input.dueDate);
   const ref = `${input.planName}, período ${input.period}`;

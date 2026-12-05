@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
-import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
+import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
 
 /** Today as `YYYY-MM-DD` in UTC. */
 export function todayUtcDateString(now = new Date()): string {
@@ -125,8 +125,23 @@ export function parsePaidAt(raw: string): Date {
   return paidAt;
 }
 
-export function moduleKeyForKind(kind: PlanKind): "payments" | "membership" {
-  return kind === PlanKind.TRAINING ? "payments" : "membership";
+export function moduleKeyForKind(kind: PlanKind | ChargeKind): "payments" | "membership" {
+  if (kind === PlanKind.MEMBERSHIP || kind === ChargeKind.MEMBERSHIP) return "membership";
+  return "payments";
+}
+
+export function chargeKindFromPlan(planKind: PlanKind): ChargeKind {
+  return planKind === PlanKind.MEMBERSHIP ? ChargeKind.MEMBERSHIP : ChargeKind.MONTHLY;
+}
+
+/** Map API / filter aliases to persisted Charge.kind values. */
+export function parseChargeKindFilter(raw: string): ChargeKind {
+  if ((Object.values(ChargeKind) as string[]).includes(raw)) {
+    return raw as ChargeKind;
+  }
+  if (raw === PlanKind.TRAINING) return ChargeKind.MONTHLY;
+  if (raw === PlanKind.MEMBERSHIP) return ChargeKind.MEMBERSHIP;
+  throw new Error("invalid");
 }
 
 /**

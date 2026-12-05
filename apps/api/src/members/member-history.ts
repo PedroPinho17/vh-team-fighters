@@ -1,8 +1,8 @@
 import {
+  ChargeKind,
   ChargeStatus,
   MemberStatus,
   PaymentMethod,
-  PlanKind,
   ReminderSendStatus,
   ReminderType,
 } from "@vh/database";
@@ -96,8 +96,9 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 };
 
 const KIND_LABEL: Record<string, string> = {
-  [PlanKind.TRAINING]: "Mensalidade",
-  [PlanKind.MEMBERSHIP]: "Quota",
+  [ChargeKind.REGISTRATION]: "Inscrição",
+  [ChargeKind.MONTHLY]: "Mensalidade",
+  [ChargeKind.MEMBERSHIP]: "Quota",
 };
 
 const REMINDER_TITLE: Record<string, { sent: string; failed: string }> = {
@@ -128,8 +129,8 @@ export type HistoryMember = {
 
 export type HistoryCharge = {
   id: string;
-  planId: string;
-  kind: PlanKind;
+  planId: string | null;
+  kind: ChargeKind;
   period: string;
   amountCents: number;
   dueDate: string;
@@ -199,7 +200,10 @@ function num(value: unknown): number | undefined {
 
 function chargeLabel(charge: HistoryCharge | undefined, planNames: Map<string, string>): string {
   if (!charge) return "Cobrança";
-  const plan = planNames.get(charge.planId) ?? KIND_LABEL[charge.kind] ?? "Cobrança";
+  const plan =
+    (charge.planId ? planNames.get(charge.planId) : null) ??
+    KIND_LABEL[charge.kind] ??
+    "Cobrança";
   return `${plan} (${charge.period})`;
 }
 

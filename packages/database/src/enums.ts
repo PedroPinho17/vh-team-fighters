@@ -44,6 +44,21 @@ export enum PlanKind {
   MEMBERSHIP = "MEMBERSHIP",
 }
 
+/**
+ * Charge kinds after smart billing:
+ * - REGISTRATION: one-off inscrição
+ * - MONTHLY: athlete fee from modalities (replaces TRAINING on Charge)
+ * - MEMBERSHIP: association quota from a Plan
+ */
+export enum ChargeKind {
+  REGISTRATION = "REGISTRATION",
+  MONTHLY = "MONTHLY",
+  MEMBERSHIP = "MEMBERSHIP",
+}
+
+/** Period marker for the one-off registration charge (unique with ChargeKind.REGISTRATION). */
+export const REGISTRATION_PERIOD = "INSCRICAO";
+
 export enum BillingCycle {
   MONTHLY = "MONTHLY",
   ANNUAL = "ANNUAL",

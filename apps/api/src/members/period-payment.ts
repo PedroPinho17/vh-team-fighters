@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { ChargeStatus, PlanKind } from "@vh/database";
+import { ChargeKind, ChargeStatus } from "@vh/database";
 
 export type PeriodPaymentStatus = "PAID" | "UNPAID" | "PARTIAL" | "WAIVED" | "NONE";
 export type PaymentListFilter = "all" | "paid" | "unpaid";
@@ -77,13 +77,27 @@ export function matchesPaymentFilter(
   return status === "UNPAID" || status === "PARTIAL";
 }
 
-/** Charge kinds that count for the list being viewed. */
+/** Charge kinds for a calendar-month snapshot (athletes: monthly fee only). */
 export function kindsForMemberList(
   type: string | undefined,
-  enabled: PlanKind[],
-): PlanKind[] {
-  if (type === "athlete") return enabled.filter((k) => k === PlanKind.TRAINING);
-  if (type === "member") return enabled.filter((k) => k === PlanKind.MEMBERSHIP);
+  enabled: ChargeKind[],
+): ChargeKind[] {
+  if (type === "athlete") return enabled.filter((k) => k === ChargeKind.MONTHLY);
+  if (type === "member") return enabled.filter((k) => k === ChargeKind.MEMBERSHIP);
+  return enabled;
+}
+
+/** Charge kinds included in overdue / debt tallies (athletes: registration + monthly). */
+export function kindsForMemberDebt(
+  type: string | undefined,
+  enabled: ChargeKind[],
+): ChargeKind[] {
+  if (type === "athlete") {
+    return enabled.filter(
+      (k) => k === ChargeKind.MONTHLY || k === ChargeKind.REGISTRATION,
+    );
+  }
+  if (type === "member") return enabled.filter((k) => k === ChargeKind.MEMBERSHIP);
   return enabled;
 }
 

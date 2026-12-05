@@ -30,6 +30,8 @@ export { TranslationCache } from "./translation-cache.entity";
 export { HistoryMilestone } from "./history-milestone.entity";
 export { ContentTranslation } from "./content-translation.entity";
 export { NavItem } from "./nav-item.entity";
+export { PriceGroup } from "./price-group.entity";
+export { BillingSettings } from "./billing-settings.entity";
 export type { ContentTranslationSource } from "./content-translation.entity";
 
 import { User } from "./user.entity";
@@ -63,6 +65,8 @@ import { TranslationCache } from "./translation-cache.entity";
 import { HistoryMilestone } from "./history-milestone.entity";
 import { ContentTranslation } from "./content-translation.entity";
 import { NavItem } from "./nav-item.entity";
+import { PriceGroup } from "./price-group.entity";
+import { BillingSettings } from "./billing-settings.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -97,4 +101,6 @@ export const entities = [
   HistoryMilestone,
   ContentTranslation,
   NavItem,
+  PriceGroup,
+  BillingSettings,
 ] as const;

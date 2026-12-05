@@ -12,6 +12,7 @@ import { DataSource, EntityManager, In, Repository } from "typeorm";
 import {
   AuditLog,
   Charge,
+  ChargeKind,
   ChargeStatus,
   Enrollment,
   EnrollmentStatus,
@@ -27,11 +28,12 @@ import {
 } from "@vh/database";
 import { type AuditInput, AuditService } from "../billing/audit.service";
 import { todayUtcDateString } from "../billing/billing.utils";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import {
   assertAthleteMemberFlags,
   assertBillingEnabled,
   assertKindModule,
-  enabledKinds,
+  enabledChargeKinds,
 } from "../billing/module-access";
 import { escapeLike, parsePagination } from "../billing/pagination";
 import { isUniqueViolation } from "../common/db-errors";
@@ -48,6 +50,7 @@ import { ConvertEnrollmentDto, PatchMemberDto, UpsertMemberDto } from "./members
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
 import {
   derivePeriodPaymentStatus,
+  kindsForMemberDebt,
   kindsForMemberList,
   lisbonYearMonth,
   memberExportBasename,
@@ -162,6 +165,7 @@ export class MembersService {
     @InjectRepository(AuditLog) private readonly auditLogs: Repository<AuditLog>,
     @InjectRepository(MemberModality) private readonly memberModalities: Repository<MemberModality>,
     @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
+    @Inject(BillingAutomationService) private readonly billingAutomation: BillingAutomationService,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -249,11 +253,11 @@ export class MembersService {
     const member = await this.requireMember(id);
     assertMemberVisible(member, flags);
     // Only charges/payments of kinds whose module is on (same rule as ChargesService).
-    const kinds = enabledKinds(flags);
+    const chargeKinds = enabledChargeKinds(flags);
     const profile = member.isAthlete && member.isMember ? "both" : member.isAthlete ? "athlete" : "member";
     const [recentCharges, recentPayments, [item]] = await Promise.all([
       this.charges.find({
-        where: { memberId: id, kind: In(kinds) },
+        where: { memberId: id, kind: In(chargeKinds) },
         order: { dueDate: "DESC" },
         take: 12,
       }),
@@ -261,7 +265,7 @@ export class MembersService {
         .createQueryBuilder("p")
         .innerJoin("p.charge", "c")
         .where("p.memberId = :id", { id })
-        .andWhere("c.kind IN (:...kinds)", { kinds })
+        .andWhere("c.kind IN (:...kinds)", { kinds: chargeKinds })
         .orderBy("p.paidAt", "DESC")
         .addOrderBy("p.id", "ASC")
         .take(12)
@@ -269,7 +273,8 @@ export class MembersService {
       this.enrich([member], {
         period: lisbonYearMonth(),
         paymentStatus: "all",
-        kinds: kindsForMemberList(profile, kinds),
+        kinds: kindsForMemberList(profile, chargeKinds),
+        debtKinds: kindsForMemberDebt(profile, chargeKinds),
       }),
     ]);
     return {
@@ -292,12 +297,12 @@ export class MembersService {
     const member = await this.requireMember(id);
     assertMemberVisible(member, flags);
     const limit = parseHistoryLimit(rawLimit);
-    const kinds = enabledKinds(flags);
+    const chargeKinds = enabledChargeKinds(flags);
 
     // Every charge of an enabled kind: their ids scope the payment / reminder / audit
     // queries, so data of a disabled module never leaks in through a related record.
     const charges = await this.charges.find({
-      where: { memberId: id, kind: In(kinds) },
+      where: { memberId: id, kind: In(chargeKinds) },
       order: { createdAt: "DESC" },
     });
     const chargeIds = charges.map((c) => c.id);
@@ -326,7 +331,10 @@ export class MembersService {
       this.memberAudits(id, chargeIds, limit),
     ]);
 
-    const planIds = new Set<string>(charges.map((c) => c.planId));
+    const planIds = new Set<string>();
+    for (const c of charges) {
+      if (c.planId) planIds.add(c.planId);
+    }
     for (const a of audits) {
       for (const key of [
         "trainingPlanFrom",
@@ -401,6 +409,9 @@ export class MembersService {
     return this.dataSource.transaction(async (manager) => {
       const saved = await this.saveMember(entity, manager);
       if (modalityIds) await this.syncModalities(saved.id, modalityIds, manager);
+      if (saved.isAthlete) {
+        await this.billingAutomation.ensureAthleteOnCreate(saved.id, manager, {});
+      }
       return saved;
     });
   }
@@ -462,11 +473,20 @@ export class MembersService {
     // Drop relation objects that could override the foreign keys on save.
     delete existing.trainingPlan;
     delete existing.membershipPlan;
+    const statusToActive =
+      before.status !== MemberStatus.ACTIVE && existing.status === MemberStatus.ACTIVE;
+
     const { saved, modalitiesChanged } = await this.dataSource.transaction(async (manager) => {
       const row = await this.saveMember(existing, manager);
       const changed = modalityIds
         ? await this.syncModalities(id, modalityIds, manager)
         : false;
+      if (changed) {
+        await this.billingAutomation.recomputeCurrentMonthly(id, manager);
+      }
+      if (statusToActive && row.isAthlete) {
+        await this.billingAutomation.ensureRegistrationIfReactivate(id, manager, actor);
+      }
       return { saved: row, modalitiesChanged: changed };
     });
     await this.recordMemberUpdate(id, before, existing, actor, modalitiesChanged);
@@ -574,6 +594,7 @@ export class MembersService {
         await manager.update(Enrollment, { id: enrollment.id }, {
           status: EnrollmentStatus.HANDLED,
         });
+        await this.billingAutomation.ensureAthleteOnCreate(member.id, manager, actor);
         return member;
       });
     } catch (error) {
@@ -807,8 +828,10 @@ export class MembersService {
     });
     const period = parseMemberPeriod(filters.period);
     const paymentStatus = parsePaymentListFilter(filters.paymentStatus);
-    const kinds = kindsForMemberList(type, enabledKinds(flags));
-    return { ...flags, type, period, paymentStatus, kinds };
+    const enabled = enabledChargeKinds(flags);
+    const kinds = kindsForMemberList(type, enabled);
+    const debtKinds = kindsForMemberDebt(type, enabled);
+    return { ...flags, type, period, paymentStatus, kinds, debtKinds };
   }
 
   private applyListFilters(
@@ -820,7 +843,7 @@ export class MembersService {
       type?: MemberTypeFilter;
       period: string;
       paymentStatus: PaymentListFilter;
-      kinds: PlanKind[];
+      kinds: ChargeKind[];
     },
   ) {
     const { type } = scoped;
@@ -856,13 +879,14 @@ export class MembersService {
     scoped: {
       period: string;
       paymentStatus: PaymentListFilter;
-      kinds: PlanKind[];
+      kinds: ChargeKind[];
+      debtKinds: ChargeKind[];
     },
   ) {
     const ids = rows.map((m) => m.id);
     const [planMap, overdueMap, periodMap, modalityMap] = await Promise.all([
       this.loadPlanMap(rows),
-      this.overdueCounts(ids, scoped.kinds),
+      this.overdueCounts(ids, scoped.debtKinds),
       this.periodSnapshots(ids, scoped.period, scoped.kinds),
       this.activeModalities(ids),
     ]);
@@ -882,7 +906,7 @@ export class MembersService {
     });
   }
 
-  private async periodSnapshots(memberIds: string[], period: string, kinds: PlanKind[]) {
+  private async periodSnapshots(memberIds: string[], period: string, kinds: ChargeKind[]) {
     const map = new Map<
       string,
       { status: PeriodPaymentStatus; amountCents: number; paidAt: string | null }
@@ -1070,7 +1094,7 @@ export class MembersService {
 
   private async overdueCounts(
     memberIds: string[],
-    kinds: PlanKind[],
+    kinds: ChargeKind[],
   ): Promise<Map<string, number>> {
     if (memberIds.length === 0 || kinds.length === 0) return new Map();
     const raw = await this.charges

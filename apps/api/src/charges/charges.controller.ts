@@ -19,7 +19,10 @@ import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import {
   CreateOneOffChargeDto,
+  EnsureMonthlyDto,
   GenerateChargesDto,
+  OverrideChargeAmountDto,
+  RecordMemberPaymentDto,
   RecordPaymentDto,
   UpdateChargeDto,
   WaiveChargeDto,
@@ -37,6 +40,16 @@ export class ChargesController {
   @Post("generate")
   generate(@Body() dto: GenerateChargesDto, @CurrentUser() user: SessionUser) {
     return this.charges.generate(dto, actorOf(user));
+  }
+
+  @Post("ensure-monthly")
+  ensureMonthly(@Body() dto: EnsureMonthlyDto, @CurrentUser() user: SessionUser) {
+    return this.charges.ensureMonthly(dto.period, actorOf(user));
+  }
+
+  @Post("pay-member")
+  payMember(@Body() dto: RecordMemberPaymentDto, @CurrentUser() user: SessionUser) {
+    return this.charges.recordMemberPayment(dto, actorOf(user));
   }
 
   @Get()
@@ -99,6 +112,15 @@ export class ChargesController {
   @Delete(":id")
   remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     return this.charges.remove(id, actorOf(user));
+  }
+
+  @Patch(":id/override")
+  overrideAmount(
+    @Param("id") id: string,
+    @Body() dto: OverrideChargeAmountDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.charges.overrideAmount(id, dto, actorOf(user));
   }
 
   @Patch(":id/waive")

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -92,6 +93,19 @@ export default function AdminDefinicoesPage() {
           <p className="mt-2 text-sm text-muted">
             Nome, SEO e dados da associação usados em todo o site.
           </p>
+        </div>
+
+        <div className="border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Pagamentos</h2>
+          <p className="mt-1 text-sm text-muted">
+            Inscrição, grupos de preços por modalidade e verificação de mensalidades.
+          </p>
+          <Link
+            href="/admin/definicoes/pagamentos"
+            className="mt-3 inline-flex text-sm font-semibold text-accent-bright underline hover:text-cream"
+          >
+            Abrir definições de pagamentos
+          </Link>
         </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">

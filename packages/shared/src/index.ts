@@ -66,6 +66,7 @@ export {
   buildWhatsAppReminderUrl,
   normalizeWhatsAppDigits,
   type BillingCycle,
+  type ChargeKind,
   type ChargeStatus,
   type MemberStatus,
   type PaymentMethod,
@@ -73,6 +74,12 @@ export {
   type ReminderMessageInput,
   type ReminderType,
 } from "./payments";
+export {
+  calculateMonthlyFeeCents,
+  distinctActiveGroups,
+  type MonthlyFeeResult,
+  type PriceGroupInput,
+} from "./pricing";
 export {
   CONTENT_ENTITY_TYPES,
   HISTORY_PAGE_KEY,

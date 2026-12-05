@@ -20,7 +20,9 @@ import { AssociationPost } from "./entities/association-post.entity";
 import { ContactSettings } from "./entities/contact-settings.entity";
 import { Event } from "./entities/event.entity";
 import { FaqItem } from "./entities/faq-item.entity";
+import { BillingSettings } from "./entities/billing-settings.entity";
 import { Modality } from "./entities/modality.entity";
+import { PriceGroup } from "./entities/price-group.entity";
 import { ModuleFlag } from "./entities/module-flag.entity";
 import { PageContent } from "./entities/page-content.entity";
 import { Person } from "./entities/person.entity";
@@ -400,6 +402,112 @@ async function main() {
         .set({ modalityId: kickboxing.id })
         .where(`LOWER(TRIM(modality)) = LOWER(TRIM(:name))`, { name: kickboxing.name })
         .andWhere(`"modalityId" IS NULL`)
+        .execute();
+    }
+
+    const billingSettings = ds.getRepository(BillingSettings);
+    await billingSettings
+      .createQueryBuilder()
+      .insert()
+      .into(BillingSettings)
+      .values({
+        id: "default",
+        registrationFeeCents: 2500,
+        chargeRegistrationOnReactivate: false,
+        prorateFirstMonth: false,
+      })
+      .orIgnore()
+      .execute();
+
+    const priceGroups = ds.getRepository(PriceGroup);
+    const strikingSeed = {
+      id: "pg_striking",
+      name: "Striking",
+      monthlyPriceCents: 3500,
+      addOnPriceCents: null as number | null,
+      sortOrder: 1,
+      active: true,
+      amountPendingConfirmation: false,
+    };
+    const jjSeed = {
+      id: "pg_jiujitsu",
+      name: "Jiu Jitsu",
+      monthlyPriceCents: 1500,
+      addOnPriceCents: 1500,
+      sortOrder: 2,
+      active: true,
+      amountPendingConfirmation: true,
+    };
+    for (const pg of [strikingSeed, jjSeed]) {
+      await priceGroups
+        .createQueryBuilder()
+        .insert()
+        .into(PriceGroup)
+        .values(pg)
+        .orIgnore()
+        .execute();
+    }
+
+    const ensureModality = async (input: {
+      slug: string;
+      name: string;
+      shortDescription: string;
+      description: string;
+      order: number;
+      priceGroupId: string | null;
+    }) => {
+      let row = await modalities.findOne({ where: { slug: input.slug } });
+      if (!row) {
+        row = await modalities.save(
+          modalities.create({
+            slug: input.slug,
+            name: input.name,
+            shortDescription: input.shortDescription,
+            description: input.description,
+            order: input.order,
+            published: true,
+            priceGroupId: input.priceGroupId,
+          }),
+        );
+      } else if (!row.priceGroupId && input.priceGroupId) {
+        row.priceGroupId = input.priceGroupId;
+        await modalities.save(row);
+      }
+      return row;
+    };
+
+    await ensureModality({
+      slug: "muay-thai",
+      name: "Muay Thai",
+      shortDescription: "Clinch, pernas e atitude de ringue.",
+      description: "Muay Thai com técnica de pernas, clinch e condicionamento.",
+      order: 3,
+      priceGroupId: strikingSeed.id,
+    });
+    await ensureModality({
+      slug: "jiu-jitsu",
+      name: "Jiu Jitsu",
+      shortDescription: "Grappling e controlo no chão.",
+      description: "Jiu-jitsu brasileiro: posições, finalizações e rolamentos.",
+      order: 4,
+      priceGroupId: jjSeed.id,
+    });
+    for (const slug of ["boxe", "kickboxing", "muay-thai", "muaythai"]) {
+      await modalities
+        .createQueryBuilder()
+        .update(Modality)
+        .set({ priceGroupId: strikingSeed.id })
+        .where(`LOWER("slug") = :slug`, { slug })
+        .andWhere(`"priceGroupId" IS NULL`)
+        .execute();
+    }
+    for (const slug of ["jiu-jitsu", "jiujitsu", "bjj"]) {
+      await modalities
+        .createQueryBuilder()
+        .update(Modality)
+        .set({ priceGroupId: jjSeed.id })
+        .where(`LOWER("slug") = :slug`, { slug })
+        .andWhere(`"priceGroupId" IS NULL`)
         .execute();
     }
 

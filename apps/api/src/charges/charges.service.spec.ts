@@ -8,6 +8,7 @@ import {
 import {
   BillingCycle,
   Charge,
+  ChargeKind,
   ChargeStatus,
   Member,
   Payment,
@@ -19,24 +20,17 @@ import { DELETE_CHARGE_CONFLICT, ChargesService, EXPORT_MAX_ROWS } from "./charg
 import { PaymentsService } from "../payments/payments.service";
 import { mockQb } from "../testing/query-builder.mock";
 
-const trainingPlan = {
-  id: "plan-t",
-  name: "Mensalidade Adultos",
-  kind: PlanKind.TRAINING,
-  billingCycle: BillingCycle.MONTHLY,
-  amountCents: 3000,
-  dueDay: 8,
-  active: true,
-};
-
 function makeCharge(over: Record<string, unknown> = {}) {
   return {
     id: "c1",
     memberId: "m1",
     planId: "plan-t",
-    kind: PlanKind.TRAINING,
+    kind: ChargeKind.MONTHLY,
     period: "2026-03",
+    suggestedAmountCents: 3000,
     amountCents: 3000,
+    amountOverridden: false,
+    overrideReason: null,
     dueDate: "2999-03-08",
     status: ChargeStatus.PENDING,
     waivedReason: null,
@@ -89,6 +83,7 @@ describe("ChargesService", () => {
   const dataSource = { transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)) };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
+  const automation = { ensureAllMonthlyCharges: vi.fn() };
   const queue = { add: vi.fn() };
   let service: ChargesService;
 
@@ -118,41 +113,77 @@ describe("ChargesService", () => {
       dataSource as never,
       modules as never,
       audit as never,
+      automation as never,
       queue as never,
     );
   });
 
   describe("generate", () => {
     const monthlyMembers = [
-      { id: "m1", trainingPlanId: "plan-t" },
-      { id: "m2", trainingPlanId: "plan-t" },
+      { id: "m1", membershipPlanId: "plan-m", isMember: true },
+      { id: "m2", membershipPlanId: "plan-m", isMember: true },
     ];
 
-    it("is idempotent: a second run inserts nothing (ON CONFLICT DO NOTHING)", async () => {
+    it("delegates TRAINING generate to monthly automation", async () => {
+      automation.ensureAllMonthlyCharges.mockResolvedValue({
+        period: "2026-03",
+        created: 2,
+        skipped: 1,
+      });
+      const result = await service.generate(
+        { period: "2026-03", kind: PlanKind.TRAINING },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(result).toEqual({
+        period: "2026-03",
+        kind: ChargeKind.MONTHLY,
+        created: 2,
+        skipped: 1,
+      });
+      expect(automation.ensureAllMonthlyCharges).toHaveBeenCalledWith("2026-03", {
+        id: "u1",
+        role: "ADMIN",
+      });
+    });
+
+    it("is idempotent for membership: a second run inserts nothing (ON CONFLICT DO NOTHING)", async () => {
       members.createQueryBuilder.mockReturnValue(mockQb({ getMany: monthlyMembers }));
-      plans.find.mockResolvedValue([trainingPlan]);
+      plans.find.mockResolvedValue([
+        {
+          id: "plan-m",
+          name: "Quota",
+          kind: PlanKind.MEMBERSHIP,
+          billingCycle: BillingCycle.ANNUAL,
+          amountCents: 1200,
+          dueDay: 8,
+          active: true,
+        },
+      ]);
       const first = mockQb({ execute: { raw: [{ id: "a" }, { id: "b" }] } });
       const second = mockQb({ execute: { raw: [] } });
       manager.createQueryBuilder.mockReturnValueOnce(first).mockReturnValueOnce(second);
 
-      const r1 = await service.generate({ period: "2026-03", kind: PlanKind.TRAINING }, { id: "u1", role: "ADMIN" });
-      const r2 = await service.generate({ period: "2026-03", kind: PlanKind.TRAINING });
+      const r1 = await service.generate(
+        { period: "2026", kind: PlanKind.MEMBERSHIP },
+        { id: "u1", role: "ADMIN" },
+      );
+      const r2 = await service.generate({ period: "2026", kind: PlanKind.MEMBERSHIP });
 
-      expect(r1).toEqual({ period: "2026-03", kind: PlanKind.TRAINING, created: 2, skipped: 0 });
-      expect(r2).toEqual({ period: "2026-03", kind: PlanKind.TRAINING, created: 0, skipped: 2 });
+      expect(r1).toEqual({ period: "2026", kind: ChargeKind.MEMBERSHIP, created: 2, skipped: 0 });
+      expect(r2).toEqual({ period: "2026", kind: ChargeKind.MEMBERSHIP, created: 0, skipped: 2 });
       expect(first.orIgnore).toHaveBeenCalled();
       const values = first.values.mock.calls[0][0];
       expect(values).toHaveLength(2);
       expect(values[0]).toMatchObject({
         memberId: "m1",
-        planId: "plan-t",
-        kind: PlanKind.TRAINING,
-        period: "2026-03",
-        amountCents: 3000,
-        dueDate: "2026-03-08",
+        planId: "plan-m",
+        kind: ChargeKind.MEMBERSHIP,
+        period: "2026",
+        amountCents: 1200,
+        suggestedAmountCents: 1200,
+        dueDate: "2026-01-08",
         status: ChargeStatus.PENDING,
       });
-      // Audit written through the transaction's manager (atomic with the inserts).
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "CHARGES_GENERATED",
@@ -163,21 +194,39 @@ describe("ChargesService", () => {
       );
     });
 
-    it("an audit failure fails the whole generate (inserts roll back with it)", async () => {
+    it("an audit failure fails membership generate (inserts roll back with it)", async () => {
       members.createQueryBuilder.mockReturnValue(mockQb({ getMany: monthlyMembers }));
-      plans.find.mockResolvedValue([trainingPlan]);
+      plans.find.mockResolvedValue([
+        {
+          id: "plan-m",
+          kind: PlanKind.MEMBERSHIP,
+          billingCycle: BillingCycle.ANNUAL,
+          amountCents: 1200,
+          dueDay: 8,
+          active: true,
+        },
+      ]);
       manager.createQueryBuilder.mockReturnValue(mockQb({ execute: { raw: [{ id: "a" }] } }));
       audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
       await expect(
-        service.generate({ period: "2026-03", kind: PlanKind.TRAINING }),
+        service.generate({ period: "2026", kind: PlanKind.MEMBERSHIP }),
       ).rejects.toThrow("audit insert failed");
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
     });
 
     it("skips members whose plan cycle does not match the period", async () => {
       members.createQueryBuilder.mockReturnValue(mockQb({ getMany: monthlyMembers }));
-      plans.find.mockResolvedValue([{ ...trainingPlan, billingCycle: BillingCycle.ANNUAL }]);
-      const result = await service.generate({ period: "2026-03", kind: PlanKind.TRAINING });
+      plans.find.mockResolvedValue([
+        {
+          id: "plan-m",
+          kind: PlanKind.MEMBERSHIP,
+          billingCycle: BillingCycle.MONTHLY,
+          amountCents: 1200,
+          dueDay: 8,
+          active: true,
+        },
+      ]);
+      const result = await service.generate({ period: "2026", kind: PlanKind.MEMBERSHIP });
       // No candidate rows → skipped counts rows not created (0), insert never runs.
       expect(result).toMatchObject({ created: 0, skipped: 0 });
       expect(manager.createQueryBuilder).not.toHaveBeenCalled();
@@ -385,6 +434,46 @@ describe("ChargesService", () => {
     });
   });
 
+  describe("recordMemberPayment", () => {
+    it("allocates across open charges and marks the first as PARTIAL when needed", async () => {
+      const registration = makeCharge({
+        id: "c-reg",
+        kind: ChargeKind.REGISTRATION,
+        amountCents: 1000,
+        dueDate: "2000-01-08",
+      });
+      const monthly = makeCharge({
+        id: "c-mon",
+        kind: ChargeKind.MONTHLY,
+        amountCents: 3000,
+        dueDate: "2000-02-08",
+      });
+      txMembers.findOneBy.mockResolvedValue({ id: "m1" });
+      const openQb = mockQb({ getMany: [registration, monthly] });
+      txCharges.createQueryBuilder.mockReturnValue(openQb);
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+
+      const result = await service.recordMemberPayment(
+        { memberId: "m1", amountCents: 1500, method: PaymentMethod.CASH },
+        { id: "u1", role: "ADMIN" },
+      );
+
+      expect(result.allocations).toHaveLength(2);
+      expect(result.allocations[0]).toMatchObject({
+        chargeId: "c-reg",
+        amountCents: 1000,
+        chargeStatus: ChargeStatus.PAID,
+      });
+      expect(result.allocations[1]).toMatchObject({
+        chargeId: "c-mon",
+        amountCents: 500,
+        chargeStatus: ChargeStatus.PARTIAL,
+      });
+      expect(result.unallocatedCents).toBe(0);
+      expect(txPayments.save).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe("waive", () => {
     function lockForWaive(charge: unknown, paid: number) {
       const qb = mockQb({ getOne: charge });
@@ -455,7 +544,7 @@ describe("ChargesService", () => {
       expect(res).toMatchObject({
         memberId: "m1",
         planId: "plan-t",
-        kind: PlanKind.TRAINING,
+        kind: ChargeKind.MONTHLY,
         amountCents: 2500,
         dueDate: "2026-06-15",
         status: ChargeStatus.PENDING,

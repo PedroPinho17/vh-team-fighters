@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { formatCentsAsEuros } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
@@ -32,13 +32,19 @@ import {
   type PlanKind,
   MEMBER_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
+  chargeRowLabel,
   currentLisbonMonth,
   currentPeriodMonth,
   currentPeriodYear,
   adminDownload,
   formatDatePt,
 } from "@/lib/billing";
-import { exportTruncatedMessage, formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
+import {
+  buildMemberPaymentBody,
+  exportTruncatedMessage,
+  formatEuroDisplay,
+  planSelectOptions,
+} from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
 import {
   type MemberHistoryEntry,
@@ -65,8 +71,10 @@ import {
 } from "@/lib/members-list";
 
 const PAGE_SIZE = 50;
-/** Charges shown in the detail drawer (newest due date first). */
-const DRAWER_CHARGES_LIMIT = 12;
+/** Charges loaded for the detail drawer (API returns newest due date first). */
+const DRAWER_CHARGES_LIMIT = 50;
+
+type AdminModality = Modality & { priceGroupId?: string | null };
 
 type DrawerTab = "summary" | "history";
 
@@ -230,7 +238,7 @@ export function MembersGrid({
   const [planFilter, setPlanFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentListFilter>("all");
   const [period, setPeriod] = useState(() => currentLisbonMonth());
-  const [modalityOptions, setModalityOptions] = useState<Modality[]>([]);
+  const [modalityOptions, setModalityOptions] = useState<AdminModality[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   /** Success confirmation (pt-PT), shown as a banner above the table. */
@@ -255,6 +263,12 @@ export function MembersGrid({
   /** Error for the detail drawer, rendered inside it (the page message sits behind it). */
   const [drawerError, setDrawerError] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
+  const [payEuros, setPayEuros] = useState("");
+  const [payRef, setPayRef] = useState("");
+  const [payNotes, setPayNotes] = useState("");
+  const [overrideCharge, setOverrideCharge] = useState<ChargeRow | null>(null);
+  const [overrideEuros, setOverrideEuros] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("summary");
   const [history, setHistory] = useState<MemberHistoryEntry[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -355,7 +369,7 @@ export function MembersGrid({
 
   useEffect(() => {
     loadPlans().catch(console.error);
-    adminFetch<Modality[]>("/api/admin/modalities")
+    adminFetch<AdminModality[]>("/api/admin/modalities")
       .then(setModalityOptions)
       .catch(() => setModalityOptions([]));
   }, [loadPlans]);
@@ -375,7 +389,37 @@ export function MembersGrid({
     setDetail(data);
     setDetailCharges(charges.items);
     setDetailId(id);
+    const open = charges.items.filter(
+      (c) => (c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0,
+    );
+    const totalOpen = open.reduce((sum, c) => sum + c.remainingCents, 0);
+    setPayEuros(formatCentsAsEuros(totalOpen));
+    setPayRef("");
+    setPayNotes("");
   }
+
+  const openDetailCharges = useMemo(
+    () =>
+      detailCharges.filter(
+        (c) => (c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0,
+      ),
+    [detailCharges],
+  );
+
+  const detailDebtCents = useMemo(
+    () => openDetailCharges.reduce((sum, c) => sum + c.remainingCents, 0),
+    [openDetailCharges],
+  );
+
+  const detailMissingPriceGroup = useMemo(() => {
+    if (mode !== "athlete" || !detail) return false;
+    const ids = detail.modalityIds ?? detail.modalities?.map((m) => m.id) ?? [];
+    if (!ids.length) return false;
+    return ids.some((id) => {
+      const mod = modalityOptions.find((m) => m.id === id);
+      return mod ? !mod.priceGroupId : false;
+    });
+  }, [mode, detail, modalityOptions]);
 
   async function loadHistory(id: string) {
     setHistoryLoading(true);
@@ -417,6 +461,7 @@ export function MembersGrid({
     setDetailId(null);
     setDetail(null);
     setDetailCharges([]);
+    setOverrideCharge(null);
     setDrawerError("");
     setDrawerTab("summary");
     setHistory(null);
@@ -567,12 +612,23 @@ export function MembersGrid({
     }
   }
 
-  async function quickPay(c: ChargeRow) {
-    const amountCents = c.remainingCents;
-    if (amountCents < 1) return;
+  async function submitMemberPayment(e: FormEvent) {
+    e.preventDefault();
+    if (!detailId) return;
+    const body = buildMemberPaymentBody({
+      memberId: detailId,
+      euros: payEuros,
+      method: payMethod,
+      reference: payRef,
+      notes: payNotes,
+    });
+    if (!body) {
+      setDrawerError("Indique um valor válido em euros.");
+      return;
+    }
     if (
       !(await confirm({
-        text: `Registar pagamento de ${formatEuroDisplay(amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]}) para ${c.period}?`,
+        text: `Registar pagamento de ${formatEuroDisplay(body.amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]})? O valor será aplicado às cobranças mais antigas em primeiro lugar.`,
       }))
     ) {
       return;
@@ -580,16 +636,52 @@ export function MembersGrid({
     setBusy(true);
     setDrawerError("");
     try {
-      // Send the exact amount confirmed above, never an implicit "whatever is left".
-      await adminFetch(`/api/admin/charges/${c.id}/payments`, {
+      await adminFetch("/api/admin/charges/pay-member", {
         method: "POST",
-        body: JSON.stringify({ method: payMethod, amountCents }),
+        body: JSON.stringify(body),
       });
-      if (detailId) await reloadDrawer(detailId);
+      await reloadDrawer(detailId);
       await loadMembers();
       setNotice("Pagamento registado.");
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : "Erro no pagamento.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openOverride(c: ChargeRow) {
+    setOverrideCharge(c);
+    setOverrideEuros(formatCentsAsEuros(c.amountCents));
+    setOverrideReason("");
+    setDrawerError("");
+  }
+
+  async function submitOverride(e: FormEvent) {
+    e.preventDefault();
+    if (!overrideCharge) return;
+    const parsed = parseEurosToCents(overrideEuros.trim());
+    const reason = overrideReason.trim();
+    if (!parsed.ok || parsed.value == null || parsed.value < 1) {
+      setDrawerError("Valor inválido.");
+      return;
+    }
+    if (!reason) {
+      setDrawerError("Indique o motivo da alteração.");
+      return;
+    }
+    setBusy(true);
+    setDrawerError("");
+    try {
+      await adminFetch(`/api/admin/charges/${overrideCharge.id}/override`, {
+        method: "PATCH",
+        body: JSON.stringify({ amountCents: parsed.value, reason }),
+      });
+      setOverrideCharge(null);
+      if (detailId) await reloadDrawer(detailId);
+      setNotice("Valor da cobrança actualizado.");
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : "Erro ao alterar o valor.");
     } finally {
       setBusy(false);
     }
@@ -649,12 +741,8 @@ export function MembersGrid({
     NONE: "Sem cobrança",
   };
 
-  const genLabel =
-    mode === "athlete" ? "Gerar mensalidades do mês" : "Gerar quotas do período";
-  const genHint =
-    mode === "athlete"
-      ? "Formato YYYY-MM (ex.: 2026-03)"
-      : "YYYY-MM para planos mensais ou YYYY para anuais";
+  const genLabel = "Gerar quotas do período";
+  const genHint = "YYYY-MM para planos mensais ou YYYY para anuais";
 
   return (
     <div className="space-y-6">
@@ -664,9 +752,11 @@ export function MembersGrid({
           <p className="mt-2 text-sm text-muted">{subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
-            {genLabel}
-          </Button>
+          {mode === "member" && (
+            <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
+              {genLabel}
+            </Button>
+          )}
           <Button type="button" onClick={openCreate}>
             Novo
           </Button>
@@ -1235,63 +1325,137 @@ export function MembersGrid({
                 />
               ) : (
               <>
-              <DetailMeta detail={detail} mode={mode} />
+              <DetailMeta
+                detail={detail}
+                mode={mode}
+                debtCents={detailDebtCents}
+                missingPriceGroup={detailMissingPriceGroup}
+              />
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
-                  Cobranças
+                  Cobranças em dívida
                 </p>
                 <ul className="space-y-2">
-                  {detailCharges.map((c) => (
+                  {openDetailCharges.map((c) => (
                     <li
                       key={c.id}
                       className="rounded-md border border-line bg-ink p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">
-                          {c.period} · {formatCentsAsEuros(c.amountCents)} €
-                        </span>
-                        <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
+                        <span className="font-medium">{chargeRowLabel(c.kind, c.period)}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {c.amountOverridden && (
+                            <span className="rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
+                              Valor ajustado
+                            </span>
+                          )}
+                          <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
+                        </div>
                       </div>
                       <p className="text-xs text-muted">
-                        Vence a {formatDatePt(c.dueDate)}
-                        {c.remainingCents > 0 && c.status !== "WAIVED" && (
+                        Sugerido {formatEuroDisplay(c.suggestedAmountCents)} · em dívida{" "}
+                        <strong className="text-cream/80">
+                          {formatEuroDisplay(c.remainingCents)}
+                        </strong>
+                        {c.amountCents !== c.suggestedAmountCents && (
                           <>
-                            {" · em falta "}
-                            <strong className="text-cream/80">
-                              {formatEuroDisplay(c.remainingCents)}
-                            </strong>
+                            {" "}
+                            (cobrança {formatEuroDisplay(c.amountCents)})
                           </>
                         )}
                       </p>
-                      {(c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0 && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <select
-                            className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                            value={payMethod}
-                            onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                          >
-                            {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => (
-                              <option key={m} value={m}>
-                                {PAYMENT_METHOD_LABEL[m]}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => quickPay(c)}
-                          >
-                            Registar {formatEuroDisplay(c.remainingCents)}
-                          </Button>
-                        </div>
+                      <p className="text-xs text-muted">Vence a {formatDatePt(c.dueDate)}</p>
+                      {c.overrideReason && (
+                        <p className="mt-1 text-xs text-cream/70">{c.overrideReason}</p>
                       )}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(c.status === "PENDING" || c.status === "PARTIAL") &&
+                          c.remainingCents > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                setPayEuros(formatCentsAsEuros(c.remainingCents))
+                              }
+                            >
+                              Usar {formatEuroDisplay(c.remainingCents)}
+                            </Button>
+                          )}
+                        {c.status !== "PAID" && c.status !== "WAIVED" && c.paidCents === 0 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => openOverride(c)}
+                          >
+                            Editar valor
+                          </Button>
+                        )}
+                      </div>
                     </li>
                   ))}
-                  {!detailCharges.length && (
-                    <li className="text-muted">Sem cobranças.</li>
+                  {!openDetailCharges.length && (
+                    <li className="text-muted">Sem cobranças pendentes.</li>
                   )}
                 </ul>
               </div>
+              {detailDebtCents > 0 && (
+                <form onSubmit={submitMemberPayment} className="space-y-2 rounded-md border border-line bg-ink p-3">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+                    Registar pagamento
+                  </p>
+                  <div>
+                    <Label>Valor (€)</Label>
+                    <Input
+                      value={payEuros}
+                      onChange={(e) => setPayEuros(e.target.value)}
+                      required
+                      className="border-line-strong bg-field text-cream"
+                    />
+                    <p className="mt-1 text-xs text-muted">
+                      Total em dívida: {formatEuroDisplay(detailDebtCents)}. Pagamentos parciais são
+                      permitidos.
+                    </p>
+                  </div>
+                  <div>
+                    <Label>Método</Label>
+                    <select
+                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                      value={payMethod}
+                      onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+                    >
+                      {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => (
+                        <option key={m} value={m}>
+                          {PAYMENT_METHOD_LABEL[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Referência (opcional)</Label>
+                    <Input
+                      value={payRef}
+                      onChange={(e) => setPayRef(e.target.value)}
+                      className="border-line-strong bg-field text-cream"
+                    />
+                  </div>
+                  <div>
+                    <Label>Notas (opcional)</Label>
+                    <Textarea
+                      value={payNotes}
+                      onChange={(e) => setPayNotes(e.target.value)}
+                      rows={2}
+                      className="border-line-strong bg-field text-cream"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    Registar pagamento
+                  </Button>
+                </form>
+              )}
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                   Pagamentos recentes
@@ -1331,7 +1495,42 @@ export function MembersGrid({
         </div>
       )}
 
-      {genOpen && (
+      {overrideCharge && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <ModalPanel className="w-full max-w-md">
+            <form onSubmit={submitOverride} className="space-y-3 text-cream">
+              <h2 className="font-display text-2xl">Editar valor</h2>
+              <p className="text-sm text-muted">
+                {chargeRowLabel(overrideCharge.kind, overrideCharge.period)} · sugerido{" "}
+                {formatEuroDisplay(overrideCharge.suggestedAmountCents)}
+              </p>
+              <Label>Novo valor (€)</Label>
+              <Input
+                value={overrideEuros}
+                onChange={(e) => setOverrideEuros(e.target.value)}
+                required
+              />
+              <Label>Motivo (obrigatório)</Label>
+              <Textarea
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                rows={3}
+                required
+              />
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>
+                  Guardar
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setOverrideCharge(null)}>
+                  Cancelar
+                </Button>
+              </div>
+            </form>
+          </ModalPanel>
+        </div>
+      )}
+
+      {genOpen && mode === "member" && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
           <ModalPanel className="w-full max-w-md">
             <form onSubmit={runGenerate} className="space-y-3 text-cream">
@@ -1342,7 +1541,7 @@ export function MembersGrid({
                 value={genPeriod}
                 onChange={(e) => setGenPeriod(e.target.value)}
                 required
-                placeholder={mode === "athlete" ? "2026-03" : "2026 ou 2026-03"}
+                placeholder="2026 ou 2026-03"
               />
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
@@ -1401,9 +1600,13 @@ function FormFooter({
 function DetailMeta({
   detail,
   mode,
+  debtCents,
+  missingPriceGroup,
 }: {
   detail: MemberDetail;
   mode: MembersGridMode;
+  debtCents: number;
+  missingPriceGroup: boolean;
 }) {
   return (
     <DetailBlock>
@@ -1419,6 +1622,17 @@ function DetailMeta({
       {!!detail.modalities?.length && (
         <p className="text-cream/70">
           Modalidades: {detail.modalities.map((mod) => mod.name).join(", ")}
+        </p>
+      )}
+      {missingPriceGroup && (
+        <p className="text-sm text-amber-200/90">
+          Uma ou mais modalidades deste atleta não têm grupo de preços definido. As mensalidades
+          automáticas podem ficar incorrectas até configurar em Definições → Pagamentos.
+        </p>
+      )}
+      {debtCents > 0 && (
+        <p className="text-cream">
+          Em dívida: <strong>{formatEuroDisplay(debtCents)}</strong>
         </p>
       )}
       {detail.periodPaymentStatus && (

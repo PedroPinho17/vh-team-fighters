@@ -6,7 +6,10 @@ import { ChargesController } from "./charges.controller";
 import { ChargesService } from "./charges.service";
 
 @Module({
-  imports: [BillingModule, BullModule.registerQueue({ name: EMAIL_REMINDERS_QUEUE })],
+  imports: [
+    BillingModule,
+    BullModule.registerQueue({ name: EMAIL_REMINDERS_QUEUE }),
+  ],
   controllers: [ChargesController],
   providers: [ChargesService],
   exports: [ChargesService],

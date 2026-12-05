@@ -9,17 +9,24 @@ import {
   Unique,
   UpdateDateColumn,
 } from "typeorm";
-import { ChargeStatus, PlanKind } from "../enums";
+import { ChargeKind, ChargeStatus } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Member } from "./member.entity";
 import { Plan } from "./plan.entity";
+import { User } from "./user.entity";
 
+/**
+ * Financial charge. Athlete MONTHLY fees come from modalities (planId nullable).
+ * Association MEMBERSHIP quotas still reference a Plan.
+ * Payment.memberId remains a denormalized copy of Charge.memberId (FK-checked).
+ */
 @Entity({ name: "Charge" })
-@Unique("Charge_memberId_planId_period_key", ["memberId", "planId", "period"])
+@Unique("Charge_memberId_kind_period_key", ["memberId", "kind", "period"])
 @Index("Charge_status_dueDate_idx", ["status", "dueDate"])
 @Index("Charge_kind_period_idx", ["kind", "period"])
 @Index("Charge_memberId_idx", ["memberId"])
 @Check("Charge_amountCents_check", `"amountCents" >= 0`)
+@Check("Charge_suggestedAmountCents_check", `"suggestedAmountCents" >= 0`)
 export class Charge extends BaseIdEntity {
   @Column({ type: "text" })
   memberId!: string;
@@ -29,22 +36,41 @@ export class Charge extends BaseIdEntity {
   @JoinColumn({ name: "memberId" })
   member?: Member;
 
-  @Column({ type: "text" })
-  planId!: string;
+  /** Nullable for modality-based MONTHLY / REGISTRATION charges. */
+  @Column({ type: "text", nullable: true })
+  planId!: string | null;
 
-  @ManyToOne(() => Plan, { onDelete: "RESTRICT" })
+  @ManyToOne(() => Plan, { onDelete: "RESTRICT", nullable: true })
   @JoinColumn({ name: "planId" })
-  plan?: Plan;
+  plan?: Plan | null;
 
-  @Column({ type: "enum", enum: PlanKind, enumName: "PlanKind" })
-  kind!: PlanKind;
+  @Column({ type: "enum", enum: ChargeKind, enumName: "ChargeKind" })
+  kind!: ChargeKind;
 
-  /** `YYYY-MM` for monthly plans, `YYYY` for annual. */
-  @Column({ type: "varchar", length: 10 })
+  /** `YYYY-MM` for monthly, `YYYY` for annual membership, `INSCRICAO` for registration. */
+  @Column({ type: "varchar", length: 16 })
   period!: string;
 
+  /** Computed suggestion (modalities / registration fee). */
+  @Column({ type: "int" })
+  suggestedAmountCents!: number;
+
+  /** Amount owed (equals suggested unless overridden). */
   @Column({ type: "int" })
   amountCents!: number;
+
+  @Column({ type: "boolean", default: false })
+  amountOverridden!: boolean;
+
+  @Column({ type: "text", nullable: true })
+  overrideReason!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  overriddenByUserId!: string | null;
+
+  @ManyToOne(() => User, { onDelete: "SET NULL", nullable: true })
+  @JoinColumn({ name: "overriddenByUserId" })
+  overriddenByUser?: User | null;
 
   @Column({ type: "date" })
   dueDate!: string;

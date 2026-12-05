@@ -1,4 +1,11 @@
-import { apiErrorMessage, formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import {
+  apiErrorMessage,
+  formatCentsAsEuros,
+  parseEurosToCents,
+  type ChargeKind,
+} from "@vh/shared";
+
+export type { ChargeKind };
 import { getApiBase } from "@/lib/api";
 import { ApiError } from "@/lib/admin-api";
 
@@ -56,9 +63,12 @@ export type ChargeRow = {
   id: string;
   memberId: string;
   planId: string;
-  kind: PlanKind;
+  kind: ChargeKind;
   period: string;
+  suggestedAmountCents: number;
   amountCents: number;
+  amountOverridden: boolean;
+  overrideReason?: string | null;
   dueDate: string;
   status: ChargeStatus;
   waivedReason?: string | null;
@@ -101,6 +111,26 @@ export const PLAN_KIND_LABEL: Record<PlanKind, string> = {
   TRAINING: "Mensalidade",
   MEMBERSHIP: "Quota",
 };
+
+export const CHARGE_KIND_LABEL: Record<ChargeKind, string> = {
+  REGISTRATION: "Inscrição",
+  MONTHLY: "Mensalidade",
+  MEMBERSHIP: "Quota",
+};
+
+/** Filter value for charge lists (API accepts legacy TRAINING as MONTHLY). */
+export type ChargeKindFilter = ChargeKind | "TRAINING";
+
+/** Human label for a charge row (includes period when relevant). */
+export function chargeRowLabel(kind: ChargeKind, period: string): string {
+  if (kind === "REGISTRATION" || period === "INSCRICAO") {
+    return CHARGE_KIND_LABEL.REGISTRATION;
+  }
+  if (kind === "MONTHLY") {
+    return period.match(/^\d{4}-\d{2}$/) ? `Mensalidade ${period}` : CHARGE_KIND_LABEL.MONTHLY;
+  }
+  return period.match(/^\d{4}$/) ? `Quota ${period}` : CHARGE_KIND_LABEL.MEMBERSHIP;
+}
 
 export function formatPlanPrice(amountCents: number, cycle: BillingCycle): string {
   const euros = formatCentsAsEuros(amountCents).replace(/,00$/, "");

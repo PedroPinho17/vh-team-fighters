@@ -42,6 +42,8 @@ import { MembersController } from "../members/members.controller";
 import { MembersService } from "../members/members.service";
 import { ChargesController } from "../charges/charges.controller";
 import { ChargesService } from "../charges/charges.service";
+import { BillingSettingsController } from "../billing/billing-settings.controller";
+import { BillingSettingsService } from "../billing/billing-settings.service";
 import { PaymentsController } from "../payments/payments.controller";
 import { PaymentsService } from "../payments/payments.service";
 import { RemindersController } from "../reminders/reminders.controller";
@@ -170,14 +172,24 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "delete", path: "/api/admin/members/x" },
     { method: "post", path: "/api/admin/enrollments/x/convert-to-athlete" },
     { method: "post", path: "/api/admin/charges/generate" },
+    { method: "post", path: "/api/admin/charges/ensure-monthly" },
+    { method: "post", path: "/api/admin/charges/pay-member" },
     { method: "get", path: "/api/admin/charges" },
     { method: "get", path: "/api/admin/charges/summary" },
     { method: "get", path: "/api/admin/charges/export" },
     { method: "post", path: "/api/admin/charges/one-off" },
     { method: "patch", path: "/api/admin/charges/x" },
     { method: "delete", path: "/api/admin/charges/x" },
+    { method: "patch", path: "/api/admin/charges/x/override" },
     { method: "patch", path: "/api/admin/charges/x/waive" },
     { method: "post", path: "/api/admin/charges/x/payments" },
+    { method: "get", path: "/api/admin/billing-settings" },
+    { method: "put", path: "/api/admin/billing-settings" },
+    { method: "patch", path: "/api/admin/billing-settings/modalities/x/price-group" },
+    { method: "get", path: "/api/admin/price-groups" },
+    { method: "post", path: "/api/admin/price-groups" },
+    { method: "patch", path: "/api/admin/price-groups/x" },
+    { method: "delete", path: "/api/admin/price-groups/x" },
     { method: "get", path: "/api/admin/payments" },
     { method: "patch", path: "/api/admin/payments/x" },
     { method: "delete", path: "/api/admin/payments/x" },
@@ -248,6 +260,7 @@ describe("admin routes HTTP guards", () => {
         PlansController,
         MembersController,
         ChargesController,
+        BillingSettingsController,
         PaymentsController,
         RemindersController,
         AuditController,
@@ -317,6 +330,9 @@ describe("admin routes HTTP guards", () => {
           provide: ChargesService,
           useValue: {
             generate: stub,
+            ensureMonthly: stub,
+            recordMemberPayment: stub,
+            overrideAmount: stub,
             list: stub,
             summary: stub,
             exportCharges: stub,
@@ -325,6 +341,18 @@ describe("admin routes HTTP guards", () => {
             createOneOff: stub,
             update: stub,
             remove: stub,
+          },
+        },
+        {
+          provide: BillingSettingsService,
+          useValue: {
+            getSettings: stub,
+            putSettings: stub,
+            patchModalityPriceGroup: stub,
+            listPriceGroups: stub,
+            createPriceGroup: stub,
+            patchPriceGroup: stub,
+            deletePriceGroup: stub,
           },
         },
         {

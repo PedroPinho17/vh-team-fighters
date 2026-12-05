@@ -22,4 +22,5 @@ export { HeroImagePosition1766000000000 } from "./migrations/1766000000000-HeroI
 export { UserActive1766100000000 } from "./migrations/1766100000000-UserActive";
 export { NavItem1766200000000 } from "./migrations/1766200000000-NavItem";
 export { NavItemManualLabels1766300000000 } from "./migrations/1766300000000-NavItemManualLabels";
+export { SmartBilling1766400000000 } from "./migrations/1766400000000-SmartBilling";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";
