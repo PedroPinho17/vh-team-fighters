@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
 
 const { changePassword } = vi.hoisted(() => ({
   changePassword: vi.fn(),
@@ -17,13 +21,14 @@ vi.mock("better-auth/node", () => ({
   fromNodeHeaders: (headers: unknown) => headers,
 }));
 
-import { LAST_AUTH_METHOD_MESSAGE, MeController } from "./me.controller";
+import { AVATAR_CLAIMED_MESSAGE, LAST_AUTH_METHOD_MESSAGE, MeController } from "./me.controller";
 
 describe("MeController", () => {
   const users = {
     update: vi.fn().mockResolvedValue({}),
     findOne: vi.fn(),
     save: vi.fn(async (u: unknown) => u),
+    exists: vi.fn().mockResolvedValue(false),
   };
   const accounts = {
     findOne: vi.fn(),
@@ -200,11 +205,65 @@ describe("MeController", () => {
       image: "avatars/old.jpg",
       updatedAt: new Date(),
     });
+    users.exists.mockResolvedValue(false);
     await controller.updateProfile(user, { image: "avatars/new.jpg" });
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "PROFILE_AVATAR_UPDATED" }),
     );
     expect(media.tryDeleteAvatar).toHaveBeenCalledWith("avatars/old.jpg");
+  });
+
+  it("updateProfile rejects claiming another user's avatar key with 409", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: null,
+      updatedAt: new Date(),
+    });
+    users.exists.mockResolvedValue(true);
+    await expect(
+      controller.updateProfile(user, { image: "avatars/stolen.jpg" }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      controller.updateProfile(user, { image: "avatars/stolen.jpg" }),
+    ).rejects.toThrow(AVATAR_CLAIMED_MESSAGE);
+    expect(users.save).not.toHaveBeenCalled();
+    expect(media.tryDeleteAvatar).not.toHaveBeenCalled();
+  });
+
+  it("updateProfile does not delete a previous key still referenced by another user", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: "avatars/shared.jpg",
+      updatedAt: new Date(),
+    });
+    // First exists() = claim check for the new key; second = still-referenced check for old key.
+    users.exists.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await controller.updateProfile(user, { image: "avatars/new.jpg" });
+    expect(users.save).toHaveBeenCalledWith(
+      expect.objectContaining({ image: "avatars/new.jpg" }),
+    );
+    expect(media.tryDeleteAvatar).not.toHaveBeenCalled();
+  });
+
+  it("updateProfile remove skips S3 delete when another user still references the key", async () => {
+    users.findOne.mockResolvedValue({
+      id: "u1",
+      name: "Admin",
+      email: "admin@example.com",
+      role: "ADMIN",
+      image: "avatars/shared.jpg",
+      updatedAt: new Date(),
+    });
+    users.exists.mockResolvedValue(true);
+    await controller.updateProfile(user, { image: null });
+    expect(users.save).toHaveBeenCalledWith(expect.objectContaining({ image: null }));
+    expect(media.tryDeleteAvatar).not.toHaveBeenCalled();
   });
 
   it("authMethods reports password and passkey count for the session user", async () => {

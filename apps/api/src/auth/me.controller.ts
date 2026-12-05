@@ -16,7 +16,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request, Response } from "express";
-import { Repository } from "typeorm";
+import { Not, Repository } from "typeorm";
 import {
   Account,
   CREDENTIAL_PROVIDER_ID,
@@ -49,6 +49,9 @@ const COMMON_WEAK_PASSWORDS = new Set([
 
 const LAST_AUTH_METHOD_MESSAGE =
   "Não podes remover o último método de acesso. Adiciona uma password ou outra passkey primeiro.";
+
+const AVATAR_CLAIMED_MESSAGE =
+  "Esta imagem de perfil já está associada a outra conta.";
 
 function assertPasswordChangeAllowed(currentPassword: string, newPassword: string): void {
   if (newPassword === currentPassword) {
@@ -108,6 +111,12 @@ export class MeController {
     if (dto.image !== undefined) {
       if (dto.image !== null) {
         assertAvatarKey(dto.image);
+        const claimed = await this.users.exists({
+          where: { image: dto.image, id: Not(user.id) },
+        });
+        if (claimed) {
+          throw new ConflictException(AVATAR_CLAIMED_MESSAGE);
+        }
       }
       user.image = dto.image;
     }
@@ -136,7 +145,12 @@ export class MeController {
         metadata: { image: user.image },
       });
       if (previousImage && previousImage !== user.image) {
-        await this.media.tryDeleteAvatar(previousImage);
+        const stillReferenced = await this.users.exists({
+          where: { image: previousImage, id: Not(user.id) },
+        });
+        if (!stillReferenced) {
+          await this.media.tryDeleteAvatar(previousImage);
+        }
       }
     }
 
@@ -306,4 +320,4 @@ export class MeController {
   }
 }
 
-export { LAST_AUTH_METHOD_MESSAGE };
+export { LAST_AUTH_METHOD_MESSAGE, AVATAR_CLAIMED_MESSAGE };
