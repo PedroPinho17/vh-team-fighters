@@ -956,6 +956,11 @@ export function MembersGrid({
                 )}
                 <td className="px-3 py-3 font-medium">
                   {m.fullName}
+                  {m.registrationDebt && (
+                    <span className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
+                      Inscrição em dívida
+                    </span>
+                  )}
                   {!!m.modalities?.length && (
                     <p className="mt-0.5 text-xs font-normal text-muted">
                       {m.modalities.map((mod) => mod.name).join(", ")}
@@ -1440,6 +1445,11 @@ export function MembersGrid({
                           </>
                         )}
                       </p>
+                      {c.amountPendingConfirmation && (
+                        <p className="text-xs text-amber-200/90">
+                          Valor a confirmar com o treinador
+                        </p>
+                      )}
                       <p className="text-xs text-muted">Vence a {formatDatePt(c.dueDate)}</p>
                       {c.overrideReason && (
                         <p className="mt-1 text-xs text-cream/70">{c.overrideReason}</p>
@@ -1490,13 +1500,25 @@ export function MembersGrid({
                     <EuroInput
                       id="member-pay-amount"
                       value={payEuros}
-                      onChange={setPayEuros}
+                      onChange={(next) => {
+                        const parsed = parseEurosToCents(next);
+                        if (
+                          parsed.ok &&
+                          parsed.value != null &&
+                          detailDebtCents > 0 &&
+                          parsed.value > detailDebtCents
+                        ) {
+                          setPayEuros(formatCentsAsEuros(detailDebtCents));
+                          return;
+                        }
+                        setPayEuros(next);
+                      }}
                       required
                       className="border-line-strong bg-field text-cream"
                     />
                     <p className="mt-1 text-xs text-muted">
-                      Total em dívida: {formatEuroDisplay(detailDebtCents)}. Pagamentos parciais são
-                      permitidos.
+                      Total em dívida: {formatEuroDisplay(detailDebtCents)}. Máximo{" "}
+                      {formatEuroDisplay(detailDebtCents)}. Pagamentos parciais são permitidos.
                     </p>
                   </div>
                   <div>

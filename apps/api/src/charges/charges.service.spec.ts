@@ -57,6 +57,8 @@ describe("ChargesService", () => {
     save: vi.fn(async (x) => x),
     create: vi.fn((x) => ({ id: "c-new", ...x })),
     delete: vi.fn(async () => ({ affected: 1 })),
+    update: vi.fn(async () => undefined),
+    findOneByOrFail: vi.fn(),
   };
   const txPayments = {
     createQueryBuilder: vi.fn(),
@@ -80,7 +82,10 @@ describe("ChargesService", () => {
     ),
     createQueryBuilder: vi.fn(),
   };
-  const dataSource = { transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)) };
+  const dataSource = {
+    transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)),
+    query: vi.fn(async () => []),
+  };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
   const automation = { ensureAllMonthlyCharges: vi.fn() };
@@ -129,6 +134,7 @@ describe("ChargesService", () => {
         period: "2026-03",
         created: 2,
         skipped: 1,
+        failed: 0,
       });
       const result = await service.generate(
         { period: "2026-03", kind: PlanKind.TRAINING },
@@ -139,6 +145,7 @@ describe("ChargesService", () => {
         kind: ChargeKind.MONTHLY,
         created: 2,
         skipped: 1,
+        failed: 0,
       });
       expect(automation.ensureAllMonthlyCharges).toHaveBeenCalledWith("2026-03", {
         id: "u1",
@@ -469,8 +476,115 @@ describe("ChargesService", () => {
         amountCents: 500,
         chargeStatus: ChargeStatus.PARTIAL,
       });
-      expect(result.unallocatedCents).toBe(0);
+      expect(result).not.toHaveProperty("unallocatedCents");
       expect(txPayments.save).toHaveBeenCalledTimes(2);
+    });
+
+    it("rejects overpayment with 400 pt-PT message", async () => {
+      const monthly = makeCharge({
+        id: "c-mon",
+        kind: ChargeKind.MONTHLY,
+        amountCents: 1000,
+        dueDate: "2000-02-08",
+      });
+      txMembers.findOneBy.mockResolvedValue({ id: "m1" });
+      const openQb = mockQb({ getMany: [monthly] });
+      txCharges.createQueryBuilder.mockReturnValue(openQb);
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+
+      await expect(
+        service.recordMemberPayment({
+          memberId: "m1",
+          amountCents: 1500,
+          method: PaymentMethod.CASH,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.recordMemberPayment({
+          memberId: "m1",
+          amountCents: 1500,
+          method: PaymentMethod.CASH,
+        }),
+      ).rejects.toThrow(/superior ao total em dívida/);
+      expect(txPayments.save).not.toHaveBeenCalled();
+    });
+
+    it("pays off exact debt with a single allocation", async () => {
+      const monthly = makeCharge({
+        id: "c-mon",
+        kind: ChargeKind.MONTHLY,
+        amountCents: 2000,
+        dueDate: "2000-02-08",
+      });
+      txMembers.findOneBy.mockResolvedValue({ id: "m1" });
+      txCharges.createQueryBuilder.mockReturnValue(mockQb({ getMany: [monthly] }));
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+
+      const result = await service.recordMemberPayment({
+        memberId: "m1",
+        amountCents: 2000,
+        method: PaymentMethod.CASH,
+      });
+
+      expect(result.allocations).toHaveLength(1);
+      expect(result.allocations[0]).toMatchObject({
+        chargeId: "c-mon",
+        amountCents: 2000,
+        chargeStatus: ChargeStatus.PAID,
+      });
+      expect(txPayments.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("orders open charges by due date then registration before monthly on ties", async () => {
+      const registration = makeCharge({
+        id: "c-reg",
+        kind: ChargeKind.REGISTRATION,
+        amountCents: 500,
+        dueDate: "2000-01-08",
+      });
+      const monthly = makeCharge({
+        id: "c-mon",
+        kind: ChargeKind.MONTHLY,
+        amountCents: 3000,
+        dueDate: "2000-01-08",
+      });
+      txMembers.findOneBy.mockResolvedValue({ id: "m1" });
+      const openQb = mockQb({ getMany: [registration, monthly] });
+      txCharges.createQueryBuilder.mockReturnValue(openQb);
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+
+      const result = await service.recordMemberPayment({
+        memberId: "m1",
+        amountCents: 500,
+        method: PaymentMethod.CASH,
+      });
+
+      expect(openQb.addOrderBy.mock.calls.map((c) => String(c[0]))).toEqual(
+        expect.arrayContaining([expect.stringContaining("REGISTRATION")]),
+      );
+      expect(result.allocations).toHaveLength(1);
+      expect(result.allocations[0].chargeId).toBe("c-reg");
+    });
+
+    it("overrideAmount rejects below already paid and caps at 100000", async () => {
+      const charge = makeCharge({ status: ChargeStatus.PARTIAL, amountCents: 3000 });
+      txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "1500" } }));
+      txCharges.update = vi.fn(async () => undefined);
+      txCharges.findOneByOrFail = vi.fn(async () => ({
+        ...charge,
+        amountCents: 2000,
+        amountOverridden: true,
+        status: ChargeStatus.PARTIAL,
+      }));
+
+      await expect(
+        service.overrideAmount("c1", { amountCents: 1000, reason: "Erro" }, { id: "u1" }),
+      ).rejects.toThrow(/inferior ao já pago/);
+
+      await expect(
+        service.overrideAmount("c1", { amountCents: 100_001, reason: "Erro" }, { id: "u1" }),
+      ).rejects.toThrow(/não pode exceder/);
     });
   });
 

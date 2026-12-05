@@ -32,3 +32,38 @@ export async function enqueueReceiptJob(
     logger.warn(`Could not enqueue receipt for payment ${paymentId}: ${String(error)}`);
   }
 }
+
+/**
+ * One grouped receipt for a lump-sum payment that touched several charges.
+ * Job id is derived from sorted payment ids so retries stay idempotent.
+ */
+export async function enqueueGroupedReceiptJob(
+  deps: { queue?: Queue; modules: ModulesService; logger: Logger },
+  allocations: Array<{ chargeId: string; paymentId: string }>,
+): Promise<void> {
+  const { queue, modules, logger } = deps;
+  if (!queue || allocations.length === 0) return;
+  try {
+    if (!(await modules.isEnabled("email_reminders"))) return;
+    if (allocations.length === 1) {
+      const only = allocations[0]!;
+      await enqueueReceiptJob(deps, only.chargeId, only.paymentId);
+      return;
+    }
+    const paymentIds = allocations.map((a) => a.paymentId).sort();
+    const first = allocations[0]!;
+    const data: ReminderJobData = {
+      type: ReminderType.RECEIPT,
+      chargeId: first.chargeId,
+      paymentId: first.paymentId,
+      paymentIds,
+      grouped: true,
+    };
+    await queue.add("receipt-grouped", data, {
+      ...REMINDER_JOB_OPTIONS,
+      jobId: `${ReminderType.RECEIPT}-group-${paymentIds.join("-").slice(0, 180)}`,
+    });
+  } catch (error) {
+    logger.warn(`Could not enqueue grouped receipt: ${String(error)}`);
+  }
+}

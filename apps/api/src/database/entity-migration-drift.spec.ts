@@ -37,8 +37,9 @@ describe("Phase 1A entities vs CmsAssociationSponsors + SmartBilling migrations"
       const m = q.match(/CREATE (UNIQUE )?INDEX "([^"]+)"/);
       if (m) migrationIndexes.set(m[2], Boolean(m[1]));
     }
-    // PriceGroup indexes are outside Phase 1A tables.
+    // PriceGroup / Charge indexes are outside Phase 1A tables.
     migrationIndexes.delete("PriceGroup_name_key");
+    migrationIndexes.delete("Charge_kind_period_idx");
 
     const migrationPks = sql
       .flatMap((q) => [...q.matchAll(/CONSTRAINT "([^"]+_pkey)"/g)].map((m) => m[1]))

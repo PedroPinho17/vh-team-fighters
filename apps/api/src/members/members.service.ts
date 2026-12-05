@@ -365,7 +365,7 @@ export class MembersService {
     };
   }
 
-  async create(dto: UpsertMemberDto) {
+  async create(dto: UpsertMemberDto, actor: MemberActor = {}) {
     const data = this.normalize(dto);
     const modalityIds = data.modalityIds;
     const isAthlete = Boolean(data.isAthlete);
@@ -409,8 +409,8 @@ export class MembersService {
     return this.dataSource.transaction(async (manager) => {
       const saved = await this.saveMember(entity, manager);
       if (modalityIds) await this.syncModalities(saved.id, modalityIds, manager);
-      if (saved.isAthlete) {
-        await this.billingAutomation.ensureAthleteOnCreate(saved.id, manager, {});
+      if (saved.isAthlete && (await this.modules.isEnabled("payments"))) {
+        await this.billingAutomation.ensureAthleteOnCreate(saved.id, manager, actor);
       }
       return saved;
     });
@@ -475,6 +475,7 @@ export class MembersService {
     delete existing.membershipPlan;
     const statusToActive =
       before.status !== MemberStatus.ACTIVE && existing.status === MemberStatus.ACTIVE;
+    const becameAthlete = !before.isAthlete && isAthlete;
 
     const { saved, modalitiesChanged } = await this.dataSource.transaction(async (manager) => {
       const row = await this.saveMember(existing, manager);
@@ -486,6 +487,9 @@ export class MembersService {
       }
       if (statusToActive && row.isAthlete) {
         await this.billingAutomation.ensureRegistrationIfReactivate(id, manager, actor);
+      }
+      if (becameAthlete && row.status === MemberStatus.ACTIVE) {
+        await this.billingAutomation.ensureAthleteOnCreate(id, manager, actor);
       }
       return { saved: row, modalitiesChanged: changed };
     });
@@ -594,7 +598,9 @@ export class MembersService {
         await manager.update(Enrollment, { id: enrollment.id }, {
           status: EnrollmentStatus.HANDLED,
         });
-        await this.billingAutomation.ensureAthleteOnCreate(member.id, manager, actor);
+        if (await this.modules.isEnabled("payments")) {
+          await this.billingAutomation.ensureAthleteOnCreate(member.id, manager, actor);
+        }
         return member;
       });
     } catch (error) {
@@ -884,11 +890,12 @@ export class MembersService {
     },
   ) {
     const ids = rows.map((m) => m.id);
-    const [planMap, overdueMap, periodMap, modalityMap] = await Promise.all([
+    const [planMap, overdueMap, periodMap, modalityMap, registrationDebt] = await Promise.all([
       this.loadPlanMap(rows),
       this.overdueCounts(ids, scoped.debtKinds),
       this.periodSnapshots(ids, scoped.period, scoped.kinds),
       this.activeModalities(ids),
+      this.registrationDebtIds(ids),
     ]);
     return rows.map((m) => {
       const snap = periodMap.get(m.id);
@@ -900,10 +907,28 @@ export class MembersService {
         periodPaymentStatus: status,
         periodAmountCents: snap?.amountCents ?? 0,
         periodPaidAt: snap?.paidAt ?? null,
+        registrationDebt: registrationDebt.has(m.id),
         modalityIds: modalities.map((mod) => mod.id),
         modalities,
       };
     });
+  }
+
+  /** Member ids with an open REGISTRATION charge (any period). */
+  private async registrationDebtIds(memberIds: string[]): Promise<Set<string>> {
+    const set = new Set<string>();
+    if (!memberIds.length) return set;
+    const raw = await this.charges
+      .createQueryBuilder("c")
+      .select("DISTINCT c.memberId", "memberId")
+      .where("c.memberId IN (:...memberIds)", { memberIds })
+      .andWhere("c.kind = :kind", { kind: ChargeKind.REGISTRATION })
+      .andWhere("c.status IN (:...statuses)", {
+        statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
+      })
+      .getRawMany<{ memberId: string }>();
+    for (const r of raw) set.add(r.memberId);
+    return set;
   }
 
   private async periodSnapshots(memberIds: string[], period: string, kinds: ChargeKind[]) {

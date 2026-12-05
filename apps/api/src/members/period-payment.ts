@@ -101,18 +101,27 @@ export function kindsForMemberDebt(
   return enabled;
 }
 
+/**
+ * «Pagam» = no open charge among period kinds OR registration debt kinds.
+ * Registration uses period INSCRICAO / INSC-YYYY-MM, so debt kinds are checked without the month period.
+ */
 export function paymentFilterSql(filter: PaymentListFilter): string | null {
   if (filter === "all") return null;
   const inPeriod = `c."memberId" = m.id AND c.period = :payPeriod AND c.kind IN (:...payKinds)`;
+  const openInPeriod = `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`;
+  const openRegistration = `EXISTS (
+    SELECT 1 FROM "Charge" c
+    WHERE c."memberId" = m.id
+      AND c.kind = '${ChargeKind.REGISTRATION}'
+      AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}')
+  )`;
   if (filter === "paid") {
     return (
       `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status = '${ChargeStatus.PAID}') ` +
-      `AND NOT EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`
+      `AND NOT (${openInPeriod}) AND NOT (${openRegistration})`
     );
   }
-  return (
-    `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`
-  );
+  return `(${openInPeriod} OR ${openRegistration})`;
 }
 
 export function memberExportBasename(input: {

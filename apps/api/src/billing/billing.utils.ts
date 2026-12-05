@@ -2,9 +2,57 @@ import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
 
-/** Today as `YYYY-MM-DD` in UTC. */
+/** Calendar parts for `now` in Europe/Lisbon. */
+export function lisbonDate(now = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  /** `YYYY-MM-DD` */
+  ymd: string;
+  /** `YYYY-MM` */
+  yearMonth: string;
+  daysInMonth: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Lisbon",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  if (!year || !month || !day) {
+    throw new BadRequestException("Não foi possível determinar a data em Lisboa.");
+  }
+  const ymd = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const yearMonth = ymd.slice(0, 7);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { year, month, day, ymd, yearMonth, daysInMonth };
+}
+
+/** Today as `YYYY-MM-DD` in Europe/Lisbon (preferred for billing due dates). */
+export function todayLisbonDateString(now = new Date()): string {
+  return lisbonDate(now).ymd;
+}
+
+/** Today as `YYYY-MM-DD` in UTC. Prefer `todayLisbonDateString` for billing. */
 export function todayUtcDateString(now = new Date()): string {
   return now.toISOString().slice(0, 10);
+}
+
+/** Display euros without the currency suffix, e.g. `30,50`. */
+export function formatEurosPlain(cents: number): string {
+  const whole = Math.trunc(cents / 100);
+  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
+  return `${whole},${frac}`;
+}
+
+/** Prorate a full-month fee for the remaining days of the Lisbon calendar month (inclusive of today). */
+export function prorateMonthlyCents(fullCents: number, now = new Date()): number {
+  const { day, daysInMonth } = lisbonDate(now);
+  const remainingDaysIncludingToday = daysInMonth - day + 1;
+  return Math.round((fullCents * remainingDaysIncludingToday) / daysInMonth);
 }
 
 export function isChargeOverdue(

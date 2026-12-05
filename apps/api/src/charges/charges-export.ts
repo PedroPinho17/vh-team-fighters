@@ -19,6 +19,8 @@ export type ChargeRow = {
   paidCents: number;
   remainingCents: number;
   isOverdue: boolean;
+  /** True when any active modality price group needs coach confirmation. */
+  amountPendingConfirmation: boolean;
   member: {
     id: string;
     fullName: string;

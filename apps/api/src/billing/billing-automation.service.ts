@@ -1,5 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import * as Sentry from "@sentry/nestjs";
+
+function newChargeId(): string {
+  return `chg_${randomBytes(12).toString("hex")}`;
+}
 import {
   BillingSettings,
   Charge,
@@ -8,15 +14,27 @@ import {
   Member,
   MemberModality,
   MemberStatus,
+  Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
 import { calculateMonthlyFeeCents, type MonthlyFeeResult } from "@vh/shared";
-import { DataSource, EntityManager, In, Repository } from "typeorm";
+import { DataSource, EntityManager, Repository } from "typeorm";
 import { AuditService } from "./audit.service";
 import type { Actor } from "../charges/charges.service";
-import { lisbonYearMonth } from "../members/period-payment";
+import { ModulesService } from "../modules/modules.service";
+import {
+  chargeStatusFromPaid,
+  lisbonDate,
+  prorateMonthlyCents,
+  todayLisbonDateString,
+} from "./billing.utils";
 
 export const DEFAULT_MONTHLY_DUE_DAY = 8;
+
+/** Reactivation registration period: `INSC-YYYY-MM` (Lisbon). */
+export function reactivationRegistrationPeriod(now = new Date()): string {
+  return `INSC-${lisbonDate(now).yearMonth}`;
+}
 
 @Injectable()
 export class BillingAutomationService {
@@ -28,6 +46,7 @@ export class BillingAutomationService {
     private readonly billingSettings: Repository<BillingSettings>,
     @InjectRepository(Member) private readonly members: Repository<Member>,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(ModulesService) private readonly modules: ModulesService,
   ) {}
 
   async getSettings(manager?: EntityManager): Promise<BillingSettings> {
@@ -79,11 +98,20 @@ export class BillingAutomationService {
     return calculateMonthlyFeeCents(groups, { modalitiesWithoutGroup });
   }
 
-  dueDateForMonthlyPeriod(period: string, dueDay = DEFAULT_MONTHLY_DUE_DAY): string {
+  /**
+   * Monthly due date in Lisbon: max(8th of the period month, today).
+   */
+  dueDateForMonthlyPeriod(
+    period: string,
+    dueDay = DEFAULT_MONTHLY_DUE_DAY,
+    now = new Date(),
+  ): string {
     const m = /^(\d{4})-(\d{2})$/.exec(period);
     if (!m) throw new Error(`Invalid monthly period: ${period}`);
     const day = String(Math.min(Math.max(dueDay, 1), 28)).padStart(2, "0");
-    return `${m[1]}-${m[2]}-${day}`;
+    const eighth = `${m[1]}-${m[2]}-${day}`;
+    const today = todayLisbonDateString(now);
+    return eighth >= today ? eighth : today;
   }
 
   async ensureRegistrationCharge(
@@ -96,6 +124,11 @@ export class BillingAutomationService {
       where: { memberId, kind: ChargeKind.REGISTRATION, period: REGISTRATION_PERIOD },
     });
     if (existing) return "skipped";
+
+    const member = await manager.getRepository(Member).findOneBy({ id: memberId });
+    if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) {
+      return "skipped";
+    }
 
     const settings = await this.getSettings(manager);
     const amount = settings.registrationFeeCents;
@@ -110,7 +143,7 @@ export class BillingAutomationService {
         amountOverridden: false,
         overrideReason: null,
         overriddenByUserId: null,
-        dueDate: new Date().toISOString().slice(0, 10),
+        dueDate: todayLisbonDateString(),
         status: ChargeStatus.PENDING,
         waivedReason: null,
       }),
@@ -122,7 +155,7 @@ export class BillingAutomationService {
         action: "CHARGE_CREATED",
         entityType: "Charge",
         entityId: saved.id,
-        metadata: { auto: true, kind: ChargeKind.REGISTRATION, memberId },
+        metadata: { auto: true, kind: ChargeKind.REGISTRATION, memberId, period: REGISTRATION_PERIOD },
       },
       manager,
     );
@@ -148,9 +181,24 @@ export class BillingAutomationService {
     if (existing) return "skipped";
 
     const suggested = await this.suggestedMonthlyForMember(memberId, manager);
-    const amount = suggested.suggestedAmountCents;
-    const saved = await chargeRepo.save(
-      chargeRepo.create({
+    let amount = suggested.suggestedAmountCents;
+    const settings = await this.getSettings(manager);
+    if (settings.prorateFirstMonth) {
+      const priorMonthly = await chargeRepo.count({
+        where: { memberId, kind: ChargeKind.MONTHLY },
+      });
+      if (priorMonthly === 0) {
+        amount = prorateMonthlyCents(suggested.suggestedAmountCents);
+      }
+    }
+
+    const id = newChargeId();
+    const insertResult = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(Charge)
+      .values({
+        id,
         memberId,
         planId: null,
         kind: ChargeKind.MONTHLY,
@@ -163,16 +211,30 @@ export class BillingAutomationService {
         dueDate: this.dueDateForMonthlyPeriod(period),
         status: ChargeStatus.PENDING,
         waivedReason: null,
-      }),
-    );
+      })
+      .orIgnore()
+      .returning("id")
+      .execute();
+
+    const inserted =
+      Array.isArray(insertResult.raw) && insertResult.raw.length > 0;
+    if (!inserted) return "skipped";
+
     await this.audit.record(
       {
         actorUserId: actor.id ?? null,
         actorRole: actor.role ?? null,
         action: "CHARGE_CREATED",
         entityType: "Charge",
-        entityId: saved.id,
-        metadata: { auto: true, kind: ChargeKind.MONTHLY, period, memberId },
+        entityId: id,
+        metadata: {
+          auto: true,
+          kind: ChargeKind.MONTHLY,
+          period,
+          memberId,
+          suggestedAmountCents: amount,
+          prorated: amount !== suggested.suggestedAmountCents,
+        },
       },
       manager,
     );
@@ -184,17 +246,21 @@ export class BillingAutomationService {
     manager: EntityManager,
     actor: Actor = {},
   ): Promise<void> {
+    if (!(await this.modules.isEnabled("payments"))) return;
     const member = await manager.getRepository(Member).findOneBy({ id: memberId });
-    if (!member?.isAthlete) return;
+    if (!member?.isAthlete || member.status !== MemberStatus.ACTIVE) return;
     await this.ensureRegistrationCharge(memberId, manager, actor);
-    await this.ensureMonthlyCharge(memberId, lisbonYearMonth(), manager, actor);
+    await this.ensureMonthlyCharge(memberId, lisbonDate().yearMonth, manager, actor);
   }
 
+  /**
+   * Daily / manual generation: per athlete, insert-or-ignore. One failure never aborts the rest.
+   */
   async ensureAllMonthlyCharges(
     period?: string,
     actor: Actor = {},
-  ): Promise<{ period: string; created: number; skipped: number }> {
-    const target = period?.trim() || lisbonYearMonth();
+  ): Promise<{ period: string; created: number; skipped: number; failed: number }> {
+    const target = period?.trim() || lisbonDate().yearMonth;
     const athletes = await this.members.find({
       where: { status: MemberStatus.ACTIVE, isAthlete: true },
       select: ["id"],
@@ -202,57 +268,114 @@ export class BillingAutomationService {
 
     let created = 0;
     let skipped = 0;
-    await this.dataSource.transaction(async (manager) => {
-      for (const { id } of athletes) {
-        const result = await this.ensureMonthlyCharge(id, target, manager, actor);
+    let failed = 0;
+
+    for (const { id } of athletes) {
+      try {
+        const result = await this.dataSource.transaction(async (manager) =>
+          this.ensureMonthlyCharge(id, target, manager, actor),
+        );
         if (result === "created") created += 1;
         else skipped += 1;
+      } catch (error) {
+        failed += 1;
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Monthly charge failed for member ${id}: ${message}`);
+        Sentry.captureException(error, {
+          tags: { billing: "monthly-ensure", memberId: id, period: target },
+        });
       }
-      await this.audit.record(
-        {
-          actorUserId: actor.id ?? null,
-          actorRole: actor.role ?? null,
-          action: "CHARGES_GENERATED",
-          entityType: "Charge",
-          metadata: {
-            period: target,
-            kind: ChargeKind.MONTHLY,
-            created,
-            skipped,
-            automated: true,
-          },
-        },
-        manager,
-      );
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "CHARGES_GENERATED",
+      entityType: "Charge",
+      metadata: {
+        period: target,
+        kind: ChargeKind.MONTHLY,
+        created,
+        skipped,
+        failed,
+        automated: true,
+      },
     });
 
     this.logger.log(
-      `Monthly charges for ${target}: created=${created}, skipped=${skipped} (${athletes.length} athletes)`,
+      `Monthly charges for ${target}: created=${created}, skipped=${skipped}, failed=${failed} (${athletes.length} athletes)`,
     );
-    return { period: target, created, skipped };
+    return { period: target, created, skipped, failed };
   }
 
+  /**
+   * On modality / price change: lock PENDING current-month monthly charges with zero payments
+   * that are not overridden; update only amount columns; audit before/after.
+   */
   async recomputeCurrentMonthly(memberId: string, manager?: EntityManager): Promise<number> {
     const run = async (em: EntityManager) => {
-      const period = lisbonYearMonth();
+      const period = lisbonDate().yearMonth;
       const chargeRepo = em.getRepository(Charge);
-      const charges = await chargeRepo.find({
-        where: {
-          memberId,
-          kind: ChargeKind.MONTHLY,
-          period,
-          status: In([ChargeStatus.PENDING, ChargeStatus.PARTIAL]),
-        },
-      });
+      const paymentRepo = em.getRepository(Payment);
+      const charges = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.memberId = :memberId", { memberId })
+        .andWhere("c.kind = :kind", { kind: ChargeKind.MONTHLY })
+        .andWhere("c.period = :period", { period })
+        .andWhere("c.status = :status", { status: ChargeStatus.PENDING })
+        .andWhere("c.amountOverridden = false")
+        .getMany();
       if (!charges.length) return 0;
+
       const suggested = await this.suggestedMonthlyForMember(memberId, em);
       let updated = 0;
       for (const charge of charges) {
-        charge.suggestedAmountCents = suggested.suggestedAmountCents;
-        if (!charge.amountOverridden) {
-          charge.amountCents = suggested.suggestedAmountCents;
-        }
-        await chargeRepo.save(charge);
+        const paid = await paymentRepo
+          .createQueryBuilder("p")
+          .select("COALESCE(SUM(p.amountCents), 0)", "sum")
+          .where("p.chargeId = :id", { id: charge.id })
+          .getRawOne<{ sum: string }>();
+        const paidCents = Number(paid?.sum ?? 0);
+        if (paidCents > 0) continue;
+
+        const before = {
+          suggestedAmountCents: charge.suggestedAmountCents,
+          amountCents: charge.amountCents,
+          status: charge.status,
+        };
+        const nextSuggested = suggested.suggestedAmountCents;
+        const nextAmount = nextSuggested;
+        const nextStatus = chargeStatusFromPaid(nextAmount, paidCents);
+
+        await chargeRepo.update(
+          { id: charge.id },
+          {
+            suggestedAmountCents: nextSuggested,
+            amountCents: nextAmount,
+            status: nextStatus,
+          },
+        );
+        await this.audit.record(
+          {
+            actorUserId: null,
+            actorRole: null,
+            action: "CHARGE_RECOMPUTED",
+            entityType: "Charge",
+            entityId: charge.id,
+            metadata: {
+              memberId,
+              period,
+              before,
+              after: {
+                suggestedAmountCents: nextSuggested,
+                amountCents: nextAmount,
+                status: nextStatus,
+              },
+            },
+          },
+          em,
+        );
         updated += 1;
       }
       return updated;
@@ -261,13 +384,105 @@ export class BillingAutomationService {
     return this.dataSource.transaction(run);
   }
 
+  /**
+   * Recompute current-month PENDING non-overridden monthly charges for every athlete
+   * linked to the given price group (via active modalities).
+   */
+  async recomputeAthletesForPriceGroup(
+    priceGroupId: string,
+    manager: EntityManager,
+  ): Promise<number> {
+    const rows: Array<{ memberId: string }> = await manager.query(
+      `
+      SELECT DISTINCT mm."memberId" AS "memberId"
+      FROM "MemberModality" mm
+      INNER JOIN "Modality" mod ON mod.id = mm."modalityId"
+      INNER JOIN "Member" m ON m.id = mm."memberId"
+      WHERE mod."priceGroupId" = $1
+        AND mm."endedAt" IS NULL
+        AND m."isAthlete" = true
+        AND m.status = 'ACTIVE'
+      `,
+      [priceGroupId],
+    );
+    let total = 0;
+    for (const row of rows) {
+      total += await this.recomputeCurrentMonthly(row.memberId, manager);
+    }
+    return total;
+  }
+
+  /**
+   * LEFT/PAUSED → ACTIVE with toggle on: create REGISTRATION with period INSC-YYYY-MM.
+   * Toggle off: nothing. Never reuses INSCRICAO.
+   */
   async ensureRegistrationIfReactivate(
     memberId: string,
     manager: EntityManager,
     actor: Actor = {},
-  ): Promise<void> {
+  ): Promise<"created" | "skipped"> {
+    if (!(await this.modules.isEnabled("payments"))) return "skipped";
     const settings = await this.getSettings(manager);
-    if (!settings.chargeRegistrationOnReactivate) return;
-    await this.ensureRegistrationCharge(memberId, manager, actor);
+    if (!settings.chargeRegistrationOnReactivate) return "skipped";
+
+    const member = await manager.getRepository(Member).findOneBy({ id: memberId });
+    if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) {
+      return "skipped";
+    }
+
+    const period = reactivationRegistrationPeriod();
+    const chargeRepo = manager.getRepository(Charge);
+    const existing = await chargeRepo.findOne({
+      where: { memberId, kind: ChargeKind.REGISTRATION, period },
+    });
+    if (existing) return "skipped";
+
+    const amount = settings.registrationFeeCents;
+    const id = newChargeId();
+    const insertResult = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(Charge)
+      .values({
+        id,
+        memberId,
+        planId: null,
+        kind: ChargeKind.REGISTRATION,
+        period,
+        suggestedAmountCents: amount,
+        amountCents: amount,
+        amountOverridden: false,
+        overrideReason: null,
+        overriddenByUserId: null,
+        dueDate: todayLisbonDateString(),
+        status: ChargeStatus.PENDING,
+        waivedReason: null,
+      })
+      .orIgnore()
+      .returning("id")
+      .execute();
+
+    const inserted =
+      Array.isArray(insertResult.raw) && insertResult.raw.length > 0;
+    if (!inserted) return "skipped";
+
+    await this.audit.record(
+      {
+        actorUserId: actor.id ?? null,
+        actorRole: actor.role ?? null,
+        action: "CHARGE_CREATED",
+        entityType: "Charge",
+        entityId: id,
+        metadata: {
+          auto: true,
+          kind: ChargeKind.REGISTRATION,
+          memberId,
+          period,
+          reactivation: true,
+        },
+      },
+      manager,
+    );
+    return "created";
   }
 }

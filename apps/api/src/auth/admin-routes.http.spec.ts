@@ -223,6 +223,14 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
 
 const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
 const NAV_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/nav"));
+const SMART_BILLING_ADMIN_ROUTES = ADMIN_ROUTES.filter(
+  (r) =>
+    r.path.startsWith("/api/admin/billing-settings") ||
+    r.path.startsWith("/api/admin/price-groups") ||
+    r.path === "/api/admin/charges/ensure-monthly" ||
+    r.path === "/api/admin/charges/pay-member" ||
+    r.path.endsWith("/override"),
+);
 const TRANSLATION_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) =>
   r.path.startsWith("/api/admin/translations"),
 );
@@ -562,6 +570,21 @@ describe("admin routes HTTP guards", () => {
             session: {},
           });
           const res = await request(app.getHttpServer())[route.method](route.path);
+          expect(res.status).toBe(403);
+        });
+      }
+    }
+  });
+
+  describe("smart billing admin routes reject EDITOR and role NONE", () => {
+    for (const role of ["EDITOR", "NONE"]) {
+      for (const route of SMART_BILLING_ADMIN_ROUTES) {
+        it(`${route.method.toUpperCase()} ${route.path} → 403 for ${role}`, async () => {
+          getSession.mockResolvedValue({
+            user: { id: `${role}-bill-1`, role, mustChangePassword: false, active: true },
+            session: {},
+          });
+          const res = await request(app.getHttpServer())[route.method](route.path).send({});
           expect(res.status).toBe(403);
         });
       }

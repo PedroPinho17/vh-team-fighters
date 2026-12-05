@@ -12,6 +12,8 @@ export type ReminderEmailInput = {
   /** RECEIPT only: amount still due after the payment (0 when fully paid). */
   remainingCents?: number;
   clubName?: string;
+  /** Lump-sum receipt lines (one email covering several charges). */
+  groupedLines?: Array<{ label: string; amountCents: number }>;
 };
 
 export type ReminderEmail = { subject: string; text: string; html: string };
@@ -54,15 +56,31 @@ export function buildReminderEmail(input: ReminderEmailInput): ReminderEmail {
 
   if (input.type === ReminderType.RECEIPT) {
     const remaining = input.remainingCents ?? 0;
-    subject = `Recibo de pagamento - ${input.planName} (${input.period})`;
-    lines = [
-      `Olá ${input.memberName},`,
-      `Confirmamos a receção do pagamento de ${amount} referente à sua ${label} (${ref}).`,
-      remaining > 0
-        ? `Ainda se encontra em dívida o valor de ${formatEurosPt(remaining)}, com vencimento a ${due}.`
-        : "A cobrança encontra-se totalmente regularizada.",
-      "Obrigado.",
-    ];
+    if (input.groupedLines && input.groupedLines.length > 1) {
+      subject = `Recibo de pagamento - ${club}`;
+      const detail = input.groupedLines
+        .map((l) => `- ${l.label}: ${formatEurosPt(l.amountCents)}`)
+        .join("\n");
+      lines = [
+        `Olá ${input.memberName},`,
+        `Confirmamos a receção do pagamento de ${amount}, distribuído da seguinte forma:`,
+        detail,
+        remaining > 0
+          ? `Ainda se encontra em dívida o valor total de ${formatEurosPt(remaining)}.`
+          : "As cobranças abrangidas encontram-se totalmente regularizadas.",
+        "Obrigado.",
+      ];
+    } else {
+      subject = `Recibo de pagamento - ${input.planName} (${input.period})`;
+      lines = [
+        `Olá ${input.memberName},`,
+        `Confirmamos a receção do pagamento de ${amount} referente à sua ${label} (${ref}).`,
+        remaining > 0
+          ? `Ainda se encontra em dívida o valor de ${formatEurosPt(remaining)}, com vencimento a ${due}.`
+          : "A cobrança encontra-se totalmente regularizada.",
+        "Obrigado.",
+      ];
+    }
   } else if (input.type === ReminderType.BEFORE_DUE) {
     subject = `Lembrete: ${label} com vencimento a ${due}`;
     lines = [

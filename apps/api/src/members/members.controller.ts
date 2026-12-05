@@ -82,8 +82,8 @@ export class MembersController {
   @Post("api/admin/members")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  create(@Body() dto: UpsertMemberDto) {
-    return this.members.create(dto);
+  create(@Body() dto: UpsertMemberDto, @CurrentUser() user: SessionUser) {
+    return this.members.create(dto, { id: user.id, role: user.role });
   }
 
   @Patch("api/admin/members/:id")

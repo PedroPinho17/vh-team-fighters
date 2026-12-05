@@ -424,32 +424,6 @@ export default function AdminPagamentosPage() {
     }
   }
 
-  async function onEnsureMonthly() {
-    if (
-      !(await confirm({
-        text: "Verificar e criar mensalidades em falta para todos os atletas activos?",
-      }))
-    ) {
-      return;
-    }
-    setBusy(true);
-    setMsg("");
-    try {
-      const result = await adminFetch<{ period: string; created: number; skipped: number }>(
-        "/api/admin/charges/ensure-monthly",
-        { method: "POST", body: JSON.stringify({}) },
-      );
-      setMsg(
-        `Mensalidades (${result.period}): ${result.created} criadas, ${result.skipped} ignoradas.`,
-      );
-      await load();
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro na verificação de mensalidades.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function onExport(format: "csv" | "pdf") {
     setBusy(true);
     setMsg("");
@@ -643,17 +617,6 @@ export default function AdminPagamentosPage() {
             <Button type="button" size="sm" onClick={openNew}>
               Nova cobrança
             </Button>
-            {access.payments && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void onEnsureMonthly()}
-              >
-                Verificar mensalidades
-              </Button>
-            )}
             {access.membership && (
               <Button
                 type="button"

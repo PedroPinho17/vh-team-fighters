@@ -4,8 +4,11 @@ import type { MigrationInterface, QueryRunner } from "typeorm";
  * Smart billing: PriceGroup + modality mapping, ChargeKind (REGISTRATION|MONTHLY|MEMBERSHIP),
  * suggested/override fields, BillingSettings singleton.
  *
- * Payment.memberId remains a known denormalization of Charge.memberId (FK-checked on write);
- * removing it would break existing payment queries and is intentionally out of scope.
+ * Duplicate (memberId, kind, period) rows are MERGED (never DELETED with CASCADE of payments):
+ * keep the oldest charge, move Payment/ReminderLog, sum amountCents, AuditLog per merge.
+ * Ambiguous status mixes (WAIVED vs open/paid) abort with a clear error.
+ *
+ * Payment.memberId remains a known denormalization of Charge.memberId (FK-checked on write).
  */
 export class SmartBilling1766400000000 implements MigrationInterface {
   name = "SmartBilling1766400000000";
@@ -70,7 +73,6 @@ export class SmartBilling1766400000000 implements MigrationInterface {
       `CREATE INDEX "Modality_priceGroupId_idx" ON "Modality"("priceGroupId")`,
     );
 
-    // Map known modalities (slug) to groups when present.
     await queryRunner.query(`
       UPDATE "Modality" SET "priceGroupId" = 'pg_striking'
       WHERE LOWER("slug") IN ('boxe', 'kickboxing', 'muay-thai', 'muaythai')
@@ -96,12 +98,16 @@ export class SmartBilling1766400000000 implements MigrationInterface {
         ELSE 'MONTHLY'::"ChargeKind"
       END
     `);
+    // DROP COLUMN kind also drops Charge_kind_period_idx — recreated after rename.
     await queryRunner.query(`ALTER TABLE "Charge" DROP COLUMN "kind"`);
     await queryRunner.query(
       `ALTER TABLE "Charge" RENAME COLUMN "kind_new" TO "kind"`,
     );
     await queryRunner.query(
       `ALTER TABLE "Charge" ALTER COLUMN "kind" SET NOT NULL`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX "Charge_kind_period_idx" ON "Charge"("kind", "period")`,
     );
 
     await queryRunner.query(
@@ -145,15 +151,9 @@ export class SmartBilling1766400000000 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_memberId_planId_period_key"`,
     );
-    // Deduplicate before unique (memberId, kind, period) if legacy duplicates exist.
-    await queryRunner.query(`
-      DELETE FROM "Charge" c
-      USING "Charge" d
-      WHERE c."memberId" = d."memberId"
-        AND c."kind" = d."kind"
-        AND c."period" = d."period"
-        AND c."id" > d."id"
-    `);
+
+    await this.mergeDuplicateCharges(queryRunner);
+
     await queryRunner.query(`
       ALTER TABLE "Charge"
       ADD CONSTRAINT "Charge_memberId_kind_period_key"
@@ -161,12 +161,139 @@ export class SmartBilling1766400000000 implements MigrationInterface {
     `);
   }
 
+  /**
+   * Merge legacy duplicates for (memberId, kind, period) without losing payments.
+   * Keeps the oldest charge (createdAt, then id); moves Payment + ReminderLog; sums amountCents.
+   */
+  private async mergeDuplicateCharges(queryRunner: QueryRunner): Promise<void> {
+    const groups: Array<{ memberId: string; kind: string; period: string; cnt: string }> =
+      await queryRunner.query(`
+        SELECT "memberId", "kind"::text AS kind, "period", COUNT(*)::text AS cnt
+        FROM "Charge"
+        GROUP BY "memberId", "kind", "period"
+        HAVING COUNT(*) > 1
+        ORDER BY "memberId", "kind", "period"
+      `);
+
+    for (const g of groups) {
+      const rows: Array<{
+        id: string;
+        status: string;
+        amountCents: number;
+        createdAt: Date;
+      }> = await queryRunner.query(
+        `
+        SELECT "id", "status"::text AS status, "amountCents", "createdAt"
+        FROM "Charge"
+        WHERE "memberId" = $1 AND "kind"::text = $2 AND "period" = $3
+        ORDER BY "createdAt" ASC, "id" ASC
+        `,
+        [g.memberId, g.kind, g.period],
+      );
+
+      const statuses = new Set(rows.map((r) => r.status));
+      const hasWaived = statuses.has("WAIVED");
+      const hasOpenOrPaid = [...statuses].some((s) => s !== "WAIVED");
+      if (hasWaived && hasOpenOrPaid) {
+        const ids = rows.map((r) => r.id).join(", ");
+        throw new Error(
+          `SmartBilling: não é possível fundir cobranças duplicadas ` +
+            `(memberId=${g.memberId}, kind=${g.kind}, period=${g.period}) ` +
+            `com estados mistos WAIVED e abertos/pagos. IDs: ${ids}`,
+        );
+      }
+
+      const keeper = rows[0]!;
+      const dupes = rows.slice(1);
+      let totalAmount = keeper.amountCents;
+
+      for (const d of dupes) {
+        totalAmount += d.amountCents;
+        await queryRunner.query(`UPDATE "Payment" SET "chargeId" = $1 WHERE "chargeId" = $2`, [
+          keeper.id,
+          d.id,
+        ]);
+        // ReminderLog may have unique (chargeId, type) for SENT — drop logs on the duplicate
+        // when the keeper already has the same type SENT, else re-point.
+        await queryRunner.query(
+          `
+          DELETE FROM "ReminderLog" d
+          USING "ReminderLog" k
+          WHERE d."chargeId" = $2
+            AND k."chargeId" = $1
+            AND d."type" = k."type"
+            AND d."status" = 'SENT'
+            AND k."status" = 'SENT'
+            AND d."type" IN ('BEFORE_DUE', 'OVERDUE')
+          `,
+          [keeper.id, d.id],
+        );
+        await queryRunner.query(
+          `UPDATE "ReminderLog" SET "chargeId" = $1 WHERE "chargeId" = $2`,
+          [keeper.id, d.id],
+        );
+        await queryRunner.query(`DELETE FROM "Charge" WHERE "id" = $1`, [d.id]);
+      }
+
+      await queryRunner.query(`UPDATE "Charge" SET "amountCents" = $1 WHERE "id" = $2`, [
+        totalAmount,
+        keeper.id,
+      ]);
+
+      await queryRunner.query(
+        `
+        INSERT INTO "AuditLog" ("id", "actorUserId", "actorRole", "action", "entityType", "entityId", "metadata", "createdAt")
+        VALUES (
+          $1,
+          NULL,
+          NULL,
+          'CHARGE_MERGED',
+          'Charge',
+          $2,
+          $3::jsonb,
+          CURRENT_TIMESTAMP
+        )
+        `,
+        [
+          `mig_merge_${keeper.id}`,
+          keeper.id,
+          JSON.stringify({
+            migration: "SmartBilling1766400000000",
+            memberId: g.memberId,
+            kind: g.kind,
+            period: g.period,
+            mergedIds: dupes.map((d) => d.id),
+            amountCents: totalAmount,
+          }),
+        ],
+      );
+    }
+  }
+
   public async down(queryRunner: QueryRunner): Promise<void> {
+    const blocking: Array<{ id: string; kind: string; planId: string | null }> =
+      await queryRunner.query(`
+        SELECT c."id", c."kind"::text AS kind, c."planId"
+        FROM "Charge" c
+        WHERE EXISTS (SELECT 1 FROM "Payment" p WHERE p."chargeId" = c."id")
+          AND (
+            c."kind"::text = 'REGISTRATION'
+            OR c."planId" IS NULL
+          )
+        LIMIT 20
+      `);
+    if (blocking.length > 0) {
+      const sample = blocking.map((r) => `${r.id}(${r.kind})`).join(", ");
+      throw new Error(
+        `SmartBilling down recusado: existem pagamentos em cobranças REGISTRATION ou sem plano. ` +
+          `Exemplos: ${sample}. Remova ou reatribua esses pagamentos antes de reverter.`,
+      );
+    }
+
     await queryRunner.query(
       `ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_memberId_kind_period_key"`,
     );
 
-    // MONTHLY charges without a plan cannot round-trip to PlanKind; assign a fallback plan if needed.
     await queryRunner.query(`
       UPDATE "Charge" c
       SET "planId" = (
@@ -187,7 +314,8 @@ export class SmartBilling1766400000000 implements MigrationInterface {
       )
       WHERE c."planId" IS NULL AND c."kind"::text = 'MEMBERSHIP'
     `);
-    // Drop registration charges — no PlanKind equivalent.
+
+    // Only drop registration charges that have NO payments (guard above already refused otherwise).
     await queryRunner.query(
       `DELETE FROM "Charge" WHERE "kind"::text = 'REGISTRATION'`,
     );
@@ -220,6 +348,7 @@ export class SmartBilling1766400000000 implements MigrationInterface {
         ELSE 'TRAINING'::"PlanKind"
       END
     `);
+    await queryRunner.query(`DROP INDEX IF EXISTS "Charge_kind_period_idx"`);
     await queryRunner.query(`ALTER TABLE "Charge" DROP COLUMN "kind"`);
     await queryRunner.query(
       `ALTER TABLE "Charge" RENAME COLUMN "kind_old" TO "kind"`,
@@ -227,9 +356,11 @@ export class SmartBilling1766400000000 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "Charge" ALTER COLUMN "kind" SET NOT NULL`,
     );
+    await queryRunner.query(
+      `CREATE INDEX "Charge_kind_period_idx" ON "Charge"("kind", "period")`,
+    );
     await queryRunner.query(`DROP TYPE IF EXISTS "ChargeKind"`);
 
-    // Restore NOT NULL planId — delete any remaining nulls first.
     await queryRunner.query(`DELETE FROM "Charge" WHERE "planId" IS NULL`);
     await queryRunner.query(
       `ALTER TABLE "Charge" ALTER COLUMN "planId" SET NOT NULL`,

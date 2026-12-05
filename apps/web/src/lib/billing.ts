@@ -52,6 +52,7 @@ export type MemberListItem = {
   periodPaymentStatus?: "PAID" | "UNPAID" | "PARTIAL" | "WAIVED" | "NONE";
   periodAmountCents?: number;
   periodPaidAt?: string | null;
+  registrationDebt?: boolean;
   modalityIds?: string[];
   modalities?: Array<{ id: string; name: string; slug?: string }>;
   photoKey?: string | null;
@@ -62,7 +63,7 @@ export type MemberListItem = {
 export type ChargeRow = {
   id: string;
   memberId: string;
-  planId: string;
+  planId: string | null;
   kind: ChargeKind;
   period: string;
   suggestedAmountCents: number;
@@ -75,6 +76,7 @@ export type ChargeRow = {
   paidCents: number;
   remainingCents: number;
   isOverdue: boolean;
+  amountPendingConfirmation?: boolean;
   whatsappUrl?: string | null;
   member?: {
     id: string;

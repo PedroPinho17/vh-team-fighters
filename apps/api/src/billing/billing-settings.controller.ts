@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { UserRole } from "@vh/database";
-import { AdminGuard } from "../auth/auth.guard";
+import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import {
@@ -21,6 +21,8 @@ import {
   UpsertPriceGroupDto,
 } from "./billing-settings.dto";
 import { BillingSettingsService } from "./billing-settings.service";
+
+const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
 
 @Controller()
 @UseGuards(AdminGuard, RolesGuard)
@@ -36,16 +38,17 @@ export class BillingSettingsController {
   }
 
   @Put("api/admin/billing-settings")
-  putSettings(@Body() dto: PutBillingSettingsDto) {
-    return this.billing.putSettings(dto);
+  putSettings(@Body() dto: PutBillingSettingsDto, @CurrentUser() user: SessionUser) {
+    return this.billing.putSettings(dto, actorOf(user));
   }
 
   @Patch("api/admin/billing-settings/modalities/:modalityId/price-group")
   patchModalityPriceGroup(
     @Param("modalityId") modalityId: string,
     @Body() dto: PatchModalityPriceGroupDto,
+    @CurrentUser() user: SessionUser,
   ) {
-    return this.billing.patchModalityPriceGroup(modalityId, dto);
+    return this.billing.patchModalityPriceGroup(modalityId, dto, actorOf(user));
   }
 
   @Get("api/admin/price-groups")
@@ -54,17 +57,21 @@ export class BillingSettingsController {
   }
 
   @Post("api/admin/price-groups")
-  createPriceGroup(@Body() dto: UpsertPriceGroupDto) {
-    return this.billing.createPriceGroup(dto);
+  createPriceGroup(@Body() dto: UpsertPriceGroupDto, @CurrentUser() user: SessionUser) {
+    return this.billing.createPriceGroup(dto, actorOf(user));
   }
 
   @Patch("api/admin/price-groups/:id")
-  patchPriceGroup(@Param("id") id: string, @Body() dto: PatchPriceGroupDto) {
-    return this.billing.patchPriceGroup(id, dto);
+  patchPriceGroup(
+    @Param("id") id: string,
+    @Body() dto: PatchPriceGroupDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.billing.patchPriceGroup(id, dto, actorOf(user));
   }
 
   @Delete("api/admin/price-groups/:id")
-  deletePriceGroup(@Param("id") id: string) {
-    return this.billing.deletePriceGroup(id);
+  deletePriceGroup(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    return this.billing.deletePriceGroup(id, actorOf(user));
   }
 }

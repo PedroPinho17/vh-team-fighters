@@ -8,6 +8,7 @@ import { validate } from "class-validator";
 import request from "supertest";
 import {
   Charge,
+  ChargeKind,
   ChargeStatus,
   Member,
   Payment,
@@ -64,7 +65,7 @@ const unpaidCharge = {
   id: "c1",
   memberId: "m1",
   planId: "p1",
-  kind: PlanKind.TRAINING,
+  kind: ChargeKind.MONTHLY,
   period: "2026-03",
   amountCents: 3000,
   dueDate: "2000-03-08",
@@ -87,6 +88,10 @@ describe("billing admin HTTP (roles + module gating)", () => {
   const paymentsRepo = { createQueryBuilder: vi.fn() };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn(), list: vi.fn().mockResolvedValue({ items: [], total: 0 }) };
+  const dataSource = {
+    transaction: vi.fn(),
+    query: vi.fn().mockResolvedValue([]),
+  };
   const stubService = { list: vi.fn(), get: vi.fn(), history: vi.fn(), create: vi.fn(), patch: vi.fn(), remove: vi.fn(), convertEnrollment: vi.fn(), voidPayment: vi.fn(), run: vi.fn() };
 
   beforeAll(async () => {
@@ -108,13 +113,15 @@ describe("billing admin HTTP (roles + module gating)", () => {
         { provide: getRepositoryToken(Member), useValue: membersRepo },
         { provide: getRepositoryToken(Plan), useValue: plansRepo },
         { provide: getRepositoryToken(Payment), useValue: paymentsRepo },
-        { provide: getDataSourceToken(), useValue: { transaction: vi.fn() } },
+        { provide: getDataSourceToken(), useValue: dataSource },
         { provide: ModulesService, useValue: modules },
         { provide: AuditService, useValue: audit },
         {
           provide: BillingAutomationService,
           useValue: {
-            ensureAllMonthlyCharges: vi.fn().mockResolvedValue({ period: "2026-03", created: 0, skipped: 0 }),
+            ensureAllMonthlyCharges: vi
+              .fn()
+              .mockResolvedValue({ period: "2026-03", created: 0, skipped: 0, failed: 0 }),
             getSettings: vi.fn(),
           },
         },
@@ -133,6 +140,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    dataSource.query.mockResolvedValue([]);
     modules.isEnabled.mockResolvedValue(true);
     audit.list.mockResolvedValue({ items: [], total: 0 });
     stubService.list.mockResolvedValue({ items: [] });

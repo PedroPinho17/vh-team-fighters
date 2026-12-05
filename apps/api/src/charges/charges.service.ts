@@ -33,6 +33,7 @@ import {
   chargeStatusFromPaid,
   dueDateFromPeriod,
   formatEurosCsv,
+  formatEurosPlain,
   isChargeOverdue,
   isValidIsoDate,
   newOneOffPeriod,
@@ -49,8 +50,10 @@ import {
 } from "../billing/module-access";
 import { escapeLike, parseBool, parsePagination } from "../billing/pagination";
 import { ModulesService } from "../modules/modules.service";
-import { enqueueReceiptJob } from "../billing/receipt-queue";
+import { enqueueGroupedReceiptJob, enqueueReceiptJob } from "../billing/receipt-queue";
 import { EMAIL_REMINDERS_QUEUE } from "../reminders/reminders.constants";
+
+export const OVERRIDE_AMOUNT_MAX_CENTS = 100_000;
 import {
   CreateOneOffChargeDto,
   GenerateChargesDto,
@@ -671,7 +674,7 @@ export class ChargesService {
       }
       if (amount > remaining) {
         throw new BadRequestException(
-          `O valor excede o montante em dívida (${formatEurosCsv(remaining)} €).`,
+          `O valor é superior ao total em dívida (${formatEurosPlain(remaining)} €).`,
         );
       }
 
@@ -745,8 +748,17 @@ export class ChargesService {
     if (!reason) {
       throw new BadRequestException("Indique o motivo da alteração de valor.");
     }
+    if (input.amountCents > OVERRIDE_AMOUNT_MAX_CENTS) {
+      throw new BadRequestException(
+        `O valor não pode exceder ${formatEurosPlain(OVERRIDE_AMOUNT_MAX_CENTS)} €.`,
+      );
+    }
+    if (input.amountCents < 0) {
+      throw new BadRequestException("O valor não pode ser negativo.");
+    }
     return this.dataSource.transaction(async (manager) => {
       const chargeRepo = manager.getRepository(Charge);
+      const paymentRepo = manager.getRepository(Payment);
       const charge = await chargeRepo
         .createQueryBuilder("c")
         .setLock("pessimistic_write")
@@ -754,15 +766,34 @@ export class ChargesService {
         .getOne();
       if (!charge) throw new NotFoundException("Cobrança não encontrada");
       await assertKindModule(this.modules, charge.kind);
-      if (charge.status === ChargeStatus.PAID) {
-        throw new ConflictException("Não é possível alterar o valor de uma cobrança já paga.");
+      if (charge.status !== ChargeStatus.PENDING && charge.status !== ChargeStatus.PARTIAL) {
+        throw new ConflictException(
+          "Só é possível ajustar o valor de cobranças pendentes ou parciais.",
+        );
       }
-      const before = charge.amountCents;
-      charge.amountCents = input.amountCents;
-      charge.amountOverridden = true;
-      charge.overrideReason = reason;
-      charge.overriddenByUserId = actor.id ?? null;
-      const saved = await chargeRepo.save(charge);
+      const paidCents = await this.paidFor(paymentRepo, id);
+      if (input.amountCents < paidCents) {
+        throw new BadRequestException(
+          `O valor não pode ser inferior ao já pago (${formatEurosPlain(paidCents)} €).`,
+        );
+      }
+      const before = {
+        amountCents: charge.amountCents,
+        status: charge.status,
+        amountOverridden: charge.amountOverridden,
+      };
+      const nextStatus = chargeStatusFromPaid(input.amountCents, paidCents);
+      await chargeRepo.update(
+        { id },
+        {
+          amountCents: input.amountCents,
+          amountOverridden: true,
+          overrideReason: reason,
+          overriddenByUserId: actor.id ?? null,
+          status: nextStatus,
+        },
+      );
+      const saved = await chargeRepo.findOneByOrFail({ id });
       await this.audit.record(
         {
           actorUserId: actor.id ?? null,
@@ -773,8 +804,12 @@ export class ChargesService {
           metadata: {
             memberId: saved.memberId,
             override: true,
-            beforeAmountCents: before,
-            afterAmountCents: saved.amountCents,
+            before,
+            after: {
+              amountCents: saved.amountCents,
+              status: saved.status,
+              amountOverridden: saved.amountOverridden,
+            },
             reason,
           },
         },
@@ -829,6 +864,26 @@ export class ChargesService {
         .addOrderBy("c.id", "ASC")
         .getMany();
 
+      let totalOwed = 0;
+      const owedByCharge: Array<{ charge: Charge; alreadyPaid: number; owed: number }> = [];
+      for (const charge of open) {
+        await assertKindModule(this.modules, charge.kind);
+        const alreadyPaid = await this.paidFor(paymentRepo, charge.id);
+        const owed = remainingCents(charge.amountCents, alreadyPaid);
+        if (owed <= 0) continue;
+        totalOwed += owed;
+        owedByCharge.push({ charge, alreadyPaid, owed });
+      }
+
+      if (owedByCharge.length === 0) {
+        throw new BadRequestException("Não há cobranças em aberto para este membro.");
+      }
+      if (input.amountCents > totalOwed) {
+        throw new BadRequestException(
+          `O valor é superior ao total em dívida (${formatEurosPlain(totalOwed)} €).`,
+        );
+      }
+
       let remainingPay = input.amountCents;
       const created: Payment[] = [];
       const allocations: Array<{
@@ -838,12 +893,8 @@ export class ChargesService {
         chargeStatus: ChargeStatus;
       }> = [];
 
-      for (const charge of open) {
+      for (const { charge, alreadyPaid, owed } of owedByCharge) {
         if (remainingPay <= 0) break;
-        await assertKindModule(this.modules, charge.kind);
-        const alreadyPaid = await this.paidFor(paymentRepo, charge.id);
-        const owed = remainingCents(charge.amountCents, alreadyPaid);
-        if (owed <= 0) continue;
         const slice = Math.min(remainingPay, owed);
         const saved = await paymentRepo.save(
           paymentRepo.create({
@@ -888,23 +939,18 @@ export class ChargesService {
         remainingPay -= slice;
       }
 
-      if (created.length === 0) {
-        throw new BadRequestException("Não há cobranças em aberto para este membro.");
-      }
       return { payments: created, allocations };
     });
 
-    for (const alloc of allocations) {
-      await this.enqueueReceipt(alloc.chargeId, alloc.paymentId);
-    }
+    // One grouped receipt for the whole lump-sum allocation (not one email per slice).
+    await enqueueGroupedReceiptJob(
+      { queue: this.queue, modules: this.modules, logger: this.logger },
+      allocations.map((a) => ({ chargeId: a.chargeId, paymentId: a.paymentId })),
+    );
 
     return {
       payments,
       allocations,
-      unallocatedCents: Math.max(
-        0,
-        input.amountCents - allocations.reduce((s, a) => s + a.amountCents, 0),
-      ),
     };
   }
 
@@ -986,6 +1032,7 @@ export class ChargesService {
 
   private async toRows(charges: Charge[], today: string): Promise<ChargeRow[]> {
     const paidMap = new Map<string, number>();
+    const pendingConfirm = new Set<string>();
     if (charges.length > 0) {
       const raw = await this.payments
         .createQueryBuilder("p")
@@ -995,11 +1042,34 @@ export class ChargesService {
         .groupBy("p.chargeId")
         .getRawMany<{ chargeId: string; sum: string }>();
       for (const r of raw) paidMap.set(r.chargeId, Number(r.sum));
+
+      const memberIds = [...new Set(charges.map((c) => c.memberId))];
+      const confirmRows: Array<{ memberId: string }> = await this.dataSource.query(
+        `
+        SELECT DISTINCT mm."memberId" AS "memberId"
+        FROM "MemberModality" mm
+        INNER JOIN "Modality" mod ON mod.id = mm."modalityId"
+        INNER JOIN "PriceGroup" pg ON pg.id = mod."priceGroupId"
+        WHERE mm."memberId" = ANY($1)
+          AND mm."endedAt" IS NULL
+          AND pg."amountPendingConfirmation" = true
+          AND pg.active = true
+        `,
+        [memberIds],
+      );
+      for (const r of confirmRows) pendingConfirm.add(r.memberId);
     }
-    return charges.map((c) => this.toRow(c, paidMap.get(c.id) ?? 0, today));
+    return charges.map((c) =>
+      this.toRow(c, paidMap.get(c.id) ?? 0, today, pendingConfirm.has(c.memberId)),
+    );
   }
 
-  private toRow(charge: Charge, paidCents: number, today: string): ChargeRow {
+  private toRow(
+    charge: Charge,
+    paidCents: number,
+    today: string,
+    amountPendingConfirmation = false,
+  ): ChargeRow {
     const remaining = remainingCents(charge.amountCents, paidCents);
     const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
     const member = charge.member ?? null;
@@ -1036,6 +1106,8 @@ export class ChargesService {
       paidCents,
       remainingCents: remaining,
       isOverdue: overdue,
+      amountPendingConfirmation:
+        charge.kind === ChargeKind.MONTHLY ? amountPendingConfirmation : false,
       member: member
         ? {
             id: member.id,
