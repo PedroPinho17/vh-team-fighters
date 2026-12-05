@@ -13,7 +13,12 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal } from "@/components/admin/admin-modal";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldLabel } from "@/components/ui/field";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
@@ -244,6 +249,7 @@ export function MembersGrid({
   /** Success confirmation (pt-PT), shown as a banner above the table. */
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState(1);
+  const { loading: listLoading, runLoad } = useListLoading();
   /**
    * Member just created / edited: kept visible (pinned first if it is not on the current
    * page) until the admin changes page or filters, and flashed for a few seconds.
@@ -375,8 +381,8 @@ export function MembersGrid({
   }, [loadPlans]);
 
   useEffect(() => {
-    loadMembers().catch(console.error);
-  }, [loadMembers]);
+    void runLoad(() => loadMembers().then(() => undefined));
+  }, [loadMembers, runLoad]);
 
   async function loadDetail(id: string) {
     // Charges come from the charges API so each row has paid / remaining amounts.
@@ -468,6 +474,15 @@ export function MembersGrid({
     setHistoryError("");
   }
 
+  useEffect(() => {
+    if (!detailId || formOpen || overrideCharge || genOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") closeDetail();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailId, formOpen, overrideCharge, genOpen]);
+
   /** Errors go inside the drawer while it is open, otherwise to the page message. */
   function showError(message: string) {
     if (detailId) setDrawerError(message);
@@ -497,7 +512,7 @@ export function MembersGrid({
   function buildMemberBody() {
     const body: Record<string, unknown> = {
       fullName: form.fullName.trim(),
-      email: form.email.trim() || null,
+      email: normalizeTextInput(form.email, "email") || null,
       phone: form.phone.trim() || null,
       nif: form.nif.trim() || null,
       birthDate: form.birthDate || null,
@@ -512,7 +527,9 @@ export function MembersGrid({
       isMember: form.isMember,
       guardianName: form.showGuardian ? form.guardianName.trim() || null : null,
       guardianPhone: form.showGuardian ? form.guardianPhone.trim() || null : null,
-      guardianEmail: form.showGuardian ? form.guardianEmail.trim() || null : null,
+      guardianEmail: form.showGuardian
+        ? normalizeTextInput(form.guardianEmail, "email") || null
+        : null,
     };
     if (form.isAthlete) {
       body.trainingPlanId = form.trainingPlanId || null;
@@ -529,8 +546,14 @@ export function MembersGrid({
     return body;
   }
 
-  async function submitForm(e: FormEvent) {
+  async function submitForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     if (mode === "athlete" && form.isAthlete && !form.trainingPlanId) {
       setMsg("Selecciona um plano de treino.");
       return;
@@ -612,9 +635,15 @@ export function MembersGrid({
     }
   }
 
-  async function submitMemberPayment(e: FormEvent) {
+  async function submitMemberPayment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!detailId) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const body = buildMemberPaymentBody({
       memberId: detailId,
       euros: payEuros,
@@ -657,9 +686,15 @@ export function MembersGrid({
     setDrawerError("");
   }
 
-  async function submitOverride(e: FormEvent) {
+  async function submitOverride(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!overrideCharge) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const parsed = parseEurosToCents(overrideEuros.trim());
     const reason = overrideReason.trim();
     if (!parsed.ok || parsed.value == null || parsed.value < 1) {
@@ -687,8 +722,14 @@ export function MembersGrid({
     }
   }
 
-  async function runGenerate(e: FormEvent) {
+  async function runGenerate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     setBusy(true);
     setGenResult("");
     try {
@@ -786,7 +827,7 @@ export function MembersGrid({
 
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-panel p-4">
         <div>
-          <Label className="text-cream/70">Pagamento</Label>
+          <FieldLabel className="text-cream/70">Pagamento</FieldLabel>
           <div
             role="group"
             aria-label="Estado de pagamento"
@@ -810,9 +851,9 @@ export function MembersGrid({
           </div>
         </div>
         <div>
-          <Label className="text-cream/70" htmlFor="member-period">
+          <FieldLabel className="text-cream/70" htmlFor="member-period">
             Período
-          </Label>
+          </FieldLabel>
           <Input
             id="member-period"
             type="month"
@@ -833,7 +874,7 @@ export function MembersGrid({
 
       <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-4">
         <div>
-          <Label className="text-cream/70">Pesquisar</Label>
+          <FieldLabel className="text-cream/70">Pesquisar</FieldLabel>
           <Input
             className="mt-1 border-line-strong bg-ink text-cream"
             value={search}
@@ -842,7 +883,7 @@ export function MembersGrid({
           />
         </div>
         <div>
-          <Label className="text-cream/70">Estado</Label>
+          <FieldLabel className="text-cream/70">Estado</FieldLabel>
           <select
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={statusFilter}
@@ -857,7 +898,7 @@ export function MembersGrid({
           </select>
         </div>
         <div>
-          <Label className="text-cream/70">Plano</Label>
+          <FieldLabel className="text-cream/70">Plano</FieldLabel>
           <select
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={planFilter}
@@ -878,6 +919,13 @@ export function MembersGrid({
         </div>
       </div>
 
+      <AdminListBody
+        loading={listLoading}
+        empty={!listLoading && !rows.length}
+        emptyTitle="Sem registos."
+        skeletonRows={8}
+        skeletonCols={mode === "member" ? 8 : 7}
+      >
       <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
@@ -949,19 +997,10 @@ export function MembersGrid({
                 </td>
               </tr>
             ))}
-            {!rows.length && (
-              <tr>
-                <td
-                  colSpan={mode === "member" ? 8 : 7}
-                  className="px-3 py-8 text-center text-muted"
-                >
-                  Sem registos.
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      </AdminListBody>
 
       <Pager
         page={page}
@@ -976,35 +1015,41 @@ export function MembersGrid({
       />
 
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-          <ModalPanel className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
-            <form onSubmit={submitForm} className="space-y-3 text-cream">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-2xl">
-                  {editingId ? "Editar registo" : "Novo registo"}
-                </h2>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
-                  Fechar
-                </Button>
-              </div>
-              <Label>Nome completo</Label>
+        <AdminModal
+          title={editingId ? "Editar registo" : "Novo registo"}
+          onClose={() => setFormOpen(false)}
+          size="xl"
+        >
+            <form onSubmit={submitForm} className="space-y-3 text-cream" noValidate>
+              <FieldLabel htmlFor="member-full-name" required>
+                Nome completo
+              </FieldLabel>
               <Input
+                id="member-full-name"
                 value={form.fullName}
                 onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                autoComplete="name"
                 required
               />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Email</Label>
+                  <FieldLabel htmlFor="member-email">Email</FieldLabel>
                   <Input
+                    id="member-email"
                     type="email"
+                    inputMode="email"
+                    autoComplete="email"
                     value={form.email}
                     onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                   />
                 </div>
                 <div>
-                  <Label>Telefone</Label>
+                  <FieldLabel htmlFor="member-phone">Telefone</FieldLabel>
                   <Input
+                    id="member-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   />
@@ -1012,15 +1057,19 @@ export function MembersGrid({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>NIF</Label>
+                  <FieldLabel htmlFor="member-nif">NIF</FieldLabel>
                   <Input
+                    id="member-nif"
+                    inputMode="numeric"
+                    autoComplete="off"
                     value={form.nif}
                     onChange={(e) => setForm((f) => ({ ...f, nif: e.target.value }))}
                   />
                 </div>
                 <div>
-                  <Label>Data de nascimento</Label>
+                  <FieldLabel htmlFor="member-birth">Data de nascimento</FieldLabel>
                   <Input
+                    id="member-birth"
                     type="date"
                     value={form.birthDate}
                     onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}
@@ -1029,8 +1078,9 @@ export function MembersGrid({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Estado</Label>
+                  <FieldLabel htmlFor="member-status">Estado</FieldLabel>
                   <select
+                    id="member-status"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.status}
                     onChange={(e) =>
@@ -1045,8 +1095,9 @@ export function MembersGrid({
                   </select>
                 </div>
                 <div>
-                  <Label>Data de entrada</Label>
+                  <FieldLabel htmlFor="member-joined">Data de entrada</FieldLabel>
                   <Input
+                    id="member-joined"
                     type="date"
                     value={form.joinedAt}
                     onChange={(e) => setForm((f) => ({ ...f, joinedAt: e.target.value }))}
@@ -1062,23 +1113,25 @@ export function MembersGrid({
                 preview="square"
                 hint="JPEG, PNG, WebP ou AVIF. Máximo 10 MB."
               />
-              <Label>Morada</Label>
+              <FieldLabel htmlFor="member-address">Morada</FieldLabel>
               <Textarea
+                id="member-address"
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 rows={2}
               />
               <div>
-                <Label>N.º Cartão de Cidadão</Label>
+                <FieldLabel htmlFor="member-cc">N.º Cartão de Cidadão</FieldLabel>
                 <p className="mb-1 text-xs text-muted">Opcional</p>
                 <Input
+                  id="member-cc"
                   value={form.citizenCardNumber}
                   onChange={(e) => setForm((f) => ({ ...f, citizenCardNumber: e.target.value }))}
                   autoComplete="off"
                 />
               </div>
               <div>
-                <Label>Modalidades</Label>
+                <FieldLabel>Modalidades</FieldLabel>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {modalityOptions.map((mod) => {
                     const checked = form.modalityIds.includes(mod.id);
@@ -1114,8 +1167,11 @@ export function MembersGrid({
 
               {mode === "athlete" && (
                 <>
-                  <Label>Plano de treino</Label>
+                  <FieldLabel htmlFor="member-training-plan" required={form.isAthlete}>
+                    Plano de treino
+                  </FieldLabel>
                   <select
+                    id="member-training-plan"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.trainingPlanId}
                     onChange={(e) => setForm((f) => ({ ...f, trainingPlanId: e.target.value }))}
@@ -1138,16 +1194,20 @@ export function MembersGrid({
                       </label>
                       {form.isMember && (
                         <>
-                          <Label>Número de sócio</Label>
+                          <FieldLabel htmlFor="member-number-athlete" required>
+                            Número de sócio
+                          </FieldLabel>
                           <Input
+                            id="member-number-athlete"
                             value={form.memberNumber}
                             onChange={(e) =>
                               setForm((f) => ({ ...f, memberNumber: e.target.value }))
                             }
                             required
                           />
-                          <Label>Plano de quota</Label>
+                          <FieldLabel htmlFor="member-quota-athlete">Plano de quota</FieldLabel>
                           <select
+                            id="member-quota-athlete"
                             className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.membershipPlanId}
                             onChange={(e) =>
@@ -1166,14 +1226,20 @@ export function MembersGrid({
 
               {mode === "member" && (
                 <>
-                  <Label>Número de sócio</Label>
+                  <FieldLabel htmlFor="member-number" required>
+                    Número de sócio
+                  </FieldLabel>
                   <Input
+                    id="member-number"
                     value={form.memberNumber}
                     onChange={(e) => setForm((f) => ({ ...f, memberNumber: e.target.value }))}
                     required
                   />
-                  <Label>Plano de quota</Label>
+                  <FieldLabel htmlFor="member-quota-plan" required>
+                    Plano de quota
+                  </FieldLabel>
                   <select
+                    id="member-quota-plan"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.membershipPlanId}
                     onChange={(e) =>
@@ -1198,8 +1264,9 @@ export function MembersGrid({
                       </label>
                       {form.isAthlete && (
                         <>
-                          <Label>Plano de treino</Label>
+                          <FieldLabel htmlFor="member-training-as-athlete">Plano de treino</FieldLabel>
                           <select
+                            id="member-training-as-athlete"
                             className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.trainingPlanId}
                             onChange={(e) =>
@@ -1216,8 +1283,9 @@ export function MembersGrid({
                 </>
               )}
 
-              <Label>Notas internas</Label>
+              <FieldLabel htmlFor="member-notes">Notas internas</FieldLabel>
               <Textarea
+                id="member-notes"
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                 rows={2}
@@ -1234,19 +1302,28 @@ export function MembersGrid({
                 </button>
                 {form.showGuardian && (
                   <div className="space-y-2 border-t border-line p-3">
-                    <Label>Nome</Label>
+                    <FieldLabel htmlFor="guardian-name">Nome</FieldLabel>
                     <Input
+                      id="guardian-name"
+                      autoComplete="name"
                       value={form.guardianName}
                       onChange={(e) => setForm((f) => ({ ...f, guardianName: e.target.value }))}
                     />
-                    <Label>Telefone</Label>
+                    <FieldLabel htmlFor="guardian-phone">Telefone</FieldLabel>
                     <Input
+                      id="guardian-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={form.guardianPhone}
                       onChange={(e) => setForm((f) => ({ ...f, guardianPhone: e.target.value }))}
                     />
-                    <Label>Email</Label>
+                    <FieldLabel htmlFor="guardian-email">Email</FieldLabel>
                     <Input
+                      id="guardian-email"
                       type="email"
+                      inputMode="email"
+                      autoComplete="email"
                       value={form.guardianEmail}
                       onChange={(e) => setForm((f) => ({ ...f, guardianEmail: e.target.value }))}
                     />
@@ -1261,8 +1338,7 @@ export function MembersGrid({
                 </p>
               )}
             </form>
-          </ModalPanel>
-        </div>
+        </AdminModal>
       )}
 
       {detailId && detail && (
@@ -1408,10 +1484,13 @@ export function MembersGrid({
                     Registar pagamento
                   </p>
                   <div>
-                    <Label>Valor (€)</Label>
-                    <Input
+                    <FieldLabel htmlFor="member-pay-amount" required>
+                      Valor
+                    </FieldLabel>
+                    <EuroInput
+                      id="member-pay-amount"
                       value={payEuros}
-                      onChange={(e) => setPayEuros(e.target.value)}
+                      onChange={setPayEuros}
                       required
                       className="border-line-strong bg-field text-cream"
                     />
@@ -1421,7 +1500,7 @@ export function MembersGrid({
                     </p>
                   </div>
                   <div>
-                    <Label>Método</Label>
+                    <FieldLabel>Método</FieldLabel>
                     <select
                       className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
                       value={payMethod}
@@ -1435,7 +1514,7 @@ export function MembersGrid({
                     </select>
                   </div>
                   <div>
-                    <Label>Referência (opcional)</Label>
+                    <FieldLabel>Referência (opcional)</FieldLabel>
                     <Input
                       value={payRef}
                       onChange={(e) => setPayRef(e.target.value)}
@@ -1443,7 +1522,7 @@ export function MembersGrid({
                     />
                   </div>
                   <div>
-                    <Label>Notas (opcional)</Label>
+                    <FieldLabel>Notas (opcional)</FieldLabel>
                     <Textarea
                       value={payNotes}
                       onChange={(e) => setPayNotes(e.target.value)}
@@ -1496,22 +1575,30 @@ export function MembersGrid({
       )}
 
       {overrideCharge && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <ModalPanel className="w-full max-w-md">
+        <AdminModal
+          title="Editar valor"
+          error={drawerError || undefined}
+          onClose={() => setOverrideCharge(null)}
+        >
             <form onSubmit={submitOverride} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">Editar valor</h2>
               <p className="text-sm text-muted">
                 {chargeRowLabel(overrideCharge.kind, overrideCharge.period)} · sugerido{" "}
                 {formatEuroDisplay(overrideCharge.suggestedAmountCents)}
               </p>
-              <Label>Novo valor (€)</Label>
-              <Input
+              <FieldLabel htmlFor="override-amount" required>
+                Novo valor
+              </FieldLabel>
+              <EuroInput
+                id="override-amount"
                 value={overrideEuros}
-                onChange={(e) => setOverrideEuros(e.target.value)}
+                onChange={setOverrideEuros}
                 required
               />
-              <Label>Motivo (obrigatório)</Label>
+              <FieldLabel htmlFor="override-reason" required>
+                Motivo
+              </FieldLabel>
               <Textarea
+                id="override-reason"
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
                 rows={3}
@@ -1526,18 +1613,18 @@ export function MembersGrid({
                 </Button>
               </div>
             </form>
-          </ModalPanel>
-        </div>
+        </AdminModal>
       )}
 
       {genOpen && mode === "member" && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-          <ModalPanel className="w-full max-w-md">
+        <AdminModal title={genLabel} onClose={() => setGenOpen(false)}>
             <form onSubmit={runGenerate} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">{genLabel}</h2>
               <p className="text-sm text-muted">{genHint}</p>
-              <Label>Período</Label>
+              <FieldLabel htmlFor="member-gen-period" required>
+                Período
+              </FieldLabel>
               <Input
+                id="member-gen-period"
                 value={genPeriod}
                 onChange={(e) => setGenPeriod(e.target.value)}
                 required
@@ -1548,30 +1635,13 @@ export function MembersGrid({
                   {busy ? "A gerar..." : "Gerar"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>
-                  Fechar
+                  Cancelar
                 </Button>
               </div>
               {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
             </form>
-          </ModalPanel>
-        </div>
+        </AdminModal>
       )}
-    </div>
-  );
-}
-
-function ModalPanel({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={`border border-line bg-panel p-5 shadow-lg ${className ?? ""}`}
-    >
-      {children}
     </div>
   );
 }

@@ -6,7 +6,8 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
+import { focusFirstInvalidField } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -46,7 +47,13 @@ export default function AdminDefinicoesPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
-    const form = new FormData(e.currentTarget);
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const form = new FormData(formEl);
     // navigationLinks is deliberately not sent: the public menu comes from the fixed IA
     // (see public-nav.ts) and the stored column is left untouched.
     const payload = {
@@ -110,14 +117,21 @@ export default function AdminDefinicoesPage() {
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Geral e SEO</h2>
-          <Label>Nome do clube</Label>
-          <Input name="clubName" defaultValue={settings.clubName} required />
-          <Label>Slogan (rodapé)</Label>
-          <Input name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
-          <Label>Título SEO predefinido</Label>
-          <Input name="defaultSeoTitle" defaultValue={settings.defaultSeoTitle ?? ""} />
-          <Label>Descrição SEO predefinida</Label>
+          <FieldLabel htmlFor="settings-clubName" required>
+            Nome do clube
+          </FieldLabel>
+          <Input id="settings-clubName" name="clubName" defaultValue={settings.clubName} required />
+          <FieldLabel htmlFor="settings-footerSlogan">Slogan (rodapé)</FieldLabel>
+          <Input id="settings-footerSlogan" name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
+          <FieldLabel htmlFor="settings-defaultSeoTitle">Título SEO predefinido</FieldLabel>
+          <Input
+            id="settings-defaultSeoTitle"
+            name="defaultSeoTitle"
+            defaultValue={settings.defaultSeoTitle ?? ""}
+          />
+          <FieldLabel htmlFor="settings-defaultSeoDescription">Descrição SEO predefinida</FieldLabel>
           <Textarea
+            id="settings-defaultSeoDescription"
             name="defaultSeoDescription"
             defaultValue={settings.defaultSeoDescription ?? ""}
             rows={3}
@@ -126,19 +140,21 @@ export default function AdminDefinicoesPage() {
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Associação</h2>
-          <Label>Horário / notas</Label>
+          <FieldLabel htmlFor="settings-associationHours">Horário / notas</FieldLabel>
           <Textarea
+            id="settings-associationHours"
             name="associationHours"
             defaultValue={settings.associationHours ?? ""}
             rows={2}
           />
-          <Label>Morada</Label>
+          <FieldLabel htmlFor="settings-associationAddress">Morada</FieldLabel>
           <Input
+            id="settings-associationAddress"
             name="associationAddress"
             defaultValue={settings.associationAddress ?? ""}
             placeholder="Rua São Roque 214, 4525-099 Várzea/Canedo"
           />
-          <Label htmlFor="associationInstagram">Instagram da associação</Label>
+          <FieldLabel htmlFor="associationInstagram">Instagram da associação</FieldLabel>
           <Input
             id="associationInstagram"
             name="associationInstagram"
@@ -148,7 +164,7 @@ export default function AdminDefinicoesPage() {
           <p className="-mt-1 text-xs text-muted">
             Escreve o @utilizador ou o link completo — é guardado como link do Instagram.
           </p>
-          <Label htmlFor="associationWhatsapp">WhatsApp da associação</Label>
+          <FieldLabel htmlFor="associationWhatsapp">WhatsApp da associação</FieldLabel>
           <Input
             id="associationWhatsapp"
             name="associationWhatsapp"

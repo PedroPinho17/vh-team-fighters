@@ -1,11 +1,13 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, galleryItemLabel } from "@/lib/admin-delete";
@@ -16,9 +18,10 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type Item = {
   id: string;
@@ -31,6 +34,7 @@ type Item = {
 
 export default function AdminGalleryPage() {
   const { data: session } = authClient.useSession();
+  const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [imageKey, setImageKey] = useState<string | null>(null);
@@ -38,7 +42,8 @@ export default function AdminGalleryPage() {
   const [album, setAlbum] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const [published, setPublished] = useState(true);
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const [formError, setFormError] = useState("");
+  const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ imageKey, alt, album, sortOrder, published });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -54,8 +59,10 @@ export default function AdminGalleryPage() {
   }
 
   useEffect(() => {
-    if (session) load().catch(console.error);
-  }, [session]);
+    if (session) {
+      runLoad(() => load()).catch(console.error);
+    }
+  }, [session, runLoad]);
 
   function applyForm(next: {
     imageKey: string | null;
@@ -74,12 +81,19 @@ export default function AdminGalleryPage() {
 
   function resetForm() {
     setEditingId(null);
+    setFormError("");
     applyForm({ imageKey: null, alt: "", album: "", sortOrder: "0", published: true });
+  }
+
+  function goToCreate() {
+    resetForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function startEdit(item: Item) {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     setEditingId(item.id);
+    setFormError("");
     applyForm({
       imageKey: item.imageKey,
       alt: item.alt ?? "",
@@ -93,14 +107,21 @@ export default function AdminGalleryPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    setFormError("");
     if (!imageKey) {
-      showError("Escolhe uma imagem.");
+      setFormError("Escolhe uma imagem.");
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = {
       imageKey,
-      alt: alt || null,
-      album: album || null,
+      alt: normalizeTextInput(alt) || null,
+      album: normalizeTextInput(album) || null,
       sortOrder: Number(sortOrder) || 0,
       published,
     };
@@ -119,7 +140,7 @@ export default function AdminGalleryPage() {
     );
     if (ok) {
       resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -131,7 +152,7 @@ export default function AdminGalleryPage() {
     });
     if (ok) {
       if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -146,7 +167,11 @@ export default function AdminGalleryPage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+      <form
+        onSubmit={onSubmit}
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        noValidate
+      >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
@@ -154,15 +179,29 @@ export default function AdminGalleryPage() {
           label="Imagem"
           folder="gallery"
           value={imageKey}
-          onChange={setImageKey}
+          onChange={(key) => {
+            setImageKey(key);
+            if (key) setFormError("");
+          }}
           optional={false}
         />
-        <Label>Alt</Label>
-        <Input value={alt} onChange={(e) => setAlt(e.target.value)} />
-        <Label>Álbum</Label>
-        <Input value={album} onChange={(e) => setAlbum(e.target.value)} placeholder="opcional" />
-        <Label>Ordem</Label>
-        <Input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+        <FieldError id="gallery-form-err">{formError}</FieldError>
+        <FieldLabel htmlFor="gallery-alt">Alt</FieldLabel>
+        <Input id="gallery-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
+        <FieldLabel htmlFor="gallery-album">Álbum</FieldLabel>
+        <Input
+          id="gallery-album"
+          value={album}
+          onChange={(e) => setAlbum(e.target.value)}
+          placeholder="opcional"
+        />
+        <FieldLabel htmlFor="gallery-order">Ordem</FieldLabel>
+        <Input
+          id="gallery-order"
+          type="number"
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+        />
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -189,48 +228,60 @@ export default function AdminGalleryPage() {
           disabled={dirty}
           onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "alt", ptValue: alt },
-          ]}
+          fields={[{ field: "alt", ptValue: alt }]}
         />
       )}
 
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4 text-sm"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              {mediaUrl(item.imageKey) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={mediaUrl(item.imageKey)!}
-                  alt={item.alt ?? ""}
-                  className="h-14 w-14 shrink-0 object-cover"
-                />
-              ) : null}
-              <div className="min-w-0">
-                <p className="truncate font-medium">
-                  {item.alt || item.imageKey}
-                  {item.published === false && (
-                    <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
-                  )}
-                </p>
-                {item.album && <p className="text-muted">{item.album}</p>}
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem imagens"
+        emptyDescription="Adiciona a primeira imagem à galeria."
+        actionLabel="Nova imagem"
+        onAction={goToCreate}
+        skeletonCols={4}
+      >
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageKey)!}
+                    alt={item.alt ?? ""}
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="truncate font-medium">
+                    {item.alt || item.imageKey}
+                    {item.published === false && (
+                      <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
+                    )}
+                  </p>
+                  {item.album && <p className="text-muted">{item.album}</p>}
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id, galleryItemLabel(item))}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => remove(item.id, galleryItemLabel(item))}
+                >
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

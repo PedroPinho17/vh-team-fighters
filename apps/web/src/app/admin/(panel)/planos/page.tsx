@@ -15,10 +15,12 @@ import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
   BillingAccessGate,
   useBillingAccess,
@@ -76,6 +78,7 @@ function planToForm(plan: AdminPlan): PlanForm {
 export default function AdminPlanosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [items, setItems] = useState<AdminPlan[]>([]);
+  const { loading: listLoading, runLoad } = useListLoading();
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<PlanForm>(() =>
@@ -109,9 +112,9 @@ export default function AdminPlanosPage() {
 
   useEffect(() => {
     if (access.ready && access.roleOk) {
-      load().catch(console.error);
+      void runLoad(() => load());
     }
-  }, [access.ready, access.roleOk, load]);
+  }, [access.ready, access.roleOk, load, runLoad]);
 
   const visibleItems = useMemo(() => {
     return items.filter((p) => {
@@ -176,9 +179,15 @@ export default function AdminPlanosPage() {
     return { payload: base };
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const built = buildPayload();
     if ("error" in built) {
       showError(built.error);
@@ -276,27 +285,40 @@ export default function AdminPlanosPage() {
           <p className="text-sm font-semibold text-muted">
             {editingId ? "A editar plano" : "Criar plano"}
           </p>
-          <Label>Nome</Label>
+          <FieldLabel htmlFor="plan-name" required>
+            Nome
+          </FieldLabel>
           <Input
+            id="plan-name"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             required
             maxLength={120}
           />
-          <Label>Descrição</Label>
+          <FieldLabel htmlFor="plan-description">Descrição</FieldLabel>
           <Textarea
+            id="plan-description"
             value={form.description}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             rows={2}
           />
-          <Label>Tipo</Label>
+          <FieldLabel htmlFor={editingId ? "plan-kind-readonly" : "plan-kind"} required>
+            Tipo
+          </FieldLabel>
           {editingId ? (
-            <Input value={PLAN_KIND_LABEL[form.kind]} disabled className="bg-white/5" />
+            <Input
+              id="plan-kind-readonly"
+              value={PLAN_KIND_LABEL[form.kind]}
+              disabled
+              className="bg-white/5"
+            />
           ) : (
             <select
+              id="plan-kind"
               className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={form.kind}
               onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlanKind }))}
+              required
             >
               {enabledKinds.map((k) => (
                 <option key={k} value={k}>
@@ -305,10 +327,14 @@ export default function AdminPlanosPage() {
               ))}
             </select>
           )}
-          <Label>Ciclo de facturação</Label>
+          <FieldLabel htmlFor="plan-billing-cycle" required>
+            Ciclo de facturação
+          </FieldLabel>
           <select
+            id="plan-billing-cycle"
             className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={form.billingCycle}
+            required
             onChange={(e) =>
               setForm((f) => ({ ...f, billingCycle: e.target.value as BillingCycle }))
             }
@@ -326,8 +352,11 @@ export default function AdminPlanosPage() {
             placeholder="25,00"
             required
           />
-          <Label>Dia de vencimento (1–28)</Label>
+          <FieldLabel htmlFor="plan-due-day" required>
+            Dia de vencimento (1–28)
+          </FieldLabel>
           <Input
+            id="plan-due-day"
             type="number"
             min={1}
             max={28}
@@ -353,8 +382,9 @@ export default function AdminPlanosPage() {
             />
             Plano activo
           </label>
-          <Label>Ordem de apresentação</Label>
+          <FieldLabel htmlFor="plan-sort-order">Ordem de apresentação</FieldLabel>
           <Input
+            id="plan-sort-order"
             type="number"
             min={0}
             value={form.sortOrder}
@@ -385,6 +415,13 @@ export default function AdminPlanosPage() {
           />
         )}
 
+        <AdminListBody
+          loading={listLoading}
+          empty={!listLoading && !visibleItems.length}
+          emptyTitle="Sem planos para mostrar."
+          skeletonRows={5}
+          skeletonCols={6}
+        >
         <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
@@ -437,16 +474,10 @@ export default function AdminPlanosPage() {
                   </td>
                 </tr>
               ))}
-              {!visibleItems.length && (
-                <tr>
-                  <td colSpan={6} className="px-3 py-8 text-center text-muted">
-                    Sem planos para mostrar.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+        </AdminListBody>
         <AdminToast toast={toast} onDismiss={dismiss} />
       </div>
     </BillingAccessGate>

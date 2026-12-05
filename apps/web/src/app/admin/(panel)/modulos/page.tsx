@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { notifyModulesChanged } from "@/lib/modules";
 import { isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { cn } from "@/lib/utils";
 import { publishSite } from "@/hooks/use-admin-save";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
@@ -174,7 +175,9 @@ export default function AdminModulosPage() {
       ) : null}
 
       {loading && !rows.length && !loadError ? (
-        <p className="mt-8 text-muted">A carregar módulos...</p>
+        <div className="mt-8">
+          <TableSkeleton rows={6} cols={2} />
+        </div>
       ) : null}
 
       {rows.length > 0 ? (

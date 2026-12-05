@@ -10,7 +10,9 @@ import {
 } from "@/components/admin/entity-translations-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { FieldLabel } from "@/components/ui/field";
+import { focusFirstInvalidField } from "@/lib/form-ux";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { adminFetch } from "@/lib/admin-api";
@@ -110,9 +112,15 @@ export default function AdminMenuPage() {
     setForm((f) => ({ ...f, label, key: editing || keyTouched ? f.key : suggestKey(label) }));
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const problem = validateMenuForm(form);
     if (problem) {
       showError(problem);
@@ -166,7 +174,7 @@ export default function AdminMenuPage() {
     }
   }
 
-  if (isPending || (session && allowed && tree === null && !loadError)) {
+  if (isPending) {
     return <p className="text-muted">A carregar...</p>;
   }
   if (session && !allowed) return null;
@@ -211,7 +219,9 @@ export default function AdminMenuPage() {
         <p className="text-sm font-semibold text-muted">
           {editing ? `A editar «${editing.label}»` : form.parentId ? "Novo subitem" : "Novo item"}
         </p>
-        <Label htmlFor="menu-label">Nome no menu</Label>
+        <FieldLabel htmlFor="menu-label" required>
+          Nome no menu
+        </FieldLabel>
         <Input
           id="menu-label"
           value={form.label}
@@ -219,7 +229,9 @@ export default function AdminMenuPage() {
           onChange={(e) => setLabel(e.target.value)}
           required
         />
-        <Label htmlFor="menu-key">Chave</Label>
+        <FieldLabel htmlFor="menu-key" required>
+          Chave
+        </FieldLabel>
         <Input
           id="menu-key"
           value={form.key}
@@ -235,14 +247,14 @@ export default function AdminMenuPage() {
           Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais: history, coaches,
           fighters, sponsors, news, events, gallery e association.
         </p>
-        <Label htmlFor="menu-href">Link</Label>
+        <FieldLabel htmlFor="menu-href">Link</FieldLabel>
         <Input
           id="menu-href"
           value={form.href}
           onChange={(e) => setForm((f) => ({ ...f, href: e.target.value }))}
           placeholder="/faq ou https://exemplo.pt (vazio = só agrupa subitens)"
         />
-        <Label htmlFor="menu-parent">Dentro de</Label>
+        <FieldLabel htmlFor="menu-parent">Dentro de</FieldLabel>
         <select
           id="menu-parent"
           className={SELECT_CLASS}
@@ -301,6 +313,14 @@ export default function AdminMenuPage() {
         />
       )}
 
+      <AdminListBody
+        loading={tree === null && !loadError}
+        empty={!!tree && rows.length === 0}
+        emptyTitle="O menu está vazio."
+        emptyDescription="Enquanto não houver itens, o site usa o menu por defeito."
+        skeletonRows={4}
+        skeletonCols={1}
+      >
       <ul className="space-y-2" aria-label="Itens do menu">
         {rows.map(({ node, depth, siblings, index }) => {
           const hint = hiddenHint(node);
@@ -361,12 +381,8 @@ export default function AdminMenuPage() {
             </li>
           );
         })}
-        {tree && tree.length === 0 && (
-          <li className="border border-line bg-panel p-4 text-sm text-muted">
-            O menu está vazio. Enquanto não houver itens, o site usa o menu por defeito.
-          </li>
-        )}
       </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

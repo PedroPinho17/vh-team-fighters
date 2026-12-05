@@ -9,9 +9,13 @@ import {
   BillingAccessGate,
   useBillingAccess,
 } from "@/components/admin/billing-access";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldLabel } from "@/components/ui/field";
+import { focusFirstInvalidField } from "@/lib/form-ux";
 
 type BillingSettings = {
   id: string;
@@ -142,8 +146,14 @@ export default function AdminDefinicoesPagamentosPage() {
     load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
   }, [access.ready, access.roleOk, load]);
 
-  async function saveSettings(e: FormEvent) {
+  async function saveSettings(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const parsed = parseEurosToCents(registrationEuros.trim());
     if (!parsed.ok) {
       setMsg("Valor de inscrição inválido.");
@@ -185,8 +195,14 @@ export default function AdminDefinicoesPagamentosPage() {
     setGroupForm(emptyGroupForm());
   }
 
-  async function saveGroup(e: FormEvent) {
+  async function saveGroup(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const payload = parseGroupPayload(groupForm);
     if (!payload) {
       setMsg("Preenche o nome e valores em euros válidos.");
@@ -311,11 +327,13 @@ export default function AdminDefinicoesPagamentosPage() {
         >
           <h2 className="font-semibold">Inscrição</h2>
           <div className="space-y-1">
-            <Label htmlFor="registration-fee">Valor da inscrição (€)</Label>
-            <Input
+            <FieldLabel htmlFor="registration-fee" required>
+              Valor da inscrição
+            </FieldLabel>
+            <EuroInput
               id="registration-fee"
               value={registrationEuros}
-              onChange={(e) => setRegistrationEuros(e.target.value)}
+              onChange={setRegistrationEuros}
               required
               className="max-w-xs border-line-strong bg-ink text-cream"
             />
@@ -360,6 +378,16 @@ export default function AdminDefinicoesPagamentosPage() {
               Novo grupo
             </Button>
           </div>
+          <AdminListBody
+            loading={false}
+            empty={!groups.length}
+            emptyTitle="Sem grupos de preços."
+            emptyDescription="Cria pelo menos um para associar às modalidades."
+            actionLabel="Novo grupo"
+            onAction={openNewGroup}
+            skeletonRows={4}
+            skeletonCols={5}
+          >
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="text-xs uppercase tracking-wider text-muted">
@@ -409,52 +437,53 @@ export default function AdminDefinicoesPagamentosPage() {
                     </td>
                   </tr>
                 ))}
-                {!groups.length && (
-                  <tr>
-                    <td colSpan={5} className="px-2 py-6 text-center text-muted">
-                      Sem grupos. Cria pelo menos um para associar às modalidades.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
+          </AdminListBody>
         </div>
 
         {editingGroupId && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-            <div className="w-full max-w-md border border-line bg-panel p-5 text-cream shadow-lg">
+          <AdminModal
+            title={editingGroupId === "new" ? "Novo grupo" : "Editar grupo"}
+            onClose={closeGroupEditor}
+          >
               <form onSubmit={saveGroup} className="space-y-3">
-                <h3 className="font-display text-2xl">
-                  {editingGroupId === "new" ? "Novo grupo" : "Editar grupo"}
-                </h3>
                 <div>
-                  <Label>Nome</Label>
+                  <FieldLabel htmlFor="pg-name" required>
+                    Nome
+                  </FieldLabel>
                   <Input
+                    id="pg-name"
                     value={groupForm.name}
                     onChange={(e) => setGroupForm((f) => ({ ...f, name: e.target.value }))}
                     required
                   />
                 </div>
                 <div>
-                  <Label>Mensal (€)</Label>
-                  <Input
+                  <FieldLabel htmlFor="pg-monthly" required>
+                    Mensal
+                  </FieldLabel>
+                  <EuroInput
+                    id="pg-monthly"
                     value={groupForm.monthlyEuros}
-                    onChange={(e) => setGroupForm((f) => ({ ...f, monthlyEuros: e.target.value }))}
+                    onChange={(euros) => setGroupForm((f) => ({ ...f, monthlyEuros: euros }))}
                     required
                   />
                 </div>
                 <div>
-                  <Label>Adicional (€, opcional)</Label>
-                  <Input
+                  <FieldLabel htmlFor="pg-addon">Adicional (opcional)</FieldLabel>
+                  <EuroInput
+                    id="pg-addon"
                     value={groupForm.addOnEuros}
-                    onChange={(e) => setGroupForm((f) => ({ ...f, addOnEuros: e.target.value }))}
+                    onChange={(euros) => setGroupForm((f) => ({ ...f, addOnEuros: euros }))}
                     placeholder="Vazio = igual ao mensal"
                   />
                 </div>
                 <div>
-                  <Label>Ordem</Label>
+                  <FieldLabel htmlFor="pg-sort">Ordem</FieldLabel>
                   <Input
+                    id="pg-sort"
                     value={groupForm.sortOrder}
                     onChange={(e) => setGroupForm((f) => ({ ...f, sortOrder: e.target.value }))}
                   />
@@ -487,8 +516,7 @@ export default function AdminDefinicoesPagamentosPage() {
                   </Button>
                 </div>
               </form>
-            </div>
-          </div>
+          </AdminModal>
         )}
 
         <div className="space-y-4 border border-line bg-panel p-5 text-cream">
@@ -500,6 +528,13 @@ export default function AdminDefinicoesPagamentosPage() {
                 : `${modalitiesWithoutGroup.length} modalidades sem grupo de preços — as mensalidades automáticas podem ficar incompletas.`}
             </p>
           )}
+          <AdminListBody
+            loading={false}
+            empty={!modalities.length}
+            emptyTitle="Sem modalidades registadas."
+            skeletonRows={3}
+            skeletonCols={2}
+          >
           <ul className="space-y-3">
             {modalities.map((m) => (
               <li
@@ -533,10 +568,8 @@ export default function AdminDefinicoesPagamentosPage() {
                 </select>
               </li>
             ))}
-            {!modalities.length && (
-              <li className="text-sm text-muted">Sem modalidades registadas.</li>
-            )}
           </ul>
+          </AdminListBody>
         </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">

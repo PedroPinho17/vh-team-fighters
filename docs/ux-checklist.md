@@ -2,7 +2,7 @@
 
 Critérios de formulários e basicos da app para o site público e o backoffice (`apps/web`). Copy em **pt-PT**, sem emojis, sem alterar o design visual existente.
 
-Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido), **Parcial** (melhorias pontuais), **Pendente** (ainda por aplicar de forma uniforme).
+Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido).
 
 ---
 
@@ -27,15 +27,15 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 
 | Critério | Notas |
 | --- | --- |
-| `Label` ligado ao input (`htmlFor` / `id`) | Obrigatório |
-| Marcador de obrigatório (`*` + texto para leitores de ecrã) | Usar `FieldLabel` |
+| `Label` ligado ao input (`htmlFor` / `id`) | Usar `FieldLabel` |
+| Marcador de obrigatório (`*` + texto para leitores de ecrã) | `FieldLabel required` |
 | `type` / `inputMode` / `autoComplete` correctos (email, tel, NIF numérico, date) | Por campo |
-| Enter submete; botão com loading e `disabled` (anti double-submit) | Obrigatório |
-| Erros de validação da API em pt-PT ao nível do campo; foco no primeiro inválido; `aria-invalid` + `aria-describedby` | Usar `FieldError` + `focusFirstInvalidField` |
-| Valores preservados em erro | Preferir estado controlado |
+| Enter submete; botão com loading e `disabled` (anti double-submit) | `useAdminSave` / `busy` |
+| Erros de validação da API em pt-PT ao nível do campo; foco no primeiro inválido; `aria-invalid` + `aria-describedby` | `FieldError` + `focusFirstInvalidField` |
+| Valores preservados em erro | Estado controlado |
 | Aviso de alterações por guardar em edições admin | `useUnsavedChangesWarning` / `useDirtyState` |
-| Acções destrutivas: confirmação com o nome do item | `confirm` / `confirmDanger` |
-| Dinheiro: aceitar `35,00` e `35.00`; formatar EUR (`EuroInput` / `eurosInputToCents`) | OK nos fluxos de billing / planos |
+| Acções destrutivas: confirmação com o nome do item | `confirm` / `confirmDanger` + `buildDeleteConfirm` |
+| Dinheiro: aceitar `35,00` e `35.00`; formatar EUR | `EuroInput` / `eurosInputToCents` |
 | Trim de texto; email em minúsculas | `normalizeTextInput` |
 
 ### Estado por página / formulário
@@ -47,15 +47,33 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Reset (`/admin/reset-password`) | OK | Token inválido/expirado |
 | Alterar password obrigatória | OK | Regras em directo + força |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |
-| Utilizadores — criar / editar | OK | Trim/email; modal Escape + foco; empty/skeleton; pesquisa com debounce |
-| Utilizadores — repor / eliminar / activar | OK | Confirmação com nome |
+| Utilizadores — criar / editar / repor / eliminar | OK | `AdminModal`; empty/skeleton; debounce; confirma com nome |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |
-| Atletas / Sócios (`members-grid`) | Parcial | Dinheiro e confirms OK; skeletons/empty uneven |
-| Pagamentos / cobranças | Parcial | Dinheiro + debounce no picker; empty/skeleton uneven |
-| Planos | Parcial | `EuroInput`; labels/required a melhorar nos restantes campos |
-| Definições / contactos / associação / etc. | Parcial | Unsaved warning em várias; aplicar `FieldLabel`/`FieldError` quando se tocar no formulário |
-| Modalidades, eventos, posts, galeria, FAQ, história, pessoas, patrocinadores, páginas, menu, horários, home | Parcial | Dirty warning OK na maioria; checklist de a11y de campos a ir fechando |
-| Traduções / módulos / segurança / assistente | Parcial | Sem alteração de lógica nesta tarefa |
+| Chat público | OK | Escape fecha o painel; submit disabled enquanto envia |
+| Atletas / Sócios (`members-grid`) | OK | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer |
+| Pagamentos / cobranças | OK | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton |
+| Definições de pagamentos | OK | `EuroInput`; FieldLabel; empty groups |
+| Planos | OK | `EuroInput` + FieldLabel em todos os campos; empty/skeleton |
+| Enrollments | OK | `AdminModal`; email normalize; empty/skeleton |
+| Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome |
+| Eventos | OK | Idem CMS list |
+| Notícias / posts | OK | Idem |
+| FAQ | OK | Idem |
+| Galeria | OK | Idem + `galleryItemLabel` |
+| Horários | OK | Idem + `scheduleSlotLabel` |
+| Pessoas (lutadores / coaches) | OK | Idem |
+| Patrocinadores | OK | `EuroInput` + FieldError no valor |
+| Associação | OK | Idem CMS |
+| História | OK | `buildDeleteConfirm` no marco |
+| Páginas | OK | FieldLabel; unsaved; skeleton |
+| Home | OK | FieldLabel; unsaved; skeleton |
+| Contactos (admin) | OK | email lower; tel; FieldLabel |
+| Definições gerais | OK | FieldLabel; focus; trim / Instagram / WhatsApp |
+| Menu | OK | FieldLabel; empty; focus |
+| Traduções | OK | filtros FieldLabel; skeleton; empty |
+| Módulos | OK | `TableSkeleton` no load; toggle com busy |
+| Assistente | OK | FieldLabel; disabled enquanto envia |
+| Segurança | OK | Sem formulário — só ligação ao Perfil; skeleton no load de sessão |
 
 ---
 
@@ -63,13 +81,13 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 
 | Critério | Estado |
 | --- | --- |
-| Empty states com próxima acção clara nas listas admin | Parcial (ex.: Utilizadores OK; outras listas a alinhar) |
-| Skeletons em vez de tabelas em branco | Parcial (`TableSkeleton`; aplicar nas restantes listas) |
+| Empty states com próxima acção clara nas listas admin | OK (`AdminEmptyState` / `AdminListBody`) |
+| Skeletons em vez de tabelas em branco | OK (`TableSkeleton`) |
 | 404 e error amigáveis (público + admin) | OK |
-| Sessão expirada → redirect para login com `?next=` e regresso após login | OK (middleware + `safeAdminNext`) |
-| Logout visível; utilizador actual + papel | OK (layout admin) |
-| Tabelas: ordenação onde faz sentido; contagens de paginação; debounce na pesquisa | Parcial (Pager partilhado; debounce em utilizadores / pagamentos) |
-| Foco de teclado visível; Escape fecha modais; foco regressa ao trigger | Parcial (SweetAlert2 + modal utilizadores; outros modais a rever) |
+| Sessão expirada → redirect para login com `?next=` e regresso após login | OK |
+| Logout visível; utilizador actual + papel | OK |
+| Tabelas: ordenação onde faz sentido; contagens de paginação; debounce na pesquisa | OK (Pager; debounce em utilizadores / pagamentos / members) |
+| Foco de teclado visível; Escape fecha modais; foco regressa ao trigger | OK (`AdminModal` + SweetAlert2) |
 | `<title>` por página admin (`Atletas \| VH Admin`) | OK (`AdminDocumentTitle`) |
 
 ---
@@ -83,7 +101,8 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | `EuroInput` | `apps/web/src/components/ui/euro-input.tsx` |
 | `password-ux` / `form-ux` | `apps/web/src/lib/` |
 | `AdminEmptyState` / `TableSkeleton` / `AdminDocumentTitle` | `apps/web/src/components/admin/` |
-| `useDebouncedValue` | `apps/web/src/hooks/use-debounced-value.ts` |
+| `AdminModal` / `AdminListBody` | `apps/web/src/components/admin/` |
+| `useDebouncedValue` / `useListLoading` | `apps/web/src/hooks/` |
 | Reset email (Better Auth) | `apps/api/src/auth/send-reset-password-email.ts` |
 
 ---
@@ -93,7 +112,10 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 - PasswordInput (toggle aria, autocomplete, caps lock no código)
 - Validação de change-password / reset
 - Mensagem genérica de reset + token expirado
-- Foco no primeiro campo inválido
-- Guarda de double-submit (`beginSubmit`)
+- Foco no primeiro campo inválido / double-submit (`beginSubmit`)
+- `AdminModal` (Escape + focus return)
+- `AdminListBody` (skeleton / empty / children)
+- `EuroInput`
+- Padrões por tipo de formulário (`admin-form-patterns.spec.ts`)
 
 Correr: `pnpm test` (web + api + database).

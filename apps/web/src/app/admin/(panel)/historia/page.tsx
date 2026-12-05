@@ -7,20 +7,25 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
+import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { getPublicModules } from "@/lib/modules";
 import { mediaUrl } from "@/lib/utils";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 
 type Milestone = {
   id: string;
@@ -66,15 +71,16 @@ export default function AdminHistoriaPage() {
   const { data: session } = authClient.useSession();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
-  // The history page row only exists after the first save; translations need it.
   const [hasPage, setHasPage] = useState(false);
   const [meta, setMeta] = useState(emptyMeta);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyMilestone);
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const [metaFieldErrors, setMetaFieldErrors] = useState<Record<string, string>>({});
+  const [milestoneFieldErrors, setMilestoneFieldErrors] = useState<Record<string, string>>({});
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { loading, runLoad } = useListLoading(false);
   const metaDirty = useDirtyState(meta);
   const milestoneDirty = useDirtyState(form);
-  // Unsaved text in a translation tab counts as unsaved work too (intro and milestone panels).
   const [metaTranslationDirty, setMetaTranslationDirty] = useState(false);
   const [milestoneTranslationDirty, setMilestoneTranslationDirty] = useState(false);
   useUnsavedChangesWarning(
@@ -98,20 +104,22 @@ export default function AdminHistoriaPage() {
   }, []);
 
   async function load() {
-    const data = await adminFetch<HistoryAdmin>("/api/admin/history");
-    const nextMeta = {
-      title: data.page?.title ?? "História",
-      intro: data.page?.intro ?? "",
-      bodyMarkdown: data.page?.bodyMarkdown ?? "",
-      seoTitle: data.page?.seoTitle ?? "",
-      seoDescription: data.page?.seoDescription ?? "",
-      foundedYear: data.foundedYear != null ? String(data.foundedYear) : "",
-      founderName: data.founderName ?? "",
-    };
-    setMeta(nextMeta);
-    metaDirty.markClean(nextMeta);
-    setHasPage(data.page != null);
-    setMilestones(data.milestones);
+    await runLoad(async () => {
+      const data = await adminFetch<HistoryAdmin>("/api/admin/history");
+      const nextMeta = {
+        title: data.page?.title ?? "História",
+        intro: data.page?.intro ?? "",
+        bodyMarkdown: data.page?.bodyMarkdown ?? "",
+        seoTitle: data.page?.seoTitle ?? "",
+        seoDescription: data.page?.seoDescription ?? "",
+        foundedYear: data.foundedYear != null ? String(data.foundedYear) : "",
+        founderName: data.founderName ?? "",
+      };
+      setMeta(nextMeta);
+      metaDirty.markClean(nextMeta);
+      setHasPage(data.page != null);
+      setMilestones(data.milestones);
+    });
   }
 
   useEffect(() => {
@@ -122,6 +130,7 @@ export default function AdminHistoriaPage() {
   function resetMilestone() {
     setEditingId(null);
     setForm(emptyMilestone);
+    setMilestoneFieldErrors({});
     milestoneDirty.markClean(emptyMilestone);
   }
 
@@ -140,16 +149,24 @@ export default function AdminHistoriaPage() {
     };
     setEditingId(item.id);
     setForm(next);
+    setMilestoneFieldErrors({});
     milestoneDirty.markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function saveMeta(e: FormEvent) {
+  async function saveMeta(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!metaDirty.dirty || saving) return;
+    setMetaFieldErrors({});
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const year = meta.foundedYear.trim() ? Number(meta.foundedYear) : null;
     if (year != null && (!Number.isInteger(year) || year < 1800 || year > 2100)) {
-      showError("Ano de fundação inválido.");
+      setMetaFieldErrors({ foundedYear: "Ano de fundação inválido." });
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const ok = await run(
@@ -157,13 +174,13 @@ export default function AdminHistoriaPage() {
         adminFetch("/api/admin/history", {
           method: "PUT",
           body: JSON.stringify({
-            title: meta.title.trim() || "História",
+            title: normalizeTextInput(meta.title) || "História",
             intro: meta.intro || null,
             bodyMarkdown: meta.bodyMarkdown || null,
-            seoTitle: meta.seoTitle || null,
+            seoTitle: normalizeTextInput(meta.seoTitle) || null,
             seoDescription: meta.seoDescription || null,
             foundedYear: year,
-            founderName: meta.founderName.trim() || null,
+            founderName: normalizeTextInput(meta.founderName) || null,
           }),
         }),
       { tags: ADMIN_AREA_TAGS.history },
@@ -174,18 +191,25 @@ export default function AdminHistoriaPage() {
     }
   }
 
-  async function saveMilestone(e: FormEvent) {
+  async function saveMilestone(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!milestoneDirty.dirty || saving) return;
+    setMilestoneFieldErrors({});
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const year = Number(form.year);
     if (!Number.isInteger(year) || year < 1800 || year > 2100) {
-      showError("Ano do marco inválido.");
+      setMilestoneFieldErrors({ year: "Ano do marco inválido." });
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = {
       year,
-      title: form.title.trim(),
-      body: form.body.trim(),
+      title: normalizeTextInput(form.title),
+      body: normalizeTextInput(form.body),
       imageKey: form.imageKey,
     };
     const ok = await run(
@@ -207,8 +231,8 @@ export default function AdminHistoriaPage() {
     }
   }
 
-  async function remove(id: string) {
-    if (!(await confirmDanger({ text: "Apagar este marco?" }))) return;
+  async function remove(id: string, milestoneTitle: string) {
+    if (!(await confirmDanger({ text: buildDeleteConfirm(milestoneTitle, "este marco") }))) return;
     const ok = await run(
       () => adminFetch(`/api/admin/history/milestones/${id}`, { method: "DELETE" }),
       { tags: ADMIN_AREA_TAGS.history, kind: "delete" },
@@ -251,7 +275,7 @@ export default function AdminHistoriaPage() {
     );
   }
 
-  if (enabled === null) return <p className="text-muted">A carregar...</p>;
+  if (enabled === null) return <TableSkeleton rows={6} cols={2} />;
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">
@@ -262,51 +286,70 @@ export default function AdminHistoriaPage() {
         </p>
       </div>
 
-      <form onSubmit={saveMeta} className="space-y-3 border border-line bg-panel p-5 text-cream">
+      <form
+        onSubmit={saveMeta}
+        noValidate
+        className="space-y-3 border border-line bg-panel p-5 text-cream"
+      >
         <h2 className="font-semibold">Introdução</h2>
-        <Label>Título</Label>
+        <FieldLabel htmlFor="hist-title" required>
+          Título
+        </FieldLabel>
         <Input
+          id="hist-title"
           value={meta.title}
           onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
           required
         />
-        <Label>Introdução</Label>
+        <FieldLabel htmlFor="hist-intro">Introdução</FieldLabel>
         <Textarea
+          id="hist-intro"
           value={meta.intro}
           onChange={(e) => setMeta((m) => ({ ...m, intro: e.target.value }))}
           rows={3}
         />
-        <Label>Corpo (markdown)</Label>
+        <FieldLabel htmlFor="hist-body">Corpo (markdown)</FieldLabel>
         <Textarea
+          id="hist-body"
           value={meta.bodyMarkdown}
           onChange={(e) => setMeta((m) => ({ ...m, bodyMarkdown: e.target.value }))}
           rows={6}
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label>Ano de fundação</Label>
+            <FieldLabel htmlFor="hist-founded">Ano de fundação</FieldLabel>
             <Input
+              id="hist-founded"
               value={meta.foundedYear}
-              onChange={(e) => setMeta((m) => ({ ...m, foundedYear: e.target.value }))}
+              onChange={(e) => {
+                setMetaFieldErrors((prev) => ({ ...prev, foundedYear: "" }));
+                setMeta((m) => ({ ...m, foundedYear: e.target.value }));
+              }}
               inputMode="numeric"
               placeholder="ex.: 2010"
+              aria-invalid={metaFieldErrors.foundedYear ? true : undefined}
+              aria-describedby={metaFieldErrors.foundedYear ? "hist-founded-err" : undefined}
             />
+            <FieldError id="hist-founded-err">{metaFieldErrors.foundedYear}</FieldError>
           </div>
           <div>
-            <Label>Fundador / head coach</Label>
+            <FieldLabel htmlFor="hist-founder">Fundador / head coach</FieldLabel>
             <Input
+              id="hist-founder"
               value={meta.founderName}
               onChange={(e) => setMeta((m) => ({ ...m, founderName: e.target.value }))}
             />
           </div>
         </div>
-        <Label>SEO — título</Label>
+        <FieldLabel htmlFor="hist-seo-title">SEO — título</FieldLabel>
         <Input
+          id="hist-seo-title"
           value={meta.seoTitle}
           onChange={(e) => setMeta((m) => ({ ...m, seoTitle: e.target.value }))}
         />
-        <Label>SEO — descrição</Label>
+        <FieldLabel htmlFor="hist-seo-desc">SEO — descrição</FieldLabel>
         <Textarea
+          id="hist-seo-desc"
           value={meta.seoDescription}
           onChange={(e) => setMeta((m) => ({ ...m, seoDescription: e.target.value }))}
           rows={2}
@@ -334,6 +377,7 @@ export default function AdminHistoriaPage() {
 
       <form
         onSubmit={saveMilestone}
+        noValidate
         className="space-y-3 border border-line bg-panel p-5 text-cream"
       >
         <div className="flex items-center justify-between gap-3">
@@ -344,21 +388,36 @@ export default function AdminHistoriaPage() {
             </Button>
           )}
         </div>
-        <Label>Ano</Label>
+        <FieldLabel htmlFor="milestone-year" required>
+          Ano
+        </FieldLabel>
         <Input
+          id="milestone-year"
           value={form.year}
-          onChange={(e) => setForm((f) => ({ ...f, year: e.target.value }))}
+          onChange={(e) => {
+            setMilestoneFieldErrors((prev) => ({ ...prev, year: "" }));
+            setForm((f) => ({ ...f, year: e.target.value }));
+          }}
           inputMode="numeric"
           required
+          aria-invalid={milestoneFieldErrors.year ? true : undefined}
+          aria-describedby={milestoneFieldErrors.year ? "milestone-year-err" : undefined}
         />
-        <Label>Título</Label>
+        <FieldError id="milestone-year-err">{milestoneFieldErrors.year}</FieldError>
+        <FieldLabel htmlFor="milestone-title" required>
+          Título
+        </FieldLabel>
         <Input
+          id="milestone-title"
           value={form.title}
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
           required
         />
-        <Label>Texto</Label>
+        <FieldLabel htmlFor="milestone-body" required>
+          Texto
+        </FieldLabel>
         <Textarea
+          id="milestone-body"
           value={form.body}
           onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
           rows={4}
@@ -392,55 +451,72 @@ export default function AdminHistoriaPage() {
         />
       )}
 
-      <ul className="space-y-2">
-        {milestones.map((item, index) => (
-          <li
-            key={item.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              {mediaUrl(item.imageKey) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={mediaUrl(item.imageKey)!}
-                  alt=""
-                  className="h-14 w-14 shrink-0 object-cover"
-                />
-              ) : null}
-              <div className="min-w-0">
-                <p className="font-medium">
-                  {item.year} — {item.title}
-                </p>
-                <p className="truncate text-muted">{item.body}</p>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && milestones.length === 0}
+        emptyTitle="Ainda não há marcos na linha temporal"
+        emptyDescription="Usa o formulário acima para adicionar o primeiro marco."
+        actionLabel="Ir ao formulário"
+        onAction={() =>
+          document.getElementById("milestone-year")?.scrollIntoView({ behavior: "smooth" })
+        }
+        skeletonRows={4}
+        skeletonCols={3}
+      >
+        <ul className="space-y-2">
+          {milestones.map((item, index) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageKey)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {item.year} — {item.title}
+                  </p>
+                  <p className="truncate text-muted">{item.body}</p>
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={index === 0 || saving}
-                onClick={() => move(item.id, -1)}
-              >
-                ↑
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={index === milestones.length - 1 || saving}
-                onClick={() => move(item.id, 1)}
-              >
-                ↓
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id)}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={index === 0 || saving}
+                  onClick={() => move(item.id, -1)}
+                >
+                  ↑
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={index === milestones.length - 1 || saving}
+                  onClick={() => move(item.id, 1)}
+                >
+                  ↓
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => remove(item.id, item.title)}
+                >
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
 
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>

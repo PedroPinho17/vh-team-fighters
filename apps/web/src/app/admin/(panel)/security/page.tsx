@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { PROFILE_PASSKEYS_PATH } from "@/lib/admin-profile";
 import { canManageSecurity, isAdminOrAbove, normalizeRole } from "@/lib/roles";
 
@@ -19,7 +20,7 @@ export default function AdminSecurityPage() {
   }, [isPending, session, role, router]);
 
   if (isPending || !session) {
-    return <p className="text-muted">A carregar...</p>;
+    return <TableSkeleton rows={3} cols={1} />;
   }
 
   if (!canManageSecurity(role)) {

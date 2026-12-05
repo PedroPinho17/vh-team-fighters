@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -32,6 +32,7 @@ import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AdminModal } from "@/components/admin/admin-modal";
 import { FieldLabel } from "@/components/ui/field";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { normalizeTextInput } from "@/lib/form-ux";
@@ -373,7 +374,7 @@ export default function AdminUtilizadoresPage() {
       />
 
       {editing && (
-        <Modal
+        <AdminModal
           title={editing.mode === "create" ? "Novo utilizador" : "Editar utilizador"}
           error={formError}
           onClose={closeModal}
@@ -444,11 +445,11 @@ export default function AdminUtilizadoresPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {credentials && (
-        <Modal title="Password temporária" onClose={() => setCredentials(null)}>
+        <AdminModal title="Password temporária" onClose={() => setCredentials(null)}>
           <p className="text-sm text-muted">
             O email para {credentials.name} ({credentials.email}) não foi enviado. Copia esta password
             e entrega-a em mão — <strong className="text-cream">não volta a ser mostrada</strong>.
@@ -471,67 +472,10 @@ export default function AdminUtilizadoresPage() {
               Já guardei
             </Button>
           </div>
-        </Modal>
+        </AdminModal>
       )}
 
       <AdminToast toast={toast.toast} onDismiss={toast.dismiss} />
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  error,
-  onClose,
-  children,
-}: {
-  title: string;
-  error?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    previousFocus.current = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previousFocus.current?.focus?.();
-    };
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-line bg-panel p-5 text-cream shadow-xl"
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="font-display text-3xl">{title}</h2>
-          <button
-            ref={closeRef}
-            type="button"
-            className="text-sm text-muted hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            onClick={onClose}
-          >
-            Fechar
-          </button>
-        </div>
-        {error ? (
-          <p role="alert" className="mb-3 rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300">
-            {error}
-          </p>
-        ) : null}
-        {children}
-      </div>
     </div>
   );
 }

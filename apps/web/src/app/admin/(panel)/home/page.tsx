@@ -6,7 +6,10 @@ import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
@@ -101,6 +104,7 @@ export default function AdminHomeContentPage() {
   const [sectionVisibility, setSectionVisibility] = useState<Record<HomeSectionKey, boolean>>(
     normalizeHomeSectionVisibility(null),
   );
+  const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState({
     fields,
     logoKey,
@@ -137,10 +141,11 @@ export default function AdminHomeContentPage() {
 
   useEffect(() => {
     if (!session) return;
-    adminFetch<Home>("/api/admin/home")
-      .then(applyHome)
-      .catch(console.error);
-  }, [session, applyHome]);
+    runLoad(async () => {
+      applyHome(await adminFetch<Home>("/api/admin/home"));
+    }).catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
 
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -150,8 +155,24 @@ export default function AdminHomeContentPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!fields || !dirty || saving) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const normalizedFields: FormFields = {
+      heroTitle: normalizeTextInput(fields.heroTitle),
+      heroSubtitle: normalizeTextInput(fields.heroSubtitle),
+      bodyText: normalizeTextInput(fields.bodyText),
+      ctaPrimaryLabel: normalizeTextInput(fields.ctaPrimaryLabel),
+      ctaPrimaryHref: normalizeTextInput(fields.ctaPrimaryHref),
+      ctaSecondaryLabel: normalizeTextInput(fields.ctaSecondaryLabel),
+      ctaSecondaryHref: normalizeTextInput(fields.ctaSecondaryHref),
+      clubIntro: normalizeTextInput(fields.clubIntro),
+      quickInfoCtaLabel: normalizeTextInput(fields.quickInfoCtaLabel),
+    };
     const payload = buildHomeUpdatePayload({
-      fields,
+      fields: normalizedFields,
       sectionOrder,
       sectionVisibility,
       heroImageKey,
@@ -171,7 +192,13 @@ export default function AdminHomeContentPage() {
     );
   }
 
-  if (!home || !fields) return <p>A carregar...</p>;
+  if (loading || !home || !fields) {
+    return (
+      <div className="max-w-3xl space-y-6">
+        <TableSkeleton rows={10} cols={1} />
+      </div>
+    );
+  }
 
   function patchField<K extends keyof FormFields>(key: K, value: FormFields[K]) {
     setFields((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -179,7 +206,7 @@ export default function AdminHomeContentPage() {
 
   return (
     <>
-      <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
+      <form onSubmit={onSubmit} noValidate className="max-w-3xl space-y-6">
         <h1 className="font-display text-5xl text-cream">Página inicial</h1>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
@@ -229,7 +256,7 @@ export default function AdminHomeContentPage() {
             ] as const
           ).map(([name, label]) => (
             <div key={name} className="space-y-2">
-              <Label htmlFor={name}>{label}</Label>
+              <FieldLabel htmlFor={name}>{label}</FieldLabel>
               <Input
                 id={name}
                 name={name}
@@ -239,7 +266,7 @@ export default function AdminHomeContentPage() {
             </div>
           ))}
           <div className="space-y-2">
-            <Label htmlFor="bodyText">Texto (legado / fallback)</Label>
+            <FieldLabel htmlFor="bodyText">Texto (legado / fallback)</FieldLabel>
             <Textarea
               id="bodyText"
               name="bodyText"
@@ -257,7 +284,7 @@ export default function AdminHomeContentPage() {
             hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
           />
           <div className="space-y-2">
-            <Label htmlFor="heroImagePosition">Zona da imagem a mostrar</Label>
+            <FieldLabel htmlFor="heroImagePosition">Zona da imagem a mostrar</FieldLabel>
             <p className="text-xs text-muted">
               Define o ponto focal do recorte (`background-position`). Útil quando o herói corta
               a cara ou mostra só o tronco.
@@ -300,7 +327,7 @@ export default function AdminHomeContentPage() {
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="quickInfoCtaLabel">CTA faixa rápida (label)</Label>
+            <FieldLabel htmlFor="quickInfoCtaLabel">CTA faixa rápida (label)</FieldLabel>
             <Input
               id="quickInfoCtaLabel"
               name="quickInfoCtaLabel"
@@ -310,7 +337,7 @@ export default function AdminHomeContentPage() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="clubIntro">Introdução «O clube»</Label>
+            <FieldLabel htmlFor="clubIntro">Introdução «O clube»</FieldLabel>
             <Textarea
               id="clubIntro"
               name="clubIntro"
