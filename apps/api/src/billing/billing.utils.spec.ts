@@ -84,6 +84,7 @@ describe("billing.utils", () => {
     expect(chargeStatusFromPaid(3000, 0)).toBe(ChargeStatus.PENDING);
     expect(chargeStatusFromPaid(3000, 1)).toBe(ChargeStatus.PARTIAL);
     expect(chargeStatusFromPaid(3000, 3000)).toBe(ChargeStatus.PAID);
+    expect(chargeStatusFromPaid(0, 0)).toBe(ChargeStatus.PAID);
   });
 
   describe("parsePeriod", () => {

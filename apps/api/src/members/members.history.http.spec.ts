@@ -117,6 +117,7 @@ describe("GET /api/admin/members/:id/history", () => {
             ensureAthleteOnCreate: vi.fn(),
             recomputeCurrentMonthly: vi.fn(),
             ensureRegistrationIfReactivate: vi.fn(),
+            ensureBillingForActiveAthlete: vi.fn(),
           },
         },
       ],

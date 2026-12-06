@@ -105,8 +105,12 @@ export function kindsForMemberDebt(
  * «Pagam» = no open charge among period kinds OR registration debt kinds.
  * Registration uses period INSCRICAO / INSC-YYYY-MM, so debt kinds are checked without the month period.
  */
-export function paymentFilterSql(filter: PaymentListFilter): string | null {
+export function paymentFilterSql(
+  filter: PaymentListFilter,
+  options?: { includeRegistrationDebt?: boolean },
+): string | null {
   if (filter === "all") return null;
+  const includeRegistration = options?.includeRegistrationDebt !== false;
   const inPeriod = `c."memberId" = m.id AND c.period = :payPeriod AND c.kind IN (:...payKinds)`;
   const openInPeriod = `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`;
   const openRegistration = `EXISTS (
@@ -115,13 +119,15 @@ export function paymentFilterSql(filter: PaymentListFilter): string | null {
       AND c.kind = '${ChargeKind.REGISTRATION}'
       AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}')
   )`;
+  const registrationClause = includeRegistration ? ` OR ${openRegistration}` : "";
+  const registrationNot = includeRegistration ? ` AND NOT (${openRegistration})` : "";
   if (filter === "paid") {
     return (
       `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status = '${ChargeStatus.PAID}') ` +
-      `AND NOT (${openInPeriod}) AND NOT (${openRegistration})`
+      `AND NOT (${openInPeriod})${registrationNot}`
     );
   }
-  return `(${openInPeriod} OR ${openRegistration})`;
+  return `(${openInPeriod}${registrationClause})`;
 }
 
 export function memberExportBasename(input: {

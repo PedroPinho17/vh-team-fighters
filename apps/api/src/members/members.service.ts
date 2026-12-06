@@ -27,7 +27,7 @@ import {
   ReminderLog,
 } from "@vh/database";
 import { type AuditInput, AuditService } from "../billing/audit.service";
-import { todayUtcDateString } from "../billing/billing.utils";
+import { todayLisbonDateString } from "../billing/billing.utils";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import {
   assertAthleteMemberFlags,
@@ -255,12 +255,14 @@ export class MembersService {
     // Only charges/payments of kinds whose module is on (same rule as ChargesService).
     const chargeKinds = enabledChargeKinds(flags);
     const profile = member.isAthlete && member.isMember ? "both" : member.isAthlete ? "athlete" : "member";
-    const [recentCharges, recentPayments, [item]] = await Promise.all([
+    const debtKinds = kindsForMemberDebt(profile, chargeKinds);
+    const [recentCharges, recentPayments, openDebtCents, [item]] = await Promise.all([
       this.charges.find({
         where: { memberId: id, kind: In(chargeKinds) },
         order: { dueDate: "DESC" },
         take: 12,
       }),
+      this.openDebtCents(id, debtKinds),
       this.payments
         .createQueryBuilder("p")
         .innerJoin("p.charge", "c")
@@ -274,7 +276,8 @@ export class MembersService {
         period: lisbonYearMonth(),
         paymentStatus: "all",
         kinds: kindsForMemberList(profile, chargeKinds),
-        debtKinds: kindsForMemberDebt(profile, chargeKinds),
+        debtKinds,
+        payments: flags.payments,
       }),
     ]);
     return {
@@ -282,6 +285,7 @@ export class MembersService {
       // Detail-only fields (stripped from list rows by toListItem).
       address: member.address ?? null,
       citizenCardNumber: member.citizenCardNumber ?? null,
+      openDebtCents,
       recentCharges,
       recentPayments,
     };
@@ -402,7 +406,7 @@ export class MembersService {
       photoKey: data.photoKey ?? null,
       address: data.address ?? null,
       citizenCardNumber: data.citizenCardNumber ?? null,
-      joinedAt: data.joinedAt ?? todayUtcDateString(),
+      joinedAt: data.joinedAt ?? todayLisbonDateString(),
       enrollmentId: null,
     });
     // Member row and modality enrolments commit together, or not at all.
@@ -483,13 +487,15 @@ export class MembersService {
         ? await this.syncModalities(id, modalityIds, manager)
         : false;
       if (changed) {
-        await this.billingAutomation.recomputeCurrentMonthly(id, manager);
+        await this.billingAutomation.recomputeCurrentMonthly(id, manager, actor);
       }
-      if (statusToActive && row.isAthlete) {
-        await this.billingAutomation.ensureRegistrationIfReactivate(id, manager, actor);
-      }
-      if (becameAthlete && row.status === MemberStatus.ACTIVE) {
-        await this.billingAutomation.ensureAthleteOnCreate(id, manager, actor);
+      if ((becameAthlete || statusToActive) && row.isAthlete && row.status === MemberStatus.ACTIVE) {
+        await this.billingAutomation.ensureBillingForActiveAthlete(
+          id,
+          { reactivating: statusToActive },
+          manager,
+          actor,
+        );
       }
       return { saved: row, modalitiesChanged: changed };
     });
@@ -591,7 +597,7 @@ export class MembersService {
             membershipPlanId: resolved.membershipPlanId,
             personId: null,
             notes: normalized.notes,
-            joinedAt: todayUtcDateString(),
+            joinedAt: todayLisbonDateString(),
             enrollmentId: enrollment.id,
           }),
         );
@@ -874,7 +880,9 @@ export class MembersService {
         { q: `%${escapeLike(search)}%` },
       );
     }
-    const paymentSql = paymentFilterSql(scoped.paymentStatus);
+    const paymentSql = paymentFilterSql(scoped.paymentStatus, {
+      includeRegistrationDebt: scoped.payments,
+    });
     if (paymentSql && scoped.kinds.length > 0) {
       qb.andWhere(paymentSql, { payPeriod: scoped.period, payKinds: scoped.kinds });
     }
@@ -887,6 +895,7 @@ export class MembersService {
       paymentStatus: PaymentListFilter;
       kinds: ChargeKind[];
       debtKinds: ChargeKind[];
+      payments: boolean;
     },
   ) {
     const ids = rows.map((m) => m.id);
@@ -895,7 +904,7 @@ export class MembersService {
       this.overdueCounts(ids, scoped.debtKinds),
       this.periodSnapshots(ids, scoped.period, scoped.kinds),
       this.activeModalities(ids),
-      this.registrationDebtIds(ids),
+      scoped.payments ? this.registrationDebtIds(ids) : Promise.resolve(new Set<string>()),
     ]);
     return rows.map((m) => {
       const snap = periodMap.get(m.id);
@@ -912,6 +921,24 @@ export class MembersService {
         modalities,
       };
     });
+  }
+
+  /** Sum of remaining cents on every open charge of the given kinds (not a page of rows). */
+  private async openDebtCents(memberId: string, kinds: ChargeKind[]): Promise<number> {
+    if (!kinds.length) return 0;
+    const raw = await this.charges
+      .createQueryBuilder("c")
+      .select(
+        `COALESCE(SUM(GREATEST(0, c."amountCents" - COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c.id), 0))), 0)`,
+        "sum",
+      )
+      .where("c.memberId = :memberId", { memberId })
+      .andWhere("c.kind IN (:...kinds)", { kinds })
+      .andWhere("c.status IN (:...statuses)", {
+        statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
+      })
+      .getRawOne<{ sum: string }>();
+    return Math.max(0, Number(raw?.sum ?? 0));
   }
 
   /** Member ids with an open REGISTRATION charge (any period). */
@@ -937,7 +964,7 @@ export class MembersService {
       { status: PeriodPaymentStatus; amountCents: number; paidAt: string | null }
     >();
     if (!memberIds.length || !kinds.length) return map;
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
     const raw = await this.charges
       .createQueryBuilder("c")
       .select("c.memberId", "memberId")
@@ -1131,7 +1158,7 @@ export class MembersService {
       .andWhere("c.status IN (:...statuses)", {
         statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
       })
-      .andWhere("c.dueDate < :today", { today: todayUtcDateString() })
+      .andWhere("c.dueDate < :today", { today: todayLisbonDateString() })
       .groupBy("c.memberId")
       .getRawMany<{ memberId: string; count: string }>();
     return new Map(raw.map((r) => [r.memberId, Number(r.count)]));

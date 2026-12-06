@@ -101,6 +101,8 @@ type RawPayment = {
 };
 
 type MemberDetail = MemberListItem & {
+  /** Sum of every open charge, computed on the server (not the first page of rows). */
+  openDebtCents?: number;
   nif?: string | null;
   birthDate?: string | null;
   guardianName?: string | null;
@@ -395,11 +397,7 @@ export function MembersGrid({
     setDetail(data);
     setDetailCharges(charges.items);
     setDetailId(id);
-    const open = charges.items.filter(
-      (c) => (c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0,
-    );
-    const totalOpen = open.reduce((sum, c) => sum + c.remainingCents, 0);
-    setPayEuros(formatCentsAsEuros(totalOpen));
+    setPayEuros(formatCentsAsEuros(data.openDebtCents ?? 0));
     setPayRef("");
     setPayNotes("");
   }
@@ -412,10 +410,7 @@ export function MembersGrid({
     [detailCharges],
   );
 
-  const detailDebtCents = useMemo(
-    () => openDetailCharges.reduce((sum, c) => sum + c.remainingCents, 0),
-    [openDetailCharges],
-  );
+  const detailDebtCents = detail?.openDebtCents ?? 0;
 
   const detailMissingPriceGroup = useMemo(() => {
     if (mode !== "athlete" || !detail) return false;

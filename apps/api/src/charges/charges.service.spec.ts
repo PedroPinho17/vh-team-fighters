@@ -586,6 +586,28 @@ describe("ChargesService", () => {
         service.overrideAmount("c1", { amountCents: 100_001, reason: "Erro" }, { id: "u1" }),
       ).rejects.toThrow(/não pode exceder/);
     });
+
+    it("override to 0 with nothing paid settles the charge as PAID", async () => {
+      const charge = makeCharge({ status: ChargeStatus.PENDING, amountCents: 3000 });
+      txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
+      txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
+      txCharges.update = vi.fn(async () => undefined);
+      txCharges.findOneByOrFail = vi.fn(async () => ({
+        ...charge,
+        amountCents: 0,
+        amountOverridden: true,
+        status: ChargeStatus.PAID,
+      }));
+      await service.overrideAmount("c1", { amountCents: 0, reason: "Oferta" }, { id: "u1" });
+      expect(txCharges.update).toHaveBeenCalledWith(
+        { id: "c1" },
+        expect.objectContaining({
+          amountCents: 0,
+          amountOverridden: true,
+          status: ChargeStatus.PAID,
+        }),
+      );
+    });
   });
 
   describe("waive", () => {
@@ -756,15 +778,11 @@ describe("ChargesService", () => {
       return qb;
     }
 
-    it("changes dueDate and amount of an unpaid charge without payments, under a FOR UPDATE lock", async () => {
+    it("changes the due date of an unpaid charge under a FOR UPDATE lock", async () => {
       const qb = lockForUpdate(makeCharge());
-      const res = await service.update(
-        "c1",
-        { dueDate: "2026-07-01", amountCents: 4000 },
-        { id: "u1", role: "ADMIN" },
-      );
+      const res = await service.update("c1", { dueDate: "2026-07-01" }, { id: "u1", role: "ADMIN" });
       expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
-      expect(res).toMatchObject({ dueDate: "2026-07-01", amountCents: 4000, period: "2026-03" });
+      expect(res).toMatchObject({ dueDate: "2026-07-01", amountCents: 3000, period: "2026-03" });
       expect(txCharges.save).toHaveBeenCalled();
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -772,50 +790,26 @@ describe("ChargesService", () => {
           entityId: "c1",
           metadata: expect.objectContaining({
             before: { dueDate: "2999-03-08", amountCents: 3000 },
-            after: { dueDate: "2026-07-01", amountCents: 4000 },
+            after: { dueDate: "2026-07-01", amountCents: 3000 },
           }),
         }),
         manager,
       );
     });
 
-    it("never changes the period (unique key) nor the status", async () => {
-      lockForUpdate(makeCharge({ status: ChargeStatus.WAIVED }));
-      const res = await service.update("c1", { amountCents: 100 });
-      expect(res.period).toBe("2026-03");
-      expect(res.status).toBe(ChargeStatus.WAIVED);
-    });
-
-    it("409 when changing the amount and payments exist", async () => {
-      lockForUpdate(makeCharge({ status: ChargeStatus.PARTIAL }), 1);
-      await expect(service.update("c1", { amountCents: 5000 })).rejects.toBeInstanceOf(
-        ConflictException,
-      );
-      expect(txCharges.save).not.toHaveBeenCalled();
-      expect(audit.record).not.toHaveBeenCalled();
-    });
-
-    it("409 when changing the amount of a PAID charge (even if the count says zero)", async () => {
-      lockForUpdate(makeCharge({ status: ChargeStatus.PAID }), 0);
-      await expect(service.update("c1", { amountCents: 5000 })).rejects.toBeInstanceOf(
-        ConflictException,
-      );
-      expect(txCharges.save).not.toHaveBeenCalled();
+    it("400 when the body tries to set amountCents directly", async () => {
+      await expect(
+        service.update("c1", { amountCents: 4000 } as never),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it("still allows moving the dueDate when payments exist or the charge is PAID", async () => {
       lockForUpdate(makeCharge({ status: ChargeStatus.PAID }), 2);
       const res = await service.update("c1", { dueDate: "2026-08-01" });
       expect(res.dueDate).toBe("2026-08-01");
+      expect(res.amountCents).toBe(3000);
       expect(txPayments.count).not.toHaveBeenCalled();
-    });
-
-    it("an unchanged amount is not a change (no 409 with payments)", async () => {
-      lockForUpdate(makeCharge({ status: ChargeStatus.PARTIAL }), 1);
-      await expect(service.update("c1", { amountCents: 3000, dueDate: "2026-08-01" })).resolves.toMatchObject({
-        amountCents: 3000,
-        dueDate: "2026-08-01",
-      });
     });
 
     it("a description is audit-only: it never touches Charge columns", async () => {
@@ -854,7 +848,7 @@ describe("ChargesService", () => {
     it("an audit failure fails the update (same transaction)", async () => {
       lockForUpdate(makeCharge());
       audit.record.mockRejectedValueOnce(new Error("audit insert failed"));
-      await expect(service.update("c1", { amountCents: 100 })).rejects.toThrow("audit insert failed");
+      await expect(service.update("c1", { dueDate: "2026-08-01" })).rejects.toThrow("audit insert failed");
       expect(audit.record.mock.calls[0][1]).toBe(manager);
     });
   });

@@ -23,9 +23,10 @@ import { AuditService } from "./audit.service";
 import type { Actor } from "../charges/charges.service";
 import { ModulesService } from "../modules/modules.service";
 import {
+  applyProrationRatio,
   chargeStatusFromPaid,
   lisbonDate,
-  prorateMonthlyCents,
+  prorationRatioFor,
   todayLisbonDateString,
 } from "./billing.utils";
 
@@ -132,8 +133,13 @@ export class BillingAutomationService {
 
     const settings = await this.getSettings(manager);
     const amount = settings.registrationFeeCents;
-    const saved = await chargeRepo.save(
-      chargeRepo.create({
+    const id = newChargeId();
+    const insertResult = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(Charge)
+      .values({
+        id,
         memberId,
         planId: null,
         kind: ChargeKind.REGISTRATION,
@@ -143,18 +149,25 @@ export class BillingAutomationService {
         amountOverridden: false,
         overrideReason: null,
         overriddenByUserId: null,
+        prorationRatio: null,
         dueDate: todayLisbonDateString(),
         status: ChargeStatus.PENDING,
         waivedReason: null,
-      }),
-    );
+      })
+      .orIgnore()
+      .returning("id")
+      .execute();
+
+    const inserted = Array.isArray(insertResult.raw) && insertResult.raw.length > 0;
+    if (!inserted) return "skipped";
+
     await this.audit.record(
       {
         actorUserId: actor.id ?? null,
         actorRole: actor.role ?? null,
         action: "CHARGE_CREATED",
         entityType: "Charge",
-        entityId: saved.id,
+        entityId: id,
         metadata: { auto: true, kind: ChargeKind.REGISTRATION, memberId, period: REGISTRATION_PERIOD },
       },
       manager,
@@ -182,15 +195,25 @@ export class BillingAutomationService {
 
     const suggested = await this.suggestedMonthlyForMember(memberId, manager);
     let amount = suggested.suggestedAmountCents;
+    let prorationRatio: string | null = null;
     const settings = await this.getSettings(manager);
-    if (settings.prorateFirstMonth) {
+    const today = lisbonDate();
+    if (settings.prorateFirstMonth && period === today.yearMonth) {
       const priorMonthly = await chargeRepo.count({
         where: { memberId, kind: ChargeKind.MONTHLY },
       });
       if (priorMonthly === 0) {
-        amount = prorateMonthlyCents(suggested.suggestedAmountCents);
+        const ratio = prorationRatioFor(today);
+        const prorated = applyProrationRatio(amount, ratio);
+        if (prorated !== amount) {
+          prorationRatio = ratio;
+          amount = prorated;
+        }
       }
     }
+
+    // A modality without a price group is warned in the UI; do not open a 0 EUR monthly charge.
+    if (amount <= 0) return "skipped";
 
     const id = newChargeId();
     const insertResult = await manager
@@ -208,6 +231,7 @@ export class BillingAutomationService {
         amountOverridden: false,
         overrideReason: null,
         overriddenByUserId: null,
+        prorationRatio,
         dueDate: this.dueDateForMonthlyPeriod(period),
         status: ChargeStatus.PENDING,
         waivedReason: null,
@@ -233,7 +257,8 @@ export class BillingAutomationService {
           period,
           memberId,
           suggestedAmountCents: amount,
-          prorated: amount !== suggested.suggestedAmountCents,
+          prorated: prorationRatio != null,
+          prorationRatio,
         },
       },
       manager,
@@ -312,7 +337,11 @@ export class BillingAutomationService {
    * On modality / price change: lock PENDING current-month monthly charges with zero payments
    * that are not overridden; update only amount columns; audit before/after.
    */
-  async recomputeCurrentMonthly(memberId: string, manager?: EntityManager): Promise<number> {
+  async recomputeCurrentMonthly(
+    memberId: string,
+    manager?: EntityManager,
+    actor: Actor = {},
+  ): Promise<number> {
     const run = async (em: EntityManager) => {
       const period = lisbonDate().yearMonth;
       const chargeRepo = em.getRepository(Charge);
@@ -343,34 +372,38 @@ export class BillingAutomationService {
           suggestedAmountCents: charge.suggestedAmountCents,
           amountCents: charge.amountCents,
           status: charge.status,
+          prorationRatio: charge.prorationRatio,
         };
-        const nextSuggested = suggested.suggestedAmountCents;
-        const nextAmount = nextSuggested;
+        const full = suggested.suggestedAmountCents;
+        const nextAmount = applyProrationRatio(full, charge.prorationRatio);
         const nextStatus = chargeStatusFromPaid(nextAmount, paidCents);
 
         await chargeRepo.update(
           { id: charge.id },
           {
-            suggestedAmountCents: nextSuggested,
+            suggestedAmountCents: nextAmount,
             amountCents: nextAmount,
             status: nextStatus,
           },
         );
+        const system = !actor.id;
         await this.audit.record(
           {
-            actorUserId: null,
-            actorRole: null,
+            actorUserId: actor.id ?? null,
+            actorRole: system ? "system" : (actor.role ?? null),
             action: "CHARGE_RECOMPUTED",
             entityType: "Charge",
             entityId: charge.id,
             metadata: {
               memberId,
               period,
+              actor: system ? "system" : (actor.role ?? null),
               before,
               after: {
-                suggestedAmountCents: nextSuggested,
+                suggestedAmountCents: nextAmount,
                 amountCents: nextAmount,
                 status: nextStatus,
+                prorationRatio: charge.prorationRatio,
               },
             },
           },
@@ -391,6 +424,7 @@ export class BillingAutomationService {
   async recomputeAthletesForPriceGroup(
     priceGroupId: string,
     manager: EntityManager,
+    actor: Actor = {},
   ): Promise<number> {
     const rows: Array<{ memberId: string }> = await manager.query(
       `
@@ -407,9 +441,36 @@ export class BillingAutomationService {
     );
     let total = 0;
     for (const row of rows) {
-      total += await this.recomputeCurrentMonthly(row.memberId, manager);
+      total += await this.recomputeCurrentMonthly(row.memberId, manager, actor);
     }
     return total;
+  }
+
+  /**
+   * Active athlete who just became active or just became an athlete.
+   * No REGISTRATION charge at all → INSCRICAO only.
+   * Otherwise, and only when reactivating, the INSC-YYYY-MM path (toggle inside).
+   * Never both. Also ensures the current Lisbon month when missing.
+   */
+  async ensureBillingForActiveAthlete(
+    memberId: string,
+    options: { reactivating: boolean },
+    manager: EntityManager,
+    actor: Actor = {},
+  ): Promise<void> {
+    if (!(await this.modules.isEnabled("payments"))) return;
+    const member = await manager.getRepository(Member).findOneBy({ id: memberId });
+    if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) return;
+
+    const anyRegistration = await manager.getRepository(Charge).findOne({
+      where: { memberId, kind: ChargeKind.REGISTRATION },
+    });
+    if (!anyRegistration) {
+      await this.ensureRegistrationCharge(memberId, manager, actor);
+    } else if (options.reactivating) {
+      await this.ensureRegistrationIfReactivate(memberId, manager, actor);
+    }
+    await this.ensureMonthlyCharge(memberId, lisbonDate().yearMonth, manager, actor);
   }
 
   /**
@@ -454,6 +515,7 @@ export class BillingAutomationService {
         amountOverridden: false,
         overrideReason: null,
         overriddenByUserId: null,
+        prorationRatio: null,
         dueDate: todayLisbonDateString(),
         status: ChargeStatus.PENDING,
         waivedReason: null,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Modality, PriceGroup } from "@vh/database";
 import { QueryFailedError } from "typeorm";
 import { BillingSettingsService } from "./billing-settings.service";
@@ -21,6 +21,7 @@ describe("BillingSettingsService", () => {
   const automation = {
     getSettings: vi.fn(),
     recomputeAthletesForPriceGroup: vi.fn(async () => 1),
+    recomputeCurrentMonthly: vi.fn(async () => 1),
   };
   const audit = { record: vi.fn(async () => undefined) };
   const modules = { isEnabled: vi.fn(async () => true) };
@@ -30,6 +31,7 @@ describe("BillingSettingsService", () => {
       if (entity === Modality) return modalities;
       return settings;
     }),
+    query: vi.fn(async () => [] as Array<{ memberId: string }>),
   };
   const dataSource = {
     transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)),
@@ -90,7 +92,9 @@ describe("BillingSettingsService", () => {
       amountPendingConfirmation: false,
     });
     await service.patchPriceGroup("pg1", { monthlyPriceCents: 4000 }, { id: "u1" });
-    expect(automation.recomputeAthletesForPriceGroup).toHaveBeenCalledWith("pg1", manager);
+    expect(automation.recomputeAthletesForPriceGroup).toHaveBeenCalledWith("pg1", manager, {
+      id: "u1",
+    });
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "PRICE_GROUP_UPDATED" }),
       manager,
@@ -100,7 +104,7 @@ describe("BillingSettingsService", () => {
   it("deletePriceGroup blocks when modalities use the group", async () => {
     priceGroups.findOneBy.mockResolvedValue({ id: "pg1", name: "X", monthlyPriceCents: 1 });
     modalities.count.mockResolvedValue(2);
-    await expect(service.deletePriceGroup("pg1")).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.deletePriceGroup("pg1")).rejects.toBeInstanceOf(ConflictException);
     expect(priceGroups.delete).not.toHaveBeenCalled();
   });
 
@@ -128,5 +132,25 @@ describe("BillingSettingsService", () => {
       }),
       manager,
     );
+  });
+
+  it("collects athletes before clearing a modality price group, then recomputes them", async () => {
+    modalities.findOneBy.mockResolvedValue({ id: "mod1", priceGroupId: "pg_old" });
+    let saved = false;
+    modalities.save.mockImplementation(async (row) => {
+      saved = true;
+      return row;
+    });
+    manager.query.mockImplementation(async () => {
+      expect(saved).toBe(false);
+      return [{ memberId: "m1" }];
+    });
+    await service.patchModalityPriceGroup("mod1", { priceGroupId: null }, { id: "u1", role: "ADMIN" });
+    expect(saved).toBe(true);
+    expect(automation.recomputeCurrentMonthly).toHaveBeenCalledWith("m1", manager, {
+      id: "u1",
+      role: "ADMIN",
+    });
+    expect(automation.recomputeAthletesForPriceGroup).not.toHaveBeenCalled();
   });
 });

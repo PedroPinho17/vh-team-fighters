@@ -19,7 +19,8 @@ const TEST_DB = "vh_migration_test";
 
 function rewriteDatabase(url: string, dbName: string): string {
   // postgresql://user:pass@host:port/dbname?...
-  return url.replace(/\/([^/?]+)(\?|$)/, `/${dbName}$2`);
+  const withDb = url.replace(/\/([^/?]+)(\?|$)/, `/${dbName}$2`);
+  return withDb.replace(/@(localhost|::1)(?=[:/])/i, "@127.0.0.1");
 }
 
 async function canReachPostgres(): Promise<boolean> {
@@ -45,7 +46,14 @@ describe("SmartBilling migration against Postgres", () => {
 
   beforeAll(async () => {
     available = await canReachPostgres();
-    if (!available) return;
+    if (!available) {
+      if (process.env.CI || SOURCE_URL) {
+        throw new Error(
+          "Postgres inacessível: os testes da migração SmartBilling não podem ser ignorados quando DATABASE_URL ou CI estão definidos.",
+        );
+      }
+      return;
+    }
 
     admin = new DataSource({
       type: "postgres",
@@ -150,17 +158,27 @@ describe("SmartBilling migration against Postgres", () => {
     // Same member+kind+period after kind remap, different planId (old unique key).
     await ds.query(`
       INSERT INTO "Plan" ("id", "kind", "active", "sortOrder")
-      VALUES ('plan_t2', 'TRAINING', true, 2)
+      VALUES ('plan_t2', 'TRAINING', true, 2),
+             ('plan_t3', 'TRAINING', true, 3),
+             ('plan_t4', 'TRAINING', true, 4),
+             ('plan_t5', 'TRAINING', true, 5),
+             ('plan_t6', 'TRAINING', true, 6)
     `);
     await ds.query(`
       INSERT INTO "Charge" ("id","memberId","planId","kind","period","amountCents","dueDate","status","createdAt")
       VALUES
         ('c_old','m1','plan_t','TRAINING','2026-01',1000,'2026-01-08','PARTIAL','2026-01-01'),
-        ('c_new','m1','plan_t2','TRAINING','2026-01',2000,'2026-01-08','PARTIAL','2026-01-02')
+        ('c_new','m1','plan_t2','TRAINING','2026-01',2000,'2026-01-08','PARTIAL','2026-01-02'),
+        ('c_paid','m3','plan_t','TRAINING','2026-02',1000,'2026-02-08','PAID','2026-02-01'),
+        ('c_pend','m3','plan_t3','TRAINING','2026-02',2000,'2026-02-08','PENDING','2026-02-02'),
+        ('c_part','m3','plan_t4','TRAINING','2026-02',1500,'2026-02-08','PARTIAL','2026-02-03'),
+        ('c_w1','m4','plan_t5','TRAINING','2026-03',100,'2026-03-08','WAIVED','2026-03-01'),
+        ('c_w2','m4','plan_t6','TRAINING','2026-03',200,'2026-03-08','WAIVED','2026-03-02')
     `);
     await ds.query(`
       INSERT INTO "Payment" ("id","chargeId","memberId","amountCents")
-      VALUES ('p1','c_old','m1',500), ('p2','c_new','m1',700)
+      VALUES ('p1','c_old','m1',500), ('p2','c_new','m1',700),
+             ('p_paid','c_paid','m3',1000), ('p_part','c_part','m3',500)
     `);
   }, 60_000);
 
@@ -182,22 +200,48 @@ describe("SmartBilling migration against Postgres", () => {
     }
   }
 
-  it("merges duplicate charges with payments, keeps index, audits merge", async ({ skip }) => {
-    if (!available) return skip();
+  it("merges duplicate charges with payments, keeps index, audits merge", async () => {
+    if (!available) return;
     const migration = new SmartBilling1766400000000();
     await withRunner((qr) => migration.up(qr));
 
 
     const charges = await ds.query(
-      `SELECT "id","amountCents","kind"::text AS kind FROM "Charge" WHERE "memberId" = 'm1'`,
+      `SELECT "id","amountCents","suggestedAmountCents","status"::text AS status,"kind"::text AS kind
+       FROM "Charge" WHERE "memberId" = 'm1'`,
     );
     expect(charges).toHaveLength(1);
     expect(charges[0].id).toBe("c_old");
     expect(Number(charges[0].amountCents)).toBe(3000);
+    expect(Number(charges[0].suggestedAmountCents)).toBe(3000);
+    expect(charges[0].status).toBe("PARTIAL");
     expect(charges[0].kind).toBe("MONTHLY");
 
-    const payments = await ds.query(`SELECT "chargeId" FROM "Payment" ORDER BY "id"`);
-    expect(payments.every((p: { chargeId: string }) => p.chargeId === "c_old")).toBe(true);
+    const mixed = await ds.query(
+      `SELECT "id","amountCents","suggestedAmountCents","status"::text AS status
+       FROM "Charge" WHERE "memberId" = 'm3'`,
+    );
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0].id).toBe("c_paid");
+    expect(Number(mixed[0].amountCents)).toBe(4500);
+    expect(Number(mixed[0].suggestedAmountCents)).toBe(4500);
+    expect(mixed[0].status).toBe("PARTIAL");
+
+    const waived = await ds.query(
+      `SELECT "id","amountCents","status"::text AS status FROM "Charge" WHERE "memberId" = 'm4'`,
+    );
+    expect(waived).toHaveLength(1);
+    expect(waived[0].id).toBe("c_w1");
+    expect(Number(waived[0].amountCents)).toBe(300);
+    expect(waived[0].status).toBe("WAIVED");
+
+    const payments = await ds.query(
+      `SELECT "id","chargeId" FROM "Payment" ORDER BY "id"`,
+    );
+    expect(payments.find((p: { id: string }) => p.id === "p1")?.chargeId).toBe("c_old");
+    expect(payments.find((p: { id: string }) => p.id === "p2")?.chargeId).toBe("c_old");
+    expect(payments.find((p: { id: string }) => p.id === "p_paid")?.chargeId).toBe("c_paid");
+    expect(payments.find((p: { id: string }) => p.id === "p_part")?.chargeId).toBe("c_paid");
 
     const audits = await ds.query(
       `SELECT "action" FROM "AuditLog" WHERE "action" = 'CHARGE_MERGED'`,
@@ -212,8 +256,8 @@ describe("SmartBilling migration against Postgres", () => {
 
   it(
     "down refuses while payments exist on REGISTRATION / plan-less charges",
-    async ({ skip }) => {
-      if (!available) return skip();
+    async () => {
+      if (!available) return;
       await ds.query(`
       INSERT INTO "Charge" (
         "id","memberId","planId","kind","period","suggestedAmountCents","amountCents",

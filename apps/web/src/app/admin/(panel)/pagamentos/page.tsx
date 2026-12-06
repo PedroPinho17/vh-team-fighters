@@ -9,7 +9,7 @@ import { AdminModal } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField } from "@/lib/form-ux";
@@ -35,6 +35,7 @@ import {
   PLAN_KIND_LABEL,
 } from "@/lib/billing";
 import {
+  buildChargeOverrideBody,
   buildChargeUpdateBody,
   buildOneOffBody,
   buildPaymentBody,
@@ -134,6 +135,8 @@ export default function AdminPagamentosPage() {
   const [editCharge, setEditCharge] = useState<ChargeRow | null>(null);
   const [editEuros, setEditEuros] = useState("");
   const [editDueDate, setEditDueDate] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editAmountError, setEditAmountError] = useState("");
 
   // Edit payment
   const [editPayment, setEditPayment] = useState<{ payment: PaymentRow; charge: ChargeRow } | null>(
@@ -260,35 +263,51 @@ export default function AdminPagamentosPage() {
 
   function openEdit(c: ChargeRow) {
     setModalError("");
+    setEditAmountError("");
     setEditCharge(c);
     setEditEuros(formatCentsAsEuros(c.amountCents));
     setEditDueDate(c.dueDate.slice(0, 10));
+    setEditReason("");
   }
 
   async function submitEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editCharge) return;
     const formEl = e.currentTarget;
+    setEditAmountError("");
     if (!formEl.checkValidity()) {
       formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    const body = buildChargeUpdateBody(editCharge, { euros: editEuros, dueDate: editDueDate });
-    if (!body) {
-      setModalError("Valor ou data de vencimento inválidos.");
+    const dueBody = buildChargeUpdateBody(editCharge, { dueDate: editDueDate });
+    if (!dueBody) {
+      setModalError("Data de vencimento inválida.");
       return;
     }
-    if (Object.keys(body).length === 0) {
+    const amountEditable = canEditChargeAmount(editCharge);
+    const override = amountEditable
+      ? buildChargeOverrideBody(editCharge, { euros: editEuros, reason: editReason })
+      : undefined;
+    if (override === null) {
+      setEditAmountError(
+        editReason.trim()
+          ? "Valor inválido (0 a 1.000,00 €)."
+          : "Indica o motivo da alteração de valor.",
+      );
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    if (Object.keys(dueBody).length === 0 && !override) {
       setModalError("Não há alterações para guardar.");
       return;
     }
     if (
-      body.amountCents !== undefined &&
+      override &&
       !(await confirm({
         text:
-          `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
-          "Só é possível enquanto não existirem pagamentos. A ação fica registada na auditoria.",
+          `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(override.amountCents)} €? ` +
+          "O motivo fica registado e a cobrança passa a ter valor manual.",
       }))
     ) {
       return;
@@ -297,10 +316,18 @@ export default function AdminPagamentosPage() {
     setMsg("");
     setModalError("");
     try {
-      await adminFetch(`/api/admin/charges/${editCharge.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      });
+      if (Object.keys(dueBody).length > 0) {
+        await adminFetch(`/api/admin/charges/${editCharge.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(dueBody),
+        });
+      }
+      if (override) {
+        await adminFetch(`/api/admin/charges/${editCharge.id}/override`, {
+          method: "PATCH",
+          body: JSON.stringify(override),
+        });
+      }
       setEditCharge(null);
       setMsg("Cobrança atualizada.");
       await load();
@@ -1102,17 +1129,48 @@ export default function AdminPagamentosPage() {
               <EuroInput
                 id="edit-charge-amount"
                 value={editEuros}
-                onChange={setEditEuros}
+                onChange={(value) => {
+                  setEditEuros(value);
+                  setEditAmountError("");
+                }}
                 disabled={!canEditChargeAmount(editCharge)}
                 required
+                aria-invalid={editAmountError ? true : undefined}
+                aria-describedby={editAmountError ? "edit-charge-amount-err" : undefined}
               />
-              {!canEditChargeAmount(editCharge) && (
+              <FieldError id="edit-charge-amount-err">{editAmountError}</FieldError>
+              {canEditChargeAmount(editCharge) ? (
                 <p className="text-xs text-muted">
-                  O valor não pode ser alterado: a cobrança tem pagamentos ou já está paga. Edita ou
-                  anula primeiro os pagamentos.
+                  Alterar o valor exige um motivo. Não pode ficar abaixo do que já foi pago, nem
+                  acima de 1.000,00 €. Zero euros liquida a cobrança.
+                </p>
+              ) : (
+                <p className="text-xs text-muted">
+                  O valor de uma cobrança paga ou isenta não se altera.
                 </p>
               )}
             </div>
+            {canEditChargeAmount(editCharge) && (
+              <div className="space-y-1">
+                <FieldLabel htmlFor="edit-charge-reason">
+                  Motivo da alteração de valor
+                </FieldLabel>
+                <Input
+                  id="edit-charge-reason"
+                  value={editReason}
+                  onChange={(ev) => {
+                    setEditReason(ev.target.value);
+                    setEditAmountError("");
+                  }}
+                  maxLength={500}
+                  aria-invalid={editAmountError && !editReason.trim() ? true : undefined}
+                  aria-describedby={
+                    editAmountError && !editReason.trim() ? "edit-charge-amount-err" : undefined
+                  }
+                  className="border-line-strong bg-ink text-cream"
+                />
+              </div>
+            )}
             <div className="space-y-1">
               <FieldLabel htmlFor="edit-charge-due" required>
                 Vencimento

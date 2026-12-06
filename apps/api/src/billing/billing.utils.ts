@@ -48,17 +48,40 @@ export function formatEurosPlain(cents: number): string {
   return `${whole},${frac}`;
 }
 
+/**
+ * `"remaining/days"` for the Lisbon month of `now` (today counts).
+ * Example: the 20th of a 31-day month is `"12/31"`.
+ */
+/** `"remaining/days"` from already-resolved Lisbon calendar parts (today counts). */
+export function prorationRatioFor(parts: { day: number; daysInMonth: number }): string {
+  const remainingDaysIncludingToday = parts.daysInMonth - parts.day + 1;
+  return `${remainingDaysIncludingToday}/${parts.daysInMonth}`;
+}
+
+export function currentMonthProrationRatio(now = new Date()): string {
+  return prorationRatioFor(lisbonDate(now));
+}
+
+/** Apply a stored `"numerator/denominator"` ratio. Missing or invalid ratio returns `fullCents`. */
+export function applyProrationRatio(fullCents: number, ratio: string | null | undefined): number {
+  if (!ratio) return fullCents;
+  const match = /^(\d+)\/(\d+)$/.exec(ratio);
+  if (!match) return fullCents;
+  const numerator = Number(match[1]);
+  const denominator = Number(match[2]);
+  if (!denominator || numerator > denominator) return fullCents;
+  return Math.round((fullCents * numerator) / denominator);
+}
+
 /** Prorate a full-month fee for the remaining days of the Lisbon calendar month (inclusive of today). */
 export function prorateMonthlyCents(fullCents: number, now = new Date()): number {
-  const { day, daysInMonth } = lisbonDate(now);
-  const remainingDaysIncludingToday = daysInMonth - day + 1;
-  return Math.round((fullCents * remainingDaysIncludingToday) / daysInMonth);
+  return applyProrationRatio(fullCents, currentMonthProrationRatio(now));
 }
 
 export function isChargeOverdue(
   status: ChargeStatus,
   dueDate: string,
-  today = todayUtcDateString(),
+  today = todayLisbonDateString(),
 ): boolean {
   return (
     (status === ChargeStatus.PENDING || status === ChargeStatus.PARTIAL) &&
@@ -74,8 +97,9 @@ export function chargeStatusFromPaid(
   amountCents: number,
   paidCents: number,
 ): ChargeStatus {
-  if (paidCents <= 0) return ChargeStatus.PENDING;
+  // 0 EUR owed is settled (including an override to 0 with nothing paid).
   if (paidCents >= amountCents) return ChargeStatus.PAID;
+  if (paidCents <= 0) return ChargeStatus.PENDING;
   return ChargeStatus.PARTIAL;
 }
 

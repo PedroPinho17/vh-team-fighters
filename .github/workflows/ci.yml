@@ -51,6 +51,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      # Os specs *.pg.spec.ts (migração SmartBilling e concorrência) usam esta URL e não podem fazer skip.
       DATABASE_URL: postgresql://vh:vhsecret@127.0.0.1:5432/vh_team
       REDIS_URL: redis://127.0.0.1:6379
       BETTER_AUTH_SECRET: ci-test-secret-with-at-least-32-characters

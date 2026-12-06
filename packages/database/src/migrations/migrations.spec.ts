@@ -769,6 +769,7 @@ describe("SmartBilling1766400000000", () => {
     expect(joined).toContain(`CREATE TYPE "ChargeKind" AS ENUM`);
     expect(joined).toContain('"suggestedAmountCents"');
     expect(joined).toContain('"amountOverridden"');
+    expect(joined).toContain('"prorationRatio"');
     expect(joined).toContain("Charge_memberId_kind_period_key");
     expect(joined).toContain('ADD COLUMN IF NOT EXISTS "priceGroupId"');
     expect(find(sql, 'CREATE TABLE "PriceGroup"')).toBeLessThan(
@@ -783,6 +784,7 @@ describe("SmartBilling1766400000000", () => {
     expect(joined).toContain('DROP TABLE IF EXISTS "BillingSettings"');
     expect(joined).toContain('DROP TABLE IF EXISTS "PriceGroup"');
     expect(joined).toContain('DROP COLUMN IF EXISTS "priceGroupId"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "prorationRatio"');
     expect(find(sql, 'DROP TYPE IF EXISTS "ChargeKind"')).toBeLessThan(
       find(sql, 'DROP TABLE IF EXISTS "PriceGroup"'),
     );

@@ -2,7 +2,7 @@
 
 Critérios de formulários e basicos da app para o site público e o backoffice (`apps/web`). Copy em **pt-PT**, sem emojis, sem alterar o design visual existente.
 
-Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido).
+Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido) e **Parcial** (falta `aria-invalid` por campo, ou outro critério ainda em aberto).
 
 ---
 
@@ -47,32 +47,32 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Reset (`/admin/reset-password`) | OK | Token inválido/expirado |
 | Alterar password obrigatória | OK | Regras em directo + força |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |
-| Utilizadores — criar / editar / repor / eliminar | OK | `AdminModal`; empty/skeleton; debounce; confirma com nome |
+| Utilizadores — criar / editar / repor / eliminar | Parcial | `AdminModal`; empty/skeleton; debounce; confirma com nome. Sem `aria-invalid` por campo |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |
 | Chat público | OK | Escape fecha o painel; submit disabled enquanto envia |
-| Atletas / Sócios (`members-grid`) | OK | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer |
-| Pagamentos / cobranças | OK | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton |
-| Definições de pagamentos | OK | `EuroInput`; FieldLabel; empty groups |
-| Planos | OK | `EuroInput` + FieldLabel em todos os campos; empty/skeleton |
-| Enrollments | OK | `AdminModal`; email normalize; empty/skeleton |
+| Atletas / Sócios (`members-grid`) | Parcial | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer. Sem `aria-invalid` por campo |
+| Pagamentos / cobranças | Parcial | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton. Alteração de valor pede motivo; `aria-invalid` só nesse campo |
+| Definições de pagamentos | Parcial | `EuroInput`; FieldLabel; empty groups. Sem `aria-invalid` por campo |
+| Planos | Parcial | `EuroInput` + FieldLabel; empty/skeleton. Sem `aria-invalid` por campo |
+| Enrollments | Parcial | `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
 | Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome |
 | Eventos | OK | Idem CMS list |
 | Notícias / posts | OK | Idem |
 | FAQ | OK | Idem |
-| Galeria | OK | Idem + `galleryItemLabel` |
+| Galeria | OK | `aria-invalid` + `FieldError` na imagem e na ordem; `galleryItemLabel` |
 | Horários | OK | Idem + `scheduleSlotLabel` |
 | Pessoas (lutadores / coaches) | OK | Idem |
 | Patrocinadores | OK | `EuroInput` + FieldError no valor |
 | Associação | OK | Idem CMS |
 | História | OK | `buildDeleteConfirm` no marco |
-| Páginas | OK | FieldLabel; unsaved; skeleton |
-| Home | OK | FieldLabel; unsaved; skeleton |
-| Contactos (admin) | OK | email lower; tel; FieldLabel |
-| Definições gerais | OK | FieldLabel; focus; trim / Instagram / WhatsApp |
-| Menu | OK | FieldLabel; empty; focus |
-| Traduções | OK | filtros FieldLabel; skeleton; empty |
+| Páginas | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
+| Home | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
+| Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
+| Definições gerais | Parcial | FieldLabel; focus; trim / Instagram / WhatsApp. Sem `aria-invalid` por campo |
+| Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |
+| Traduções | Parcial | filtros FieldLabel; skeleton; empty. Sem `aria-invalid` por campo |
 | Módulos | OK | `TableSkeleton` no load; toggle com busy |
-| Assistente | OK | FieldLabel; disabled enquanto envia |
+| Assistente | Parcial | FieldLabel; disabled enquanto envia. Sem `aria-invalid` por campo |
 | Segurança | OK | Sem formulário — só ligação ao Perfil; skeleton no load de sessão |
 
 ---

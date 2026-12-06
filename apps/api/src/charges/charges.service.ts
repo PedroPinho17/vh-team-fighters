@@ -41,7 +41,7 @@ import {
   parsePaidAt,
   parsePeriod,
   remainingCents,
-  todayUtcDateString,
+  todayLisbonDateString,
 } from "../billing/billing.utils";
 import {
   assertBillingEnabled,
@@ -235,7 +235,7 @@ export class ChargesService {
   async list(filters: ChargeFilters) {
     const kinds = await this.accessibleKinds(filters.kind);
     const { page, limit, skip } = parsePagination(filters.page, filters.limit);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
 
     const qb = this.buildQuery(filters, kinds, today);
     qb.orderBy("c.dueDate", parseBool(filters.overdueOnly) ? "ASC" : "DESC")
@@ -250,7 +250,7 @@ export class ChargesService {
 
   async summary(filters: { period?: string; kind?: string }) {
     const kinds = await this.accessibleKinds(filters.kind);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
     const paidSql = `COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c."id"), 0)`;
     const qb = this.charges
       .createQueryBuilder("c")
@@ -447,14 +447,17 @@ export class ChargesService {
   }
 
   /**
-   * Edit the due date and/or amount. The amount is frozen once a payment exists or the
-   * charge is PAID (409): changing it would silently invalidate the status. The charge row
-   * is locked FOR UPDATE, so a payment cannot slip in between the check and the save.
-   * `period` is never touched (part of the unique key).
+   * Edit the due date (and an audit-only description). Amount changes go through
+   * overrideAmount, which requires a reason. `period` is never touched.
    */
   async update(id: string, dto: UpdateChargeDto, actor: Actor = {}) {
-    if (dto.dueDate === undefined && dto.amountCents === undefined && dto.description === undefined) {
-      throw new BadRequestException("Indica o que alterar (vencimento ou valor).");
+    if ("amountCents" in dto && (dto as { amountCents?: number }).amountCents !== undefined) {
+      throw new BadRequestException(
+        "O valor não se altera neste pedido. Usa a alteração de valor, com motivo.",
+      );
+    }
+    if (dto.dueDate === undefined && dto.description === undefined) {
+      throw new BadRequestException("Indica o que alterar (vencimento).");
     }
     if (dto.dueDate !== undefined && !isValidIsoDate(dto.dueDate)) {
       throw new BadRequestException("Data de vencimento inválida (use AAAA-MM-DD).");
@@ -471,22 +474,6 @@ export class ChargesService {
       await assertKindModule(this.modules, charge.kind);
 
       const before = { dueDate: charge.dueDate, amountCents: charge.amountCents };
-      const amountChanges =
-        dto.amountCents !== undefined && dto.amountCents !== charge.amountCents;
-      if (amountChanges) {
-        if (charge.status === ChargeStatus.PAID) {
-          throw new ConflictException("Não é possível alterar o valor de uma cobrança já paga.");
-        }
-        const paymentCount = await manager
-          .getRepository(Payment)
-          .count({ where: { chargeId: id } });
-        if (paymentCount > 0) {
-          throw new ConflictException(
-            "Não é possível alterar o valor de uma cobrança com pagamentos registados. Anula os pagamentos primeiro.",
-          );
-        }
-        charge.amountCents = dto.amountCents as number;
-      }
       if (dto.dueDate !== undefined) charge.dueDate = dto.dueDate;
 
       const saved = await chargeRepo.save(charge);
@@ -564,7 +551,7 @@ export class ChargesService {
       throw new BadRequestException("Formato inválido (csv ou pdf).");
     }
     const kinds = await this.accessibleKinds(filters.kind);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
 
     // Default export (no status and no overdue flag): unpaid charges only.
     // `status=all` keeps every status so the file matches an unfiltered list.

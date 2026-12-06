@@ -13,7 +13,7 @@ import {
   ReminderType,
 } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
-import { todayUtcDateString } from "../billing/billing.utils";
+import { todayLisbonDateString } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
 import {
   EMAIL_REMINDERS_QUEUE,
@@ -47,7 +47,7 @@ export class RemindersService {
   async run(dto: RunRemindersDto, actor: { id?: string | null; role?: string | null } = {}) {
     const daysBeforeDue = dto.daysBeforeDue ?? 3;
     const dryRun = dto.dryRun ?? false;
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
     const target = addDaysUtc(today, daysBeforeDue);
 
     const [payments, membership] = await Promise.all([

@@ -42,7 +42,7 @@ export default function AdminGalleryPage() {
   const [album, setAlbum] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const [published, setPublished] = useState(true);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ image?: string; order?: string }>({});
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ imageKey, alt, album, sortOrder, published });
   // Unsaved text in a translation tab counts as unsaved work too.
@@ -81,7 +81,7 @@ export default function AdminGalleryPage() {
 
   function resetForm() {
     setEditingId(null);
-    setFormError("");
+    setFieldErrors({});
     applyForm({ imageKey: null, alt: "", album: "", sortOrder: "0", published: true });
   }
 
@@ -93,7 +93,7 @@ export default function AdminGalleryPage() {
   async function startEdit(item: Item) {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     setEditingId(item.id);
-    setFormError("");
+    setFieldErrors({});
     applyForm({
       imageKey: item.imageKey,
       alt: item.alt ?? "",
@@ -108,13 +108,13 @@ export default function AdminGalleryPage() {
     e.preventDefault();
     if (!dirty || saving) return;
     const formEl = e.currentTarget;
-    setFormError("");
-    if (!imageKey) {
-      setFormError("Escolhe uma imagem.");
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
+    const nextErrors: { image?: string; order?: string } = {};
+    if (!imageKey) nextErrors.image = "Escolhe uma imagem.";
+    if (sortOrder.trim() === "" || !Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 0) {
+      nextErrors.order = "Indica uma ordem inteira igual ou superior a zero.";
     }
-    if (!formEl.checkValidity()) {
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0 || !formEl.checkValidity()) {
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
@@ -181,11 +181,13 @@ export default function AdminGalleryPage() {
           value={imageKey}
           onChange={(key) => {
             setImageKey(key);
-            if (key) setFormError("");
+            if (key) setFieldErrors((prev) => ({ ...prev, image: undefined }));
           }}
           optional={false}
+          invalid={Boolean(fieldErrors.image)}
+          describedBy={fieldErrors.image ? "gallery-image-err" : undefined}
         />
-        <FieldError id="gallery-form-err">{formError}</FieldError>
+        <FieldError id="gallery-image-err">{fieldErrors.image}</FieldError>
         <FieldLabel htmlFor="gallery-alt">Alt</FieldLabel>
         <Input id="gallery-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
         <FieldLabel htmlFor="gallery-album">Álbum</FieldLabel>
@@ -199,9 +201,19 @@ export default function AdminGalleryPage() {
         <Input
           id="gallery-order"
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={sortOrder}
-          onChange={(e) => setSortOrder(e.target.value)}
+          onChange={(e) => {
+            setSortOrder(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, order: undefined }));
+          }}
+          aria-invalid={fieldErrors.order ? true : undefined}
+          aria-describedby={fieldErrors.order ? "gallery-order-err" : undefined}
+          required
         />
+        <FieldError id="gallery-order-err">{fieldErrors.order}</FieldError>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

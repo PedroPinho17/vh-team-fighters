@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -7,7 +6,7 @@ import {
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { BillingSettings, Modality, PriceGroup } from "@vh/database";
-import { DataSource, Repository } from "typeorm";
+import { DataSource, EntityManager, Repository } from "typeorm";
 import { AuditService } from "./audit.service";
 import { assertBillingEnabled } from "./module-access";
 import { ModulesService } from "../modules/modules.service";
@@ -171,7 +170,7 @@ export class BillingSettingsService {
         const priceChanged =
           dto.monthlyPriceCents !== undefined || dto.addOnPriceCents !== undefined || dto.active !== undefined;
         if (priceChanged) {
-          await this.automation.recomputeAthletesForPriceGroup(id, manager);
+          await this.automation.recomputeAthletesForPriceGroup(id, manager, actor);
         }
         await this.audit.record(
           {
@@ -213,7 +212,7 @@ export class BillingSettingsService {
       if (!row) throw new NotFoundException("Grupo de preços não encontrado");
       const inUse = await manager.getRepository(Modality).count({ where: { priceGroupId: id } });
       if (inUse > 0) {
-        throw new BadRequestException(
+        throw new ConflictException(
           "Este grupo está associado a modalidades. Reatribui-as antes de eliminar.",
         );
       }
@@ -248,15 +247,18 @@ export class BillingSettingsService {
         if (!group) throw new NotFoundException("Grupo de preços não encontrado");
       }
       const before = { priceGroupId: modality.priceGroupId };
-      modality.priceGroupId = dto.priceGroupId ?? null;
+      const nextGroupId = dto.priceGroupId ?? null;
+      // Collect before the save: after it, athletes leave the old group and a cleared
+      // group would no longer find them.
+      const memberIds = await this.memberIdsForModalityPriceChange(manager, modalityId, [
+        before.priceGroupId,
+        nextGroupId,
+      ]);
+      modality.priceGroupId = nextGroupId;
       const saved = await modalityRepo.save(modality);
 
-      // Recompute athletes on the new group and (if any) the previous one.
-      const groupIds = new Set<string>();
-      if (before.priceGroupId) groupIds.add(before.priceGroupId);
-      if (saved.priceGroupId) groupIds.add(saved.priceGroupId);
-      for (const gid of groupIds) {
-        await this.automation.recomputeAthletesForPriceGroup(gid, manager);
+      for (const memberId of memberIds) {
+        await this.automation.recomputeCurrentMonthly(memberId, manager, actor);
       }
 
       await this.audit.record(
@@ -272,5 +274,39 @@ export class BillingSettingsService {
       );
       return saved;
     });
+  }
+
+  /** Active athletes on this modality, or on the old/new price group, before the save. */
+  private async memberIdsForModalityPriceChange(
+    manager: EntityManager,
+    modalityId: string,
+    groupIds: Array<string | null>,
+  ): Promise<string[]> {
+    const groups = groupIds.filter((id): id is string => Boolean(id));
+    const params: unknown[] = [modalityId];
+    let groupClause = "FALSE";
+    if (groups.length > 0) {
+      params.push(groups);
+      groupClause = `EXISTS (
+        SELECT 1 FROM "MemberModality" mm2
+        INNER JOIN "Modality" mod ON mod.id = mm2."modalityId"
+        WHERE mm2."memberId" = mm."memberId"
+          AND mm2."endedAt" IS NULL
+          AND mod."priceGroupId" = ANY($${params.length}::text[])
+      )`;
+    }
+    const rows: Array<{ memberId: string }> = await manager.query(
+      `
+      SELECT DISTINCT mm."memberId" AS "memberId"
+      FROM "MemberModality" mm
+      INNER JOIN "Member" m ON m.id = mm."memberId"
+      WHERE mm."endedAt" IS NULL
+        AND m."isAthlete" = true
+        AND m.status = 'ACTIVE'
+        AND (mm."modalityId" = $1 OR ${groupClause})
+      `,
+      params,
+    );
+    return rows.map((row) => row.memberId);
   }
 }

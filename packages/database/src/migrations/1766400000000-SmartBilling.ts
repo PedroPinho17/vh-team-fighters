@@ -2,11 +2,16 @@ import type { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
  * Smart billing: PriceGroup + modality mapping, ChargeKind (REGISTRATION|MONTHLY|MEMBERSHIP),
- * suggested/override fields, BillingSettings singleton.
+ * suggested/override fields, BillingSettings singleton, nullable Charge.prorationRatio.
  *
  * Duplicate (memberId, kind, period) rows are MERGED (never DELETED with CASCADE of payments):
- * keep the oldest charge, move Payment/ReminderLog, sum amountCents, AuditLog per merge.
- * Ambiguous status mixes (WAIVED vs open/paid) abort with a clear error.
+ * keep the oldest charge, move Payment/ReminderLog, sum amountCents into amount and
+ * suggestedAmountCents, then set status from SUM(Payment.amountCents): PAID if paid >= amount,
+ * PARTIAL if 0 < paid < amount, PENDING if paid = 0. WAIVED only when every merged row was
+ * WAIVED. A mix of WAIVED with open/paid aborts. Merges are irreversible (down does not split them).
+ *
+ * down refuses only when payments exist on REGISTRATION or plan-less charges.
+ * Plan-less MONTHLY charges receive an active TRAINING plan on down.
  *
  * Payment.memberId remains a known denormalization of Charge.memberId (FK-checked on write).
  */
@@ -148,6 +153,11 @@ export class SmartBilling1766400000000 implements MigrationInterface {
       ON DELETE SET NULL ON UPDATE NO ACTION
     `);
 
+    // "remaining/days" (e.g. 12/31) when the first monthly charge of the Lisbon month was prorated.
+    await queryRunner.query(
+      `ALTER TABLE "Charge" ADD COLUMN IF NOT EXISTS "prorationRatio" VARCHAR(16)`,
+    );
+
     await queryRunner.query(
       `ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_memberId_planId_period_key"`,
     );
@@ -205,10 +215,10 @@ export class SmartBilling1766400000000 implements MigrationInterface {
 
       const keeper = rows[0]!;
       const dupes = rows.slice(1);
-      let totalAmount = keeper.amountCents;
+      let totalAmount = Number(keeper.amountCents);
 
       for (const d of dupes) {
-        totalAmount += d.amountCents;
+        totalAmount += Number(d.amountCents);
         await queryRunner.query(`UPDATE "Payment" SET "chargeId" = $1 WHERE "chargeId" = $2`, [
           keeper.id,
           d.id,
@@ -235,10 +245,28 @@ export class SmartBilling1766400000000 implements MigrationInterface {
         await queryRunner.query(`DELETE FROM "Charge" WHERE "id" = $1`, [d.id]);
       }
 
-      await queryRunner.query(`UPDATE "Charge" SET "amountCents" = $1 WHERE "id" = $2`, [
-        totalAmount,
-        keeper.id,
-      ]);
+      const paidRows: Array<{ sum: string | number }> = await queryRunner.query(
+        `SELECT COALESCE(SUM("amountCents"), 0) AS sum FROM "Payment" WHERE "chargeId" = $1`,
+        [keeper.id],
+      );
+      const paid = Number(paidRows[0]?.sum ?? 0);
+      const allWaived = rows.every((r) => r.status === "WAIVED");
+      const status = allWaived
+        ? "WAIVED"
+        : paid >= totalAmount
+          ? "PAID"
+          : paid > 0
+            ? "PARTIAL"
+            : "PENDING";
+
+      await queryRunner.query(
+        `UPDATE "Charge"
+         SET "amountCents" = $1,
+             "suggestedAmountCents" = $1,
+             "status" = $2::"ChargeStatus"
+         WHERE "id" = $3`,
+        [totalAmount, status, keeper.id],
+      );
 
       await queryRunner.query(
         `
@@ -264,6 +292,9 @@ export class SmartBilling1766400000000 implements MigrationInterface {
             period: g.period,
             mergedIds: dupes.map((d) => d.id),
             amountCents: totalAmount,
+            suggestedAmountCents: totalAmount,
+            status,
+            paidCents: paid,
           }),
         ],
       );
@@ -320,6 +351,9 @@ export class SmartBilling1766400000000 implements MigrationInterface {
       `DELETE FROM "Charge" WHERE "kind"::text = 'REGISTRATION'`,
     );
 
+    await queryRunner.query(
+      `ALTER TABLE "Charge" DROP COLUMN IF EXISTS "prorationRatio"`,
+    );
     await queryRunner.query(
       `ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_overriddenByUserId_fkey"`,
     );

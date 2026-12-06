@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatCentsAsEuros } from "@vh/shared";
 import {
   ALREADY_CONVERTED_MESSAGE,
+  buildChargeOverrideBody,
   buildChargeUpdateBody,
   buildOneOffBody,
   buildPaymentBody,
@@ -218,11 +219,11 @@ describe("one-off charges and edit helpers", () => {
     expect(chargePeriodLabel("2026-03")).toBe("2026-03");
   });
 
-  it("amount edit and delete are blocked with payments or when PAID", () => {
-    expect(canEditChargeAmount({ status: "PENDING", paidCents: 0 })).toBe(true);
-    expect(canEditChargeAmount({ status: "WAIVED", paidCents: 0 })).toBe(true);
-    expect(canEditChargeAmount({ status: "PARTIAL", paidCents: 500 })).toBe(false);
-    expect(canEditChargeAmount({ status: "PAID", paidCents: 0 })).toBe(false);
+  it("amount edit is allowed on pending or partial; delete stays blocked once money is in", () => {
+    expect(canEditChargeAmount({ status: "PENDING" })).toBe(true);
+    expect(canEditChargeAmount({ status: "PARTIAL" })).toBe(true);
+    expect(canEditChargeAmount({ status: "WAIVED" })).toBe(false);
+    expect(canEditChargeAmount({ status: "PAID" })).toBe(false);
     expect(canDeleteCharge({ status: "PENDING", paidCents: 0 })).toBe(true);
     expect(canDeleteCharge({ status: "PARTIAL", paidCents: 500 })).toBe(false);
   });
@@ -240,17 +241,28 @@ describe("one-off charges and edit helpers", () => {
     expect(buildOneOffBody({ memberId: "m1", euros: "5", dueDate: "15/06/2026" })).toBeNull();
   });
 
-  it("buildChargeUpdateBody sends only what changed", () => {
+  it("buildChargeUpdateBody only moves the due date", () => {
     const charge = { amountCents: 3000, dueDate: "2026-03-08" };
-    expect(buildChargeUpdateBody(charge, { euros: "30,00", dueDate: "2026-03-08" })).toEqual({});
-    expect(buildChargeUpdateBody(charge, { euros: "35,00", dueDate: "2026-03-08" })).toEqual({
-      amountCents: 3500,
-    });
-    expect(buildChargeUpdateBody(charge, { euros: "30,00", dueDate: "2026-04-01" })).toEqual({
+    expect(buildChargeUpdateBody(charge, { dueDate: "2026-03-08" })).toEqual({});
+    expect(buildChargeUpdateBody(charge, { dueDate: "2026-04-01" })).toEqual({
       dueDate: "2026-04-01",
     });
-    expect(buildChargeUpdateBody(charge, { euros: "x", dueDate: "2026-04-01" })).toBeNull();
-    expect(buildChargeUpdateBody(charge, { euros: "30", dueDate: "" })).toBeNull();
+    expect(buildChargeUpdateBody(charge, { dueDate: "" })).toBeNull();
+  });
+
+  it("buildChargeOverrideBody requires a reason and accepts 0 up to 100000 cents", () => {
+    const charge = { amountCents: 3000 };
+    expect(buildChargeOverrideBody(charge, { euros: "30,00", reason: "igual" })).toBeUndefined();
+    expect(buildChargeOverrideBody(charge, { euros: "0", reason: "Oferta" })).toEqual({
+      amountCents: 0,
+      reason: "Oferta",
+    });
+    expect(buildChargeOverrideBody(charge, { euros: "1000,00", reason: "Tecto" })).toEqual({
+      amountCents: 100_000,
+      reason: "Tecto",
+    });
+    expect(buildChargeOverrideBody(charge, { euros: "35,00", reason: "  " })).toBeNull();
+    expect(buildChargeOverrideBody(charge, { euros: "1000,01", reason: "Alto" })).toBeNull();
   });
 
   it("buildPaymentUpdateBody sends only what changed and keeps the day when untouched", () => {

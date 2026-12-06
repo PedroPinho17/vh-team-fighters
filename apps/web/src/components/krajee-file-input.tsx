@@ -17,6 +17,9 @@ type Props = {
   preview?: "square" | "wide" | "auto";
   hint?: string;
   className?: string;
+  /** Marks the file control invalid and points aria-describedby at the error. */
+  invalid?: boolean;
+  describedBy?: string;
 };
 
 /**
@@ -32,6 +35,8 @@ export function KrajeeFileInput({
   preview = "auto",
   hint,
   className,
+  invalid = false,
+  describedBy,
 }: Props) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -181,6 +186,8 @@ export function KrajeeFileInput({
         accept={UPLOAD_ACCEPT}
         className="sr-only"
         disabled={uploading}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
 

@@ -83,6 +83,13 @@ export class Charge extends BaseIdEntity {
   })
   status!: ChargeStatus;
 
+  /**
+   * Set when the first monthly charge was prorated: `"remaining/days"` in the Lisbon month
+   * (e.g. `"12/31"`). Recompute multiplies the fresh group total by this ratio.
+   */
+  @Column({ type: "varchar", length: 16, nullable: true })
+  prorationRatio!: string | null;
+
   @Column({ type: "text", nullable: true })
   waivedReason!: string | null;
 

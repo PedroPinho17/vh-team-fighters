@@ -36,6 +36,7 @@ import { UpdatePaymentDto } from "../payments/payments.dto";
 import {
   CreateOneOffChargeDto,
   GenerateChargesDto,
+  OverrideChargeAmountDto,
   RecordPaymentDto,
   UpdateChargeDto,
   WaiveChargeDto,
@@ -346,9 +347,14 @@ describe("billing DTO validation", () => {
 
   it("UpdateChargeDto", async () => {
     expect(await errorsOf(UpdateChargeDto, { dueDate: "2026-05-10" })).toHaveLength(0);
-    expect(await errorsOf(UpdateChargeDto, { amountCents: 2000 })).toHaveLength(0);
+    expect((await errorsOf(UpdateChargeDto, { amountCents: 2000 })).length).toBeGreaterThan(0);
     expect((await errorsOf(UpdateChargeDto, { amountCents: 0 })).length).toBeGreaterThan(0);
     expect((await errorsOf(UpdateChargeDto, { dueDate: "amanhã" })).length).toBeGreaterThan(0);
+    expect(await errorsOf(OverrideChargeAmountDto, { amountCents: 0, reason: "Oferta" })).toHaveLength(0);
+    expect(await errorsOf(OverrideChargeAmountDto, { amountCents: 100_000, reason: "Tecto" })).toHaveLength(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: 100_001, reason: "Tecto" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: -1, reason: "Negativo" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: 100 })).length).toBeGreaterThan(0);
     // period is part of the unique key and can never be edited
     expect((await errorsOf(UpdateChargeDto, { period: "2026-06" })).length).toBeGreaterThan(0);
   });

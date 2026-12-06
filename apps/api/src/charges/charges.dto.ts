@@ -119,13 +119,6 @@ export class UpdateChargeDto {
   @Matches(ISO_DATE_RE, { message: ISO_DATE_MESSAGE })
   dueDate?: string;
 
-  /** Only accepted while the charge has no payments and is not PAID (otherwise 409). */
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  amountCents?: number;
-
   /** Not a Charge column: recorded in the CHARGE_UPDATED audit metadata only. */
   @IsOptional()
   @Transform(trimString)
@@ -142,8 +135,8 @@ export class EnsureMonthlyDto {
 
 export class OverrideChargeAmountDto {
   @IsInt()
-  @Min(1)
-  @Max(2147483647)
+  @Min(0)
+  @Max(100_000)
   amountCents!: number;
 
   @Transform(trimString)
