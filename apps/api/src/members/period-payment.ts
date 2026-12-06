@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { ChargeStatus, PlanKind } from "@vh/database";
+import { ChargeKind, ChargeStatus } from "@vh/database";
 
 export type PeriodPaymentStatus = "PAID" | "UNPAID" | "PARTIAL" | "WAIVED" | "NONE";
 export type PaymentListFilter = "all" | "paid" | "unpaid";
@@ -77,28 +77,57 @@ export function matchesPaymentFilter(
   return status === "UNPAID" || status === "PARTIAL";
 }
 
-/** Charge kinds that count for the list being viewed. */
+/** Charge kinds for a calendar-month snapshot (athletes: monthly fee only). */
 export function kindsForMemberList(
   type: string | undefined,
-  enabled: PlanKind[],
-): PlanKind[] {
-  if (type === "athlete") return enabled.filter((k) => k === PlanKind.TRAINING);
-  if (type === "member") return enabled.filter((k) => k === PlanKind.MEMBERSHIP);
+  enabled: ChargeKind[],
+): ChargeKind[] {
+  if (type === "athlete") return enabled.filter((k) => k === ChargeKind.MONTHLY);
+  if (type === "member") return enabled.filter((k) => k === ChargeKind.MEMBERSHIP);
   return enabled;
 }
 
-export function paymentFilterSql(filter: PaymentListFilter): string | null {
+/** Charge kinds included in overdue / debt tallies (athletes: registration + monthly). */
+export function kindsForMemberDebt(
+  type: string | undefined,
+  enabled: ChargeKind[],
+): ChargeKind[] {
+  if (type === "athlete") {
+    return enabled.filter(
+      (k) => k === ChargeKind.MONTHLY || k === ChargeKind.REGISTRATION,
+    );
+  }
+  if (type === "member") return enabled.filter((k) => k === ChargeKind.MEMBERSHIP);
+  return enabled;
+}
+
+/**
+ * «Pagam» = no open charge among period kinds OR registration debt kinds.
+ * Registration uses period INSCRICAO / INSC-YYYY-MM, so debt kinds are checked without the month period.
+ */
+export function paymentFilterSql(
+  filter: PaymentListFilter,
+  options?: { includeRegistrationDebt?: boolean },
+): string | null {
   if (filter === "all") return null;
+  const includeRegistration = options?.includeRegistrationDebt !== false;
   const inPeriod = `c."memberId" = m.id AND c.period = :payPeriod AND c.kind IN (:...payKinds)`;
+  const openInPeriod = `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`;
+  const openRegistration = `EXISTS (
+    SELECT 1 FROM "Charge" c
+    WHERE c."memberId" = m.id
+      AND c.kind = '${ChargeKind.REGISTRATION}'
+      AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}')
+  )`;
+  const registrationClause = includeRegistration ? ` OR ${openRegistration}` : "";
+  const registrationNot = includeRegistration ? ` AND NOT (${openRegistration})` : "";
   if (filter === "paid") {
     return (
       `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status = '${ChargeStatus.PAID}') ` +
-      `AND NOT EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`
+      `AND NOT (${openInPeriod})${registrationNot}`
     );
   }
-  return (
-    `EXISTS (SELECT 1 FROM "Charge" c WHERE ${inPeriod} AND c.status IN ('${ChargeStatus.PENDING}','${ChargeStatus.PARTIAL}'))`
-  );
+  return `(${openInPeriod}${registrationClause})`;
 }
 
 export function memberExportBasename(input: {

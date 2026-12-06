@@ -5,14 +5,17 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { extractGoogleMapsEmbedSrc } from "@/lib/maps";
 import { dayLabels } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type OpeningHour = {
   day: string;
@@ -55,8 +58,9 @@ export default function AdminContactPage() {
   const [contact, setContact] = useState<Contact | null>(null);
   const [hours, setHours] = useState<OpeningHour[]>([]);
   const [formVersion, setFormVersion] = useState(0);
-  const [mapEmbedError, setMapEmbedError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
+  const { loading, runLoad } = useListLoading();
   const { dirty, onFormInput } = useFormElementDirty(
     formRef,
     hours,
@@ -67,38 +71,45 @@ export default function AdminContactPage() {
 
   useEffect(() => {
     if (!session) return;
-    adminFetch<Contact>("/api/admin/contact")
-      .then((c) => {
-        setContact(c);
-        setHours(normalizeHours(c?.openingHours));
-      })
-      .catch(console.error);
+    runLoad(async () => {
+      const c = await adminFetch<Contact>("/api/admin/contact");
+      setContact(c);
+      setHours(normalizeHours(c?.openingHours));
+    }).catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
-    const form = new FormData(e.currentTarget);
+    setFieldErrors({});
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const form = new FormData(formEl);
     const rawMap = String(form.get("mapEmbedUrl") || "").trim();
     let mapEmbedUrl: string | null = null;
     if (rawMap) {
       const extracted = extractGoogleMapsEmbedSrc(rawMap);
       if (!extracted) {
-        setMapEmbedError(
-          "URL inválida. Usa só o src do iframe (https://www.google.com/maps/embed…), ou deixa vazio para gerar a partir da morada.",
-        );
+        setFieldErrors({
+          mapEmbedUrl:
+            "URL inválida. Usa só o src do iframe (https://www.google.com/maps/embed…), ou deixa vazio para gerar a partir da morada.",
+        });
+        requestAnimationFrame(() => focusFirstInvalidField(formEl));
         return;
       }
       mapEmbedUrl = extracted;
     }
-    setMapEmbedError("");
     const payload = {
-      address: String(form.get("address") || "") || undefined,
-      phone: String(form.get("phone") || "") || undefined,
-      email: String(form.get("email") || "") || undefined,
-      instagramUrl: String(form.get("instagramUrl") || "") || undefined,
-      facebookUrl: String(form.get("facebookUrl") || "") || undefined,
-      youtubeUrl: String(form.get("youtubeUrl") || "") || undefined,
+      address: normalizeTextInput(String(form.get("address") || "")) || undefined,
+      phone: normalizeTextInput(String(form.get("phone") || "")) || undefined,
+      email: normalizeTextInput(String(form.get("email") || ""), "email") || undefined,
+      instagramUrl: normalizeTextInput(String(form.get("instagramUrl") || "")) || undefined,
+      facebookUrl: normalizeTextInput(String(form.get("facebookUrl") || "")) || undefined,
+      youtubeUrl: normalizeTextInput(String(form.get("youtubeUrl") || "")) || undefined,
       mapEmbedUrl,
       openingHours: hours,
     };
@@ -110,7 +121,6 @@ export default function AdminContactPage() {
         });
         setContact(updated);
         setHours(normalizeHours(updated.openingHours));
-        // Remount with the stored values; the new DOM becomes the clean baseline.
         setFormVersion((v) => v + 1);
       },
       { tags: ADMIN_AREA_TAGS.contact },
@@ -121,7 +131,13 @@ export default function AdminContactPage() {
     setHours((prev) => prev.map((h) => (h.day === day ? { ...h, ...patch } : h)));
   }
 
-  if (!contact) return <p className="text-muted">A carregar...</p>;
+  if (loading || !contact) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <TableSkeleton rows={8} cols={1} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -130,6 +146,7 @@ export default function AdminContactPage() {
         ref={formRef}
         onSubmit={onSubmit}
         onInput={onFormInput}
+        noValidate
         className="mx-auto max-w-2xl space-y-4"
       >
         <h1 className="font-display text-5xl">Contactos</h1>
@@ -138,19 +155,48 @@ export default function AdminContactPage() {
         </p>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-          <Label>Morada</Label>
-          <Input name="address" defaultValue={contact.address ?? ""} />
-          <Label>Telefone</Label>
-          <Input name="phone" defaultValue={contact.phone ?? ""} />
-          <Label>Email</Label>
-          <Input name="email" type="email" defaultValue={contact.email ?? ""} />
-          <Label>Instagram URL</Label>
-          <Input name="instagramUrl" defaultValue={contact.instagramUrl ?? ""} />
-          <Label>Facebook URL</Label>
-          <Input name="facebookUrl" defaultValue={contact.facebookUrl ?? ""} />
-          <Label>YouTube URL</Label>
-          <Input name="youtubeUrl" defaultValue={contact.youtubeUrl ?? ""} />
-          <Label htmlFor="mapEmbedUrl">URL embed do mapa</Label>
+          <FieldLabel htmlFor="contact-address">Morada</FieldLabel>
+          <Input id="contact-address" name="address" defaultValue={contact.address ?? ""} />
+          <FieldLabel htmlFor="contact-phone">Telefone</FieldLabel>
+          <Input
+            id="contact-phone"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            defaultValue={contact.phone ?? ""}
+          />
+          <FieldLabel htmlFor="contact-email">Email</FieldLabel>
+          <Input
+            id="contact-email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            defaultValue={contact.email ?? ""}
+          />
+          <FieldLabel htmlFor="contact-instagram">Instagram URL</FieldLabel>
+          <Input
+            id="contact-instagram"
+            name="instagramUrl"
+            type="url"
+            defaultValue={contact.instagramUrl ?? ""}
+          />
+          <FieldLabel htmlFor="contact-facebook">Facebook URL</FieldLabel>
+          <Input
+            id="contact-facebook"
+            name="facebookUrl"
+            type="url"
+            defaultValue={contact.facebookUrl ?? ""}
+          />
+          <FieldLabel htmlFor="contact-youtube">YouTube URL</FieldLabel>
+          <Input
+            id="contact-youtube"
+            name="youtubeUrl"
+            type="url"
+            defaultValue={contact.youtubeUrl ?? ""}
+          />
+          <FieldLabel htmlFor="mapEmbedUrl">URL embed do mapa</FieldLabel>
           <p className="text-xs text-muted">
             Opcional. Só o URL do atributo <code className="text-cream/80">src</code> do iframe
             (Google Maps → Partilhar → Incorporar um mapa). Tem de começar por{" "}
@@ -163,12 +209,13 @@ export default function AdminContactPage() {
             name="mapEmbedUrl"
             defaultValue={contact.mapEmbedUrl ?? ""}
             placeholder="https://www.google.com/maps/embed?..."
-            aria-invalid={mapEmbedError ? true : undefined}
+            aria-invalid={fieldErrors.mapEmbedUrl ? true : undefined}
+            aria-describedby={fieldErrors.mapEmbedUrl ? "map-embed-err" : undefined}
             onChange={() => {
-              if (mapEmbedError) setMapEmbedError("");
+              if (fieldErrors.mapEmbedUrl) setFieldErrors((prev) => ({ ...prev, mapEmbedUrl: "" }));
             }}
           />
-          {mapEmbedError && <p className="text-sm text-red-300">{mapEmbedError}</p>}
+          <FieldError id="map-embed-err">{fieldErrors.mapEmbedUrl}</FieldError>
         </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
@@ -185,12 +232,14 @@ export default function AdminContactPage() {
                   value={h.open ?? ""}
                   disabled={!!h.closed}
                   onChange={(e) => updateHour(h.day, { open: e.target.value })}
+                  aria-label={`Abertura ${dayLabels[h.day] ?? h.day}`}
                 />
                 <Input
                   type="time"
                   value={h.close ?? ""}
                   disabled={!!h.closed}
                   onChange={(e) => updateHour(h.day, { close: e.target.value })}
+                  aria-label={`Fecho ${dayLabels[h.day] ?? h.day}`}
                 />
                 <label className="flex items-center gap-2 text-sm">
                   <input

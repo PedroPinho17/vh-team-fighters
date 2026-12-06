@@ -1,7 +1,9 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
@@ -13,14 +15,17 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { getPublicModules } from "@/lib/modules";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { SPONSOR_TIER_LABEL, type PublicSponsor } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { formatCentsAsEuros, parseEurosToCents, parseNonNegativeInt } from "@vh/shared";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 
 type SponsorAdmin = PublicSponsor & {
   active?: boolean;
@@ -44,6 +49,9 @@ const empty = {
   endsAt: "",
 };
 
+const SELECT_CLASS =
+  "h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
 const centsToEuros = formatCentsAsEuros;
 
 export default function AdminPatrocinadoresPage() {
@@ -56,8 +64,9 @@ export default function AdminPatrocinadoresPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [amountError, setAmountError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { loading, runLoad } = useListLoading(false);
   const { dirty, markClean } = useDirtyState({ form, logoUrl });
   useUnsavedChangesWarning(dirty, saving);
   const button = saveButtonState({
@@ -73,18 +82,21 @@ export default function AdminPatrocinadoresPage() {
   }, []);
 
   async function load() {
-    setItems(await adminFetch<SponsorAdmin[]>("/api/admin/sponsors"));
+    await runLoad(async () => {
+      setItems(await adminFetch<SponsorAdmin[]>("/api/admin/sponsors"));
+    });
   }
 
   useEffect(() => {
     if (session && enabled) load().catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, enabled]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
     setLogoUrl(null);
-    setAmountError("");
+    setFieldErrors({});
     markClean({ form: empty, logoUrl: null });
   }
 
@@ -104,37 +116,44 @@ export default function AdminPatrocinadoresPage() {
     setEditingId(item.id);
     setForm(next);
     setLogoUrl(item.logoUrl ?? null);
-    setAmountError("");
+    setFieldErrors({});
     markClean({ form: next, logoUrl: item.logoUrl ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
-    if (!logoUrl) {
-      showError("Escolhe um logótipo.");
+    setFieldErrors({});
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
+    }
+    const errors: Record<string, string> = {};
+    if (!logoUrl) {
+      errors.logo = "Escolhe um logótipo.";
     }
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
-      return;
+      errors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
     }
-    // Only ADMIN / SUPER_ADMIN see or send the amount; an invalid value is never sent
-    // (and never silently turned into "no amount").
     const amount = canManageInternal ? parseEurosToCents(form.amountEuros) : null;
     if (amount && !amount.ok) {
-      setAmountError("Valor inválido.");
+      errors.amount = "Valor inválido.";
+    }
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      if (errors.logo) showError(errors.logo);
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    setAmountError("");
     const payload: Record<string, unknown> = {
-      name: form.name.trim(),
+      name: normalizeTextInput(form.name),
       logoUrl,
-      websiteUrl: form.websiteUrl.trim() || null,
+      websiteUrl: normalizeTextInput(form.websiteUrl) || null,
       tier: form.tier,
-      order: order.value,
+      order: order.ok ? order.value : 0,
       active: form.active,
     };
     if (canManageInternal && amount?.ok) {
@@ -176,7 +195,7 @@ export default function AdminPatrocinadoresPage() {
   }
 
   if (enabled === null) {
-    return <p className="text-muted">A carregar...</p>;
+    return <TableSkeleton rows={4} cols={3} />;
   }
 
   if (!enabled) {
@@ -214,13 +233,17 @@ export default function AdminPatrocinadoresPage() {
 
       <form
         onSubmit={onSubmit}
+        noValidate
         className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
       >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
-        <Label>Nome</Label>
+        <FieldLabel htmlFor="sponsor-name" required>
+          Nome
+        </FieldLabel>
         <Input
+          id="sponsor-name"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
@@ -229,19 +252,30 @@ export default function AdminPatrocinadoresPage() {
           label="Logótipo"
           folder="sponsors"
           value={logoUrl}
-          onChange={setLogoUrl}
+          onChange={(url) => {
+            setLogoUrl(url);
+            if (url) setFieldErrors((prev) => ({ ...prev, logo: "" }));
+          }}
           optional={false}
           preview="square"
         />
-        <Label>Website (opcional)</Label>
+        {fieldErrors.logo ? (
+          <FieldError id="sponsor-logo-err">{fieldErrors.logo}</FieldError>
+        ) : null}
+        <FieldLabel htmlFor="sponsor-website">Website (opcional)</FieldLabel>
         <Input
+          id="sponsor-website"
+          type="url"
           value={form.websiteUrl}
           onChange={(e) => setForm((f) => ({ ...f, websiteUrl: e.target.value }))}
           placeholder="https://"
         />
-        <Label>Nível</Label>
+        <FieldLabel htmlFor="sponsor-tier" required>
+          Nível
+        </FieldLabel>
         <select
-          className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          id="sponsor-tier"
+          className={SELECT_CLASS}
           value={form.tier}
           onChange={(e) =>
             setForm((f) => ({ ...f, tier: e.target.value as PublicSponsor["tier"] }))
@@ -253,15 +287,22 @@ export default function AdminPatrocinadoresPage() {
             </option>
           ))}
         </select>
-        <Label>Ordem</Label>
+        <FieldLabel htmlFor="sponsor-order">Ordem</FieldLabel>
         <Input
+          id="sponsor-order"
           type="number"
           min={0}
           step={1}
           inputMode="numeric"
           value={form.order}
-          onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
+          onChange={(e) => {
+            setFieldErrors((prev) => ({ ...prev, order: "" }));
+            setForm((f) => ({ ...f, order: e.target.value }));
+          }}
+          aria-invalid={fieldErrors.order ? true : undefined}
+          aria-describedby={fieldErrors.order ? "sponsor-order-err" : undefined}
         />
+        <FieldError id="sponsor-order-err">{fieldErrors.order}</FieldError>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -276,40 +317,43 @@ export default function AdminPatrocinadoresPage() {
             <p className="text-xs font-semibold uppercase tracking-widest text-muted">
               Interno (só Admin)
             </p>
-            <Label htmlFor="sponsor-amount">Valor (€)</Label>
-            <Input
+            <FieldLabel htmlFor="sponsor-amount">Valor (€)</FieldLabel>
+            <EuroInput
               id="sponsor-amount"
               value={form.amountEuros}
-              onChange={(e) => {
-                setAmountError("");
-                setForm((f) => ({ ...f, amountEuros: e.target.value }));
+              onChange={(amountEuros) => {
+                setFieldErrors((prev) => ({ ...prev, amount: "" }));
+                setForm((f) => ({ ...f, amountEuros }));
               }}
               placeholder="1.234,56"
-              inputMode="decimal"
-              aria-invalid={amountError ? true : undefined}
-              aria-describedby="sponsor-amount-help"
+              aria-invalid={fieldErrors.amount ? true : undefined}
+              aria-describedby={
+                [fieldErrors.amount ? "sponsor-amount-err" : null, "sponsor-amount-hint"]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             />
-            <p
-              id="sponsor-amount-help"
-              className={amountError ? "text-xs text-red-300" : "text-xs text-muted"}
-              role={amountError ? "alert" : undefined}
-            >
-              {amountError || "Ex.: 250 ou 1.234,56. Deixa vazio para sem valor."}
-            </p>
-            <Label>Contrapartidas / Notas</Label>
+            <FieldError id="sponsor-amount-err">{fieldErrors.amount}</FieldError>
+            <FieldHint id="sponsor-amount-hint">
+              Ex.: 250 ou 1.234,56. Deixa vazio para sem valor.
+            </FieldHint>
+            <FieldLabel htmlFor="sponsor-notes">Contrapartidas / Notas</FieldLabel>
             <Textarea
+              id="sponsor-notes"
               value={form.counterpartNotes}
               onChange={(e) => setForm((f) => ({ ...f, counterpartNotes: e.target.value }))}
               rows={3}
             />
-            <Label>Data início</Label>
+            <FieldLabel htmlFor="sponsor-starts">Data início</FieldLabel>
             <Input
+              id="sponsor-starts"
               type="date"
               value={form.startsAt}
               onChange={(e) => setForm((f) => ({ ...f, startsAt: e.target.value }))}
             />
-            <Label>Data fim</Label>
+            <FieldLabel htmlFor="sponsor-ends">Data fim</FieldLabel>
             <Input
+              id="sponsor-ends"
               type="date"
               value={form.endsAt}
               onChange={(e) => setForm((f) => ({ ...f, endsAt: e.target.value }))}
@@ -329,45 +373,56 @@ export default function AdminPatrocinadoresPage() {
         </div>
       </form>
 
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              {mediaUrl(item.logoUrl) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={mediaUrl(item.logoUrl)!}
-                  alt=""
-                  className="h-14 w-14 shrink-0 object-contain"
-                />
-              ) : null}
-              <div className="min-w-0">
-                <p className="font-medium">{item.name}</p>
-                <p className="text-muted">
-                  {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
-                  {item.active === false ? " · inactivo" : ""}
-                  {canManageInternal && item.amountCents != null
-                    ? ` · ${centsToEuros(item.amountCents)} €`
-                    : ""}
-                </p>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda não há patrocinadores"
+        emptyDescription="Preenche o formulário acima para adicionar o primeiro parceiro."
+        actionLabel="Ir ao formulário"
+        onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        skeletonRows={4}
+        skeletonCols={3}
+      >
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.logoUrl) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.logoUrl)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-contain"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted">
+                    {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
+                    {item.active === false ? " · inactivo" : ""}
+                    {canManageInternal && item.amountCents != null
+                      ? ` · ${centsToEuros(item.amountCents)} €`
+                      : ""}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                Editar
-              </Button>
-              {canManageInternal && (
-                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
-                  Apagar
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
                 </Button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+                {canManageInternal && (
+                  <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
+                    Apagar
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

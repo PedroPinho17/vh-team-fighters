@@ -41,6 +41,14 @@ pnpm db:promote-super-admin
 
 4. Verificar: `GET /api/health` e `GET /api/ready` → 200; login em `/admin`; toggles em `/admin/modulos` (activar `public_chat` só quando o Groq estiver configurado).
 
+### Rate limit da reposição de palavra-passe e `X-Forwarded-For`
+
+O Better Auth limita pedidos por IP e lê **apenas** o cabeçalho `X-Forwarded-For` (`advanced.ipAddress.ipAddressHeaders`). No Coolify/Traefik esse cabeçalho tem de ser **definido pelo proxy**, que substitui qualquer valor enviado pelo browser. Se o cabeçalho chegar com vários endereços (cadeia), o Better Auth ignora-o e o limite cai num único balde partilhado.
+
+Há ainda um limite por email (Redis, 3 pedidos em 15 minutos) que responde com a mesma mensagem genérica do pedido bem-sucedido, para o tempo de resposta não revelar se a conta existe.
+
+Confirmar no proxy (Traefik) que `X-Forwarded-For` é o IP do cliente e que a porta da API não fica exposta sem o proxy (ver também `docs/RUNBOOK.md`).
+
 ## 3. DNS e email
 
 1. **Domínio do site:** registo A (e AAAA se IPv6) para o IP da VPS / Coolify. TLS via Coolify ou proxy reverso.

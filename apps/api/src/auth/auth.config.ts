@@ -3,7 +3,31 @@ export const authEmailPassword = {
   enabled: true,
   disableSignUp: true,
   minPasswordLength: 12,
+  /** Token de reposição (segundos). Better Auth default is 3600. */
+  resetPasswordTokenExpiresIn: 3600,
+  /** Revoga as outras sessões quando a palavra-passe é reposta pelo link. */
+  revokeSessionsOnPasswordReset: true,
 } as const;
+
+/** Rate limits for password reset endpoints (window seconds / max requests). */
+export const authPasswordResetRateLimit = {
+  requestWindow: 300,
+  requestMax: 5,
+  resetWindow: 60,
+  resetMax: 5,
+} as const;
+
+/** Per-email cap, independent of the IP bucket (same generic response when exceeded). */
+export const authPasswordResetEmailThrottle = {
+  max: 3,
+  windowSeconds: 15 * 60,
+} as const;
+
+/**
+ * Header the reverse proxy owns. Coolify/Traefik sets X-Forwarded-For;
+ * Better Auth must not trust a client-supplied chain (see docs/GO_LIVE.md).
+ */
+export const authIpAddressHeaders = ["x-forwarded-for"] as const;
 
 export const authUserDefaults = {
   roleDefault: "NONE",

@@ -8,6 +8,7 @@ import { validate } from "class-validator";
 import request from "supertest";
 import {
   Charge,
+  ChargeKind,
   ChargeStatus,
   Member,
   Payment,
@@ -20,6 +21,7 @@ import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { AuditController } from "../audit/audit.controller";
 import { AuditService } from "../billing/audit.service";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import { MembersController } from "../members/members.controller";
 import { MembersService } from "../members/members.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
@@ -34,6 +36,7 @@ import { UpdatePaymentDto } from "../payments/payments.dto";
 import {
   CreateOneOffChargeDto,
   GenerateChargesDto,
+  OverrideChargeAmountDto,
   RecordPaymentDto,
   UpdateChargeDto,
   WaiveChargeDto,
@@ -63,7 +66,7 @@ const unpaidCharge = {
   id: "c1",
   memberId: "m1",
   planId: "p1",
-  kind: PlanKind.TRAINING,
+  kind: ChargeKind.MONTHLY,
   period: "2026-03",
   amountCents: 3000,
   dueDate: "2000-03-08",
@@ -86,6 +89,10 @@ describe("billing admin HTTP (roles + module gating)", () => {
   const paymentsRepo = { createQueryBuilder: vi.fn() };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn(), list: vi.fn().mockResolvedValue({ items: [], total: 0 }) };
+  const dataSource = {
+    transaction: vi.fn(),
+    query: vi.fn().mockResolvedValue([]),
+  };
   const stubService = { list: vi.fn(), get: vi.fn(), history: vi.fn(), create: vi.fn(), patch: vi.fn(), remove: vi.fn(), convertEnrollment: vi.fn(), voidPayment: vi.fn(), run: vi.fn() };
 
   beforeAll(async () => {
@@ -107,9 +114,18 @@ describe("billing admin HTTP (roles + module gating)", () => {
         { provide: getRepositoryToken(Member), useValue: membersRepo },
         { provide: getRepositoryToken(Plan), useValue: plansRepo },
         { provide: getRepositoryToken(Payment), useValue: paymentsRepo },
-        { provide: getDataSourceToken(), useValue: { transaction: vi.fn() } },
+        { provide: getDataSourceToken(), useValue: dataSource },
         { provide: ModulesService, useValue: modules },
         { provide: AuditService, useValue: audit },
+        {
+          provide: BillingAutomationService,
+          useValue: {
+            ensureAllMonthlyCharges: vi
+              .fn()
+              .mockResolvedValue({ period: "2026-03", created: 0, skipped: 0, failed: 0 }),
+            getSettings: vi.fn(),
+          },
+        },
         { provide: MembersService, useValue: stubService },
         { provide: PaymentsService, useValue: stubService },
         { provide: RemindersService, useValue: stubService },
@@ -125,6 +141,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    dataSource.query.mockResolvedValue([]);
     modules.isEnabled.mockResolvedValue(true);
     audit.list.mockResolvedValue({ items: [], total: 0 });
     stubService.list.mockResolvedValue({ items: [] });
@@ -330,9 +347,14 @@ describe("billing DTO validation", () => {
 
   it("UpdateChargeDto", async () => {
     expect(await errorsOf(UpdateChargeDto, { dueDate: "2026-05-10" })).toHaveLength(0);
-    expect(await errorsOf(UpdateChargeDto, { amountCents: 2000 })).toHaveLength(0);
+    expect((await errorsOf(UpdateChargeDto, { amountCents: 2000 })).length).toBeGreaterThan(0);
     expect((await errorsOf(UpdateChargeDto, { amountCents: 0 })).length).toBeGreaterThan(0);
     expect((await errorsOf(UpdateChargeDto, { dueDate: "amanhã" })).length).toBeGreaterThan(0);
+    expect(await errorsOf(OverrideChargeAmountDto, { amountCents: 0, reason: "Oferta" })).toHaveLength(0);
+    expect(await errorsOf(OverrideChargeAmountDto, { amountCents: 100_000, reason: "Tecto" })).toHaveLength(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: 100_001, reason: "Tecto" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: -1, reason: "Negativo" })).length).toBeGreaterThan(0);
+    expect((await errorsOf(OverrideChargeAmountDto, { amountCents: 100 })).length).toBeGreaterThan(0);
     // period is part of the unique key and can never be edited
     expect((await errorsOf(UpdateChargeDto, { period: "2026-06" })).length).toBeGreaterThan(0);
   });

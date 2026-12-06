@@ -1,4 +1,5 @@
 export type PlanKind = "TRAINING" | "MEMBERSHIP";
+export type ChargeKind = "REGISTRATION" | "MONTHLY" | "MEMBERSHIP";
 export type BillingCycle = "MONTHLY" | "ANNUAL";
 export type MemberStatus = "ACTIVE" | "PAUSED" | "LEFT";
 export type ChargeStatus = "PENDING" | "PAID" | "PARTIAL" | "WAIVED";
@@ -54,7 +55,7 @@ export function buildWhatsAppReminderUrl(
 }
 
 export type ReminderMessageInput = {
-  kind: PlanKind;
+  kind: PlanKind | ChargeKind;
   memberName: string;
   planName: string;
   period: string;
@@ -81,7 +82,12 @@ function formatDatePt(isoDate: string): string {
  */
 export function buildPaymentReminderMessage(input: ReminderMessageInput): string {
   const club = input.clubName?.trim() || "VH Team Fighters";
-  const label = input.kind === "MEMBERSHIP" ? "quota de sócio" : "mensalidade";
+  const label =
+    input.kind === "MEMBERSHIP"
+      ? "quota de sócio"
+      : input.kind === "REGISTRATION"
+        ? "inscrição"
+        : "mensalidade";
   const amount = formatEurosPt(input.amountCents);
   const due = formatDatePt(input.dueDate);
 

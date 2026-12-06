@@ -14,6 +14,7 @@ import {
   Member,
   MemberStatus,
   Payment,
+  ChargeKind,
   PlanKind,
 } from "@vh/database";
 import { MembersService } from "./members.service";
@@ -62,6 +63,12 @@ describe("MembersService", () => {
     createQueryBuilder: vi.fn(),
   };
   const modalitiesRepo = { find: vi.fn().mockResolvedValue([]) };
+  const billingAutomation = {
+    ensureAthleteOnCreate: vi.fn(async () => undefined),
+    recomputeCurrentMonthly: vi.fn(async () => 0),
+    ensureRegistrationIfReactivate: vi.fn(async () => undefined),
+    ensureBillingForActiveAthlete: vi.fn(async () => undefined),
+  };
   // Transactional repositories used by remove().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
   const txCharges = { count: vi.fn() };
@@ -118,6 +125,7 @@ describe("MembersService", () => {
       auditLogs as never,
       memberModalities as never,
       modalitiesRepo as never,
+      billingAutomation as never,
     );
   });
 
@@ -288,6 +296,60 @@ describe("MembersService", () => {
       expect(audit.record).not.toHaveBeenCalled();
     });
 
+    it("PAUSED then ACTIVE routes billing as a reactivation, not both registration paths", async () => {
+      await service.create(
+        { fullName: "Ana", isAthlete: true, status: MemberStatus.PAUSED },
+        { id: "u1" },
+      );
+      expect(billingAutomation.ensureAthleteOnCreate).toHaveBeenCalled();
+      expect(billingAutomation.ensureBillingForActiveAthlete).not.toHaveBeenCalled();
+
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        status: MemberStatus.PAUSED,
+        trainingPlanId: null,
+        membershipPlanId: null,
+      });
+      await service.patch("m1", { status: MemberStatus.ACTIVE }, { id: "u1", role: "ADMIN" });
+      expect(billingAutomation.ensureBillingForActiveAthlete).toHaveBeenCalledWith(
+        "m1",
+        { reactivating: true },
+        txManager,
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(billingAutomation.ensureRegistrationIfReactivate).not.toHaveBeenCalled();
+      expect(billingAutomation.ensureAthleteOnCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("isAthlete and ACTIVE in the same edit uses a single billing path", async () => {
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: false,
+        isMember: true,
+        status: MemberStatus.PAUSED,
+        memberNumber: "7",
+        trainingPlanId: null,
+        membershipPlanId: "plan-m",
+      });
+      await service.patch(
+        "m1",
+        { isAthlete: true, status: MemberStatus.ACTIVE },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(billingAutomation.ensureBillingForActiveAthlete).toHaveBeenCalledWith(
+        "m1",
+        { reactivating: true },
+        txManager,
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
+      expect(billingAutomation.ensureRegistrationIfReactivate).not.toHaveBeenCalled();
+    });
+
     it("a failed audit write does not fail the saved change", async () => {
       members.findOneBy.mockResolvedValue(existing());
       audit.record.mockRejectedValueOnce(new Error("db down"));
@@ -404,14 +466,17 @@ describe("MembersService", () => {
       await service.get("m1");
       expect(charges.find).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ memberId: "m1", kind: expect.objectContaining({ _value: [PlanKind.MEMBERSHIP] }) }),
+          where: expect.objectContaining({
+            memberId: "m1",
+            kind: expect.objectContaining({ _value: [ChargeKind.MEMBERSHIP] }),
+          }),
         }),
       );
       expect(paymentsQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.MEMBERSHIP],
       });
       expect(overdueQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.MEMBERSHIP],
       });
     });
 
@@ -420,7 +485,7 @@ describe("MembersService", () => {
       const paymentsQb = stubGetQueries();
       await service.get("m1");
       expect(paymentsQb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.TRAINING, PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.REGISTRATION, ChargeKind.MONTHLY, ChargeKind.MEMBERSHIP],
       });
     });
 
@@ -576,11 +641,32 @@ describe("MembersService", () => {
       });
       const sql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ");
       expect(sql).toMatch(/status = 'PAID'/);
+      expect(sql).toMatch(/REGISTRATION/);
 
       await service.list({ type: "athlete", paymentStatus: "unpaid", period: "2026-12" });
       const unpaidSql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ");
       expect(unpaidSql).toMatch(/PENDING/);
       await expect(service.list({ paymentStatus: "maybe" })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it("Pagam and Em falta ignore registration debt when payments is off", async () => {
+      flags(false, true);
+      const row = {
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: false,
+        isMember: true,
+        trainingPlanId: null,
+        membershipPlanId: null,
+      };
+      const qb = mockQb({ getManyAndCount: [[row], 1] });
+      members.createQueryBuilder.mockReturnValue(qb);
+      plans.find.mockResolvedValue([]);
+      charges.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+      await service.list({ type: "member", paymentStatus: "paid", period: "2026-12" });
+      expect(qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ")).not.toMatch(/REGISTRATION/);
+      await service.list({ type: "member", paymentStatus: "unpaid", period: "2026-12" });
+      expect(qb.andWhere.mock.calls.map((c) => String(c[0])).join(" ")).not.toMatch(/REGISTRATION/);
     });
   });
 

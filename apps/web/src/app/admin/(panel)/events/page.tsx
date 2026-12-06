@@ -7,19 +7,22 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type EventItem = {
   id: string;
@@ -51,10 +54,12 @@ const empty = {
 
 export default function AdminEventsPage() {
   const { data: session } = authClient.useSession();
+  const { loading, runLoad } = useListLoading();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageKey, setImageKey] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState({ form, imageKey });
   // Unsaved text in a translation tab counts as unsaved work too.
@@ -71,14 +76,22 @@ export default function AdminEventsPage() {
   }
 
   useEffect(() => {
-    if (session) load().catch(console.error);
-  }, [session]);
+    if (session) {
+      runLoad(() => load()).catch(console.error);
+    }
+  }, [session, runLoad]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
     setImageKey(null);
+    setFieldErrors({});
     markClean({ form: empty, imageKey: null });
+  }
+
+  function goToCreate() {
+    resetForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function startEdit(e: EventItem) {
@@ -95,6 +108,7 @@ export default function AdminEventsPage() {
     setEditingId(e.id);
     setForm(next);
     setImageKey(e.imageKey ?? null);
+    setFieldErrors({});
     markClean({ form: next, imageKey: e.imageKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -102,13 +116,19 @@ export default function AdminEventsPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    setFieldErrors({});
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const payload = {
-      title: form.title,
+      title: normalizeTextInput(form.title),
       date: new Date(form.date).toISOString(),
-      location: form.location || null,
-      description: form.description || null,
-      opponent: form.opponent || null,
-      result: form.result || null,
+      location: normalizeTextInput(form.location) || null,
+      description: normalizeTextInput(form.description) || null,
+      opponent: normalizeTextInput(form.opponent) || null,
+      result: normalizeTextInput(form.result) || null,
       imageKey: imageKey,
       published: form.published,
     };
@@ -127,7 +147,7 @@ export default function AdminEventsPage() {
     );
     if (ok) {
       resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -139,7 +159,7 @@ export default function AdminEventsPage() {
     });
     if (ok) {
       if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -154,40 +174,60 @@ export default function AdminEventsPage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+      <form
+        onSubmit={onSubmit}
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        noValidate
+      >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
-        <Label>Título</Label>
+        <FieldLabel htmlFor="event-title" required>
+          Título
+        </FieldLabel>
         <Input
+          id="event-title"
           value={form.title}
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
           required
+          aria-invalid={fieldErrors.title ? true : undefined}
+          aria-describedby={fieldErrors.title ? "event-title-err" : undefined}
         />
-        <Label>Data</Label>
+        <FieldError id="event-title-err">{fieldErrors.title}</FieldError>
+        <FieldLabel htmlFor="event-date" required>
+          Data
+        </FieldLabel>
         <Input
+          id="event-date"
           type="datetime-local"
           value={form.date}
           onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
           required
+          aria-invalid={fieldErrors.date ? true : undefined}
+          aria-describedby={fieldErrors.date ? "event-date-err" : undefined}
         />
-        <Label>Local</Label>
+        <FieldError id="event-date-err">{fieldErrors.date}</FieldError>
+        <FieldLabel htmlFor="event-location">Local</FieldLabel>
         <Input
+          id="event-location"
           value={form.location}
           onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
         />
-        <Label>Adversário</Label>
+        <FieldLabel htmlFor="event-opponent">Adversário</FieldLabel>
         <Input
+          id="event-opponent"
           value={form.opponent}
           onChange={(e) => setForm((f) => ({ ...f, opponent: e.target.value }))}
         />
-        <Label>Resultado</Label>
+        <FieldLabel htmlFor="event-result">Resultado</FieldLabel>
         <Input
+          id="event-result"
           value={form.result}
           onChange={(e) => setForm((f) => ({ ...f, result: e.target.value }))}
         />
-        <Label>Descrição</Label>
+        <FieldLabel htmlFor="event-description">Descrição</FieldLabel>
         <Textarea
+          id="event-description"
           value={form.description}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
         />
@@ -233,35 +273,45 @@ export default function AdminEventsPage() {
         />
       )}
 
-      <ul className="space-y-2">
-        {events.map((e) => (
-          <li
-            key={e.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4"
-          >
-            <div className="flex items-center gap-3">
-              {mediaUrl(e.imageKey) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 object-cover" />
-              ) : null}
-              <span>
-                {e.title} · {new Date(e.date).toLocaleString("pt-PT")}
-                {e.published === false && (
-                  <span className="ml-2 text-xs text-muted">rascunho</span>
-                )}
-              </span>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(e.id, e.title)}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && events.length === 0}
+        emptyTitle="Ainda sem eventos"
+        emptyDescription="Cria o primeiro evento."
+        actionLabel="Novo evento"
+        onAction={goToCreate}
+        skeletonCols={4}
+      >
+        <ul className="space-y-2">
+          {events.map((e) => (
+            <li
+              key={e.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-cream"
+            >
+              <div className="flex items-center gap-3">
+                {mediaUrl(e.imageKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 object-cover" />
+                ) : null}
+                <span>
+                  {e.title} · {new Date(e.date).toLocaleString("pt-PT")}
+                  {e.published === false && (
+                    <span className="ml-2 text-xs text-muted">rascunho</span>
+                  )}
+                </span>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(e.id, e.title)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

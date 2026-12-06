@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BadRequestException } from "@nestjs/common";
-import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
+import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
 import {
   assertPeriodMatchesCycle,
   buildCsv,
@@ -8,14 +8,18 @@ import {
   csvSafeCell,
   dueDateFromPeriod,
   formatEurosCsv,
+  formatEurosPlain,
   isChargeOverdue,
   isOneOffPeriod,
   isValidIsoDate,
+  lisbonDate,
   moduleKeyForKind,
   newOneOffPeriod,
   parsePaidAt,
   parsePeriod,
+  prorateMonthlyCents,
   remainingCents,
+  todayLisbonDateString,
   todayUtcDateString,
 } from "./billing.utils";
 import { escapeLike, parseBool, parsePagination } from "./pagination";
@@ -80,6 +84,7 @@ describe("billing.utils", () => {
     expect(chargeStatusFromPaid(3000, 0)).toBe(ChargeStatus.PENDING);
     expect(chargeStatusFromPaid(3000, 1)).toBe(ChargeStatus.PARTIAL);
     expect(chargeStatusFromPaid(3000, 3000)).toBe(ChargeStatus.PAID);
+    expect(chargeStatusFromPaid(0, 0)).toBe(ChargeStatus.PAID);
   });
 
   describe("parsePeriod", () => {
@@ -122,9 +127,12 @@ describe("billing.utils", () => {
     });
   });
 
-  it("moduleKeyForKind maps plan kinds to module flags", () => {
+  it("moduleKeyForKind maps plan and charge kinds to module flags", () => {
     expect(moduleKeyForKind(PlanKind.TRAINING)).toBe("payments");
     expect(moduleKeyForKind(PlanKind.MEMBERSHIP)).toBe("membership");
+    expect(moduleKeyForKind(ChargeKind.MONTHLY)).toBe("payments");
+    expect(moduleKeyForKind(ChargeKind.REGISTRATION)).toBe("payments");
+    expect(moduleKeyForKind(ChargeKind.MEMBERSHIP)).toBe("membership");
   });
 
   describe("CSV", () => {
@@ -188,5 +196,46 @@ describe("pagination helpers", () => {
     expect(parseBool("true")).toBe(true);
     expect(parseBool("1")).toBe(true);
     expect(parseBool("false")).toBe(false);
+  });
+
+  it("formatEurosPlain formats cents without currency suffix", () => {
+    expect(formatEurosPlain(3050)).toBe("30,50");
+    expect(formatEurosPlain(0)).toBe("0,00");
+  });
+});
+
+describe("lisbonDate / prorateMonthlyCents", () => {
+  it("maps late-UTC instants across Lisbon calendar boundaries", () => {
+    // 31 Mar 2026 23:30 UTC = 1 Apr 00:30 WEST (DST)
+    expect(lisbonDate(new Date("2026-03-31T23:30:00.000Z"))).toMatchObject({
+      ymd: "2026-04-01",
+      yearMonth: "2026-04",
+    });
+    expect(todayLisbonDateString(new Date("2026-04-01T00:30:00.000Z"))).toBe("2026-04-01");
+
+    // 31 Oct 2026 23:30 UTC = 31 Oct 23:30 WET (after DST ends) or 1 Nov depending —
+    // Europe/Lisbon ends DST last Sunday of October 2026 (25 Oct); so 31 Oct 23:30 UTC = 31 Oct 23:30.
+    expect(lisbonDate(new Date("2026-10-31T23:30:00.000Z")).ymd).toBe("2026-10-31");
+
+    // 31 Dec 23:30 UTC → 31 Dec Lisbon (WET = UTC)
+    expect(lisbonDate(new Date("2026-12-31T23:30:00.000Z")).ymd).toBe("2026-12-31");
+    expect(lisbonDate(new Date("2027-01-01T00:30:00.000Z")).ymd).toBe("2027-01-01");
+  });
+
+  it("prorates remaining days including today", () => {
+    // 1st of a 31-day month → full month
+    expect(prorateMonthlyCents(3100, new Date("2026-03-01T12:00:00.000Z"))).toBe(3100);
+    // 15th of March (31 days): remaining 17 days → round(3100 * 17/31)
+    expect(prorateMonthlyCents(3100, new Date("2026-03-15T12:00:00.000Z"))).toBe(
+      Math.round((3100 * 17) / 31),
+    );
+    // Last day → 1 day
+    expect(prorateMonthlyCents(3100, new Date("2026-03-31T12:00:00.000Z"))).toBe(
+      Math.round(3100 / 31),
+    );
+    // February non-leap 2026
+    expect(prorateMonthlyCents(2800, new Date("2026-02-15T12:00:00.000Z"))).toBe(
+      Math.round((2800 * 14) / 28),
+    );
   });
 });

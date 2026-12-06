@@ -6,6 +6,9 @@ export type ReminderJobData = {
   type: ReminderType;
   chargeId: string;
   paymentId?: string | null;
+  /** Lump-sum receipt spanning several payment rows. */
+  paymentIds?: string[];
+  grouped?: boolean;
 };
 
 export const REMINDER_JOB_OPTIONS = {

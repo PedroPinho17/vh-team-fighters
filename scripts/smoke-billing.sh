@@ -63,8 +63,21 @@ PLAN_ID=$(json 'b.find((p) => p.active && p.billingCycle === "MONTHLY").id')
 PLAN_CENTS=$(json 'b.find((p) => p.active && p.billingCycle === "MONTHLY").amountCents')
 echo "    plan $PLAN_ID ($PLAN_CENTS cents)"
 
-# ── active athlete ─────────────────────────────────────────────────────────────
-code=$(api POST /api/admin/members "{\"fullName\":\"CI Smoke Atleta\",\"isAthlete\":true,\"trainingPlanId\":\"$PLAN_ID\",\"email\":\"ci.smoke.atleta@vhteamfighters.pt\"}")
+# ── modality with a price group (monthly fee no longer comes from the plan) ──
+code=$(api GET /api/admin/modalities)
+expect_status "$code" 200 "list modalities"
+MODALITY_ID=$(json 'b.find((m) => m.priceGroupId).id')
+GROUP_ID=$(json 'b.find((m) => m.priceGroupId).priceGroupId')
+[[ "$MODALITY_ID" != "undefined" && -n "$MODALITY_ID" ]] || fail "no modality linked to a price group"
+
+code=$(api GET /api/admin/price-groups)
+expect_status "$code" 200 "list price groups"
+FEE_CENTS=$(json "b.items.find((g) => g.id === \"${GROUP_ID}\").monthlyPriceCents")
+[[ "$FEE_CENTS" =~ ^[0-9]+$ && "$FEE_CENTS" -ge 1 ]] || fail "price group fee '$FEE_CENTS'"
+echo "    modality $MODALITY_ID group $GROUP_ID ($FEE_CENTS cents)"
+
+# ── active athlete enrolled in that modality ──────────────────────────────────
+code=$(api POST /api/admin/members "{\"fullName\":\"CI Smoke Atleta\",\"isAthlete\":true,\"trainingPlanId\":\"$PLAN_ID\",\"email\":\"ci.smoke.atleta@vhteamfighters.pt\",\"modalityIds\":[\"$MODALITY_ID\"]}")
 expect_status "$code" 201 "create athlete"
 MEMBER_ID=$(json 'b.id')
 [[ ${#MEMBER_ID} -ge 20 ]] || fail "member id '$MEMBER_ID' does not look like a cuid"
@@ -88,8 +101,13 @@ expect_status "$code" 200 "list the member's charge"
 [[ "$(json 'b.total')" == "1" ]] || fail "expected exactly 1 charge for the member"
 CHARGE_ID=$(json 'b.items[0].id')
 [[ ${#CHARGE_ID} -ge 20 ]] || fail "charge id '$CHARGE_ID' does not look like a cuid (BeforeInsert hook)"
+[[ "$(json 'b.items[0].remainingCents')" == "$FEE_CENTS" ]] || fail "remaining should be $FEE_CENTS"
+# Due date is max(8th, today), so a past period is not overdue until the date moves back.
+code=$(api PATCH "/api/admin/charges/$CHARGE_ID" '{"dueDate":"2020-01-08"}')
+expect_status "$code" 200 "move due date into the past"
+code=$(api GET "/api/admin/charges?memberId=$MEMBER_ID&period=$PERIOD")
+expect_status "$code" 200 "reload charge after due date"
 [[ "$(json 'b.items[0].isOverdue')" == "true" ]] || fail "charge for $PERIOD should be overdue"
-[[ "$(json 'b.items[0].remainingCents')" == "$PLAN_CENTS" ]] || fail "remaining should be $PLAN_CENTS"
 
 # ── partial payment (FOR UPDATE) ───────────────────────────────────────────────
 code=$(api POST "/api/admin/charges/$CHARGE_ID/payments" '{"method":"CASH","amountCents":1000}')

@@ -26,10 +26,16 @@ import {
   type UserDeleteResponse,
 } from "@/lib/admin-users";
 import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { Pager } from "@/components/admin/pager";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AdminModal } from "@/components/admin/admin-modal";
+import { FieldLabel } from "@/components/ui/field";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { normalizeTextInput } from "@/lib/form-ux";
 
 const SELECT_CLASS =
   "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -58,10 +64,12 @@ export default function AdminUtilizadoresPage() {
   const [data, setData] = useState<AdminUserList>({ items: [], total: 0, page: 1, limit: USERS_PAGE_SIZE });
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput, 300);
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [initialLoad, setInitialLoad] = useState(true);
 
   const [editing, setEditing] = useState<Editing | null>(null);
   const [form, setForm] = useState<UserForm>(EMPTY_FORM);
@@ -90,7 +98,14 @@ export default function AdminUtilizadoresPage() {
   }, [isPending, session, allowed, router]);
 
   useEffect(() => {
-    if (session && allowed) void load();
+    setPage(1);
+    setQ(debouncedSearch.trim());
+  }, [debouncedSearch]);
+
+  useEffect(() => {
+    if (session && allowed) {
+      void load().finally(() => setInitialLoad(false));
+    }
   }, [session, allowed, load]);
 
   function openCreate() {
@@ -129,7 +144,11 @@ export default function AdminUtilizadoresPage() {
       if (editing.mode === "create") {
         const result = await adminFetch<UserCredentialsResponse>("/api/admin/users", {
           method: "POST",
-          body: JSON.stringify({ name: form.name.trim(), email: form.email.trim(), role: form.role }),
+          body: JSON.stringify({
+            name: normalizeTextInput(form.name),
+            email: normalizeTextInput(form.email, "email"),
+            role: form.role,
+          }),
         });
         setEditing(null);
         showCredentials(result);
@@ -218,14 +237,7 @@ export default function AdminUtilizadoresPage() {
         </Button>
       </div>
 
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPage(1);
-          setQ(searchInput);
-        }}
-      >
+      <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[14rem] flex-1">
           <Label htmlFor="users-search">Pesquisar</Label>
           <Input
@@ -234,6 +246,7 @@ export default function AdminUtilizadoresPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Nome ou email"
+            autoComplete="off"
           />
         </div>
         <div className="w-48">
@@ -255,10 +268,7 @@ export default function AdminUtilizadoresPage() {
             ))}
           </select>
         </div>
-        <Button type="submit" variant="secondary">
-          Pesquisar
-        </Button>
-      </form>
+      </div>
 
       {loadError ? (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-4 text-sm text-red-200">
@@ -269,82 +279,90 @@ export default function AdminUtilizadoresPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-            <tr>
-              <th className="px-3 py-2">Nome</th>
-              <th className="px-3 py-2">Email</th>
-              <th className="px-3 py-2">Papel</th>
-              <th className="px-3 py-2">Estado</th>
-              <th className="px-3 py-2">Criado em</th>
-              <th className="px-3 py-2 text-right">Acções</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((user) => {
-              const self = isSelf(user, currentUserId);
-              const removed = isRemovedUser(user);
-              return (
-                <tr key={user.id} className="border-t border-line transition-colors hover:bg-row-hover">
-                  <td className="px-3 py-3 font-medium">
-                    {user.name}
-                    {self ? <span className="ml-2 text-xs text-muted">(tu)</span> : null}
-                  </td>
-                  <td className="px-3 py-3">{user.email}</td>
-                  <td className="px-3 py-3">{roleLabel(user.role)}</td>
-                  <td className="px-3 py-3">
-                    <span className={user.active ? "text-emerald-300" : "text-muted"}>
-                      {userStatusLabel(user.active)}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(user.createdAt)}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Button size="sm" variant="outline" disabled={busy || removed} onClick={() => openEdit(user)}>
-                        Editar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy || removed || (self && user.active)}
-                        title={self && user.active ? "Não podes desactivar a tua própria conta." : undefined}
-                        onClick={() => toggleActive(user)}
-                      >
-                        {toggleActiveLabel(user.active)}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy || removed}
-                        onClick={() => resetPassword(user)}
-                      >
-                        Repor password
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={busy || self}
-                        title={self ? "Não podes eliminar a tua própria conta." : undefined}
-                        onClick={() => remove(user)}
-                      >
-                        Eliminar
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {!data.items.length && (
+      {initialLoad || (loading && !data.items.length) ? (
+        <TableSkeleton rows={6} cols={5} />
+      ) : !data.items.length ? (
+        <AdminEmptyState
+          title={q || roleFilter ? "Sem resultados" : "Ainda sem utilizadores"}
+          description={
+            q || roleFilter
+              ? "Ajusta a pesquisa ou o filtro de papel."
+              : "Cria a primeira conta do backoffice."
+          }
+          actionLabel={q || roleFilter ? undefined : "Novo utilizador"}
+          onAction={q || roleFilter ? undefined : openCreate}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
-                <td colSpan={6} className="px-3 py-8 text-center text-muted">
-                  {loading ? "A carregar utilizadores..." : "Sem utilizadores para mostrar."}
-                </td>
+                <th className="px-3 py-2">Nome</th>
+                <th className="px-3 py-2">Email</th>
+                <th className="px-3 py-2">Papel</th>
+                <th className="px-3 py-2">Estado</th>
+                <th className="px-3 py-2">Criado em</th>
+                <th className="px-3 py-2 text-right">Acções</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {data.items.map((user) => {
+                const self = isSelf(user, currentUserId);
+                const removed = isRemovedUser(user);
+                return (
+                  <tr key={user.id} className="border-t border-line transition-colors hover:bg-row-hover">
+                    <td className="px-3 py-3 font-medium">
+                      {user.name}
+                      {self ? <span className="ml-2 text-xs text-muted">(tu)</span> : null}
+                    </td>
+                    <td className="px-3 py-3">{user.email}</td>
+                    <td className="px-3 py-3">{roleLabel(user.role)}</td>
+                    <td className="px-3 py-3">
+                      <span className={user.active ? "text-emerald-300" : "text-muted"}>
+                        {userStatusLabel(user.active)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(user.createdAt)}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" variant="outline" disabled={busy || removed} onClick={() => openEdit(user)}>
+                          Editar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy || removed || (self && user.active)}
+                          title={self && user.active ? "Não podes desactivar a tua própria conta." : undefined}
+                          onClick={() => toggleActive(user)}
+                        >
+                          {toggleActiveLabel(user.active)}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy || removed}
+                          onClick={() => resetPassword(user)}
+                        >
+                          Repor password
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy || self}
+                          title={self ? "Não podes eliminar a tua própria conta." : undefined}
+                          onClick={() => remove(user)}
+                        >
+                          Eliminar
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <Pager
         page={data.page}
@@ -356,31 +374,40 @@ export default function AdminUtilizadoresPage() {
       />
 
       {editing && (
-        <Modal
+        <AdminModal
           title={editing.mode === "create" ? "Novo utilizador" : "Editar utilizador"}
           error={formError}
           onClose={closeModal}
         >
-          <form onSubmit={onSubmit} className="grid gap-3">
-            <Label htmlFor="user-name">Nome</Label>
+          <form onSubmit={onSubmit} className="grid gap-3" noValidate>
+            <FieldLabel htmlFor="user-name" required>
+              Nome
+            </FieldLabel>
             <Input
               id="user-name"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              autoComplete="name"
               required
               maxLength={120}
             />
-            <Label htmlFor="user-email">Email</Label>
+            <FieldLabel htmlFor="user-email" required>
+              Email
+            </FieldLabel>
             <Input
               id="user-email"
               type="email"
+              inputMode="email"
+              autoComplete="email"
               value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
               required
               maxLength={320}
               disabled={editing.mode === "edit"}
             />
-            <Label htmlFor="user-role">Papel</Label>
+            <FieldLabel htmlFor="user-role" required>
+              Papel
+            </FieldLabel>
             <select
               id="user-role"
               className={SELECT_CLASS}
@@ -418,11 +445,11 @@ export default function AdminUtilizadoresPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {credentials && (
-        <Modal title="Password temporária" onClose={() => setCredentials(null)}>
+        <AdminModal title="Password temporária" onClose={() => setCredentials(null)}>
           <p className="text-sm text-muted">
             O email para {credentials.name} ({credentials.email}) não foi enviado. Copia esta password
             e entrega-a em mão — <strong className="text-cream">não volta a ser mostrada</strong>.
@@ -445,54 +472,10 @@ export default function AdminUtilizadoresPage() {
               Já guardei
             </Button>
           </div>
-        </Modal>
+        </AdminModal>
       )}
 
       <AdminToast toast={toast.toast} onDismiss={toast.dismiss} />
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  error,
-  onClose,
-  children,
-}: {
-  title: string;
-  error?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-line bg-panel p-5 text-cream shadow-xl"
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="font-display text-3xl">{title}</h2>
-          <button type="button" className="text-sm text-muted hover:text-cream" onClick={onClose}>
-            Fechar
-          </button>
-        </div>
-        {error ? (
-          <p role="alert" className="mb-3 rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300">
-            {error}
-          </p>
-        ) : null}
-        {children}
-      </div>
     </div>
   );
 }

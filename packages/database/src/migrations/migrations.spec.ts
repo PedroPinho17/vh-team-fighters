@@ -12,6 +12,7 @@ import { HeroImagePosition1766000000000 } from "./1766000000000-HeroImagePositio
 import { UserActive1766100000000 } from "./1766100000000-UserActive";
 import { NavItem1766200000000 } from "./1766200000000-NavItem";
 import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualLabels";
+import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -750,5 +751,42 @@ describe("NavItemManualLabels1766300000000", () => {
       "association",
       "contact",
     ]);
+  });
+});
+
+describe("SmartBilling1766400000000", () => {
+  const migration = new SmartBilling1766400000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("SmartBilling1766400000000");
+  });
+
+  it("up creates PriceGroup, BillingSettings, ChargeKind and charge override columns", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE "PriceGroup"');
+    expect(joined).toContain('CREATE TABLE "BillingSettings"');
+    expect(joined).toContain(`CREATE TYPE "ChargeKind" AS ENUM`);
+    expect(joined).toContain('"suggestedAmountCents"');
+    expect(joined).toContain('"amountOverridden"');
+    expect(joined).toContain('"prorationRatio"');
+    expect(joined).toContain("Charge_memberId_kind_period_key");
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "priceGroupId"');
+    expect(find(sql, 'CREATE TABLE "PriceGroup"')).toBeLessThan(
+      find(sql, 'ALTER TABLE "Modality"'),
+    );
+  });
+
+  it("down drops smart billing artefacts in reverse dependency order", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('DROP TYPE IF EXISTS "ChargeKind"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "BillingSettings"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "PriceGroup"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "priceGroupId"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "prorationRatio"');
+    expect(find(sql, 'DROP TYPE IF EXISTS "ChargeKind"')).toBeLessThan(
+      find(sql, 'DROP TABLE IF EXISTS "PriceGroup"'),
+    );
   });
 });

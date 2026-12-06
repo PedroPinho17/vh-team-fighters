@@ -1,6 +1,40 @@
 import { formatCentsAsEuros } from "@vh/shared";
 import { eurosInputToCents, type PaymentMethod } from "./billing";
 
+/** Lump-sum payment against a member's open charges (oldest first). */
+export function buildMemberPaymentBody(input: {
+  memberId: string;
+  euros: string;
+  method: PaymentMethod;
+  reference?: string;
+  notes?: string;
+  paidAt?: string;
+}): {
+  memberId: string;
+  amountCents: number;
+  method: PaymentMethod;
+  reference?: string;
+  notes?: string;
+  paidAt?: string;
+} | null {
+  const amountCents = eurosInputToCents(input.euros);
+  if (!input.memberId || amountCents == null || amountCents < 1) return null;
+  const body: {
+    memberId: string;
+    amountCents: number;
+    method: PaymentMethod;
+    reference?: string;
+    notes?: string;
+    paidAt?: string;
+  } = { memberId: input.memberId, amountCents, method: input.method };
+  const reference = input.reference?.trim();
+  const notes = input.notes?.trim();
+  if (reference) body.reference = reference;
+  if (notes) body.notes = notes;
+  if (input.paidAt?.trim()) body.paidAt = input.paidAt.trim();
+  return body;
+}
+
 export function formatEuroDisplay(cents: number): string {
   return `${formatCentsAsEuros(cents)} €`;
 }
@@ -40,14 +74,14 @@ export function chargePeriodLabel(period: string): string {
   return isOneOffPeriod(period) ? "Avulsa" : period;
 }
 
-/** The amount is frozen once a payment exists or the charge is PAID (the API answers 409). */
-export function canEditChargeAmount(charge: { status: string; paidCents: number }): boolean {
-  return charge.status !== "PAID" && charge.paidCents === 0;
+/** Pending or partial charges can change amount through the override endpoint (reason required). */
+export function canEditChargeAmount(charge: { status: string }): boolean {
+  return charge.status === "PENDING" || charge.status === "PARTIAL";
 }
 
 /** Hard delete is only allowed with no payments and not PAID; otherwise use «Isentar». */
 export function canDeleteCharge(charge: { status: string; paidCents: number }): boolean {
-  return canEditChargeAmount(charge);
+  return charge.status !== "PAID" && charge.paidCents === 0;
 }
 
 export function buildOneOffBody(input: {
@@ -79,18 +113,35 @@ export function buildOneOffBody(input: {
   return body;
 }
 
-/** Only the fields that changed. `null` = invalid input; `{}` = nothing changed. */
+const OVERRIDE_MAX_CENTS = 100_000;
+
+/**
+ * Due date only. Amount changes go through `buildChargeOverrideBody` (reason required).
+ * `null` = invalid date; `{}` = nothing changed.
+ */
 export function buildChargeUpdateBody(
-  charge: { amountCents: number; dueDate: string },
-  input: { euros: string; dueDate: string },
-): { amountCents?: number; dueDate?: string } | null {
-  const body: { amountCents?: number; dueDate?: string } = {};
-  const amountCents = eurosInputToCents(input.euros);
-  if (amountCents == null || amountCents < 1) return null;
+  charge: { dueDate: string },
+  input: { dueDate: string },
+): { dueDate?: string } | null {
   if (!DATE_RE.test(input.dueDate)) return null;
-  if (amountCents !== charge.amountCents) body.amountCents = amountCents;
-  if (input.dueDate !== charge.dueDate.slice(0, 10)) body.dueDate = input.dueDate;
-  return body;
+  if (input.dueDate === charge.dueDate.slice(0, 10)) return {};
+  return { dueDate: input.dueDate };
+}
+
+/**
+ * Override payload when the amount changed. `null` = invalid amount or missing reason.
+ * `undefined` = amount did not change (no override call).
+ */
+export function buildChargeOverrideBody(
+  charge: { amountCents: number },
+  input: { euros: string; reason: string },
+): { amountCents: number; reason: string } | null | undefined {
+  const amountCents = eurosInputToCents(input.euros);
+  if (amountCents == null || amountCents < 0 || amountCents > OVERRIDE_MAX_CENTS) return null;
+  if (amountCents === charge.amountCents) return undefined;
+  const reason = input.reason.trim();
+  if (!reason) return null;
+  return { amountCents, reason };
 }
 
 /** Only the fields that changed. `null` = invalid input; `{}` = nothing changed. */

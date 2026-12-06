@@ -45,7 +45,7 @@ export function MarkdownEditor({ label = "Corpo (markdown)", value, onChange, ..
 
   return (
     <div className="space-y-2">
-      <Label>{label}</Label>
+      {label ? <Label>{label}</Label> : null}
       <div className="flex flex-wrap gap-1">
         <Button type="button" size="sm" variant="outline" onClick={() => wrap("**")}>
           Negrito

@@ -9,10 +9,14 @@ import { getPublicModules, PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { type AdminPlan } from "@/lib/billing";
 import { ALREADY_CONVERTED_MESSAGE, isAlreadyConvertedConflict } from "@/lib/billing-ui";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type Enrollment = {
   id: string;
@@ -39,6 +43,7 @@ const statusLabel: Record<string, string> = {
 export default function AdminEnrollmentsPage() {
   const { data: session } = authClient.useSession();
   const [items, setItems] = useState<Enrollment[]>([]);
+  const { loading: listLoading, runLoad } = useListLoading();
   const [selected, setSelected] = useState<Enrollment | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -75,7 +80,7 @@ export default function AdminEnrollmentsPage() {
 
   useEffect(() => {
     if (!session) return;
-    load().catch(console.error);
+    void runLoad(() => load());
     getPublicModules()
       .then(setModules)
       .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
@@ -170,8 +175,14 @@ export default function AdminEnrollmentsPage() {
     setCreateOpen(true);
   }
 
-  async function submitCreate(e: FormEvent) {
+  async function submitCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     if (!createForm.privacyConsent) {
       setCreateError("É necessário confirmar o consentimento de privacidade.");
       return;
@@ -183,8 +194,8 @@ export default function AdminEnrollmentsPage() {
       const created = await adminFetch<Enrollment>("/api/admin/enrollments", {
         method: "POST",
         body: JSON.stringify({
-          name: createForm.name.trim(),
-          email: createForm.email.trim(),
+          name: normalizeTextInput(createForm.name),
+          email: normalizeTextInput(createForm.email, "email"),
           phone: createForm.phone.trim() || undefined,
           message: createForm.message.trim() || undefined,
           privacyConsent: true,
@@ -213,9 +224,15 @@ export default function AdminEnrollmentsPage() {
     setEditOpen(true);
   }
 
-  async function submitEdit(e: FormEvent) {
+  async function submitEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     setBusy(true);
     setMsg("");
     setEditError("");
@@ -223,8 +240,8 @@ export default function AdminEnrollmentsPage() {
       const updated = await adminFetch<Enrollment>(`/api/admin/enrollments/${selected.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          name: editForm.name.trim(),
-          email: editForm.email.trim(),
+          name: normalizeTextInput(editForm.name),
+          email: normalizeTextInput(editForm.email, "email"),
           phone: editForm.phone.trim(),
           message: editForm.message.trim(),
         }),
@@ -291,9 +308,15 @@ export default function AdminEnrollmentsPage() {
     }
   }
 
-  async function submitConvert(e: FormEvent) {
+  async function submitConvert(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     setBusy(true);
     setMsg("");
     setConvertError("");
@@ -362,6 +385,15 @@ export default function AdminEnrollmentsPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <AdminListBody
+          loading={listLoading}
+          empty={!listLoading && !items.length}
+          emptyTitle="Sem inscrições de momento."
+          actionLabel="Nova inscrição"
+          onAction={openCreate}
+          skeletonRows={6}
+          skeletonCols={4}
+        >
         <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full text-left text-sm">
             <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
@@ -394,16 +426,10 @@ export default function AdminEnrollmentsPage() {
                   <td className="px-3 py-3">{statusLabel[i.status] ?? i.status}</td>
                 </tr>
               ))}
-              {!items.length && (
-                <tr>
-                  <td colSpan={4} className="px-3 py-8 text-center text-muted">
-                    Sem inscrições de momento.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+        </AdminListBody>
 
         <aside className="border border-line bg-panel p-5">
           {selected ? (
@@ -483,15 +509,11 @@ export default function AdminEnrollmentsPage() {
       </div>
 
       {createOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+        <AdminModal title="Nova inscrição" error={createError} onClose={() => setCreateOpen(false)} size="lg">
             <form onSubmit={submitCreate} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">Nova inscrição</h2>
-              <Label htmlFor="enr-create-name">Nome</Label>
+              <FieldLabel htmlFor="enr-create-name" required>
+                Nome
+              </FieldLabel>
               <Input
                 id="enr-create-name"
                 value={createForm.name}
@@ -500,7 +522,9 @@ export default function AdminEnrollmentsPage() {
                 minLength={2}
                 maxLength={120}
               />
-              <Label htmlFor="enr-create-email">Email</Label>
+              <FieldLabel htmlFor="enr-create-email" required>
+                Email
+              </FieldLabel>
               <Input
                 id="enr-create-email"
                 type="email"
@@ -509,14 +533,14 @@ export default function AdminEnrollmentsPage() {
                 required
                 maxLength={254}
               />
-              <Label htmlFor="enr-create-phone">Telefone (opcional)</Label>
+              <FieldLabel htmlFor="enr-create-phone">Telefone (opcional)</FieldLabel>
               <Input
                 id="enr-create-phone"
                 value={createForm.phone}
                 onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
                 maxLength={40}
               />
-              <Label htmlFor="enr-create-message">Mensagem / notas (opcional)</Label>
+              <FieldLabel htmlFor="enr-create-message">Mensagem / notas (opcional)</FieldLabel>
               <Textarea
                 id="enr-create-message"
                 value={createForm.message}
@@ -539,37 +563,24 @@ export default function AdminEnrollmentsPage() {
                   (política de privacidade).
                 </span>
               </label>
-              {createError && (
-                <p
-                  role="alert"
-                  className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
-                >
-                  {createError}
-                </p>
-              )}
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
                   {busy ? "A criar..." : "Criar inscrição"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Fechar
+                  Cancelar
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
+        </AdminModal>
       )}
 
       {editOpen && selected && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+        <AdminModal title="Editar contacto" error={editError} onClose={() => setEditOpen(false)} size="lg">
             <form onSubmit={submitEdit} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">Editar contacto</h2>
-              <Label htmlFor="enr-edit-name">Nome</Label>
+              <FieldLabel htmlFor="enr-edit-name" required>
+                Nome
+              </FieldLabel>
               <Input
                 id="enr-edit-name"
                 value={editForm.name}
@@ -578,7 +589,9 @@ export default function AdminEnrollmentsPage() {
                 minLength={2}
                 maxLength={120}
               />
-              <Label htmlFor="enr-edit-email">Email</Label>
+              <FieldLabel htmlFor="enr-edit-email" required>
+                Email
+              </FieldLabel>
               <Input
                 id="enr-edit-email"
                 type="email"
@@ -587,14 +600,14 @@ export default function AdminEnrollmentsPage() {
                 required
                 maxLength={254}
               />
-              <Label htmlFor="enr-edit-phone">Telefone</Label>
+              <FieldLabel htmlFor="enr-edit-phone">Telefone</FieldLabel>
               <Input
                 id="enr-edit-phone"
                 value={editForm.phone}
                 onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
                 maxLength={40}
               />
-              <Label htmlFor="enr-edit-message">Mensagem / notas</Label>
+              <FieldLabel htmlFor="enr-edit-message">Mensagem / notas</FieldLabel>
               <Textarea
                 id="enr-edit-message"
                 value={editForm.message}
@@ -602,37 +615,25 @@ export default function AdminEnrollmentsPage() {
                 rows={4}
                 maxLength={2000}
               />
-              {editError && (
-                <p
-                  role="alert"
-                  className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
-                >
-                  {editError}
-                </p>
-              )}
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
                   {busy ? "A guardar..." : "Guardar"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
-                  Fechar
+                  Cancelar
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
+        </AdminModal>
       )}
 
       {convertOpen && selected && (
-        <div role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-line bg-panel p-5 shadow-lg">
+        <AdminModal title="Converter em atleta" error={convertError} onClose={() => setConvertOpen(false)} size="lg">
             <form onSubmit={submitConvert} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">Converter em atleta</h2>
               <p className="text-sm text-muted">{selected.name}</p>
-              <Label>Plano de treino</Label>
+              <FieldLabel htmlFor="enr-convert-plan">Plano de treino</FieldLabel>
               <select
+                id="enr-convert-plan"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={convertPlanId}
                 onChange={(e) => setConvertPlanId(e.target.value)}
@@ -644,8 +645,9 @@ export default function AdminEnrollmentsPage() {
                   </option>
                 ))}
               </select>
-              <Label>Notas (opcional)</Label>
+              <FieldLabel htmlFor="enr-convert-notes">Notas (opcional)</FieldLabel>
               <Textarea
+                id="enr-convert-notes"
                 value={convertNotes}
                 onChange={(e) => setConvertNotes(e.target.value)}
                 rows={3}
@@ -662,14 +664,18 @@ export default function AdminEnrollmentsPage() {
                   </label>
                   {convertIsMember && (
                     <>
-                      <Label>Número de sócio</Label>
+                      <FieldLabel htmlFor="enr-convert-member-num" required>
+                        Número de sócio
+                      </FieldLabel>
                       <Input
+                        id="enr-convert-member-num"
                         value={convertMemberNumber}
                         onChange={(e) => setConvertMemberNumber(e.target.value)}
                         required
                       />
-                      <Label>Plano de quota</Label>
+                      <FieldLabel htmlFor="enr-convert-membership-plan">Plano de quota</FieldLabel>
                       <select
+                        id="enr-convert-membership-plan"
                         className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                         value={convertMembershipPlanId}
                         onChange={(e) => setConvertMembershipPlanId(e.target.value)}
@@ -685,22 +691,16 @@ export default function AdminEnrollmentsPage() {
                   )}
                 </div>
               )}
-              {convertError && (
-                <p role="alert" className="rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300">
-                  {convertError}
-                </p>
-              )}
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
                   {busy ? "A converter..." : "Converter"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setConvertOpen(false)}>
-                  Fechar
+                  Cancelar
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
+        </AdminModal>
       )}
     </div>
   );

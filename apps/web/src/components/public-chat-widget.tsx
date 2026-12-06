@@ -41,6 +41,15 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
     inputRef.current?.focus();
   }, [open, messages, loading]);
 
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   async function send(text: string) {
     const message = text.trim();
     if (message.length < 2 || loading) return;

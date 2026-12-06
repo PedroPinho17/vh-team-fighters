@@ -7,19 +7,22 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type Person = {
   id: string;
@@ -43,15 +46,19 @@ const empty = {
   published: true,
 };
 
+const SELECT_CLASS =
+  "h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
   const [people, setPeople] = useState<Person[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
+  const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState({ form, photoKey });
-  // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
@@ -61,17 +68,21 @@ export default function AdminPeoplePage() {
   });
 
   async function load() {
-    setPeople(await adminFetch<Person[]>("/api/admin/people"));
+    await runLoad(async () => {
+      setPeople(await adminFetch<Person[]>("/api/admin/people"));
+    });
   }
 
   useEffect(() => {
     if (session) load().catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
     setPhotoKey(null);
+    setFieldErrors({});
     markClean({ form: empty, photoKey: null });
   }
 
@@ -89,6 +100,7 @@ export default function AdminPeoplePage() {
     setEditingId(p.id);
     setForm(next);
     setPhotoKey(p.photoKey ?? null);
+    setFieldErrors({});
     markClean({ form: next, photoKey: p.photoKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -96,14 +108,20 @@ export default function AdminPeoplePage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    setFieldErrors({});
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const payload = {
       role: form.role,
-      name: form.name,
-      bio: form.bio,
+      name: normalizeTextInput(form.name),
+      bio: normalizeTextInput(form.bio),
       weightKg: form.weightKg ? Number(form.weightKg) : null,
       titles: form.titles
         .split(",")
-        .map((t) => t.trim())
+        .map((t) => normalizeTextInput(t))
         .filter(Boolean),
       photoKey: photoKey,
       sortOrder: Number(form.sortOrder) || 0,
@@ -129,7 +147,7 @@ export default function AdminPeoplePage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!(await confirmDanger({ text: buildDeleteConfirm(label) }))) return;
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta pessoa") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/people/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.people,
       kind: "delete",
@@ -151,47 +169,73 @@ export default function AdminPeoplePage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5">
+      <form
+        onSubmit={onSubmit}
+        noValidate
+        className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5"
+      >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
-        <Label>Role</Label>
+        <FieldLabel htmlFor="people-role" required>
+          Função
+        </FieldLabel>
         <select
-          className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          id="people-role"
+          className={SELECT_CLASS}
           value={form.role}
           onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Person["role"] }))}
         >
           <option value="FIGHTER">Lutador</option>
           <option value="COACH">Coach</option>
         </select>
-        <Label>Nome</Label>
+        <FieldLabel htmlFor="people-name" required>
+          Nome
+        </FieldLabel>
         <Input
+          id="people-name"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
+          aria-invalid={fieldErrors.name ? true : undefined}
+          aria-describedby={fieldErrors.name ? "people-name-err" : undefined}
         />
-        <Label>Bio</Label>
+        <FieldError id="people-name-err">{fieldErrors.name}</FieldError>
+        <FieldLabel htmlFor="people-bio" required>
+          Bio
+        </FieldLabel>
         <Textarea
+          id="people-bio"
           value={form.bio}
           onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
           required
+          aria-invalid={fieldErrors.bio ? true : undefined}
+          aria-describedby={fieldErrors.bio ? "people-bio-err" : undefined}
         />
-        <Label>Peso (kg)</Label>
+        <FieldError id="people-bio-err">{fieldErrors.bio}</FieldError>
+        <FieldLabel htmlFor="people-weight">Peso (kg)</FieldLabel>
         <Input
+          id="people-weight"
           type="number"
           step="0.1"
+          inputMode="decimal"
           value={form.weightKg}
           onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))}
         />
-        <Label>Títulos (separados por vírgula)</Label>
+        <FieldLabel htmlFor="people-titles">Títulos (separados por vírgula)</FieldLabel>
         <Input
+          id="people-titles"
           value={form.titles}
           onChange={(e) => setForm((f) => ({ ...f, titles: e.target.value }))}
         />
         <KrajeeFileInput label="Foto" folder="people" value={photoKey} onChange={setPhotoKey} optional />
-        <Label>Ordem</Label>
+        <FieldLabel htmlFor="people-sort">Ordem</FieldLabel>
         <Input
+          id="people-sort"
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={form.sortOrder}
           onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
         />
@@ -223,41 +267,59 @@ export default function AdminPeoplePage() {
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "bio", ptValue: form.bio },
-            { field: "titles", ptValue: form.titles.split(",").map((t) => t.trim()).filter(Boolean).join("\n") },
+            {
+              field: "titles",
+              ptValue: form.titles
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean)
+                .join("\n"),
+            },
           ]}
         />
       )}
 
-      <div className="space-y-3">
-        {people.map((p) => (
-          <div
-            key={p.id}
-            className="flex items-start justify-between gap-4 border border-line bg-panel text-cream p-4"
-          >
-            <div className="flex gap-4">
-              {mediaUrl(p.photoKey) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={mediaUrl(p.photoKey)!} alt={p.name} className="h-16 w-16 object-cover" />
-              ) : null}
-              <div>
-                <p className="font-semibold">
-                  {p.name} · {p.role}
-                  {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                </p>
-                <p className="text-sm text-cream/85">{p.bio}</p>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && people.length === 0}
+        emptyTitle="Ainda não há lutadores nem coaches"
+        emptyDescription="Preenche o formulário acima para adicionar o primeiro registo."
+        actionLabel="Ir ao formulário"
+        onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        skeletonRows={4}
+        skeletonCols={3}
+      >
+        <div className="space-y-3">
+          {people.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-start justify-between gap-4 border border-line bg-panel text-cream p-4"
+            >
+              <div className="flex gap-4">
+                {mediaUrl(p.photoKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(p.photoKey)!} alt={p.name} className="h-16 w-16 object-cover" />
+                ) : null}
+                <div>
+                  <p className="font-semibold">
+                    {p.name} · {p.role}
+                    {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                  </p>
+                  <p className="text-sm text-cream/85">{p.bio}</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
+                  Apagar
+                </Button>
               </div>
             </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
-                Apagar
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

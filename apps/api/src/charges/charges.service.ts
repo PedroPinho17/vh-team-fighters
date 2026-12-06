@@ -12,7 +12,9 @@ import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Queue } from "bullmq";
 import { DataSource, In, Repository, SelectQueryBuilder } from "typeorm";
 import {
+  BillingCycle,
   Charge,
+  ChargeKind,
   ChargeStatus,
   Member,
   MemberStatus,
@@ -25,23 +27,33 @@ import {
   buildWhatsAppReminderUrl,
 } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import {
+  chargeKindFromPlan,
   chargeStatusFromPaid,
   dueDateFromPeriod,
   formatEurosCsv,
+  formatEurosPlain,
   isChargeOverdue,
   isValidIsoDate,
   newOneOffPeriod,
+  parseChargeKindFilter,
   parsePaidAt,
   parsePeriod,
   remainingCents,
-  todayUtcDateString,
+  todayLisbonDateString,
 } from "../billing/billing.utils";
-import { assertBillingEnabled, assertKindModule } from "../billing/module-access";
+import {
+  assertBillingEnabled,
+  assertKindModule,
+  enabledChargeKinds,
+} from "../billing/module-access";
 import { escapeLike, parseBool, parsePagination } from "../billing/pagination";
 import { ModulesService } from "../modules/modules.service";
-import { enqueueReceiptJob } from "../billing/receipt-queue";
+import { enqueueGroupedReceiptJob, enqueueReceiptJob } from "../billing/receipt-queue";
 import { EMAIL_REMINDERS_QUEUE } from "../reminders/reminders.constants";
+
+export const OVERRIDE_AMOUNT_MAX_CENTS = 100_000;
 import {
   CreateOneOffChargeDto,
   GenerateChargesDto,
@@ -112,29 +124,41 @@ export class ChargesService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
     @Optional() @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue?: Queue,
   ) {}
 
   // ── generate ─────────────────────────────────────────────────────────────
 
-  /** Idempotent: existing (member, plan, period) rows are left untouched. */
+  /** Idempotent: existing (member, kind, period) rows are left untouched. */
   async generate(dto: GenerateChargesDto, actor: Actor = {}) {
-    await assertKindModule(this.modules, dto.kind);
     const parsed = parsePeriod(dto.period);
-    const isTraining = dto.kind === PlanKind.TRAINING;
-    const planColumn = isTraining ? "trainingPlanId" : "membershipPlanId";
+    const isMonthly =
+      dto.kind === PlanKind.TRAINING || (dto.kind as string) === ChargeKind.MONTHLY;
+
+    if (isMonthly) {
+      await assertKindModule(this.modules, ChargeKind.MONTHLY);
+      if (parsed.cycle !== BillingCycle.MONTHLY) {
+        throw new BadRequestException("Mensalidades exigem período no formato YYYY-MM.");
+      }
+      const result = await this.automation.ensureAllMonthlyCharges(parsed.period, actor);
+      return { ...result, kind: ChargeKind.MONTHLY };
+    }
+
+    await assertKindModule(this.modules, ChargeKind.MEMBERSHIP);
+    const planColumn = "membershipPlanId";
 
     const members = await this.members
       .createQueryBuilder("m")
       .where("m.status = :status", { status: MemberStatus.ACTIVE })
-      .andWhere(isTraining ? "m.isAthlete = true" : "m.isMember = true")
+      .andWhere("m.isMember = true")
       .andWhere(`m.${planColumn} IS NOT NULL`)
       .getMany();
 
     const planIds = [
       ...new Set(
         members
-          .map((m) => (isTraining ? m.trainingPlanId : m.membershipPlanId))
+          .map((m) => m.membershipPlanId)
           .filter((v): v is string => !!v),
       ),
     ];
@@ -143,19 +167,22 @@ export class ChargesService {
 
     const rows: Charge[] = [];
     for (const member of members) {
-      const planId = isTraining ? member.trainingPlanId : member.membershipPlanId;
+      const planId = member.membershipPlanId;
       const plan = planId ? planMap.get(planId) : undefined;
-      // Inactive plans or cycle mismatch (e.g. annual plan + YYYY-MM) are skipped.
-      if (!plan || !plan.active || plan.kind !== dto.kind || plan.billingCycle !== parsed.cycle) {
+      if (!plan || !plan.active || plan.kind !== PlanKind.MEMBERSHIP || plan.billingCycle !== parsed.cycle) {
         continue;
       }
       rows.push(
         this.charges.create({
           memberId: member.id,
           planId: plan.id,
-          kind: dto.kind,
+          kind: ChargeKind.MEMBERSHIP,
           period: parsed.period,
+          suggestedAmountCents: plan.amountCents,
           amountCents: plan.amountCents,
+          amountOverridden: false,
+          overrideReason: null,
+          overriddenByUserId: null,
           dueDate: dueDateFromPeriod(parsed.period, plan.dueDay, plan.billingCycle),
           status: ChargeStatus.PENDING,
           waivedReason: null,
@@ -163,12 +190,10 @@ export class ChargesService {
       );
     }
 
-    // Inserts and the audit row commit together (or not at all).
     const created = await this.dataSource.transaction(async (manager) => {
       let inserted = 0;
       for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
         const chunk = rows.slice(i, i + INSERT_CHUNK);
-        // ON CONFLICT DO NOTHING + RETURNING: only really inserted rows come back.
         const result = await manager
           .createQueryBuilder()
           .insert()
@@ -187,7 +212,7 @@ export class ChargesService {
           entityType: "Charge",
           metadata: {
             period: parsed.period,
-            kind: dto.kind,
+            kind: ChargeKind.MEMBERSHIP,
             created: inserted,
             skipped: rows.length - inserted,
           },
@@ -197,7 +222,12 @@ export class ChargesService {
       return inserted;
     });
     const skipped = rows.length - created;
-    return { period: parsed.period, kind: dto.kind, created, skipped };
+    return { period: parsed.period, kind: ChargeKind.MEMBERSHIP, created, skipped };
+  }
+
+  async ensureMonthly(period: string | undefined, actor: Actor = {}) {
+    await assertKindModule(this.modules, ChargeKind.MONTHLY);
+    return this.automation.ensureAllMonthlyCharges(period, actor);
   }
 
   // ── list / summary ───────────────────────────────────────────────────────
@@ -205,7 +235,7 @@ export class ChargesService {
   async list(filters: ChargeFilters) {
     const kinds = await this.accessibleKinds(filters.kind);
     const { page, limit, skip } = parsePagination(filters.page, filters.limit);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
 
     const qb = this.buildQuery(filters, kinds, today);
     qb.orderBy("c.dueDate", parseBool(filters.overdueOnly) ? "ASC" : "DESC")
@@ -220,7 +250,7 @@ export class ChargesService {
 
   async summary(filters: { period?: string; kind?: string }) {
     const kinds = await this.accessibleKinds(filters.kind);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
     const paidSql = `COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c."id"), 0)`;
     const qb = this.charges
       .createQueryBuilder("c")
@@ -375,13 +405,18 @@ export class ChargesService {
       await assertKindModule(this.modules, plan.kind);
 
       const chargeRepo = manager.getRepository(Charge);
+      const chargeKind = chargeKindFromPlan(plan.kind);
       const saved = await chargeRepo.save(
         chargeRepo.create({
           memberId: member.id,
           planId: plan.id,
-          kind: plan.kind,
+          kind: chargeKind,
           period: newOneOffPeriod(),
+          suggestedAmountCents: dto.amountCents,
           amountCents: dto.amountCents,
+          amountOverridden: false,
+          overrideReason: null,
+          overriddenByUserId: null,
           dueDate: dto.dueDate,
           status: ChargeStatus.PENDING,
           waivedReason: null,
@@ -412,14 +447,17 @@ export class ChargesService {
   }
 
   /**
-   * Edit the due date and/or amount. The amount is frozen once a payment exists or the
-   * charge is PAID (409): changing it would silently invalidate the status. The charge row
-   * is locked FOR UPDATE, so a payment cannot slip in between the check and the save.
-   * `period` is never touched (part of the unique key).
+   * Edit the due date (and an audit-only description). Amount changes go through
+   * overrideAmount, which requires a reason. `period` is never touched.
    */
   async update(id: string, dto: UpdateChargeDto, actor: Actor = {}) {
-    if (dto.dueDate === undefined && dto.amountCents === undefined && dto.description === undefined) {
-      throw new BadRequestException("Indica o que alterar (vencimento ou valor).");
+    if ("amountCents" in dto && (dto as { amountCents?: number }).amountCents !== undefined) {
+      throw new BadRequestException(
+        "O valor não se altera neste pedido. Usa a alteração de valor, com motivo.",
+      );
+    }
+    if (dto.dueDate === undefined && dto.description === undefined) {
+      throw new BadRequestException("Indica o que alterar (vencimento).");
     }
     if (dto.dueDate !== undefined && !isValidIsoDate(dto.dueDate)) {
       throw new BadRequestException("Data de vencimento inválida (use AAAA-MM-DD).");
@@ -436,22 +474,6 @@ export class ChargesService {
       await assertKindModule(this.modules, charge.kind);
 
       const before = { dueDate: charge.dueDate, amountCents: charge.amountCents };
-      const amountChanges =
-        dto.amountCents !== undefined && dto.amountCents !== charge.amountCents;
-      if (amountChanges) {
-        if (charge.status === ChargeStatus.PAID) {
-          throw new ConflictException("Não é possível alterar o valor de uma cobrança já paga.");
-        }
-        const paymentCount = await manager
-          .getRepository(Payment)
-          .count({ where: { chargeId: id } });
-        if (paymentCount > 0) {
-          throw new ConflictException(
-            "Não é possível alterar o valor de uma cobrança com pagamentos registados. Anula os pagamentos primeiro.",
-          );
-        }
-        charge.amountCents = dto.amountCents as number;
-      }
       if (dto.dueDate !== undefined) charge.dueDate = dto.dueDate;
 
       const saved = await chargeRepo.save(charge);
@@ -529,7 +551,7 @@ export class ChargesService {
       throw new BadRequestException("Formato inválido (csv ou pdf).");
     }
     const kinds = await this.accessibleKinds(filters.kind);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
 
     // Default export (no status and no overdue flag): unpaid charges only.
     // `status=all` keeps every status so the file matches an unfiltered list.
@@ -557,7 +579,14 @@ export class ChargesService {
     } else {
       const subtitleParts = [
         filters.period ? `Período ${filters.period}` : null,
-        filters.kind ? (filters.kind === PlanKind.TRAINING ? "Mensalidades" : "Quotas de sócio") : null,
+        filters.kind &&
+          (filters.kind === PlanKind.TRAINING ||
+            filters.kind === ChargeKind.MONTHLY ||
+            filters.kind === ChargeKind.REGISTRATION)
+          ? "Mensalidades"
+          : filters.kind
+            ? "Quotas de sócio"
+            : null,
         effective.status ? `Estado: ${effective.status}` : null,
         parseBool(effective.overdueOnly) ? "Apenas em atraso" : null,
       ].filter(Boolean);
@@ -632,7 +661,7 @@ export class ChargesService {
       }
       if (amount > remaining) {
         throw new BadRequestException(
-          `O valor excede o montante em dívida (${formatEurosCsv(remaining)} €).`,
+          `O valor é superior ao total em dívida (${formatEurosPlain(remaining)} €).`,
         );
       }
 
@@ -697,6 +726,221 @@ export class ChargesService {
     };
   }
 
+  async overrideAmount(
+    id: string,
+    input: { amountCents: number; reason: string },
+    actor: Actor = {},
+  ) {
+    const reason = input.reason.trim();
+    if (!reason) {
+      throw new BadRequestException("Indique o motivo da alteração de valor.");
+    }
+    if (input.amountCents > OVERRIDE_AMOUNT_MAX_CENTS) {
+      throw new BadRequestException(
+        `O valor não pode exceder ${formatEurosPlain(OVERRIDE_AMOUNT_MAX_CENTS)} €.`,
+      );
+    }
+    if (input.amountCents < 0) {
+      throw new BadRequestException("O valor não pode ser negativo.");
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const chargeRepo = manager.getRepository(Charge);
+      const paymentRepo = manager.getRepository(Payment);
+      const charge = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.id = :id", { id })
+        .getOne();
+      if (!charge) throw new NotFoundException("Cobrança não encontrada");
+      await assertKindModule(this.modules, charge.kind);
+      if (charge.status !== ChargeStatus.PENDING && charge.status !== ChargeStatus.PARTIAL) {
+        throw new ConflictException(
+          "Só é possível ajustar o valor de cobranças pendentes ou parciais.",
+        );
+      }
+      const paidCents = await this.paidFor(paymentRepo, id);
+      if (input.amountCents < paidCents) {
+        throw new BadRequestException(
+          `O valor não pode ser inferior ao já pago (${formatEurosPlain(paidCents)} €).`,
+        );
+      }
+      const before = {
+        amountCents: charge.amountCents,
+        status: charge.status,
+        amountOverridden: charge.amountOverridden,
+      };
+      const nextStatus = chargeStatusFromPaid(input.amountCents, paidCents);
+      await chargeRepo.update(
+        { id },
+        {
+          amountCents: input.amountCents,
+          amountOverridden: true,
+          overrideReason: reason,
+          overriddenByUserId: actor.id ?? null,
+          status: nextStatus,
+        },
+      );
+      const saved = await chargeRepo.findOneByOrFail({ id });
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: "CHARGE_AMOUNT_OVERRIDDEN",
+          entityType: "Charge",
+          entityId: id,
+          metadata: {
+            memberId: saved.memberId,
+            override: true,
+            before,
+            after: {
+              amountCents: saved.amountCents,
+              status: saved.status,
+              amountOverridden: saved.amountOverridden,
+            },
+            reason,
+          },
+        },
+        manager,
+      );
+      return saved;
+    });
+  }
+
+  /**
+   * Allocate a lump-sum payment across the member's open charges (oldest due date first;
+   * registration before monthly when due dates tie).
+   */
+  async recordMemberPayment(
+    input: {
+      memberId: string;
+      amountCents: number;
+      method: RecordPaymentDto["method"];
+      paidAt?: string;
+      reference?: string | null;
+      notes?: string | null;
+    },
+    actor: Actor = {},
+  ) {
+    const memberId = input.memberId.trim();
+    if (input.amountCents <= 0) {
+      throw new BadRequestException("O valor do pagamento tem de ser positivo.");
+    }
+    const paidAt = input.paidAt ? parsePaidAt(input.paidAt) : new Date();
+    const flags = await assertBillingEnabled(this.modules);
+    const kinds = enabledChargeKinds(flags);
+
+    const { payments, allocations } = await this.dataSource.transaction(async (manager) => {
+      const member = await manager.getRepository(Member).findOneBy({ id: memberId });
+      if (!member) throw new NotFoundException("Membro não encontrado");
+
+      const chargeRepo = manager.getRepository(Charge);
+      const paymentRepo = manager.getRepository(Payment);
+      const open = await chargeRepo
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.memberId = :memberId", { memberId })
+        .andWhere("c.kind IN (:...kinds)", { kinds })
+        .andWhere("c.status IN (:...statuses)", {
+          statuses: UNPAID,
+        })
+        .orderBy("c.dueDate", "ASC")
+        .addOrderBy(
+          `CASE c.kind WHEN '${ChargeKind.REGISTRATION}' THEN 0 WHEN '${ChargeKind.MONTHLY}' THEN 1 ELSE 2 END`,
+          "ASC",
+        )
+        .addOrderBy("c.id", "ASC")
+        .getMany();
+
+      let totalOwed = 0;
+      const owedByCharge: Array<{ charge: Charge; alreadyPaid: number; owed: number }> = [];
+      for (const charge of open) {
+        await assertKindModule(this.modules, charge.kind);
+        const alreadyPaid = await this.paidFor(paymentRepo, charge.id);
+        const owed = remainingCents(charge.amountCents, alreadyPaid);
+        if (owed <= 0) continue;
+        totalOwed += owed;
+        owedByCharge.push({ charge, alreadyPaid, owed });
+      }
+
+      if (owedByCharge.length === 0) {
+        throw new BadRequestException("Não há cobranças em aberto para este membro.");
+      }
+      if (input.amountCents > totalOwed) {
+        throw new BadRequestException(
+          `O valor é superior ao total em dívida (${formatEurosPlain(totalOwed)} €).`,
+        );
+      }
+
+      let remainingPay = input.amountCents;
+      const created: Payment[] = [];
+      const allocations: Array<{
+        chargeId: string;
+        paymentId: string;
+        amountCents: number;
+        chargeStatus: ChargeStatus;
+      }> = [];
+
+      for (const { charge, alreadyPaid, owed } of owedByCharge) {
+        if (remainingPay <= 0) break;
+        const slice = Math.min(remainingPay, owed);
+        const saved = await paymentRepo.save(
+          paymentRepo.create({
+            chargeId: charge.id,
+            memberId,
+            amountCents: slice,
+            method: input.method,
+            paidAt,
+            reference: input.reference ?? null,
+            notes: input.notes ?? null,
+            recordedByUserId: actor.id ?? null,
+          }),
+        );
+        const totalPaid = alreadyPaid + slice;
+        charge.status = chargeStatusFromPaid(charge.amountCents, totalPaid);
+        await chargeRepo.save(charge);
+        await this.audit.record(
+          {
+            actorUserId: actor.id ?? null,
+            actorRole: actor.role ?? null,
+            action: "PAYMENT_RECORDED",
+            entityType: "Payment",
+            entityId: saved.id,
+            metadata: {
+              chargeId: charge.id,
+              memberId,
+              amountCents: slice,
+              method: input.method,
+              chargeStatus: charge.status,
+              bulk: true,
+            },
+          },
+          manager,
+        );
+        created.push(saved);
+        allocations.push({
+          chargeId: charge.id,
+          paymentId: saved.id,
+          amountCents: slice,
+          chargeStatus: charge.status,
+        });
+        remainingPay -= slice;
+      }
+
+      return { payments: created, allocations };
+    });
+
+    // One grouped receipt for the whole lump-sum allocation (not one email per slice).
+    await enqueueGroupedReceiptJob(
+      { queue: this.queue, modules: this.modules, logger: this.logger },
+      allocations.map((a) => ({ chargeId: a.chargeId, paymentId: a.paymentId })),
+    );
+
+    return {
+      payments,
+      allocations,
+    };
+  }
+
   // ── helpers ──────────────────────────────────────────────────────────────
 
   private enqueueReceipt(chargeId: string, paymentId: string) {
@@ -717,24 +961,27 @@ export class ChargesService {
   }
 
   /** Kinds visible to the admin given module flags (and an optional kind filter). */
-  private async accessibleKinds(kind?: string): Promise<PlanKind[]> {
-    const { payments, membership } = await assertBillingEnabled(this.modules);
+  private async accessibleKinds(kind?: string): Promise<ChargeKind[]> {
+    const flags = await assertBillingEnabled(this.modules);
+    const enabled = enabledChargeKinds(flags);
     if (kind) {
-      if (!(Object.values(PlanKind) as string[]).includes(kind)) {
-        throw new BadRequestException("Filtro «kind» inválido (TRAINING ou MEMBERSHIP).");
+      let parsed: ChargeKind;
+      try {
+        parsed = parseChargeKindFilter(kind);
+      } catch {
+        throw new BadRequestException(
+          "Filtro «kind» inválido (REGISTRATION, MONTHLY, MEMBERSHIP ou TRAINING).",
+        );
       }
-      await assertKindModule(this.modules, kind as PlanKind);
-      return [kind as PlanKind];
+      await assertKindModule(this.modules, parsed);
+      return [parsed];
     }
-    const kinds: PlanKind[] = [];
-    if (payments) kinds.push(PlanKind.TRAINING);
-    if (membership) kinds.push(PlanKind.MEMBERSHIP);
-    return kinds;
+    return enabled;
   }
 
   private buildQuery(
     filters: ChargeFilters,
-    kinds: PlanKind[],
+    kinds: ChargeKind[],
     today: string,
   ): SelectQueryBuilder<Charge> {
     const qb = this.charges
@@ -772,6 +1019,7 @@ export class ChargesService {
 
   private async toRows(charges: Charge[], today: string): Promise<ChargeRow[]> {
     const paidMap = new Map<string, number>();
+    const pendingConfirm = new Set<string>();
     if (charges.length > 0) {
       const raw = await this.payments
         .createQueryBuilder("p")
@@ -781,11 +1029,34 @@ export class ChargesService {
         .groupBy("p.chargeId")
         .getRawMany<{ chargeId: string; sum: string }>();
       for (const r of raw) paidMap.set(r.chargeId, Number(r.sum));
+
+      const memberIds = [...new Set(charges.map((c) => c.memberId))];
+      const confirmRows: Array<{ memberId: string }> = await this.dataSource.query(
+        `
+        SELECT DISTINCT mm."memberId" AS "memberId"
+        FROM "MemberModality" mm
+        INNER JOIN "Modality" mod ON mod.id = mm."modalityId"
+        INNER JOIN "PriceGroup" pg ON pg.id = mod."priceGroupId"
+        WHERE mm."memberId" = ANY($1)
+          AND mm."endedAt" IS NULL
+          AND pg."amountPendingConfirmation" = true
+          AND pg.active = true
+        `,
+        [memberIds],
+      );
+      for (const r of confirmRows) pendingConfirm.add(r.memberId);
     }
-    return charges.map((c) => this.toRow(c, paidMap.get(c.id) ?? 0, today));
+    return charges.map((c) =>
+      this.toRow(c, paidMap.get(c.id) ?? 0, today, pendingConfirm.has(c.memberId)),
+    );
   }
 
-  private toRow(charge: Charge, paidCents: number, today: string): ChargeRow {
+  private toRow(
+    charge: Charge,
+    paidCents: number,
+    today: string,
+    amountPendingConfirmation = false,
+  ): ChargeRow {
     const remaining = remainingCents(charge.amountCents, paidCents);
     const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
     const member = charge.member ?? null;
@@ -812,13 +1083,18 @@ export class ChargesService {
       planId: charge.planId,
       kind: charge.kind,
       period: charge.period,
+      suggestedAmountCents: charge.suggestedAmountCents,
       amountCents: charge.amountCents,
+      amountOverridden: charge.amountOverridden,
+      overrideReason: charge.overrideReason,
       dueDate: charge.dueDate,
       status: charge.status,
       waivedReason: charge.waivedReason,
       paidCents,
       remainingCents: remaining,
       isOverdue: overdue,
+      amountPendingConfirmation:
+        charge.kind === ChargeKind.MONTHLY ? amountPendingConfirmation : false,
       member: member
         ? {
             id: member.id,

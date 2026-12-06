@@ -1,11 +1,13 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
@@ -17,10 +19,11 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { parseNonNegativeInt } from "@vh/shared";
 import { getPublicModules } from "@/lib/modules";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { FaqItem } from "@/lib/site-content";
 
 const empty = {
@@ -35,10 +38,12 @@ export default function AdminFaqPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const { loading, runLoad } = useListLoading(false);
   const [items, setItems] = useState<FaqItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -60,13 +65,21 @@ export default function AdminFaqPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) load().catch(console.error);
-  }, [session, enabled]);
+    if (session && enabled) {
+      runLoad(() => load()).catch(console.error);
+    }
+  }, [session, enabled, runLoad]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
+    setFieldErrors({});
     markClean(empty);
+  }
+
+  function goToCreate() {
+    resetForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function startEdit(item: FaqItem) {
@@ -80,22 +93,30 @@ export default function AdminFaqPage() {
     };
     setEditingId(item.id);
     setForm(next);
+    setFieldErrors({});
     markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    setFieldErrors({});
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const order = parseNonNegativeInt(form.order);
     if (!order.ok) {
-      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+      setFieldErrors({ order: "Ordem inválida — usa um número inteiro igual ou superior a 0." });
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = {
-      question: form.question.trim(),
-      answer: form.answer.trim(),
-      category: form.category || null,
+      question: normalizeTextInput(form.question),
+      answer: normalizeTextInput(form.answer),
+      category: normalizeTextInput(form.category) || null,
       order: order.value,
       published: form.published,
     };
@@ -114,7 +135,7 @@ export default function AdminFaqPage() {
     );
     if (ok) {
       resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -126,7 +147,7 @@ export default function AdminFaqPage() {
     });
     if (ok) {
       if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -162,38 +183,62 @@ export default function AdminFaqPage() {
       <form
         onSubmit={onSubmit}
         className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        noValidate
       >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
-        <Label>Pergunta</Label>
+        <FieldLabel htmlFor="faq-question" required>
+          Pergunta
+        </FieldLabel>
         <Input
+          id="faq-question"
           value={form.question}
           onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
           required
+          aria-invalid={fieldErrors.question ? true : undefined}
+          aria-describedby={fieldErrors.question ? "faq-question-err" : undefined}
         />
-        <Label>Resposta</Label>
+        <FieldError id="faq-question-err">{fieldErrors.question}</FieldError>
+        <FieldLabel htmlFor="faq-answer" required>
+          Resposta
+        </FieldLabel>
         <Textarea
+          id="faq-answer"
           value={form.answer}
           onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
           rows={4}
           required
+          aria-invalid={fieldErrors.answer ? true : undefined}
+          aria-describedby={fieldErrors.answer ? "faq-answer-err" : undefined}
         />
-        <Label>Categoria</Label>
+        <FieldError id="faq-answer-err">{fieldErrors.answer}</FieldError>
+        <FieldLabel htmlFor="faq-category">Categoria</FieldLabel>
         <Input
+          id="faq-category"
           value={form.category}
           onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
           placeholder="Treinos, Inscrições…"
         />
-        <Label>Ordem</Label>
+        <FieldLabel htmlFor="faq-order">Ordem</FieldLabel>
         <Input
+          id="faq-order"
           type="number"
           min={0}
           step={1}
           inputMode="numeric"
           value={form.order}
-          onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
+          onChange={(e) => {
+            setFieldErrors((prev) => {
+              const { order: _o, ...rest } = prev;
+              return rest;
+            });
+            setForm((f) => ({ ...f, order: e.target.value }));
+          }}
+          aria-invalid={fieldErrors.order ? true : undefined}
+          aria-describedby={fieldErrors.order ? "faq-order-err" : undefined}
         />
+        <FieldError id="faq-order-err">{fieldErrors.order}</FieldError>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -228,31 +273,41 @@ export default function AdminFaqPage() {
         />
       )}
 
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-start justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
-          >
-            <div className="min-w-0">
-              <p className="font-medium">{item.question}</p>
-              <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
-              <p className="mt-1 text-xs text-muted">
-                {item.category || "Sem categoria"} · ordem {item.order}
-                {!item.published ? " · rascunho" : ""}
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.question)}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem perguntas"
+        emptyDescription="Cria a primeira pergunta."
+        actionLabel="Nova pergunta"
+        onAction={goToCreate}
+        skeletonCols={3}
+      >
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-start justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+            >
+              <div className="min-w-0">
+                <p className="font-medium">{item.question}</p>
+                <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {item.category || "Sem categoria"} · ordem {item.order}
+                  {!item.published ? " · rascunho" : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.question)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

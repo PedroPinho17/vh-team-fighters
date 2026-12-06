@@ -8,12 +8,17 @@ import {
   useMemo,
   useState,
 } from "react";
-import { formatCentsAsEuros } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal } from "@/components/admin/admin-modal";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldLabel } from "@/components/ui/field";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
@@ -32,13 +37,19 @@ import {
   type PlanKind,
   MEMBER_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
+  chargeRowLabel,
   currentLisbonMonth,
   currentPeriodMonth,
   currentPeriodYear,
   adminDownload,
   formatDatePt,
 } from "@/lib/billing";
-import { exportTruncatedMessage, formatEuroDisplay, planSelectOptions } from "@/lib/billing-ui";
+import {
+  buildMemberPaymentBody,
+  exportTruncatedMessage,
+  formatEuroDisplay,
+  planSelectOptions,
+} from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
 import {
   type MemberHistoryEntry,
@@ -65,8 +76,10 @@ import {
 } from "@/lib/members-list";
 
 const PAGE_SIZE = 50;
-/** Charges shown in the detail drawer (newest due date first). */
-const DRAWER_CHARGES_LIMIT = 12;
+/** Charges loaded for the detail drawer (API returns newest due date first). */
+const DRAWER_CHARGES_LIMIT = 50;
+
+type AdminModality = Modality & { priceGroupId?: string | null };
 
 type DrawerTab = "summary" | "history";
 
@@ -88,6 +101,8 @@ type RawPayment = {
 };
 
 type MemberDetail = MemberListItem & {
+  /** Sum of every open charge, computed on the server (not the first page of rows). */
+  openDebtCents?: number;
   nif?: string | null;
   birthDate?: string | null;
   guardianName?: string | null;
@@ -230,12 +245,13 @@ export function MembersGrid({
   const [planFilter, setPlanFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentListFilter>("all");
   const [period, setPeriod] = useState(() => currentLisbonMonth());
-  const [modalityOptions, setModalityOptions] = useState<Modality[]>([]);
+  const [modalityOptions, setModalityOptions] = useState<AdminModality[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   /** Success confirmation (pt-PT), shown as a banner above the table. */
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState(1);
+  const { loading: listLoading, runLoad } = useListLoading();
   /**
    * Member just created / edited: kept visible (pinned first if it is not on the current
    * page) until the admin changes page or filters, and flashed for a few seconds.
@@ -255,6 +271,12 @@ export function MembersGrid({
   /** Error for the detail drawer, rendered inside it (the page message sits behind it). */
   const [drawerError, setDrawerError] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
+  const [payEuros, setPayEuros] = useState("");
+  const [payRef, setPayRef] = useState("");
+  const [payNotes, setPayNotes] = useState("");
+  const [overrideCharge, setOverrideCharge] = useState<ChargeRow | null>(null);
+  const [overrideEuros, setOverrideEuros] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("summary");
   const [history, setHistory] = useState<MemberHistoryEntry[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -355,14 +377,14 @@ export function MembersGrid({
 
   useEffect(() => {
     loadPlans().catch(console.error);
-    adminFetch<Modality[]>("/api/admin/modalities")
+    adminFetch<AdminModality[]>("/api/admin/modalities")
       .then(setModalityOptions)
       .catch(() => setModalityOptions([]));
   }, [loadPlans]);
 
   useEffect(() => {
-    loadMembers().catch(console.error);
-  }, [loadMembers]);
+    void runLoad(() => loadMembers().then(() => undefined));
+  }, [loadMembers, runLoad]);
 
   async function loadDetail(id: string) {
     // Charges come from the charges API so each row has paid / remaining amounts.
@@ -375,7 +397,30 @@ export function MembersGrid({
     setDetail(data);
     setDetailCharges(charges.items);
     setDetailId(id);
+    setPayEuros(formatCentsAsEuros(data.openDebtCents ?? 0));
+    setPayRef("");
+    setPayNotes("");
   }
+
+  const openDetailCharges = useMemo(
+    () =>
+      detailCharges.filter(
+        (c) => (c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0,
+      ),
+    [detailCharges],
+  );
+
+  const detailDebtCents = detail?.openDebtCents ?? 0;
+
+  const detailMissingPriceGroup = useMemo(() => {
+    if (mode !== "athlete" || !detail) return false;
+    const ids = detail.modalityIds ?? detail.modalities?.map((m) => m.id) ?? [];
+    if (!ids.length) return false;
+    return ids.some((id) => {
+      const mod = modalityOptions.find((m) => m.id === id);
+      return mod ? !mod.priceGroupId : false;
+    });
+  }, [mode, detail, modalityOptions]);
 
   async function loadHistory(id: string) {
     setHistoryLoading(true);
@@ -417,11 +462,21 @@ export function MembersGrid({
     setDetailId(null);
     setDetail(null);
     setDetailCharges([]);
+    setOverrideCharge(null);
     setDrawerError("");
     setDrawerTab("summary");
     setHistory(null);
     setHistoryError("");
   }
+
+  useEffect(() => {
+    if (!detailId || formOpen || overrideCharge || genOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") closeDetail();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailId, formOpen, overrideCharge, genOpen]);
 
   /** Errors go inside the drawer while it is open, otherwise to the page message. */
   function showError(message: string) {
@@ -452,7 +507,7 @@ export function MembersGrid({
   function buildMemberBody() {
     const body: Record<string, unknown> = {
       fullName: form.fullName.trim(),
-      email: form.email.trim() || null,
+      email: normalizeTextInput(form.email, "email") || null,
       phone: form.phone.trim() || null,
       nif: form.nif.trim() || null,
       birthDate: form.birthDate || null,
@@ -467,7 +522,9 @@ export function MembersGrid({
       isMember: form.isMember,
       guardianName: form.showGuardian ? form.guardianName.trim() || null : null,
       guardianPhone: form.showGuardian ? form.guardianPhone.trim() || null : null,
-      guardianEmail: form.showGuardian ? form.guardianEmail.trim() || null : null,
+      guardianEmail: form.showGuardian
+        ? normalizeTextInput(form.guardianEmail, "email") || null
+        : null,
     };
     if (form.isAthlete) {
       body.trainingPlanId = form.trainingPlanId || null;
@@ -484,8 +541,14 @@ export function MembersGrid({
     return body;
   }
 
-  async function submitForm(e: FormEvent) {
+  async function submitForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     if (mode === "athlete" && form.isAthlete && !form.trainingPlanId) {
       setMsg("Selecciona um plano de treino.");
       return;
@@ -567,12 +630,29 @@ export function MembersGrid({
     }
   }
 
-  async function quickPay(c: ChargeRow) {
-    const amountCents = c.remainingCents;
-    if (amountCents < 1) return;
+  async function submitMemberPayment(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!detailId) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const body = buildMemberPaymentBody({
+      memberId: detailId,
+      euros: payEuros,
+      method: payMethod,
+      reference: payRef,
+      notes: payNotes,
+    });
+    if (!body) {
+      setDrawerError("Indique um valor válido em euros.");
+      return;
+    }
     if (
       !(await confirm({
-        text: `Registar pagamento de ${formatEuroDisplay(amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]}) para ${c.period}?`,
+        text: `Registar pagamento de ${formatEuroDisplay(body.amountCents)} (${PAYMENT_METHOD_LABEL[payMethod]})? O valor será aplicado às cobranças mais antigas em primeiro lugar.`,
       }))
     ) {
       return;
@@ -580,12 +660,11 @@ export function MembersGrid({
     setBusy(true);
     setDrawerError("");
     try {
-      // Send the exact amount confirmed above, never an implicit "whatever is left".
-      await adminFetch(`/api/admin/charges/${c.id}/payments`, {
+      await adminFetch("/api/admin/charges/pay-member", {
         method: "POST",
-        body: JSON.stringify({ method: payMethod, amountCents }),
+        body: JSON.stringify(body),
       });
-      if (detailId) await reloadDrawer(detailId);
+      await reloadDrawer(detailId);
       await loadMembers();
       setNotice("Pagamento registado.");
     } catch (err) {
@@ -595,8 +674,57 @@ export function MembersGrid({
     }
   }
 
-  async function runGenerate(e: FormEvent) {
+  function openOverride(c: ChargeRow) {
+    setOverrideCharge(c);
+    setOverrideEuros(formatCentsAsEuros(c.amountCents));
+    setOverrideReason("");
+    setDrawerError("");
+  }
+
+  async function submitOverride(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!overrideCharge) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const parsed = parseEurosToCents(overrideEuros.trim());
+    const reason = overrideReason.trim();
+    if (!parsed.ok || parsed.value == null || parsed.value < 1) {
+      setDrawerError("Valor inválido.");
+      return;
+    }
+    if (!reason) {
+      setDrawerError("Indique o motivo da alteração.");
+      return;
+    }
+    setBusy(true);
+    setDrawerError("");
+    try {
+      await adminFetch(`/api/admin/charges/${overrideCharge.id}/override`, {
+        method: "PATCH",
+        body: JSON.stringify({ amountCents: parsed.value, reason }),
+      });
+      setOverrideCharge(null);
+      if (detailId) await reloadDrawer(detailId);
+      setNotice("Valor da cobrança actualizado.");
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : "Erro ao alterar o valor.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runGenerate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     setBusy(true);
     setGenResult("");
     try {
@@ -649,12 +777,8 @@ export function MembersGrid({
     NONE: "Sem cobrança",
   };
 
-  const genLabel =
-    mode === "athlete" ? "Gerar mensalidades do mês" : "Gerar quotas do período";
-  const genHint =
-    mode === "athlete"
-      ? "Formato YYYY-MM (ex.: 2026-03)"
-      : "YYYY-MM para planos mensais ou YYYY para anuais";
+  const genLabel = "Gerar quotas do período";
+  const genHint = "YYYY-MM para planos mensais ou YYYY para anuais";
 
   return (
     <div className="space-y-6">
@@ -664,9 +788,11 @@ export function MembersGrid({
           <p className="mt-2 text-sm text-muted">{subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
-            {genLabel}
-          </Button>
+          {mode === "member" && (
+            <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
+              {genLabel}
+            </Button>
+          )}
           <Button type="button" onClick={openCreate}>
             Novo
           </Button>
@@ -696,7 +822,7 @@ export function MembersGrid({
 
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-panel p-4">
         <div>
-          <Label className="text-cream/70">Pagamento</Label>
+          <FieldLabel className="text-cream/70">Pagamento</FieldLabel>
           <div
             role="group"
             aria-label="Estado de pagamento"
@@ -720,9 +846,9 @@ export function MembersGrid({
           </div>
         </div>
         <div>
-          <Label className="text-cream/70" htmlFor="member-period">
+          <FieldLabel className="text-cream/70" htmlFor="member-period">
             Período
-          </Label>
+          </FieldLabel>
           <Input
             id="member-period"
             type="month"
@@ -743,7 +869,7 @@ export function MembersGrid({
 
       <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-4">
         <div>
-          <Label className="text-cream/70">Pesquisar</Label>
+          <FieldLabel className="text-cream/70">Pesquisar</FieldLabel>
           <Input
             className="mt-1 border-line-strong bg-ink text-cream"
             value={search}
@@ -752,7 +878,7 @@ export function MembersGrid({
           />
         </div>
         <div>
-          <Label className="text-cream/70">Estado</Label>
+          <FieldLabel className="text-cream/70">Estado</FieldLabel>
           <select
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={statusFilter}
@@ -767,7 +893,7 @@ export function MembersGrid({
           </select>
         </div>
         <div>
-          <Label className="text-cream/70">Plano</Label>
+          <FieldLabel className="text-cream/70">Plano</FieldLabel>
           <select
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={planFilter}
@@ -788,6 +914,13 @@ export function MembersGrid({
         </div>
       </div>
 
+      <AdminListBody
+        loading={listLoading}
+        empty={!listLoading && !rows.length}
+        emptyTitle="Sem registos."
+        skeletonRows={8}
+        skeletonCols={mode === "member" ? 8 : 7}
+      >
       <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
@@ -818,6 +951,11 @@ export function MembersGrid({
                 )}
                 <td className="px-3 py-3 font-medium">
                   {m.fullName}
+                  {m.registrationDebt && (
+                    <span className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
+                      Inscrição em dívida
+                    </span>
+                  )}
                   {!!m.modalities?.length && (
                     <p className="mt-0.5 text-xs font-normal text-muted">
                       {m.modalities.map((mod) => mod.name).join(", ")}
@@ -859,19 +997,10 @@ export function MembersGrid({
                 </td>
               </tr>
             ))}
-            {!rows.length && (
-              <tr>
-                <td
-                  colSpan={mode === "member" ? 8 : 7}
-                  className="px-3 py-8 text-center text-muted"
-                >
-                  Sem registos.
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      </AdminListBody>
 
       <Pager
         page={page}
@@ -886,35 +1015,41 @@ export function MembersGrid({
       />
 
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-          <ModalPanel className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
-            <form onSubmit={submitForm} className="space-y-3 text-cream">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-2xl">
-                  {editingId ? "Editar registo" : "Novo registo"}
-                </h2>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
-                  Fechar
-                </Button>
-              </div>
-              <Label>Nome completo</Label>
+        <AdminModal
+          title={editingId ? "Editar registo" : "Novo registo"}
+          onClose={() => setFormOpen(false)}
+          size="xl"
+        >
+            <form onSubmit={submitForm} className="space-y-3 text-cream" noValidate>
+              <FieldLabel htmlFor="member-full-name" required>
+                Nome completo
+              </FieldLabel>
               <Input
+                id="member-full-name"
                 value={form.fullName}
                 onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                autoComplete="name"
                 required
               />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Email</Label>
+                  <FieldLabel htmlFor="member-email">Email</FieldLabel>
                   <Input
+                    id="member-email"
                     type="email"
+                    inputMode="email"
+                    autoComplete="email"
                     value={form.email}
                     onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                   />
                 </div>
                 <div>
-                  <Label>Telefone</Label>
+                  <FieldLabel htmlFor="member-phone">Telefone</FieldLabel>
                   <Input
+                    id="member-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   />
@@ -922,15 +1057,19 @@ export function MembersGrid({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>NIF</Label>
+                  <FieldLabel htmlFor="member-nif">NIF</FieldLabel>
                   <Input
+                    id="member-nif"
+                    inputMode="numeric"
+                    autoComplete="off"
                     value={form.nif}
                     onChange={(e) => setForm((f) => ({ ...f, nif: e.target.value }))}
                   />
                 </div>
                 <div>
-                  <Label>Data de nascimento</Label>
+                  <FieldLabel htmlFor="member-birth">Data de nascimento</FieldLabel>
                   <Input
+                    id="member-birth"
                     type="date"
                     value={form.birthDate}
                     onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}
@@ -939,8 +1078,9 @@ export function MembersGrid({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Estado</Label>
+                  <FieldLabel htmlFor="member-status">Estado</FieldLabel>
                   <select
+                    id="member-status"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.status}
                     onChange={(e) =>
@@ -955,8 +1095,9 @@ export function MembersGrid({
                   </select>
                 </div>
                 <div>
-                  <Label>Data de entrada</Label>
+                  <FieldLabel htmlFor="member-joined">Data de entrada</FieldLabel>
                   <Input
+                    id="member-joined"
                     type="date"
                     value={form.joinedAt}
                     onChange={(e) => setForm((f) => ({ ...f, joinedAt: e.target.value }))}
@@ -972,23 +1113,25 @@ export function MembersGrid({
                 preview="square"
                 hint="JPEG, PNG, WebP ou AVIF. Máximo 10 MB."
               />
-              <Label>Morada</Label>
+              <FieldLabel htmlFor="member-address">Morada</FieldLabel>
               <Textarea
+                id="member-address"
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 rows={2}
               />
               <div>
-                <Label>N.º Cartão de Cidadão</Label>
+                <FieldLabel htmlFor="member-cc">N.º Cartão de Cidadão</FieldLabel>
                 <p className="mb-1 text-xs text-muted">Opcional</p>
                 <Input
+                  id="member-cc"
                   value={form.citizenCardNumber}
                   onChange={(e) => setForm((f) => ({ ...f, citizenCardNumber: e.target.value }))}
                   autoComplete="off"
                 />
               </div>
               <div>
-                <Label>Modalidades</Label>
+                <FieldLabel>Modalidades</FieldLabel>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {modalityOptions.map((mod) => {
                     const checked = form.modalityIds.includes(mod.id);
@@ -1024,8 +1167,11 @@ export function MembersGrid({
 
               {mode === "athlete" && (
                 <>
-                  <Label>Plano de treino</Label>
+                  <FieldLabel htmlFor="member-training-plan" required={form.isAthlete}>
+                    Plano de treino
+                  </FieldLabel>
                   <select
+                    id="member-training-plan"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.trainingPlanId}
                     onChange={(e) => setForm((f) => ({ ...f, trainingPlanId: e.target.value }))}
@@ -1048,16 +1194,20 @@ export function MembersGrid({
                       </label>
                       {form.isMember && (
                         <>
-                          <Label>Número de sócio</Label>
+                          <FieldLabel htmlFor="member-number-athlete" required>
+                            Número de sócio
+                          </FieldLabel>
                           <Input
+                            id="member-number-athlete"
                             value={form.memberNumber}
                             onChange={(e) =>
                               setForm((f) => ({ ...f, memberNumber: e.target.value }))
                             }
                             required
                           />
-                          <Label>Plano de quota</Label>
+                          <FieldLabel htmlFor="member-quota-athlete">Plano de quota</FieldLabel>
                           <select
+                            id="member-quota-athlete"
                             className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.membershipPlanId}
                             onChange={(e) =>
@@ -1076,14 +1226,20 @@ export function MembersGrid({
 
               {mode === "member" && (
                 <>
-                  <Label>Número de sócio</Label>
+                  <FieldLabel htmlFor="member-number" required>
+                    Número de sócio
+                  </FieldLabel>
                   <Input
+                    id="member-number"
                     value={form.memberNumber}
                     onChange={(e) => setForm((f) => ({ ...f, memberNumber: e.target.value }))}
                     required
                   />
-                  <Label>Plano de quota</Label>
+                  <FieldLabel htmlFor="member-quota-plan" required>
+                    Plano de quota
+                  </FieldLabel>
                   <select
+                    id="member-quota-plan"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.membershipPlanId}
                     onChange={(e) =>
@@ -1108,8 +1264,9 @@ export function MembersGrid({
                       </label>
                       {form.isAthlete && (
                         <>
-                          <Label>Plano de treino</Label>
+                          <FieldLabel htmlFor="member-training-as-athlete">Plano de treino</FieldLabel>
                           <select
+                            id="member-training-as-athlete"
                             className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             value={form.trainingPlanId}
                             onChange={(e) =>
@@ -1126,8 +1283,9 @@ export function MembersGrid({
                 </>
               )}
 
-              <Label>Notas internas</Label>
+              <FieldLabel htmlFor="member-notes">Notas internas</FieldLabel>
               <Textarea
+                id="member-notes"
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                 rows={2}
@@ -1144,19 +1302,28 @@ export function MembersGrid({
                 </button>
                 {form.showGuardian && (
                   <div className="space-y-2 border-t border-line p-3">
-                    <Label>Nome</Label>
+                    <FieldLabel htmlFor="guardian-name">Nome</FieldLabel>
                     <Input
+                      id="guardian-name"
+                      autoComplete="name"
                       value={form.guardianName}
                       onChange={(e) => setForm((f) => ({ ...f, guardianName: e.target.value }))}
                     />
-                    <Label>Telefone</Label>
+                    <FieldLabel htmlFor="guardian-phone">Telefone</FieldLabel>
                     <Input
+                      id="guardian-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={form.guardianPhone}
                       onChange={(e) => setForm((f) => ({ ...f, guardianPhone: e.target.value }))}
                     />
-                    <Label>Email</Label>
+                    <FieldLabel htmlFor="guardian-email">Email</FieldLabel>
                     <Input
+                      id="guardian-email"
                       type="email"
+                      inputMode="email"
+                      autoComplete="email"
                       value={form.guardianEmail}
                       onChange={(e) => setForm((f) => ({ ...f, guardianEmail: e.target.value }))}
                     />
@@ -1171,8 +1338,7 @@ export function MembersGrid({
                 </p>
               )}
             </form>
-          </ModalPanel>
-        </div>
+        </AdminModal>
       )}
 
       {detailId && detail && (
@@ -1235,63 +1401,157 @@ export function MembersGrid({
                 />
               ) : (
               <>
-              <DetailMeta detail={detail} mode={mode} />
+              <DetailMeta
+                detail={detail}
+                mode={mode}
+                debtCents={detailDebtCents}
+                missingPriceGroup={detailMissingPriceGroup}
+              />
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
-                  Cobranças
+                  Cobranças em dívida
                 </p>
                 <ul className="space-y-2">
-                  {detailCharges.map((c) => (
+                  {openDetailCharges.map((c) => (
                     <li
                       key={c.id}
                       className="rounded-md border border-line bg-ink p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">
-                          {c.period} · {formatCentsAsEuros(c.amountCents)} €
-                        </span>
-                        <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
+                        <span className="font-medium">{chargeRowLabel(c.kind, c.period)}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {c.amountOverridden && (
+                            <span className="rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
+                              Valor ajustado
+                            </span>
+                          )}
+                          <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
+                        </div>
                       </div>
                       <p className="text-xs text-muted">
-                        Vence a {formatDatePt(c.dueDate)}
-                        {c.remainingCents > 0 && c.status !== "WAIVED" && (
+                        Sugerido {formatEuroDisplay(c.suggestedAmountCents)} · em dívida{" "}
+                        <strong className="text-cream/80">
+                          {formatEuroDisplay(c.remainingCents)}
+                        </strong>
+                        {c.amountCents !== c.suggestedAmountCents && (
                           <>
-                            {" · em falta "}
-                            <strong className="text-cream/80">
-                              {formatEuroDisplay(c.remainingCents)}
-                            </strong>
+                            {" "}
+                            (cobrança {formatEuroDisplay(c.amountCents)})
                           </>
                         )}
                       </p>
-                      {(c.status === "PENDING" || c.status === "PARTIAL") && c.remainingCents > 0 && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <select
-                            className="h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                            value={payMethod}
-                            onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                          >
-                            {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => (
-                              <option key={m} value={m}>
-                                {PAYMENT_METHOD_LABEL[m]}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => quickPay(c)}
-                          >
-                            Registar {formatEuroDisplay(c.remainingCents)}
-                          </Button>
-                        </div>
+                      {c.amountPendingConfirmation && (
+                        <p className="text-xs text-amber-200/90">
+                          Valor a confirmar com o treinador
+                        </p>
                       )}
+                      <p className="text-xs text-muted">Vence a {formatDatePt(c.dueDate)}</p>
+                      {c.overrideReason && (
+                        <p className="mt-1 text-xs text-cream/70">{c.overrideReason}</p>
+                      )}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(c.status === "PENDING" || c.status === "PARTIAL") &&
+                          c.remainingCents > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                setPayEuros(formatCentsAsEuros(c.remainingCents))
+                              }
+                            >
+                              Usar {formatEuroDisplay(c.remainingCents)}
+                            </Button>
+                          )}
+                        {c.status !== "PAID" && c.status !== "WAIVED" && c.paidCents === 0 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => openOverride(c)}
+                          >
+                            Editar valor
+                          </Button>
+                        )}
+                      </div>
                     </li>
                   ))}
-                  {!detailCharges.length && (
-                    <li className="text-muted">Sem cobranças.</li>
+                  {!openDetailCharges.length && (
+                    <li className="text-muted">Sem cobranças pendentes.</li>
                   )}
                 </ul>
               </div>
+              {detailDebtCents > 0 && (
+                <form onSubmit={submitMemberPayment} className="space-y-2 rounded-md border border-line bg-ink p-3">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+                    Registar pagamento
+                  </p>
+                  <div>
+                    <FieldLabel htmlFor="member-pay-amount" required>
+                      Valor
+                    </FieldLabel>
+                    <EuroInput
+                      id="member-pay-amount"
+                      value={payEuros}
+                      onChange={(next) => {
+                        const parsed = parseEurosToCents(next);
+                        if (
+                          parsed.ok &&
+                          parsed.value != null &&
+                          detailDebtCents > 0 &&
+                          parsed.value > detailDebtCents
+                        ) {
+                          setPayEuros(formatCentsAsEuros(detailDebtCents));
+                          return;
+                        }
+                        setPayEuros(next);
+                      }}
+                      required
+                      className="border-line-strong bg-field text-cream"
+                    />
+                    <p className="mt-1 text-xs text-muted">
+                      Total em dívida: {formatEuroDisplay(detailDebtCents)}. Máximo{" "}
+                      {formatEuroDisplay(detailDebtCents)}. Pagamentos parciais são permitidos.
+                    </p>
+                  </div>
+                  <div>
+                    <FieldLabel>Método</FieldLabel>
+                    <select
+                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                      value={payMethod}
+                      onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+                    >
+                      {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => (
+                        <option key={m} value={m}>
+                          {PAYMENT_METHOD_LABEL[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <FieldLabel>Referência (opcional)</FieldLabel>
+                    <Input
+                      value={payRef}
+                      onChange={(e) => setPayRef(e.target.value)}
+                      className="border-line-strong bg-field text-cream"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Notas (opcional)</FieldLabel>
+                    <Textarea
+                      value={payNotes}
+                      onChange={(e) => setPayNotes(e.target.value)}
+                      rows={2}
+                      className="border-line-strong bg-field text-cream"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    Registar pagamento
+                  </Button>
+                </form>
+              )}
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                   Pagamentos recentes
@@ -1331,48 +1591,74 @@ export function MembersGrid({
         </div>
       )}
 
-      {genOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-          <ModalPanel className="w-full max-w-md">
+      {overrideCharge && (
+        <AdminModal
+          title="Editar valor"
+          error={drawerError || undefined}
+          onClose={() => setOverrideCharge(null)}
+        >
+            <form onSubmit={submitOverride} className="space-y-3 text-cream">
+              <p className="text-sm text-muted">
+                {chargeRowLabel(overrideCharge.kind, overrideCharge.period)} · sugerido{" "}
+                {formatEuroDisplay(overrideCharge.suggestedAmountCents)}
+              </p>
+              <FieldLabel htmlFor="override-amount" required>
+                Novo valor
+              </FieldLabel>
+              <EuroInput
+                id="override-amount"
+                value={overrideEuros}
+                onChange={setOverrideEuros}
+                required
+              />
+              <FieldLabel htmlFor="override-reason" required>
+                Motivo
+              </FieldLabel>
+              <Textarea
+                id="override-reason"
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                rows={3}
+                required
+              />
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>
+                  Guardar
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setOverrideCharge(null)}>
+                  Cancelar
+                </Button>
+              </div>
+            </form>
+        </AdminModal>
+      )}
+
+      {genOpen && mode === "member" && (
+        <AdminModal title={genLabel} onClose={() => setGenOpen(false)}>
             <form onSubmit={runGenerate} className="space-y-3 text-cream">
-              <h2 className="font-display text-2xl">{genLabel}</h2>
               <p className="text-sm text-muted">{genHint}</p>
-              <Label>Período</Label>
+              <FieldLabel htmlFor="member-gen-period" required>
+                Período
+              </FieldLabel>
               <Input
+                id="member-gen-period"
                 value={genPeriod}
                 onChange={(e) => setGenPeriod(e.target.value)}
                 required
-                placeholder={mode === "athlete" ? "2026-03" : "2026 ou 2026-03"}
+                placeholder="2026 ou 2026-03"
               />
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy}>
                   {busy ? "A gerar..." : "Gerar"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>
-                  Fechar
+                  Cancelar
                 </Button>
               </div>
               {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
             </form>
-          </ModalPanel>
-        </div>
+        </AdminModal>
       )}
-    </div>
-  );
-}
-
-function ModalPanel({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={`border border-line bg-panel p-5 shadow-lg ${className ?? ""}`}
-    >
-      {children}
     </div>
   );
 }
@@ -1401,9 +1687,13 @@ function FormFooter({
 function DetailMeta({
   detail,
   mode,
+  debtCents,
+  missingPriceGroup,
 }: {
   detail: MemberDetail;
   mode: MembersGridMode;
+  debtCents: number;
+  missingPriceGroup: boolean;
 }) {
   return (
     <DetailBlock>
@@ -1419,6 +1709,17 @@ function DetailMeta({
       {!!detail.modalities?.length && (
         <p className="text-cream/70">
           Modalidades: {detail.modalities.map((mod) => mod.name).join(", ")}
+        </p>
+      )}
+      {missingPriceGroup && (
+        <p className="text-sm text-amber-200/90">
+          Uma ou mais modalidades deste atleta não têm grupo de preços definido. As mensalidades
+          automáticas podem ficar incorrectas até configurar em Definições → Pagamentos.
+        </p>
+      )}
+      {debtCents > 0 && (
+        <p className="text-cream">
+          Em dívida: <strong>{formatEuroDisplay(debtCents)}</strong>
         </p>
       )}
       {detail.periodPaymentStatus && (

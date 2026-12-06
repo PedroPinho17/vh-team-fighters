@@ -3,7 +3,7 @@ import {
   ChargeStatus,
   MemberStatus,
   PaymentMethod,
-  PlanKind,
+  ChargeKind,
   ReminderSendStatus,
   ReminderType,
 } from "@vh/database";
@@ -42,7 +42,7 @@ function sources(overrides: Partial<HistorySources> = {}): HistorySources {
 const charge = {
   id: "c1",
   planId: "plan-t",
-  kind: PlanKind.TRAINING,
+  kind: ChargeKind.MONTHLY,
   period: "2026-02",
   amountCents: 3000,
   dueDate: "2026-02-08",

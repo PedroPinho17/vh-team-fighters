@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LONG_TEXT_FIELDS } from "@vh/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { confirm } from "@/lib/admin-dialog";
 import { cn } from "@/lib/utils";
@@ -210,7 +210,7 @@ export function TranslationField({
   return (
     <div className="space-y-2" data-translation-field={`${entityType}.${field}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={inputId}>{label}</Label>
+        <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
         <div role="tablist" aria-label={`Idioma de ${label}`} className="flex gap-1">
           {TRANSLATION_LOCALES.map((code) => {
             const tabItem = code === "pt" ? undefined : findItem(items, field, code);

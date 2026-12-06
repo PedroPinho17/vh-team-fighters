@@ -1,12 +1,26 @@
+import { Logger } from "@nestjs/common";
 import { betterAuth } from "better-auth";
 import { passkey } from "@better-auth/passkey";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { Pool } from "pg";
 import { poolSizeFromEnv, resolveDatabaseUrl } from "@vh/database";
 import { resolveAuthSecret } from "../env";
-import { authCookieAttributes, authEmailPassword, authUserDefaults } from "./auth.config";
+import {
+  authCookieAttributes,
+  authEmailPassword,
+  authIpAddressHeaders,
+  authPasswordResetRateLimit,
+  authUserDefaults,
+} from "./auth.config";
 import { guardPasskeyDelete } from "./passkey-delete-guard";
+import {
+  consumePasswordResetEmailAttempt,
+  PASSWORD_RESET_GENERIC,
+} from "./password-reset-throttle";
 import { rejectDeactivatedSession } from "./reject-deactivated-session";
+import { sendResetPasswordEmail } from "./send-reset-password-email";
+
+const logger = new Logger("Auth");
 
 export { authEmailPassword, authUserDefaults } from "./auth.config";
 export { DEACTIVATED_ACCOUNT_MESSAGE, rejectDeactivatedSession } from "./reject-deactivated-session";
@@ -69,10 +83,41 @@ export const auth = betterAuth({
   baseURL: authUrl,
   basePath: "/api/auth",
   trustedOrigins,
-  emailAndPassword: { ...authEmailPassword },
+  emailAndPassword: {
+    ...authEmailPassword,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: ({ user, url }) => {
+      // Do not await: SMTP latency must not reveal whether the account exists.
+      void sendResetPasswordEmail({ to: user.email, name: user.name ?? "", url }).catch((error) => {
+        logger.error(
+          `Falha ao enviar o email de reposição: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+      return Promise.resolve();
+    },
+  },
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 100,
+    customRules: {
+      "/request-password-reset": {
+        window: authPasswordResetRateLimit.requestWindow,
+        max: authPasswordResetRateLimit.requestMax,
+      },
+      "/reset-password": {
+        window: authPasswordResetRateLimit.resetWindow,
+        max: authPasswordResetRateLimit.resetMax,
+      },
+    },
+  },
   advanced: {
     // httpOnly + SameSite=Lax + Secure in production (see authCookieAttributes).
     defaultCookieAttributes: authCookieAttributes({ ...process.env, authUrl }),
+    // Traefik/Coolify sets this header and must overwrite any client value (docs/GO_LIVE.md).
+    ipAddress: {
+      ipAddressHeaders: [...authIpAddressHeaders],
+    },
   },
   user: {
     additionalFields: {
@@ -105,6 +150,11 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/request-password-reset") {
+        const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+        const allowed = await consumePasswordResetEmailAttempt(email);
+        if (!allowed) return PASSWORD_RESET_GENERIC;
+      }
       // Better Auth's own delete-passkey skips the Nest last-method rule — enforce it here too.
       if (ctx.path !== "/passkey/delete-passkey") return;
       const session = await getSessionFromCtx(ctx).catch(() => null);

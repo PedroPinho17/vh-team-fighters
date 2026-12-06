@@ -10,6 +10,7 @@ import {
   type PublicModules,
 } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   assistantSuggestions,
@@ -215,7 +216,9 @@ export default function AdminAssistentePage() {
       </div>
 
       <form onSubmit={onSubmit} className="sticky bottom-4 space-y-3 rounded-md border border-line bg-panel p-4 shadow-lg shadow-black/40">
+        <FieldLabel htmlFor="assistant-question">Pergunta</FieldLabel>
         <Textarea
+          id="assistant-question"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           rows={3}

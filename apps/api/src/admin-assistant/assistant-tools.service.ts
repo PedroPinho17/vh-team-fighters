@@ -22,7 +22,7 @@ import {
 import {
   isChargeOverdue,
   remainingCents,
-  todayUtcDateString,
+  todayLisbonDateString,
 } from "../billing/billing.utils";
 import { enabledKinds } from "../billing/module-access";
 import { escapeLike } from "../billing/pagination";
@@ -172,7 +172,7 @@ export class AssistantToolsService {
     const period = optionalPeriod(args.period);
     const kind = optionalKind(args.kind, enabled);
     const kinds = resolveKinds(kind, enabled);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
     const paidSql = `COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c."id"), 0)`;
 
     const qb = this.charges
@@ -252,7 +252,7 @@ export class AssistantToolsService {
     const period = overdueOnly ? undefined : optionalPeriod(args.period);
     const kind = optionalKind(args.kind, enabled);
     const kinds = resolveKinds(kind, enabled);
-    const today = todayUtcDateString();
+    const today = todayLisbonDateString();
 
     const qb = this.charges
       .createQueryBuilder("c")
@@ -425,7 +425,7 @@ export class AssistantToolsService {
           dueDate: string;
         }>();
       const paidMap = await this.paidMap(recentRaw.map((c) => c.id));
-      const today = todayUtcDateString();
+      const today = todayLisbonDateString();
 
       const entry: Record<string, unknown> = {
         name: m.fullName,
@@ -716,7 +716,7 @@ export class AssistantToolsService {
       .addGroupBy("m.fullName")
       .addGroupBy("m.memberNumber")
       .orderBy("m.fullName", "ASC")
-      .setParameter("today", todayUtcDateString())
+      .setParameter("today", todayLisbonDateString())
       .getRawMany<{
         memberId: string;
         fullName: string;

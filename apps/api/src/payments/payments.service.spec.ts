@@ -5,6 +5,7 @@ import {
   ChargeStatus,
   Payment,
   PaymentMethod,
+  ChargeKind,
   PlanKind,
 } from "@vh/database";
 import { mockQb } from "../testing/query-builder.mock";
@@ -25,7 +26,7 @@ function paymentRow(over: Record<string, unknown> = {}) {
     member: { id: "m1", fullName: "Ana Silva" },
     charge: {
       id: "c1",
-      kind: PlanKind.TRAINING,
+      kind: ChargeKind.MONTHLY,
       period: "2026-03",
       amountCents: 3000,
       status: ChargeStatus.PARTIAL,
@@ -97,14 +98,14 @@ describe("PaymentsService", () => {
             member: { id: "m1", fullName: "Ana Silva" },
             charge: {
               id: "c1",
-              kind: PlanKind.TRAINING,
+              kind: ChargeKind.MONTHLY,
               planName: "Mensalidade Adultos",
             },
           },
         ],
       });
       expect(qb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.TRAINING, PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.REGISTRATION, ChargeKind.MONTHLY, ChargeKind.MEMBERSHIP],
       });
     });
 
@@ -143,7 +144,7 @@ describe("PaymentsService", () => {
 
       await service.list({ kind: PlanKind.TRAINING });
 
-      expect(qb.andWhere).toHaveBeenCalledWith("c.kind = :kind", { kind: PlanKind.TRAINING });
+      expect(qb.andWhere).toHaveBeenCalledWith("c.kind = :kind", { kind: ChargeKind.MONTHLY });
     });
 
     it("applies chargeId, memberId, method, date range and search", async () => {
@@ -184,7 +185,7 @@ describe("PaymentsService", () => {
       await service.list({});
 
       expect(qb.andWhere).toHaveBeenCalledWith("c.kind IN (:...kinds)", {
-        kinds: [PlanKind.MEMBERSHIP],
+        kinds: [ChargeKind.MEMBERSHIP],
       });
     });
   });
@@ -205,7 +206,7 @@ describe("PaymentsService", () => {
       memberId: "m1",
       amountCents: 3000,
       status: ChargeStatus.PARTIAL,
-      kind: PlanKind.TRAINING,
+      kind: ChargeKind.MONTHLY,
       ...over,
     });
 
@@ -406,7 +407,7 @@ describe("PaymentsService", () => {
         memberId: "m1",
         amountCents: 3000,
         status: ChargeStatus.PARTIAL,
-        kind: PlanKind.TRAINING,
+        kind: ChargeKind.MONTHLY,
       };
       txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
       txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
@@ -434,7 +435,7 @@ describe("PaymentsService", () => {
         memberId: "m1",
         amountCents: 3000,
         status: ChargeStatus.PAID,
-        kind: PlanKind.TRAINING,
+        kind: ChargeKind.MONTHLY,
       };
       txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
       txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "2000" } }));
@@ -458,7 +459,7 @@ describe("PaymentsService", () => {
         memberId: "m1",
         amountCents: 3000,
         status: ChargeStatus.WAIVED,
-        kind: PlanKind.TRAINING,
+        kind: ChargeKind.MONTHLY,
       };
       txCharges.createQueryBuilder.mockReturnValue(mockQb({ getOne: charge }));
       txPayments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "0" } }));
@@ -486,7 +487,7 @@ describe("PaymentsService", () => {
         memberId: "m1",
         amountCents: 3000,
         status: ChargeStatus.PARTIAL,
-        kind: PlanKind.TRAINING,
+        kind: ChargeKind.MONTHLY,
       };
       const qb = mockQb({ getOne: charge });
       txCharges.createQueryBuilder.mockReturnValue(qb);
@@ -509,7 +510,7 @@ describe("PaymentsService", () => {
             id: "c1",
             amountCents: 3000,
             status: ChargeStatus.PENDING,
-            kind: PlanKind.TRAINING,
+            kind: ChargeKind.MONTHLY,
           },
         }),
       );

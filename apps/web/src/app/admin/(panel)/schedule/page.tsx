@@ -1,7 +1,9 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, scheduleSlotLabel } from "@/lib/admin-delete";
@@ -12,9 +14,13 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { dayLabels } from "@/lib/utils";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { Modality } from "@/lib/site-content";
+
+const SELECT_CLASS =
+  "h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 type Slot = {
   id: string;
@@ -42,10 +48,12 @@ const empty = {
 
 export default function AdminSchedulePage() {
   const { data: session } = authClient.useSession();
+  const { loading, runLoad } = useListLoading();
   const [slots, setSlots] = useState<Slot[]>([]);
   const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
   useUnsavedChangesWarning(dirty, saving);
@@ -65,13 +73,21 @@ export default function AdminSchedulePage() {
   }
 
   useEffect(() => {
-    if (session) load().catch(console.error);
-  }, [session]);
+    if (session) {
+      runLoad(() => load()).catch(console.error);
+    }
+  }, [session, runLoad]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
+    setFieldErrors({});
     markClean(empty);
+  }
+
+  function goToCreate() {
+    resetForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function startEdit(s: Slot) {
@@ -88,6 +104,7 @@ export default function AdminSchedulePage() {
     };
     setEditingId(s.id);
     setForm(next);
+    setFieldErrors({});
     markClean(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -95,13 +112,19 @@ export default function AdminSchedulePage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    setFieldErrors({});
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const payload = {
       day: form.day,
-      startTime: form.startTime,
-      endTime: form.endTime,
-      modality: form.modality,
+      startTime: normalizeTextInput(form.startTime),
+      endTime: normalizeTextInput(form.endTime),
+      modality: normalizeTextInput(form.modality),
       modalityId: form.modalityId || null,
-      level: form.level || null,
+      level: normalizeTextInput(form.level) || null,
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
     };
@@ -120,7 +143,7 @@ export default function AdminSchedulePage() {
     );
     if (ok) {
       resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -132,7 +155,7 @@ export default function AdminSchedulePage() {
     });
     if (ok) {
       if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -147,15 +170,23 @@ export default function AdminSchedulePage() {
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="grid max-w-xl gap-3 border border-line bg-panel text-cream p-5">
+      <form
+        onSubmit={onSubmit}
+        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        noValidate
+      >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
         </p>
-        <Label>Dia</Label>
+        <FieldLabel htmlFor="schedule-day" required>
+          Dia
+        </FieldLabel>
         <select
-          className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          id="schedule-day"
+          className={SELECT_CLASS}
           value={form.day}
           onChange={(e) => setForm((f) => ({ ...f, day: e.target.value }))}
+          required
         >
           {Object.entries(dayLabels).map(([value, label]) => (
             <option key={value} value={value}>
@@ -163,23 +194,36 @@ export default function AdminSchedulePage() {
             </option>
           ))}
         </select>
-        <Label>Início</Label>
+        <FieldLabel htmlFor="schedule-start" required>
+          Início
+        </FieldLabel>
         <Input
+          id="schedule-start"
           value={form.startTime}
           onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
           placeholder="19:00"
           required
+          aria-invalid={fieldErrors.startTime ? true : undefined}
+          aria-describedby={fieldErrors.startTime ? "schedule-start-err" : undefined}
         />
-        <Label>Fim</Label>
+        <FieldError id="schedule-start-err">{fieldErrors.startTime}</FieldError>
+        <FieldLabel htmlFor="schedule-end" required>
+          Fim
+        </FieldLabel>
         <Input
+          id="schedule-end"
           value={form.endTime}
           onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
           placeholder="20:30"
           required
+          aria-invalid={fieldErrors.endTime ? true : undefined}
+          aria-describedby={fieldErrors.endTime ? "schedule-end-err" : undefined}
         />
-        <Label>Modalidade</Label>
+        <FieldError id="schedule-end-err">{fieldErrors.endTime}</FieldError>
+        <FieldLabel htmlFor="schedule-modality-id">Modalidade</FieldLabel>
         <select
-          className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          id="schedule-modality-id"
+          className={SELECT_CLASS}
           value={form.modalityId}
           onChange={(e) => {
             const modalityId = e.target.value;
@@ -198,21 +242,30 @@ export default function AdminSchedulePage() {
             </option>
           ))}
         </select>
+        <FieldLabel htmlFor="schedule-modality-name" required>
+          Nome apresentado no horário
+        </FieldLabel>
         <Input
+          id="schedule-modality-name"
           value={form.modality}
           onChange={(e) =>
             setForm((f) => ({ ...f, modality: e.target.value, modalityId: "" }))
           }
           placeholder="Nome apresentado no horário"
           required
+          aria-invalid={fieldErrors.modality ? true : undefined}
+          aria-describedby={fieldErrors.modality ? "schedule-modality-name-err" : undefined}
         />
-        <Label>Nível</Label>
+        <FieldError id="schedule-modality-name-err">{fieldErrors.modality}</FieldError>
+        <FieldLabel htmlFor="schedule-level">Nível</FieldLabel>
         <Input
+          id="schedule-level"
           value={form.level}
           onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}
         />
-        <Label>Ordem</Label>
+        <FieldLabel htmlFor="schedule-order">Ordem</FieldLabel>
         <Input
+          id="schedule-order"
           type="number"
           value={form.sortOrder}
           onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
@@ -237,28 +290,42 @@ export default function AdminSchedulePage() {
         </div>
       </form>
 
-      <ul className="space-y-2">
-        {slots.map((s) => (
-          <li
-            key={s.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel text-cream p-4"
-          >
-            <span>
-              {dayLabels[s.day] ?? s.day} · {s.startTime}-{s.endTime} · {s.modality}
-              {s.level ? ` · ${s.level}` : ""}
-              {s.published === false && <span className="ml-2 text-xs text-muted">rascunho</span>}
-            </span>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(s)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(s.id, scheduleSlotLabel(s, dayLabels))}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && slots.length === 0}
+        emptyTitle="Ainda sem horários"
+        emptyDescription="Cria o primeiro horário."
+        actionLabel="Novo horário"
+        onAction={goToCreate}
+        skeletonCols={3}
+      >
+        <ul className="space-y-2">
+          {slots.map((s) => (
+            <li
+              key={s.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-cream"
+            >
+              <span>
+                {dayLabels[s.day] ?? s.day} · {s.startTime}-{s.endTime} · {s.modality}
+                {s.level ? ` · ${s.level}` : ""}
+                {s.published === false && <span className="ml-2 text-xs text-muted">rascunho</span>}
+              </span>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(s)}>
+                  Editar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => remove(s.id, scheduleSlotLabel(s, dayLabels))}
+                >
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

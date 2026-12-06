@@ -4,10 +4,15 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { EuroInput } from "@/components/ui/euro-input";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useListLoading } from "@/hooks/use-admin-list-load";
+import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
   BillingAccessGate,
   ChargeStatusBadge,
@@ -19,15 +24,18 @@ import {
   currentPeriodYear,
   formatDatePt,
   type AdminPlan,
+  type ChargeKindFilter,
   type ChargeRow,
   type ChargeStatus,
   type MemberListItem,
   type PaymentMethod,
   type PlanKind,
+  CHARGE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
   PLAN_KIND_LABEL,
 } from "@/lib/billing";
 import {
+  buildChargeOverrideBody,
   buildChargeUpdateBody,
   buildOneOffBody,
   buildPaymentBody,
@@ -81,7 +89,7 @@ const PAGE_SIZE = 50;
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [period, setPeriod] = useState(currentPeriodMonth());
-  const [kind, setKind] = useState<"" | PlanKind>("");
+  const [kind, setKind] = useState<"" | ChargeKindFilter>("");
   const [status, setStatus] = useState<"" | ChargeStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -93,10 +101,10 @@ export default function AdminPagamentosPage() {
   /** Error for the open modal, rendered inside it (the page message sits behind the overlay). */
   const [modalError, setModalError] = useState("");
   const [page, setPage] = useState(1);
+  const { loading: listLoading, runLoad } = useListLoading();
 
   const [genOpen, setGenOpen] = useState(false);
-  const [genKind, setGenKind] = useState<PlanKind>("TRAINING");
-  const [genPeriod, setGenPeriod] = useState(currentPeriodMonth());
+  const [genPeriod, setGenPeriod] = useState(currentPeriodYear());
 
   const [payCharge, setPayCharge] = useState<ChargeRow | null>(null);
   const [payEuros, setPayEuros] = useState("");
@@ -127,6 +135,8 @@ export default function AdminPagamentosPage() {
   const [editCharge, setEditCharge] = useState<ChargeRow | null>(null);
   const [editEuros, setEditEuros] = useState("");
   const [editDueDate, setEditDueDate] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editAmountError, setEditAmountError] = useState("");
 
   // Edit payment
   const [editPayment, setEditPayment] = useState<{ payment: PaymentRow; charge: ChargeRow } | null>(
@@ -170,14 +180,14 @@ export default function AdminPagamentosPage() {
 
   useEffect(() => {
     if (!access.ready || !access.roleOk) return;
-    load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
-  }, [access.ready, access.roleOk, load]);
-
-  useEffect(() => {
-    if (!access.ready) return;
-    if (access.payments) setGenKind("TRAINING");
-    else if (access.membership) setGenKind("MEMBERSHIP");
-  }, [access.ready, access.payments, access.membership]);
+    void runLoad(async () => {
+      try {
+        await load();
+      } catch (err) {
+        setMsg(err instanceof Error ? err.message : "Erro ao carregar.");
+      }
+    });
+  }, [access.ready, access.roleOk, load, runLoad]);
 
   // Member picker of the one-off modal: debounced server-side search.
   useEffect(() => {
@@ -214,8 +224,14 @@ export default function AdminPagamentosPage() {
       .catch(() => setNewPlans([]));
   }
 
-  async function submitNew(e: FormEvent) {
+  async function submitNew(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const body = buildOneOffBody({
       memberId: newMemberId,
       euros: newEuros,
@@ -247,29 +263,51 @@ export default function AdminPagamentosPage() {
 
   function openEdit(c: ChargeRow) {
     setModalError("");
+    setEditAmountError("");
     setEditCharge(c);
     setEditEuros(formatCentsAsEuros(c.amountCents));
     setEditDueDate(c.dueDate.slice(0, 10));
+    setEditReason("");
   }
 
-  async function submitEdit(e: FormEvent) {
+  async function submitEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editCharge) return;
-    const body = buildChargeUpdateBody(editCharge, { euros: editEuros, dueDate: editDueDate });
-    if (!body) {
-      setModalError("Valor ou data de vencimento inválidos.");
+    const formEl = e.currentTarget;
+    setEditAmountError("");
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    if (Object.keys(body).length === 0) {
+    const dueBody = buildChargeUpdateBody(editCharge, { dueDate: editDueDate });
+    if (!dueBody) {
+      setModalError("Data de vencimento inválida.");
+      return;
+    }
+    const amountEditable = canEditChargeAmount(editCharge);
+    const override = amountEditable
+      ? buildChargeOverrideBody(editCharge, { euros: editEuros, reason: editReason })
+      : undefined;
+    if (override === null) {
+      setEditAmountError(
+        editReason.trim()
+          ? "Valor inválido (0 a 1.000,00 €)."
+          : "Indica o motivo da alteração de valor.",
+      );
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    if (Object.keys(dueBody).length === 0 && !override) {
       setModalError("Não há alterações para guardar.");
       return;
     }
     if (
-      body.amountCents !== undefined &&
+      override &&
       !(await confirm({
         text:
-          `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(body.amountCents)} €? ` +
-          "Só é possível enquanto não existirem pagamentos. A ação fica registada na auditoria.",
+          `Alterar o valor desta cobrança de ${formatCentsAsEuros(editCharge.amountCents)} € para ${formatCentsAsEuros(override.amountCents)} €? ` +
+          "O motivo fica registado e a cobrança passa a ter valor manual.",
       }))
     ) {
       return;
@@ -278,10 +316,18 @@ export default function AdminPagamentosPage() {
     setMsg("");
     setModalError("");
     try {
-      await adminFetch(`/api/admin/charges/${editCharge.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      });
+      if (Object.keys(dueBody).length > 0) {
+        await adminFetch(`/api/admin/charges/${editCharge.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(dueBody),
+        });
+      }
+      if (override) {
+        await adminFetch(`/api/admin/charges/${editCharge.id}/override`, {
+          method: "PATCH",
+          body: JSON.stringify(override),
+        });
+      }
       setEditCharge(null);
       setMsg("Cobrança atualizada.");
       await load();
@@ -324,9 +370,15 @@ export default function AdminPagamentosPage() {
     setEditPayDate(payment.paidAt.slice(0, 10));
   }
 
-  async function submitEditPayment(e: FormEvent) {
+  async function submitEditPayment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editPayment) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const { payment, charge } = editPayment;
     const body = buildPaymentUpdateBody(payment, {
       euros: editPayEuros,
@@ -371,15 +423,21 @@ export default function AdminPagamentosPage() {
     }
   }
 
-  async function onGenerate(e: FormEvent) {
+  async function onGenerate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     setBusy(true);
     setMsg("");
     setModalError("");
     try {
       const result = await adminFetch<GenerateResult>("/api/admin/charges/generate", {
         method: "POST",
-        body: JSON.stringify({ period: genPeriod.trim(), kind: genKind }),
+        body: JSON.stringify({ period: genPeriod.trim(), kind: "MEMBERSHIP" as PlanKind }),
       });
       setMsg(
         `Período ${result.period}: ${result.created} criadas, ${result.skipped} ignoradas (já existiam ou plano incompatível).`,
@@ -460,9 +518,15 @@ export default function AdminPagamentosPage() {
     setPayNotes("");
   }
 
-  async function submitPay(e: FormEvent) {
+  async function submitPay(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!payCharge) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const body = buildPaymentBody({
       euros: payEuros,
       method: payMethod,
@@ -492,9 +556,15 @@ export default function AdminPagamentosPage() {
     }
   }
 
-  async function submitWaive(e: FormEvent) {
+  async function submitWaive(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!waiveCharge) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const reason = waiveReason.trim();
     if (!reason) {
       setModalError("Indica o motivo da isenção.");
@@ -574,17 +644,20 @@ export default function AdminPagamentosPage() {
             <Button type="button" size="sm" onClick={openNew}>
               Nova cobrança
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setModalError("");
-                setGenOpen(true);
-              }}
-            >
-              Gerar período
-            </Button>
+            {access.membership && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setModalError("");
+                  setGenPeriod(currentPeriodYear());
+                  setGenOpen(true);
+                }}
+              >
+                Gerar quotas
+              </Button>
+            )}
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
               {chargesExportDescriptor({ period, status, overdueOnly, format: "csv" }).label}
             </Button>
@@ -628,8 +701,11 @@ export default function AdminPagamentosPage() {
 
         <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1 lg:col-span-1">
-            <Label className="text-cream/70">Período</Label>
+            <FieldLabel htmlFor="charges-period" className="text-cream/70">
+              Período
+            </FieldLabel>
             <Input
+              id="charges-period"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
               placeholder="YYYY-MM ou YYYY"
@@ -648,20 +724,27 @@ export default function AdminPagamentosPage() {
             </div>
           </div>
           <div className="space-y-1">
-            <Label className="text-cream/70">Tipo</Label>
+            <FieldLabel htmlFor="charges-kind" className="text-cream/70">
+              Tipo
+            </FieldLabel>
             <select
+              id="charges-kind"
               className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={kind}
-              onChange={(e) => setKind(e.target.value as "" | PlanKind)}
+              onChange={(e) => setKind(e.target.value as "" | ChargeKindFilter)}
             >
               <option value="">Todos</option>
-              {access.payments && <option value="TRAINING">Mensalidades</option>}
+              {access.payments && <option value="MONTHLY">Mensalidades</option>}
+              {access.payments && <option value="REGISTRATION">Inscrições</option>}
               {access.membership && <option value="MEMBERSHIP">Quotas</option>}
             </select>
           </div>
           <div className="space-y-1">
-            <Label className="text-cream/70">Estado</Label>
+            <FieldLabel htmlFor="charges-status" className="text-cream/70">
+              Estado
+            </FieldLabel>
             <select
+              id="charges-status"
               className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               value={status}
               onChange={(e) => setStatus(e.target.value as "" | ChargeStatus)}
@@ -674,8 +757,11 @@ export default function AdminPagamentosPage() {
             </select>
           </div>
           <div className="space-y-1 lg:col-span-2">
-            <Label className="text-cream/70">Pesquisar</Label>
+            <FieldLabel htmlFor="charges-search" className="text-cream/70">
+              Pesquisar
+            </FieldLabel>
             <Input
+              id="charges-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nome, email, telefone, n.º sócio"
@@ -692,6 +778,14 @@ export default function AdminPagamentosPage() {
           </label>
         </div>
 
+        <AdminListBody
+          loading={listLoading}
+          empty={!listLoading && !items.length}
+          emptyTitle="Sem cobranças para estes filtros."
+          emptyDescription={total > 0 ? `${total} no total com outros filtros.` : undefined}
+          skeletonRows={8}
+          skeletonCols={8}
+        >
         <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
@@ -715,7 +809,7 @@ export default function AdminPagamentosPage() {
                       <p className="text-xs text-muted">N.º {c.member.memberNumber}</p>
                     )}
                   </td>
-                  <td className="px-3 py-3">{PLAN_KIND_LABEL[c.kind]}</td>
+                  <td className="px-3 py-3">{CHARGE_KIND_LABEL[c.kind]}</td>
                   <td className="px-3 py-3">{c.plan?.name ?? "—"}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{chargePeriodLabel(c.period)}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{formatDatePt(c.dueDate)}</td>
@@ -798,16 +892,10 @@ export default function AdminPagamentosPage() {
                   </td>
                 </tr>
               ))}
-              {!items.length && (
-                <tr>
-                  <td colSpan={8} className="px-3 py-10 text-center text-muted">
-                    Sem cobranças para estes filtros. ({total} no total)
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+        </AdminListBody>
         <Pager
           page={page}
           limit={PAGE_SIZE}
@@ -818,26 +906,21 @@ export default function AdminPagamentosPage() {
         />
       </div>
 
-      {genOpen && (
-        <Modal title="Gerar período" error={modalError} onClose={() => setGenOpen(false)}>
+      {genOpen && access.membership && (
+        <AdminModal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)}>
           <form className="space-y-3" onSubmit={onGenerate}>
+            <p className="text-sm text-muted">
+              Quotas de sócio. Use YYYY para planos anuais ou YYYY-MM para mensais.
+            </p>
             <div className="space-y-1">
-              <Label>Tipo</Label>
-              <select
-                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                value={genKind}
-                onChange={(e) => setGenKind(e.target.value as PlanKind)}
-              >
-                {access.payments && <option value="TRAINING">Mensalidades (treino)</option>}
-                {access.membership && <option value="MEMBERSHIP">Quotas (sócios)</option>}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Período</Label>
+              <FieldLabel htmlFor="gen-period" required>
+                Período
+              </FieldLabel>
               <Input
+                id="gen-period"
                 value={genPeriod}
                 onChange={(e) => setGenPeriod(e.target.value)}
-                placeholder={genKind === "MEMBERSHIP" ? "YYYY ou YYYY-MM" : "YYYY-MM"}
+                placeholder="YYYY ou YYYY-MM"
                 required
               />
             </div>
@@ -850,25 +933,31 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {payCharge && (
-        <Modal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
+        <AdminModal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
           <form className="space-y-3" onSubmit={submitPay}>
             <p className="text-sm text-muted">
               {payCharge.member?.fullName} · {chargePeriodLabel(payCharge.period)} · em falta{" "}
               <strong>{formatCentsAsEuros(payCharge.remainingCents)} €</strong>
             </p>
             <div className="space-y-1">
-              <Label>Valor (€)</Label>
-              <Input value={payEuros} onChange={(e) => setPayEuros(e.target.value)} required />
+              <FieldLabel htmlFor="pay-amount" required>
+                Valor
+              </FieldLabel>
+              <EuroInput id="pay-amount" value={payEuros} onChange={setPayEuros} required />
             </div>
             <div className="space-y-1">
-              <Label>Método</Label>
+              <FieldLabel htmlFor="pay-method" required>
+                Método
+              </FieldLabel>
               <select
+                id="pay-method"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={payMethod}
+                required
                 onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
               >
                 {METHODS.map((m) => (
@@ -879,12 +968,12 @@ export default function AdminPagamentosPage() {
               </select>
             </div>
             <div className="space-y-1">
-              <Label>Referência (opcional)</Label>
-              <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} />
+              <FieldLabel htmlFor="pay-ref">Referência (opcional)</FieldLabel>
+              <Input id="pay-ref" value={payRef} onChange={(e) => setPayRef(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Notas (opcional)</Label>
-              <Textarea value={payNotes} onChange={(e) => setPayNotes(e.target.value)} rows={2} />
+              <FieldLabel htmlFor="pay-notes">Notas (opcional)</FieldLabel>
+              <Textarea id="pay-notes" value={payNotes} onChange={(e) => setPayNotes(e.target.value)} rows={2} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setPayCharge(null)}>
@@ -895,15 +984,18 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {waiveCharge && (
-        <Modal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)}>
+        <AdminModal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)}>
           <form className="space-y-3" onSubmit={submitWaive}>
             <div className="space-y-1">
-              <Label>Motivo</Label>
+              <FieldLabel htmlFor="waive-reason" required>
+                Motivo
+              </FieldLabel>
               <Textarea
+                id="waive-reason"
                 value={waiveReason}
                 onChange={(e) => setWaiveReason(e.target.value)}
                 required
@@ -919,11 +1011,11 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {voidCharge && (
-        <Modal title="Pagamentos da cobrança" error={modalError} onClose={() => setVoidCharge(null)}>
+        <AdminModal title="Pagamentos da cobrança" error={modalError} onClose={() => setVoidCharge(null)}>
           <div className="space-y-3">
             {!voidPayments.length && (
               <p className="text-sm text-muted">Sem pagamentos nesta cobrança.</p>
@@ -956,28 +1048,39 @@ export default function AdminPagamentosPage() {
               </div>
             ))}
           </div>
-        </Modal>
+        </AdminModal>
       )}
 
       {editPayment && (
-        <Modal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)}>
+        <AdminModal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)}>
           <form className="space-y-3" onSubmit={submitEditPayment}>
             <p className="text-sm text-muted">
               {editPayment.charge.member?.fullName} · {chargePeriodLabel(editPayment.charge.period)} ·
               valor da cobrança <strong>{formatCentsAsEuros(editPayment.charge.amountCents)} €</strong>
             </p>
             <div className="space-y-1">
-              <Label>Valor (€)</Label>
-              <Input value={editPayEuros} onChange={(e) => setEditPayEuros(e.target.value)} required />
+              <FieldLabel htmlFor="edit-pay-amount" required>
+                Valor
+              </FieldLabel>
+              <EuroInput
+                id="edit-pay-amount"
+                value={editPayEuros}
+                onChange={setEditPayEuros}
+                required
+              />
               <p className="text-xs text-muted">
                 Alterar o valor recalcula o estado da cobrança (pendente / parcial / paga).
               </p>
             </div>
             <div className="space-y-1">
-              <Label>Método</Label>
+              <FieldLabel htmlFor="edit-pay-method" required>
+                Método
+              </FieldLabel>
               <select
+                id="edit-pay-method"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={editPayMethod}
+                required
                 onChange={(e) => setEditPayMethod(e.target.value as PaymentMethod)}
               >
                 {METHODS.map((m) => (
@@ -988,8 +1091,11 @@ export default function AdminPagamentosPage() {
               </select>
             </div>
             <div className="space-y-1">
-              <Label>Data do pagamento</Label>
+              <FieldLabel htmlFor="edit-pay-date" required>
+                Data do pagamento
+              </FieldLabel>
               <Input
+                id="edit-pay-date"
                 type="date"
                 value={editPayDate}
                 onChange={(e) => setEditPayDate(e.target.value)}
@@ -1006,34 +1112,71 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {editCharge && (
-        <Modal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)}>
+        <AdminModal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)}>
           <form className="space-y-3" onSubmit={submitEdit}>
             <p className="text-sm text-muted">
               {editCharge.member?.fullName} · {chargePeriodLabel(editCharge.period)} ·{" "}
               {editCharge.plan?.name ?? "—"}
             </p>
             <div className="space-y-1">
-              <Label>Valor (€)</Label>
-              <Input
+              <FieldLabel htmlFor="edit-charge-amount" required>
+                Valor
+              </FieldLabel>
+              <EuroInput
+                id="edit-charge-amount"
                 value={editEuros}
-                onChange={(e) => setEditEuros(e.target.value)}
+                onChange={(value) => {
+                  setEditEuros(value);
+                  setEditAmountError("");
+                }}
                 disabled={!canEditChargeAmount(editCharge)}
                 required
+                aria-invalid={editAmountError ? true : undefined}
+                aria-describedby={editAmountError ? "edit-charge-amount-err" : undefined}
               />
-              {!canEditChargeAmount(editCharge) && (
+              <FieldError id="edit-charge-amount-err">{editAmountError}</FieldError>
+              {canEditChargeAmount(editCharge) ? (
                 <p className="text-xs text-muted">
-                  O valor não pode ser alterado: a cobrança tem pagamentos ou já está paga. Edita ou
-                  anula primeiro os pagamentos.
+                  Alterar o valor exige um motivo. Não pode ficar abaixo do que já foi pago, nem
+                  acima de 1.000,00 €. Zero euros liquida a cobrança.
+                </p>
+              ) : (
+                <p className="text-xs text-muted">
+                  O valor de uma cobrança paga ou isenta não se altera.
                 </p>
               )}
             </div>
+            {canEditChargeAmount(editCharge) && (
+              <div className="space-y-1">
+                <FieldLabel htmlFor="edit-charge-reason">
+                  Motivo da alteração de valor
+                </FieldLabel>
+                <Input
+                  id="edit-charge-reason"
+                  value={editReason}
+                  onChange={(ev) => {
+                    setEditReason(ev.target.value);
+                    setEditAmountError("");
+                  }}
+                  maxLength={500}
+                  aria-invalid={editAmountError && !editReason.trim() ? true : undefined}
+                  aria-describedby={
+                    editAmountError && !editReason.trim() ? "edit-charge-amount-err" : undefined
+                  }
+                  className="border-line-strong bg-ink text-cream"
+                />
+              </div>
+            )}
             <div className="space-y-1">
-              <Label>Vencimento</Label>
+              <FieldLabel htmlFor="edit-charge-due" required>
+                Vencimento
+              </FieldLabel>
               <Input
+                id="edit-charge-due"
                 type="date"
                 value={editDueDate}
                 onChange={(e) => setEditDueDate(e.target.value)}
@@ -1050,24 +1193,29 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {newOpen && (
-        <Modal title="Nova cobrança" error={modalError} onClose={() => setNewOpen(false)}>
+        <AdminModal title="Nova cobrança" error={modalError} onClose={() => setNewOpen(false)} size="lg">
           <form className="space-y-3" onSubmit={submitNew}>
             <p className="text-xs text-muted">
               Cobrança avulsa (equipamento, evento, …). Fica pendente e aparece como «Avulsa» no período.
             </p>
             <div className="space-y-1">
-              <Label>Sócio / atleta</Label>
+              <FieldLabel htmlFor="new-member-search">Sócio / atleta</FieldLabel>
               <Input
+                id="new-member-search"
                 value={newMemberSearch}
                 onChange={(e) => setNewMemberSearch(e.target.value)}
                 placeholder="Pesquisar por nome, email, n.º sócio"
                 className="border-line-strong bg-ink text-cream"
               />
+              <FieldLabel htmlFor="new-member-id" required>
+                Escolher sócio
+              </FieldLabel>
               <select
+                id="new-member-id"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={newMemberId}
                 onChange={(e) => setNewMemberId(e.target.value)}
@@ -1084,12 +1232,17 @@ export default function AdminPagamentosPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Valor (€)</Label>
-                <Input value={newEuros} onChange={(e) => setNewEuros(e.target.value)} required />
+                <FieldLabel htmlFor="new-charge-amount" required>
+                  Valor
+                </FieldLabel>
+                <EuroInput id="new-charge-amount" value={newEuros} onChange={setNewEuros} required />
               </div>
               <div className="space-y-1">
-                <Label>Vencimento</Label>
+                <FieldLabel htmlFor="new-charge-due" required>
+                  Vencimento
+                </FieldLabel>
                 <Input
+                  id="new-charge-due"
                   type="date"
                   value={newDueDate}
                   onChange={(e) => setNewDueDate(e.target.value)}
@@ -1099,8 +1252,9 @@ export default function AdminPagamentosPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <Label>Plano (opcional)</Label>
+              <FieldLabel htmlFor="new-charge-plan">Plano (opcional)</FieldLabel>
               <select
+                id="new-charge-plan"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={newPlanId}
                 onChange={(e) => setNewPlanId(e.target.value)}
@@ -1117,8 +1271,9 @@ export default function AdminPagamentosPage() {
               </p>
             </div>
             <div className="space-y-1">
-              <Label>Descrição (opcional)</Label>
+              <FieldLabel htmlFor="new-charge-desc">Descrição (opcional)</FieldLabel>
               <Textarea
+                id="new-charge-desc"
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 rows={2}
@@ -1135,11 +1290,11 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </AdminModal>
       )}
 
       {remindPreview && (
-        <Modal title="Confirmar lembretes" error={modalError} onClose={() => setRemindPreview(null)}>
+        <AdminModal title="Confirmar lembretes" error={modalError} onClose={() => setRemindPreview(null)}>
           <div className="space-y-3 text-sm text-cream/85">
             {reminderQueueCount(remindPreview) === 0 ? (
               <p>Não há lembretes a enviar.</p>
@@ -1166,48 +1321,8 @@ export default function AdminPagamentosPage() {
               </Button>
             </div>
           </div>
-        </Modal>
+        </AdminModal>
       )}
     </BillingAccessGate>
-  );
-}
-
-function Modal({
-  title,
-  error,
-  onClose,
-  children,
-}: {
-  title: string;
-  /** Shown inside the dialog, above its content. */
-  error?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-line bg-panel p-5 text-cream shadow-xl"
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="font-display text-3xl">{title}</h2>
-          <button type="button" className="text-sm text-muted hover:text-cream" onClick={onClose}>
-            Fechar
-          </button>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="mb-3 rounded-md border border-red-400/40 bg-red-500/10 p-2 text-sm text-red-300"
-          >
-            {error}
-          </p>
-        )}
-        {children}
-      </div>
-    </div>
   );
 }

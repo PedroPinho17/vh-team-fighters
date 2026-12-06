@@ -6,18 +6,21 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { PageContent } from "@/lib/site-content";
 
 type PageForm = {
@@ -54,21 +57,23 @@ export default function AdminPaginasPage() {
   const [pages, setPages] = useState<PageContent[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
   const [form, setForm] = useState<PageForm>(() => pageToForm(null));
+  const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState(form);
-  // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({ saving, dirty, idleLabel: "Guardar página" });
 
   async function load() {
-    setPages(await adminFetch<PageContent[]>("/api/admin/pages"));
+    await runLoad(async () => {
+      setPages(await adminFetch<PageContent[]>("/api/admin/pages"));
+    });
   }
 
   useEffect(() => {
     if (session) load().catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
-  // Loaded or switched page: show it as the clean state.
   useEffect(() => {
     const next = pageToForm(pages.find((p) => p.key === selectedKey));
     setForm(next);
@@ -81,27 +86,39 @@ export default function AdminPaginasPage() {
     setSelectedKey(key);
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const ok = await run(
       () =>
         adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
           method: "PUT",
           body: JSON.stringify({
-            title: form.title.trim() || selectedKey,
+            title: normalizeTextInput(form.title) || selectedKey,
             intro: form.intro || null,
             bodyMarkdown: form.bodyMarkdown || null,
-            seoTitle: form.seoTitle || null,
+            seoTitle: normalizeTextInput(form.seoTitle) || null,
             seoDescription: form.seoDescription || null,
           }),
         }),
       { tags: ADMIN_AREA_TAGS.pages },
     );
     if (ok) {
-      // Reloading resets the form (and its clean baseline) to what is stored.
       await load().catch(console.error);
     }
+  }
+
+  if (loading && pages.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-8">
+        <TableSkeleton rows={8} cols={1} />
+      </div>
+    );
   }
 
   return (
@@ -132,17 +149,22 @@ export default function AdminPaginasPage() {
 
       <form
         onSubmit={onSubmit}
+        noValidate
         className="space-y-3 border border-line bg-panel p-5 text-cream"
       >
         <p className="text-xs uppercase tracking-widest text-muted">Chave: {selectedKey}</p>
-        <Label>Título</Label>
+        <FieldLabel htmlFor="page-title" required>
+          Título
+        </FieldLabel>
         <Input
+          id="page-title"
           value={form.title}
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
           required
         />
-        <Label>Introdução</Label>
+        <FieldLabel htmlFor="page-intro">Introdução</FieldLabel>
         <Textarea
+          id="page-intro"
           value={form.intro}
           onChange={(e) => setForm((f) => ({ ...f, intro: e.target.value }))}
           rows={2}
@@ -152,13 +174,15 @@ export default function AdminPaginasPage() {
           value={form.bodyMarkdown}
           onChange={(bodyMarkdown) => setForm((f) => ({ ...f, bodyMarkdown }))}
         />
-        <Label>SEO — título</Label>
+        <FieldLabel htmlFor="page-seo-title">SEO — título</FieldLabel>
         <Input
+          id="page-seo-title"
           value={form.seoTitle}
           onChange={(e) => setForm((f) => ({ ...f, seoTitle: e.target.value }))}
         />
-        <Label>SEO — descrição</Label>
+        <FieldLabel htmlFor="page-seo-desc">SEO — descrição</FieldLabel>
         <Textarea
+          id="page-seo-desc"
           value={form.seoDescription}
           onChange={(e) => setForm((f) => ({ ...f, seoDescription: e.target.value }))}
           rows={2}

@@ -1,21 +1,26 @@
 import PDFDocument from "pdfkit";
-import { ChargeStatus, PlanKind } from "@vh/database";
+import { ChargeKind, ChargeStatus } from "@vh/database";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 
 /** Flattened charge row used for list responses and exports. */
 export type ChargeRow = {
   id: string;
   memberId: string;
-  planId: string;
-  kind: PlanKind;
+  planId: string | null;
+  kind: ChargeKind;
   period: string;
+  suggestedAmountCents: number;
   amountCents: number;
+  amountOverridden: boolean;
+  overrideReason: string | null;
   dueDate: string;
   status: ChargeStatus;
   waivedReason: string | null;
   paidCents: number;
   remainingCents: number;
   isOverdue: boolean;
+  /** True when any active modality price group needs coach confirmation. */
+  amountPendingConfirmation: boolean;
   member: {
     id: string;
     fullName: string;
@@ -23,7 +28,7 @@ export type ChargeRow = {
     phone: string | null;
     memberNumber: string | null;
   } | null;
-  plan: { id: string; name: string; kind: PlanKind } | null;
+  plan: { id: string; name: string; kind: string } | null;
   whatsappUrl: string | null;
 };
 
@@ -34,9 +39,10 @@ const STATUS_LABEL: Record<ChargeStatus, string> = {
   [ChargeStatus.WAIVED]: "Dispensado",
 };
 
-const KIND_LABEL: Record<PlanKind, string> = {
-  [PlanKind.TRAINING]: "Mensalidade",
-  [PlanKind.MEMBERSHIP]: "Quota de sócio",
+const KIND_LABEL: Record<ChargeKind, string> = {
+  [ChargeKind.REGISTRATION]: "Inscrição",
+  [ChargeKind.MONTHLY]: "Mensalidade",
+  [ChargeKind.MEMBERSHIP]: "Quota de sócio",
 };
 
 function formatDatePt(iso: string): string {

@@ -6,21 +6,24 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { Modality } from "@/lib/site-content";
 
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
@@ -37,11 +40,13 @@ const empty = {
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run } = useAdminSave();
+  const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -57,14 +62,22 @@ export default function AdminModalidadesPage() {
   }
 
   useEffect(() => {
-    if (session) load().catch(console.error);
-  }, [session]);
+    if (session) {
+      runLoad(() => load()).catch(console.error);
+    }
+  }, [session, runLoad]);
 
   function resetForm() {
     setEditingId(null);
     setForm(empty);
     setImageUrl(null);
+    setFieldErrors({});
     markClean({ form: empty, imageUrl: null });
+  }
+
+  function goToCreate() {
+    resetForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function startEdit(item: Modality) {
@@ -80,32 +93,42 @@ export default function AdminModalidadesPage() {
     setEditingId(item.id);
     setForm(next);
     setImageUrl(item.imageUrl ?? null);
+    setFieldErrors({});
     markClean({ form: next, imageUrl: item.imageUrl ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
-    const slug = form.slug.trim() || slugify(form.name);
-    if (!SLUG_PATTERN.test(slug)) {
-      showError(
-        "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.",
-      );
+    const formEl = e.currentTarget;
+    setFieldErrors({});
+    if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    const order = parseNonNegativeInt(form.order);
-    if (!order.ok) {
-      showError("Ordem inválida — usa um número inteiro igual ou superior a 0.");
+    const slug = normalizeTextInput(form.slug) || slugify(form.name);
+    const nextErrors: Record<string, string> = {};
+    if (!SLUG_PATTERN.test(slug)) {
+      nextErrors.slug =
+        "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.";
+    }
+    const orderParsed = parseNonNegativeInt(form.order);
+    if (!orderParsed.ok) {
+      nextErrors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = {
-      name: form.name.trim(),
+      name: normalizeTextInput(form.name),
       slug,
-      shortDescription: form.shortDescription || null,
-      description: form.description || null,
+      shortDescription: normalizeTextInput(form.shortDescription) || null,
+      description: normalizeTextInput(form.description) || null,
       imageUrl: imageUrl || null,
-      order: order.value,
+      order: orderParsed.ok ? orderParsed.value : 0,
       published: form.published,
     };
     const ok = await run(
@@ -123,7 +146,7 @@ export default function AdminModalidadesPage() {
     );
     if (ok) {
       resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -136,7 +159,7 @@ export default function AdminModalidadesPage() {
     });
     if (ok) {
       if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(() => load()).catch(console.error);
     }
   }
 
@@ -154,15 +177,23 @@ export default function AdminModalidadesPage() {
       <form
         onSubmit={onSubmit}
         className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        noValidate
       >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
-        <Label>Nome</Label>
+        <FieldLabel htmlFor="modality-name" required>
+          Nome
+        </FieldLabel>
         <Input
+          id="modality-name"
           value={form.name}
           onChange={(e) => {
             const name = e.target.value;
+            setFieldErrors((prev) => {
+              const { name: _n, ...rest } = prev;
+              return rest;
+            });
             setForm((f) => ({
               ...f,
               name,
@@ -170,26 +201,45 @@ export default function AdminModalidadesPage() {
             }));
           }}
           required
+          aria-invalid={fieldErrors.name ? true : undefined}
+          aria-describedby={fieldErrors.name ? "modality-name-err" : undefined}
         />
-        <Label>Slug (endereço)</Label>
+        <FieldError id="modality-name-err">{fieldErrors.name}</FieldError>
+        <FieldLabel htmlFor="modality-slug" required>
+          Slug (endereço)
+        </FieldLabel>
         <Input
+          id="modality-slug"
           value={form.slug}
-          onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }))}
+          onChange={(e) => {
+            setFieldErrors((prev) => {
+              const { slug: _s, ...rest } = prev;
+              return rest;
+            });
+            setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }));
+          }}
           pattern={SLUG_INPUT_PATTERN}
           title="Letras minúsculas, números e hífens (ex.: muay-thai)."
           maxLength={100}
           required
+          aria-invalid={fieldErrors.slug ? true : undefined}
+          aria-describedby={
+            fieldErrors.slug ? "modality-slug-err modality-slug-hint" : "modality-slug-hint"
+          }
         />
-        <p className="-mt-1 text-xs text-muted">
+        <FieldError id="modality-slug-err">{fieldErrors.slug}</FieldError>
+        <FieldHint id="modality-slug-hint">
           Gerado a partir do nome. Só letras minúsculas, números e hífens (ex.: muay-thai).
-        </p>
-        <Label>Descrição curta</Label>
+        </FieldHint>
+        <FieldLabel htmlFor="modality-short-description">Descrição curta</FieldLabel>
         <Input
+          id="modality-short-description"
           value={form.shortDescription}
           onChange={(e) => setForm((f) => ({ ...f, shortDescription: e.target.value }))}
         />
-        <Label>Descrição</Label>
+        <FieldLabel htmlFor="modality-description">Descrição</FieldLabel>
         <Textarea
+          id="modality-description"
           value={form.description}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
           rows={4}
@@ -201,15 +251,25 @@ export default function AdminModalidadesPage() {
           onChange={setImageUrl}
           preview="wide"
         />
-        <Label>Ordem</Label>
+        <FieldLabel htmlFor="modality-order">Ordem</FieldLabel>
         <Input
+          id="modality-order"
           type="number"
           min={0}
           step={1}
           inputMode="numeric"
           value={form.order}
-          onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
+          onChange={(e) => {
+            setFieldErrors((prev) => {
+              const { order: _o, ...rest } = prev;
+              return rest;
+            });
+            setForm((f) => ({ ...f, order: e.target.value }));
+          }}
+          aria-invalid={fieldErrors.order ? true : undefined}
+          aria-describedby={fieldErrors.order ? "modality-order-err" : undefined}
         />
+        <FieldError id="modality-order-err">{fieldErrors.order}</FieldError>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -244,40 +304,50 @@ export default function AdminModalidadesPage() {
         />
       )}
 
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              {mediaUrl(item.imageUrl) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={mediaUrl(item.imageUrl)!}
-                  alt=""
-                  className="h-14 w-14 shrink-0 object-cover"
-                />
-              ) : null}
-              <div className="min-w-0">
-                <p className="font-medium">{item.name}</p>
-                <p className="text-muted">
-                  /{item.slug} · ordem {item.order}
-                  {!item.published ? " · rascunho" : ""}
-                </p>
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem modalidades"
+        emptyDescription="Cria a primeira modalidade."
+        actionLabel="Nova modalidade"
+        onAction={goToCreate}
+        skeletonCols={4}
+      >
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageUrl) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageUrl)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted">
+                    /{item.slug} · ordem {item.order}
+                    {!item.published ? " · rascunho" : ""}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                Editar
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
-                Apagar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

@@ -1,5 +1,5 @@
 import { ForbiddenException } from "@nestjs/common";
-import { PlanKind } from "@vh/database";
+import { ChargeKind, PlanKind } from "@vh/database";
 import { ModulesService } from "../modules/modules.service";
 import { moduleKeyForKind } from "./billing.utils";
 
@@ -22,7 +22,7 @@ export async function assertBillingEnabled(modules: ModulesService): Promise<{
 
 export async function assertKindModule(
   modules: ModulesService,
-  kind: PlanKind,
+  kind: PlanKind | ChargeKind,
 ): Promise<void> {
   const key = moduleKeyForKind(kind);
   const enabled = await modules.isEnabled(key);
@@ -44,10 +44,23 @@ export async function assertAthleteMemberFlags(
   }
 }
 
-/** Charge / plan kinds whose module is on: payments → TRAINING, membership → MEMBERSHIP. */
+/** Plan kinds whose module is on (plans catalogue). */
 export function enabledKinds(flags: { payments: boolean; membership: boolean }): PlanKind[] {
   const kinds: PlanKind[] = [];
   if (flags.payments) kinds.push(PlanKind.TRAINING);
   if (flags.membership) kinds.push(PlanKind.MEMBERSHIP);
+  return kinds;
+}
+
+/** Charge kinds visible when the corresponding billing module is enabled. */
+export function enabledChargeKinds(flags: {
+  payments: boolean;
+  membership: boolean;
+}): ChargeKind[] {
+  const kinds: ChargeKind[] = [];
+  if (flags.payments) {
+    kinds.push(ChargeKind.REGISTRATION, ChargeKind.MONTHLY);
+  }
+  if (flags.membership) kinds.push(ChargeKind.MEMBERSHIP);
   return kinds;
 }

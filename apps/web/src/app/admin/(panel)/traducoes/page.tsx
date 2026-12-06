@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PUBLIC_LOCALES_NON_PT } from "@vh/shared";
 import { authClient } from "@/lib/auth-client";
+import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
 import {
   AREA_FILTER_OPTIONS,
   LOCALE_NAMES_PT,
@@ -102,9 +104,9 @@ export default function AdminTranslationsPage() {
 
       <div className="grid gap-3 rounded-md border border-line bg-panel p-4 text-cream sm:grid-cols-3">
         <div className="space-y-1">
-          <Label htmlFor="filter-area" className="text-cream/70">
+          <FieldLabel htmlFor="filter-area" className="text-cream/70">
             Área
-          </Label>
+          </FieldLabel>
           <select
             id="filter-area"
             className={SELECT_CLASS}
@@ -120,9 +122,9 @@ export default function AdminTranslationsPage() {
           </select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="filter-locale" className="text-cream/70">
+          <FieldLabel htmlFor="filter-locale" className="text-cream/70">
             Idioma
-          </Label>
+          </FieldLabel>
           <select
             id="filter-locale"
             className={SELECT_CLASS}
@@ -138,9 +140,9 @@ export default function AdminTranslationsPage() {
           </select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="filter-status" className="text-cream/70">
+          <FieldLabel htmlFor="filter-status" className="text-cream/70">
             Estado
-          </Label>
+          </FieldLabel>
           <select
             id="filter-status"
             className={SELECT_CLASS}
@@ -163,64 +165,59 @@ export default function AdminTranslationsPage() {
         </p>
       ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-line bg-panel text-cream">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-            <tr>
-              <th className="px-3 py-2">Área</th>
-              <th className="px-3 py-2">Entidade</th>
-              <th className="px-3 py-2">Campo</th>
-              <th className="px-3 py-2">Idioma</th>
-              <th className="px-3 py-2">Estado</th>
-              <th className="px-3 py-2 text-right">Ação</th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview?.items.map((item) => {
-              const badge = statusBadge(item.status);
-              const href = editHrefForEntity(item.entityType);
-              return (
-                <tr
-                  key={`${item.entityType}:${item.entityId}:${item.field}:${item.locale}`}
-                  className="border-t border-line align-top transition-colors hover:bg-row-hover"
-                >
-                  <td className="px-3 py-3">{areaLabel(item.area)}</td>
-                  <td className="px-3 py-3 font-medium">{item.label}</td>
-                  <td className="px-3 py-3">{fieldLabel(item.field)}</td>
-                  <td className="px-3 py-3">{LOCALE_NAMES_PT[item.locale]}</td>
-                  <td className="px-3 py-3">
-                    <span className={badge.className}>{badge.label}</span>
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    {href ? (
-                      <Link
-                        href={href}
-                        className="text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      >
-                        Editar
-                      </Link>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-            {overview && overview.items.length === 0 ? (
+      {loading && !overview ? (
+        <TableSkeleton rows={8} cols={6} />
+      ) : overview && overview.items.length === 0 ? (
+        <AdminEmptyState
+          title="Nada encontrado com estes filtros."
+          description="Altera a área, o idioma ou o estado para ver outras traduções."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-md border border-line bg-panel text-cream">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
-                  Nada encontrado com estes filtros.
-                </td>
+                <th className="px-3 py-2">Área</th>
+                <th className="px-3 py-2">Entidade</th>
+                <th className="px-3 py-2">Campo</th>
+                <th className="px-3 py-2">Idioma</th>
+                <th className="px-3 py-2">Estado</th>
+                <th className="px-3 py-2 text-right">Ação</th>
               </tr>
-            ) : null}
-            {!overview && loading ? (
-              <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
-                  A carregar…
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {overview?.items.map((item) => {
+                const badge = statusBadge(item.status);
+                const href = editHrefForEntity(item.entityType);
+                return (
+                  <tr
+                    key={`${item.entityType}:${item.entityId}:${item.field}:${item.locale}`}
+                    className="border-t border-line align-top transition-colors hover:bg-row-hover"
+                  >
+                    <td className="px-3 py-3">{areaLabel(item.area)}</td>
+                    <td className="px-3 py-3 font-medium">{item.label}</td>
+                    <td className="px-3 py-3">{fieldLabel(item.field)}</td>
+                    <td className="px-3 py-3">{LOCALE_NAMES_PT[item.locale]}</td>
+                    <td className="px-3 py-3">
+                      <span className={badge.className}>{badge.label}</span>
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          Editar
+                        </Link>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {pageInfo && pageInfo.total > 0 ? (
         <nav
           aria-label="Paginação das traduções"

@@ -3,9 +3,10 @@ import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
 import * as nodemailer from "nodemailer";
-import { Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 import {
   Charge,
+  ChargeKind,
   ChargeStatus,
   MemberStatus,
   Payment,
@@ -39,10 +40,10 @@ export class EmailRemindersProcessor extends WorkerHost {
   }
 
   async process(job: Job<ReminderJobData>): Promise<void> {
-    const { type, chargeId, paymentId } = job.data;
+    const { type, chargeId, paymentId, paymentIds, grouped } = job.data;
     if (!(await this.modules.isEnabled("email_reminders"))) return;
     if (!Object.values(ReminderType).includes(type)) return;
-    if (type === ReminderType.RECEIPT && !paymentId) return;
+    if (type === ReminderType.RECEIPT && !paymentId && !(paymentIds && paymentIds.length)) return;
 
     const charge = await this.charges.findOne({
       where: { id: chargeId },
@@ -60,11 +61,47 @@ export class EmailRemindersProcessor extends WorkerHost {
     if (alreadySent) return;
 
     let payment: Payment | null = null;
-    if (type === ReminderType.RECEIPT) {
+    let groupedLines: Array<{ label: string; amountCents: number }> | undefined;
+    let receiptAmountCents = 0;
+    let remainingAfter = 0;
+
+    if (type === ReminderType.RECEIPT && grouped && paymentIds && paymentIds.length > 1) {
+      const payments = await this.payments.find({
+        where: { id: In(paymentIds) },
+        relations: { charge: { plan: true } },
+      });
+      if (payments.length === 0) return;
+      groupedLines = payments.map((p) => {
+        const kind = p.charge?.kind;
+        const label =
+          kind === ChargeKind.REGISTRATION
+            ? `Inscrição (${p.charge?.period ?? ""})`
+            : kind === ChargeKind.MEMBERSHIP
+              ? `Quota (${p.charge?.period ?? ""})`
+              : `Mensalidade (${p.charge?.period ?? ""})`;
+        return { label, amountCents: p.amountCents };
+      });
+      receiptAmountCents = payments.reduce((s, p) => s + p.amountCents, 0);
+      const memberId = charge.memberId;
+      const open = await this.charges.find({
+        where: {
+          memberId,
+          status: In([ChargeStatus.PENDING, ChargeStatus.PARTIAL]),
+        },
+      });
+      for (const c of open) {
+        const paid = await this.paidTotal(c.id);
+        remainingAfter += remainingCents(c.amountCents, paid);
+      }
+      payment = payments[0] ?? null;
+    } else if (type === ReminderType.RECEIPT) {
       if (!paymentId) return;
       payment = await this.payments.findOneBy({ id: paymentId });
       // Payment voided in the meantime: no receipt.
       if (!payment) return;
+      receiptAmountCents = payment.amountCents;
+      const paidCents = await this.paidTotal(chargeId);
+      remainingAfter = remainingCents(charge.amountCents, paidCents);
     } else {
       if (charge.status !== ChargeStatus.PENDING && charge.status !== ChargeStatus.PARTIAL) {
         // Paid or waived since the job was queued.
@@ -75,13 +112,14 @@ export class EmailRemindersProcessor extends WorkerHost {
         // (Receipts above still go out — they confirm a payment that was actually made.)
         return;
       }
+      const paidCents = await this.paidTotal(chargeId);
+      remainingAfter = remainingCents(charge.amountCents, paidCents);
+      receiptAmountCents = remainingAfter;
     }
 
     const recipient = charge.member.email || charge.member.guardianEmail;
     if (!recipient) return;
 
-    const paidCents = await this.paidTotal(chargeId);
-    const remaining = remainingCents(charge.amountCents, paidCents);
     const email = buildReminderEmail({
       type,
       kind: charge.kind,
@@ -89,8 +127,9 @@ export class EmailRemindersProcessor extends WorkerHost {
       planName: charge.plan?.name ?? "",
       period: charge.period,
       dueDate: charge.dueDate,
-      amountCents: payment ? payment.amountCents : remaining,
-      remainingCents: remaining,
+      amountCents: receiptAmountCents,
+      remainingCents: remainingAfter,
+      groupedLines,
     });
 
     const port = Number(process.env.SMTP_PORT ?? 587);

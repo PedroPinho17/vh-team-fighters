@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemberStatus, PlanKind, ReminderSendStatus, ReminderType } from "@vh/database";
+import { ChargeKind, MemberStatus, ReminderSendStatus, ReminderType } from "@vh/database";
 import { addDaysUtc, RemindersService } from "./reminders.service";
 import { buildReminderEmail, escapeHtml, formatDatePt, formatEurosPt } from "./reminder-email";
 import { EMAIL_REMINDERS_QUEUE } from "./reminders.constants";
@@ -7,7 +7,7 @@ import { mockQb } from "../testing/query-builder.mock";
 
 describe("reminder-email", () => {
   const base = {
-    kind: PlanKind.TRAINING,
+    kind: ChargeKind.MONTHLY,
     memberName: "Ana <b>",
     planName: "Mensalidade",
     period: "2026-03",
@@ -43,7 +43,7 @@ describe("reminder-email", () => {
     const full = buildReminderEmail({
       ...base,
       type: ReminderType.RECEIPT,
-      kind: PlanKind.MEMBERSHIP,
+      kind: ChargeKind.MEMBERSHIP,
       remainingCents: 0,
     });
     expect(full.text).toContain("quota de sócio");

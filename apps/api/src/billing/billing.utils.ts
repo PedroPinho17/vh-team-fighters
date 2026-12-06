@@ -1,16 +1,87 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
-import { BillingCycle, ChargeStatus, PlanKind } from "@vh/database";
+import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
 
-/** Today as `YYYY-MM-DD` in UTC. */
+/** Calendar parts for `now` in Europe/Lisbon. */
+export function lisbonDate(now = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  /** `YYYY-MM-DD` */
+  ymd: string;
+  /** `YYYY-MM` */
+  yearMonth: string;
+  daysInMonth: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Lisbon",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  if (!year || !month || !day) {
+    throw new BadRequestException("Não foi possível determinar a data em Lisboa.");
+  }
+  const ymd = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const yearMonth = ymd.slice(0, 7);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { year, month, day, ymd, yearMonth, daysInMonth };
+}
+
+/** Today as `YYYY-MM-DD` in Europe/Lisbon (preferred for billing due dates). */
+export function todayLisbonDateString(now = new Date()): string {
+  return lisbonDate(now).ymd;
+}
+
+/** Today as `YYYY-MM-DD` in UTC. Prefer `todayLisbonDateString` for billing. */
 export function todayUtcDateString(now = new Date()): string {
   return now.toISOString().slice(0, 10);
+}
+
+/** Display euros without the currency suffix, e.g. `30,50`. */
+export function formatEurosPlain(cents: number): string {
+  const whole = Math.trunc(cents / 100);
+  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
+  return `${whole},${frac}`;
+}
+
+/**
+ * `"remaining/days"` for the Lisbon month of `now` (today counts).
+ * Example: the 20th of a 31-day month is `"12/31"`.
+ */
+/** `"remaining/days"` from already-resolved Lisbon calendar parts (today counts). */
+export function prorationRatioFor(parts: { day: number; daysInMonth: number }): string {
+  const remainingDaysIncludingToday = parts.daysInMonth - parts.day + 1;
+  return `${remainingDaysIncludingToday}/${parts.daysInMonth}`;
+}
+
+export function currentMonthProrationRatio(now = new Date()): string {
+  return prorationRatioFor(lisbonDate(now));
+}
+
+/** Apply a stored `"numerator/denominator"` ratio. Missing or invalid ratio returns `fullCents`. */
+export function applyProrationRatio(fullCents: number, ratio: string | null | undefined): number {
+  if (!ratio) return fullCents;
+  const match = /^(\d+)\/(\d+)$/.exec(ratio);
+  if (!match) return fullCents;
+  const numerator = Number(match[1]);
+  const denominator = Number(match[2]);
+  if (!denominator || numerator > denominator) return fullCents;
+  return Math.round((fullCents * numerator) / denominator);
+}
+
+/** Prorate a full-month fee for the remaining days of the Lisbon calendar month (inclusive of today). */
+export function prorateMonthlyCents(fullCents: number, now = new Date()): number {
+  return applyProrationRatio(fullCents, currentMonthProrationRatio(now));
 }
 
 export function isChargeOverdue(
   status: ChargeStatus,
   dueDate: string,
-  today = todayUtcDateString(),
+  today = todayLisbonDateString(),
 ): boolean {
   return (
     (status === ChargeStatus.PENDING || status === ChargeStatus.PARTIAL) &&
@@ -26,8 +97,9 @@ export function chargeStatusFromPaid(
   amountCents: number,
   paidCents: number,
 ): ChargeStatus {
-  if (paidCents <= 0) return ChargeStatus.PENDING;
+  // 0 EUR owed is settled (including an override to 0 with nothing paid).
   if (paidCents >= amountCents) return ChargeStatus.PAID;
+  if (paidCents <= 0) return ChargeStatus.PENDING;
   return ChargeStatus.PARTIAL;
 }
 
@@ -125,8 +197,23 @@ export function parsePaidAt(raw: string): Date {
   return paidAt;
 }
 
-export function moduleKeyForKind(kind: PlanKind): "payments" | "membership" {
-  return kind === PlanKind.TRAINING ? "payments" : "membership";
+export function moduleKeyForKind(kind: PlanKind | ChargeKind): "payments" | "membership" {
+  if (kind === PlanKind.MEMBERSHIP || kind === ChargeKind.MEMBERSHIP) return "membership";
+  return "payments";
+}
+
+export function chargeKindFromPlan(planKind: PlanKind): ChargeKind {
+  return planKind === PlanKind.MEMBERSHIP ? ChargeKind.MEMBERSHIP : ChargeKind.MONTHLY;
+}
+
+/** Map API / filter aliases to persisted Charge.kind values. */
+export function parseChargeKindFilter(raw: string): ChargeKind {
+  if ((Object.values(ChargeKind) as string[]).includes(raw)) {
+    return raw as ChargeKind;
+  }
+  if (raw === PlanKind.TRAINING) return ChargeKind.MONTHLY;
+  if (raw === PlanKind.MEMBERSHIP) return ChargeKind.MEMBERSHIP;
+  throw new Error("invalid");
 }
 
 /**
