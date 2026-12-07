@@ -1,5 +1,26 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { assertProductionEnv } from "./env";
+import { assertProductionEnv, resolveTrustProxyHops } from "./env";
+
+describe("resolveTrustProxyHops", () => {
+  it("defaults to 1 when unset or empty", () => {
+    expect(resolveTrustProxyHops(undefined)).toBe(1);
+    expect(resolveTrustProxyHops("")).toBe(1);
+    expect(resolveTrustProxyHops("  ")).toBe(1);
+  });
+
+  it("accepts integers 0..3", () => {
+    expect(resolveTrustProxyHops("0")).toBe(0);
+    expect(resolveTrustProxyHops("1")).toBe(1);
+    expect(resolveTrustProxyHops("3")).toBe(3);
+  });
+
+  it("rejects non-integers and values outside 0..3", () => {
+    expect(() => resolveTrustProxyHops("1.5")).toThrow(/TRUST_PROXY_HOPS/);
+    expect(() => resolveTrustProxyHops("-1")).toThrow(/TRUST_PROXY_HOPS/);
+    expect(() => resolveTrustProxyHops("4")).toThrow(/TRUST_PROXY_HOPS/);
+    expect(() => resolveTrustProxyHops("abc")).toThrow(/TRUST_PROXY_HOPS/);
+  });
+});
 
 describe("assertProductionEnv", () => {
   const keys = [

@@ -37,14 +37,14 @@ describe("GET /api/me (AuthGuard)", () => {
     await app.close();
   });
 
-  it("returns 403 «Conta desactivada.» for a deactivated user", async () => {
+  it("returns 403 «Conta desativada.» for a deactivated user", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", email: "a@x.pt", role: "ADMIN", active: false },
       session: {},
     });
     const res = await request(app.getHttpServer()).get("/api/me");
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe("Conta desactivada.");
+    expect(res.body.message).toBe("Conta desativada.");
   });
 
   it("returns the user when active", async () => {

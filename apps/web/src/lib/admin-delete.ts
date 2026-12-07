@@ -11,12 +11,12 @@ function clean(label: string | null | undefined): string {
   return `${collapsed.slice(0, MAX_LABEL_LENGTH - 1).trimEnd()}…`;
 }
 
-/** `Apagar «<nome>»? Esta acção é permanente.` — falls back to a generic noun if the label is empty. */
+/** `Apagar «<nome>»? Esta ação é permanente.` — falls back to a generic noun if the label is empty. */
 export function buildDeleteConfirm(label: string | null | undefined, fallback = "este registo"): string {
   const name = clean(label);
   return name
-    ? `Apagar «${name}»? Esta acção é permanente.`
-    : `Apagar ${fallback}? Esta acção é permanente.`;
+    ? `Apagar «${name}»? Esta ação é permanente.`
+    : `Apagar ${fallback}? Esta ação é permanente.`;
 }
 
 /** Gallery items have no title: prefer alt text, then album, then the file name. */

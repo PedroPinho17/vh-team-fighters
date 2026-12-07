@@ -380,7 +380,7 @@ export default function AdminPlanosPage() {
               checked={form.active}
               onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
             />
-            Plano activo
+            Plano ativo
           </label>
           <FieldLabel htmlFor="plan-sort-order">Ordem de apresentação</FieldLabel>
           <Input
@@ -452,9 +452,9 @@ export default function AdminPlanosPage() {
                   <td className="px-3 py-3">dia {plan.dueDay}</td>
                   <td className="px-3 py-3">
                     {plan.active ? (
-                      <span className="text-emerald-300">Activo</span>
+                      <span className="text-emerald-300">Ativo</span>
                     ) : (
-                      <span className="text-muted">Inactivo</span>
+                      <span className="text-muted">Inativo</span>
                     )}
                   </td>
                   <td className="px-3 py-3">

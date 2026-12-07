@@ -230,20 +230,18 @@ Os detalhes estão em [`docker/COOLIFY.md`](docker/COOLIFY.md).
 
 ## Documentação
 
+- [`docs/engenharia/00-indice.md`](docs/engenharia/00-indice.md): documentação de engenharia completa (índice)
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): operação, backups e resolução de problemas
 - [`docker/COOLIFY.md`](docker/COOLIFY.md): guia de deploy
 - [`.env.example`](.env.example): referência de todas as variáveis de ambiente
 
 ## Documentação de engenharia
 
-Material de requisitos, modelo de dados e testes (curso de engenharia de software, alinhado ao código actual):
+Começar pelo índice: [`docs/engenharia/00-indice.md`](docs/engenharia/00-indice.md) (requisitos, casos de uso, modelo de dados, arquitetura, API, testes, segurança e operação).
 
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/LEARNING.md`](docs/LEARNING.md) | Guia de aprendizagem + auto-avaliação |
-| [`docs/requirements.md`](docs/requirements.md) | Actores, RF/RNF, diagrama e casos de uso detalhados |
-| [`docs/activity-diagrams.md`](docs/activity-diagrams.md) | Diagramas de atividades (inscrição, billing, CMS) |
-| [`docs/database.md`](docs/database.md) | ER Mermaid, 1FN/2FN/3FN e desnormalização |
 | [`docs/testing.md`](docs/testing.md) | Estratégia de testes, mocks e cobertura (`test:cov`) |
 
 ## Autor

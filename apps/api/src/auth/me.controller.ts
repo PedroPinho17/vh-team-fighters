@@ -54,7 +54,7 @@ const AVATAR_CLAIMED_MESSAGE =
 function assertPasswordChangeAllowed(currentPassword: string, newPassword: string): void {
   if (newPassword === currentPassword) {
     throw new BadRequestException(
-      "A nova password não pode ser igual à password actual.",
+      "A nova password não pode ser igual à password atual.",
     );
   }
   if (COMMON_WEAK_PASSWORDS.has(newPassword.toLowerCase())) {
@@ -98,7 +98,7 @@ export class MeController {
   @Roles(...BACKOFFICE_ROLES)
   async updateProfile(@CurrentUser() session: SessionUser, @Body() dto: UpdateProfileDto) {
     if (dto.name === undefined && dto.image === undefined) {
-      throw new BadRequestException("Indica o nome e/ou a imagem a actualizar.");
+      throw new BadRequestException("Indica o nome e/ou a imagem a atualizar.");
     }
 
     const user = await this.requireUser(session.id);

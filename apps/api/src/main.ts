@@ -12,8 +12,9 @@ import * as Sentry from "@sentry/nestjs";
 import { AppModule } from "./app.module";
 import { QueryFailedExceptionFilter } from "./common/db-errors";
 import { auth } from "./auth/auth";
-import { assertProductionEnv } from "./env";
+import { assertProductionEnv, resolveTrustProxyHops } from "./env";
 import { SlidingWindowRateLimiter, clientIp } from "./common/rate-limit";
+import { mountAuthIpMiddleware } from "./auth/auth-ip.middleware";
 import { API_HELMET_OPTIONS, permissionsPolicy, resolveCorsOrigins } from "./common/security";
 
 async function bootstrap() {
@@ -33,21 +34,16 @@ async function bootstrap() {
   // SIGTERM/SIGINT → onApplicationShutdown (TypeORM DataSource, Better Auth pool, BullMQ).
   app.enableShutdownHooks();
 
-  app.set("trust proxy", 1);
-  app.use(helmet(API_HELMET_OPTIONS));
-  app.use(permissionsPolicy);
+  const trustProxyHops = resolveTrustProxyHops();
+  app.set("trust proxy", trustProxyHops);
 
-  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
-  app.enableCors({
-    origin: resolveCorsOrigins(),
-    credentials: true,
-  });
-
+  // First Express middleware (root): stamp x-vh-client-ip on every request, then
+  // dispatch /api/auth/* to Better Auth (incl. sign-in limiter). Must run before
+  // helmet/CORS/body parsers and Nest routes such as /api/me/*.
   const expressApp = app.getHttpAdapter().getInstance();
   const authLimiter = new SlidingWindowRateLimiter(20, 15 * 60 * 1000);
   const authHandler = toNodeHandler(auth);
-  expressApp.use((req: Request, res: Response, next: () => void) => {
-    if (!req.path.startsWith("/api/auth")) return next();
+  mountAuthIpMiddleware(expressApp, (req: Request, res: Response) => {
     if (
       req.method === "POST" &&
       (req.path.includes("sign-in") || req.path.includes("sign-up"))
@@ -59,6 +55,15 @@ async function bootstrap() {
       }
     }
     return authHandler(req, res);
+  });
+
+  app.use(helmet(API_HELMET_OPTIONS));
+  app.use(permissionsPolicy);
+
+  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
+  app.enableCors({
+    origin: resolveCorsOrigins(),
+    credentials: true,
   });
 
   expressApp.use(json({ limit: "100kb" }));

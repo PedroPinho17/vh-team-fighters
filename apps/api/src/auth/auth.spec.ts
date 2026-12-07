@@ -28,7 +28,11 @@ describe("auth hardening (runtime config)", () => {
     expect(authPasswordResetRateLimit.requestMax).toBeLessThanOrEqual(5);
     expect(authPasswordResetRateLimit.requestWindow).toBeGreaterThanOrEqual(60);
     expect(authPasswordResetEmailThrottle).toEqual({ max: 3, windowSeconds: 15 * 60 });
-    expect(authIpAddressHeaders).toEqual(["x-forwarded-for"]);
+    expect(authIpAddressHeaders).toEqual(["x-vh-client-ip"]);
+  });
+
+  it("authIpAddressHeaders equals the stamped client-IP header only", () => {
+    expect([...authIpAddressHeaders]).toEqual(["x-vh-client-ip"]);
   });
 });
 

@@ -437,7 +437,7 @@ export class MembersService {
       !flags.payments &&
       (changes("isAthlete", data.isAthlete) || changes("trainingPlanId", data.trainingPlanId))
     ) {
-      throw new ForbiddenException("O módulo «payments» está desactivado.");
+      throw new ForbiddenException("O módulo «payments» está desativado.");
     }
     if (
       !flags.membership &&
@@ -445,7 +445,7 @@ export class MembersService {
         changes("membershipPlanId", data.membershipPlanId) ||
         changes("memberNumber", data.memberNumber))
     ) {
-      throw new ForbiddenException("O módulo «membership» está desactivado.");
+      throw new ForbiddenException("O módulo «membership» está desativado.");
     }
     if (changes("personId", data.personId)) await this.assertPersonExists(data.personId);
 
@@ -778,7 +778,7 @@ export class MembersService {
     if (!plan) throw new BadRequestException("Plano não encontrado.");
     // generate() skips inactive plans, so assigning one would silently never bill.
     if (!plan.active) {
-      throw new BadRequestException(`O plano «${plan.name}» está inactivo e não pode ser atribuído.`);
+      throw new BadRequestException(`O plano «${plan.name}» está inativo e não pode ser atribuído.`);
     }
     if (plan.kind !== kind) {
       throw new BadRequestException(

@@ -1,6 +1,6 @@
 # Estratégia de testes — VH Team Fighters
 
-Este projecto usa **Vitest** (não Jest) na API e na web. Os conceitos são os mesmos: *runners* de testes, *mocks*, e **cobertura** com limiar que faz falhar o CI se a cobertura descer.
+Este projeto usa **Vitest** (não Jest) na API e na web. Os conceitos são os mesmos: *runners* de testes, *mocks*, e **cobertura** com limiar que faz falhar o CI se a cobertura descer.
 
 ---
 
@@ -37,13 +37,13 @@ Helper de query builder: `apps/api/src/testing/query-builder.mock.ts` (`mockQb`)
 | --- | --- | --- |
 | `MembersService` | `members.service.spec.ts` | CRUD, conversão de inscrição, export |
 | `EnrollmentsService` | `enrollments.service.spec.ts`, `enrollments.dto.spec.ts` | Criação pública (honeypot/rate limit); admin: `getById`, criar, editar contacto, eliminar (409 se já convertida), auditoria |
-| `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export; cobrança avulsa (`createOneOff`: período sintético, plano do sócio, 400/404/403), edição (`update`: 409 com pagamentos/`PAID`, lock `FOR UPDATE`, período intocado) e eliminação (`remove`: conta pagamentos **antes** do delete, 409 «Dispensar», nunca depende do `CASCADE`); auditoria na transacção |
-| `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`); edição (`updatePayment`: recálculo do estado da cobrança na mesma transacção, excesso → 400, `memberId` = `Charge.memberId`, auditoria `PAYMENT_UPDATED`, recibo só após commit e tolerante a falha da fila) |
+| `ChargesService` | `charges.service.spec.ts` | Geração idempotente, pagamentos, waive, export; cobrança avulsa (`createOneOff`: período sintético, plano do sócio, 400/404/403), edição (`update`: 409 com pagamentos/`PAID`, lock `FOR UPDATE`, período intocado) e eliminação (`remove`: conta pagamentos **antes** do delete, 409 «Dispensar», nunca depende do `CASCADE`); auditoria na transação |
+| `PaymentsService` | `payments.service.spec.ts` | Listagem com filtros; anulação (`voidPayment`); edição (`updatePayment`: recálculo do estado da cobrança na mesma transação, excesso → 400, `memberId` = `Charge.memberId`, auditoria `PAYMENT_UPDATED`, recibo só após commit e tolerante a falha da fila) |
 | Rotas HTTP admin de cobranças/pagamentos | `charges.http.spec.ts`, `auth/admin-routes.http.spec.ts` | `POST /charges/one-off`, `PATCH`/`DELETE /charges/:id`, `PATCH /payments/:id`: 401 sem sessão, 403 EDITOR; DTOs (`period`/`memberId` não editáveis) |
 | Leitura admin por id (`GET /api/admin/<entidade>/:id`) | `events`, `posts`, `faq`, `gallery`, `modalities`, `schedule`, `plans`, `sponsors`, `associacao` (`*.service.spec.ts`, `*.controller.spec.ts`, `plans/sponsors/associacao.http.spec.ts`), `auth/admin-routes.http.spec.ts` | `getAdmin(id)` → 404 se ausente; mesmos guards/roles/flags da listagem (planos: 403 se o módulo do tipo estiver desligado; patrocinadores: EDITOR recebe vista restrita); 401 sem sessão |
 
 **Meta pedagógica:** ≥ **70% de linhas** nestes serviços.  
-**Meta de CI (global):** limiares em `apps/api/vitest.config.ts` = cobertura actual do repo **arredondada para baixo** (anti-regressão). Se a cobertura global descer, `test:cov` falha.
+**Meta de CI (global):** limiares em `apps/api/vitest.config.ts` = cobertura atual do repo **arredondada para baixo** (anti-regressão). Se a cobertura global descer, `test:cov` falha.
 
 ---
 
@@ -120,19 +120,19 @@ Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — comple
 | Hierarquia web (`hasRoleAtLeast`, `isAdminOrAbove`, gate Segurança) | `apps/web/src/lib/roles.spec.ts` |
 | Hierarquia API | `apps/api/src/auth/role-hierarchy.spec.ts` |
 | `RolesGuard` unitário / HTTP | `roles.guard.spec.ts`, `roles-http.spec.ts` |
-| `AdminGuard` conta inactiva (`active === false` → 403 «Conta desactivada.») | `apps/api/src/auth/auth.guard.spec.ts` |
-| Utilizadores — serviço (auto-eliminação, último Super Admin, mudança de papel, desactivar em vez de apagar, criação com `hashPassword` mockado, reset) | `apps/api/src/users/users.service.spec.ts` |
+| `AdminGuard` conta inativa (`active === false` → 403 «Conta desativada.») | `apps/api/src/auth/auth.guard.spec.ts` |
+| Utilizadores — serviço (auto-eliminação, último Super Admin, mudança de papel, desativar em vez de apagar, criação com `hashPassword` mockado, reset) | `apps/api/src/users/users.service.spec.ts` |
 | Utilizadores — DTOs / password temporária / email SMTP | `users.dto.spec.ts`, `users.password.spec.ts`, `users.mailer.spec.ts` |
 | Utilizadores — HTTP (SUPER_ADMIN 200; ADMIN/EDITOR 403; sem sessão 401) | `apps/api/src/users/users.http.spec.ts`, `admin-routes.http.spec.ts` |
 | Utilizadores — UI (`canManageUsers`, opções de papel, mensagens de confirmação, nav `superAdminOnly`) | `apps/web/src/lib/admin-users.spec.ts`, `admin-nav.spec.ts` |
-| Apagar nas listas admin (confirm que nomeia o item: `Apagar «nome»? Esta acção é permanente.`; rótulos de galeria/horário) — as listas de eventos, galeria e horários mostram o badge «rascunho» | `apps/web/src/lib/admin-delete.spec.ts` |
+| Apagar nas listas admin (confirm que nomeia o item: `Apagar «nome»? Esta ação é permanente.`; rótulos de galeria/horário) — as listas de eventos, galeria e horários mostram o badge «rascunho» | `apps/web/src/lib/admin-delete.spec.ts` |
 | Migração `UserActive1766100000000` | `packages/database/src/migrations/migrations.spec.ts` |
 
 ## 8b. Mapa público
 
 | Área | Spec |
 | --- | --- |
-| URLs embed / morada / extracção iframe | `apps/web/src/lib/maps.spec.ts` |
+| URLs embed / morada / extração iframe | `apps/web/src/lib/maps.spec.ts` |
 | Home contact (3 estados) | `apps/web/src/components/home/home-contact-section.spec.tsx` |
 | `/contactos` + `PublicContactMap` | `contactos-map.spec.tsx`, `public-contact-map.spec.tsx` |
 | CSP `frame-src` | `apps/web/src/lib/security-headers.spec.ts` |

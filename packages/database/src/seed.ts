@@ -568,7 +568,7 @@ async function main() {
           category: AssociationPostCategory.EMENTA,
           eventDate: null,
           eventTimeLabel: null,
-          description: "Consulta a ementa actualizada nas redes da associação.",
+          description: "Consulta a ementa atualizada nas redes da associação.",
           whatsappReservationEnabled: false,
           published: true,
           order: 3,

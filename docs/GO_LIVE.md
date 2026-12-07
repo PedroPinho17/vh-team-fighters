@@ -41,13 +41,20 @@ pnpm db:promote-super-admin
 
 4. Verificar: `GET /api/health` e `GET /api/ready` → 200; login em `/admin`; toggles em `/admin/modulos` (activar `public_chat` só quando o Groq estiver configurado).
 
-### Rate limit da reposição de palavra-passe e `X-Forwarded-For`
+### Rate limit da reposição de palavra-passe e IP do cliente
 
-O Better Auth limita pedidos por IP e lê **apenas** o cabeçalho `X-Forwarded-For` (`advanced.ipAddress.ipAddressHeaders`). No Coolify/Traefik esse cabeçalho tem de ser **definido pelo proxy**, que substitui qualquer valor enviado pelo browser. Se o cabeçalho chegar com vários endereços (cadeia), o Better Auth ignora-o e o limite cai num único balde partilhado.
+**Regra:** só o Express interpreta `X-Forwarded-For`, com `TRUST_PROXY_HOPS` (inteiro 0–3, omissão **1** em produção). Em **cada** pedido à API, o middleware remove qualquer `x-vh-client-ip` do cliente e grava o IP resolvido por Express (`clientIp(req)`). Better Auth **não** lê XFF: usa esse cabeçalho em `/api/auth/*` e em chamadas `auth.api.*` no servidor (ex.: alteração de palavra-passe). Os limitadores Nest usam o mesmo `clientIp(req)`.
 
-Há ainda um limite por email (Redis, 3 pedidos em 15 minutos) que responde com a mesma mensagem genérica do pedido bem-sucedido, para o tempo de resposta não revelar se a conta existe.
+| Limite | Comportamento |
+| --- | --- |
+| Por IP (pedido 5/300s, reset 5/60s) | **HTTP 429** quando excedido |
+| Por email (Redis, 3/15 min) | Corpo genérico de sucesso (não revela se a conta existe) |
 
-Confirmar no proxy (Traefik) que `X-Forwarded-For` é o IP do cliente e que a porta da API não fica exposta sem o proxy (ver também `docs/RUNBOOK.md`).
+**Proxy (Traefik / Coolify):** substituir XFF (sem `forwardedHeaders.insecure`); não expor a porta **3001** sem proxy. Com Cloudflare, restringir `forwardedHeaders.trustedIPs` aos intervalos Cloudflare e manter `TRUST_PROXY_HOPS=1`.
+
+**Topologia:** pode expor só a web (`:3000`) com *rewrite* Next `/api` → `INTERNAL_API_URL` (ver `apps/web/next.config.ts`), **ou** encaminhar `/api/*` no Traefik diretamente à API — em ambos os casos um salto de proxy e `TRUST_PROXY_HOPS=1` são típicos.
+
+**Verificação:** pedido externo com XFF forjado não deve mudar o IP usado para limites/logs. Detalhe: [`docs/engenharia/10-seguranca.md`](engenharia/10-seguranca.md).
 
 ## 3. DNS e email
 
@@ -100,3 +107,5 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
 - [ ] Decisão registada sobre fotografias de atletas no bucket público (ver secção 3)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal
+
+Tipos de letra servidos pelo próprio site, sem pedidos ao Google (licenças OFL em `apps/web/src/fonts`); ver [`engenharia/11-operacao.md`](engenharia/11-operacao.md#5-deploy).

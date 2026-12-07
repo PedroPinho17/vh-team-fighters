@@ -35,8 +35,8 @@ export function optionalKind(
   if (!enabled.includes(kind)) {
     throw new BadRequestException(
       kind === PlanKind.TRAINING
-        ? "O módulo «payments» está desactivado."
-        : "O módulo «membership» está desactivado.",
+        ? "O módulo «payments» está desativado."
+        : "O módulo «membership» está desativado.",
     );
   }
   return kind;
@@ -91,7 +91,7 @@ export function resolveKinds(
 ): PlanKind[] {
   if (!enabled.length) {
     throw new BadRequestException(
-      "Os módulos de pagamentos e quotas estão desactivados.",
+      "Os módulos de pagamentos e quotas estão desativados.",
     );
   }
   if (kind) return [kind];

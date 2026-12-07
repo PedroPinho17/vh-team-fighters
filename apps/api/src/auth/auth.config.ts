@@ -24,10 +24,10 @@ export const authPasswordResetEmailThrottle = {
 } as const;
 
 /**
- * Header the reverse proxy owns. Coolify/Traefik sets X-Forwarded-For;
- * Better Auth must not trust a client-supplied chain (see docs/GO_LIVE.md).
+ * Header stamped by mountAuthIpMiddleware after Express resolves req.ip.
+ * Better Auth must NOT read X-Forwarded-For (see docs/GO_LIVE.md / 10-seguranca.md).
  */
-export const authIpAddressHeaders = ["x-forwarded-for"] as const;
+export const authIpAddressHeaders = ["x-vh-client-ip"] as const;
 
 export const authUserDefaults = {
   roleDefault: "NONE",

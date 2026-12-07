@@ -9,6 +9,7 @@ services:
       S3_ENABLE_WEBSITE: "true"
       S3_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       ALLOW_INSECURE_S3: "true"
+      TRUST_PROXY_HOPS: "1"
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:

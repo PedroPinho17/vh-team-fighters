@@ -30,7 +30,7 @@ export class ModuleFlagGuard implements CanActivate {
 
     const path = context.switchToHttp().getRequest()?.url ?? "";
     if (typeof path === "string" && path.includes("/api/admin/")) {
-      throw new ForbiddenException(`O módulo «${key}» está desactivado.`);
+      throw new ForbiddenException(`O módulo «${key}» está desativado.`);
     }
     throw new NotFoundException();
   }

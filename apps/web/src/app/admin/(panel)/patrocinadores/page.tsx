@@ -309,7 +309,7 @@ export default function AdminPatrocinadoresPage() {
             checked={form.active}
             onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
           />
-          Activo no site
+          Ativo no site
         </label>
 
         {canManageInternal && (
@@ -402,7 +402,7 @@ export default function AdminPatrocinadoresPage() {
                   <p className="font-medium">{item.name}</p>
                   <p className="text-muted">
                     {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
-                    {item.active === false ? " · inactivo" : ""}
+                    {item.active === false ? " · inativo" : ""}
                     {canManageInternal && item.amountCents != null
                       ? ` · ${centsToEuros(item.amountCents)} €`
                       : ""}

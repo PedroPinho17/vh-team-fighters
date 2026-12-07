@@ -129,7 +129,7 @@ describe("parentOptions", () => {
 
 describe("delete confirm and summary", () => {
   it("names the item and mentions blocking children", () => {
-    expect(buildMenuDeleteConfirm({ label: "FAQ", children: [] })).toBe("Apagar «FAQ»? Esta acção é permanente.");
+    expect(buildMenuDeleteConfirm({ label: "FAQ", children: [] })).toBe("Apagar «FAQ»? Esta ação é permanente.");
     expect(buildMenuDeleteConfirm({ label: "O Clube", children: [node("x")] })).toContain("subitens");
     expect(buildMenuDeleteConfirm({ label: " ", children: [] })).toContain("este item do menu");
   });

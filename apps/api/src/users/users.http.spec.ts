@@ -104,11 +104,11 @@ describe("/api/admin/users over HTTP (SUPER_ADMIN only)", () => {
     });
   }
 
-  it("a deactivated SUPER_ADMIN gets 403 «Conta desactivada.»", async () => {
+  it("a deactivated SUPER_ADMIN gets 403 «Conta desativada.»", async () => {
     asRole("SUPER_ADMIN", { active: false });
     const res = await request(app.getHttpServer()).get("/api/admin/users");
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe("Conta desactivada.");
+    expect(res.body.message).toBe("Conta desativada.");
     expect(service.list).not.toHaveBeenCalled();
   });
 

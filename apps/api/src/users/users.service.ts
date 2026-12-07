@@ -52,12 +52,12 @@ export const USER_MESSAGES = {
   emailTaken: "Já existe um utilizador com este email.",
   selfDelete: "Não podes eliminar a tua própria conta.",
   selfDemote: "Não podes remover o teu próprio papel de Super Admin.",
-  selfDeactivate: "Não podes desactivar a tua própria conta.",
-  lastSuperAdminDelete: "Não é possível eliminar o último Super Admin activo.",
-  lastSuperAdminDemote: "Não é possível despromover ou desactivar o último Super Admin activo.",
+  selfDeactivate: "Não podes desativar a tua própria conta.",
+  lastSuperAdminDelete: "Não é possível eliminar o último Super Admin ativo.",
+  lastSuperAdminDemote: "Não é possível despromover ou desativar o último Super Admin ativo.",
   removedAccount: "Esta conta foi removida e já não pode ser alterada.",
   deactivatedReason:
-    "O utilizador tem registos associados (auditoria, traduções, pagamentos ou módulos), por isso foi desactivado e anonimizado em vez de eliminado.",
+    "O utilizador tem registos associados (auditoria, traduções, pagamentos ou módulos), por isso foi desativado e anonimizado em vez de eliminado.",
 } as const;
 
 export function anonymisedEmail(id: string): string {

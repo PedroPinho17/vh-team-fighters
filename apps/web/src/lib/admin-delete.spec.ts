@@ -4,14 +4,14 @@ import { buildDeleteConfirm, galleryItemLabel, scheduleSlotLabel } from "./admin
 describe("buildDeleteConfirm", () => {
   it("names the item and says it is permanent", () => {
     expect(buildDeleteConfirm("Torneio de Verão")).toBe(
-      "Apagar «Torneio de Verão»? Esta acção é permanente.",
+      "Apagar «Torneio de Verão»? Esta ação é permanente.",
     );
   });
 
   it("falls back to a generic noun when the label is empty", () => {
-    expect(buildDeleteConfirm("  ")).toBe("Apagar este registo? Esta acção é permanente.");
+    expect(buildDeleteConfirm("  ")).toBe("Apagar este registo? Esta ação é permanente.");
     expect(buildDeleteConfirm(null, "esta imagem")).toBe(
-      "Apagar esta imagem? Esta acção é permanente.",
+      "Apagar esta imagem? Esta ação é permanente.",
     );
   });
 
