@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { describe, expect, it } from "vitest";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
+import { HeroImageMode } from "@vh/database";
 import { HOME_SECTION_KEYS } from "@vh/shared";
 import { UpdateHomeDto } from "./home.dto";
 
@@ -121,6 +122,30 @@ describe("UpdateHomeDto", () => {
       for (const value of ["middle", "101% 50%", "-1% 0%", "50%", "leftish", "50% 50% 50%"]) {
         expect(await failingProps({ heroImagePosition: value })).toContain("heroImagePosition");
       }
+    });
+  });
+
+  describe("heroImageMode", () => {
+    it("accepts BACKGROUND and FEATURE", async () => {
+      expect(await failingProps({ heroImageMode: HeroImageMode.BACKGROUND })).not.toContain(
+        "heroImageMode",
+      );
+      expect(await failingProps({ heroImageMode: HeroImageMode.FEATURE })).not.toContain(
+        "heroImageMode",
+      );
+      expect(await failingProps({ heroImageMode: "BACKGROUND" })).not.toContain("heroImageMode");
+      expect(await failingProps({ heroImageMode: "FEATURE" })).not.toContain("heroImageMode");
+    });
+
+    it("rejects invalid modes", async () => {
+      for (const value of ["background", "COVER", "SIDE", "", null, 1]) {
+        expect(await failingProps({ heroImageMode: value })).toContain("heroImageMode");
+      }
+    });
+
+    it("allows omitting heroImageMode (keeps the stored value on update)", async () => {
+      expect(await failingProps({})).not.toContain("heroImageMode");
+      expect(await errorsFor({})).toHaveLength(0);
     });
   });
 });

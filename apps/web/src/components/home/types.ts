@@ -9,6 +9,8 @@ export type HomeData = {
   heroImageKey?: string | null;
   /** CSS background-position; keywords or `x% y%`. */
   heroImagePosition?: string | null;
+  /** Full-bleed photo vs contained emblem; identical across locales. */
+  heroImageMode?: string | null;
   clubIntro?: string | null;
   quickInfoCtaLabel?: string | null;
   sectionOrder?: string[] | null;

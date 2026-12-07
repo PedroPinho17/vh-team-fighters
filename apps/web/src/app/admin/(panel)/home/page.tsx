@@ -12,6 +12,7 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { HomeHeroImageFields } from "@/components/admin/home-hero-image-fields";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -28,22 +29,11 @@ import {
   type HomeSectionKey,
 } from "@/lib/home-sections";
 import { buildHomeUpdatePayload } from "@/lib/home-admin-payload";
-import { mediaUrl } from "@/lib/utils";
-import { normalizeHeroImagePosition } from "@vh/shared";
-
-const HERO_POSITION_OPTIONS: { value: string; label: string }[] = [
-  { value: "center", label: "Centro" },
-  { value: "top", label: "Topo" },
-  { value: "bottom", label: "Fundo" },
-  { value: "left", label: "Esquerda" },
-  { value: "right", label: "Direita" },
-  { value: "top left", label: "Canto superior esquerdo" },
-  { value: "top right", label: "Canto superior direito" },
-  { value: "bottom left", label: "Canto inferior esquerdo" },
-  { value: "bottom right", label: "Canto inferior direito" },
-  { value: "50% 20%", label: "Rosto / topo (50% 20%)" },
-  { value: "50% 30%", label: "Peito / meio-alto (50% 30%)" },
-];
+import {
+  normalizeHeroImageMode,
+  normalizeHeroImagePosition,
+  type HeroImageMode,
+} from "@vh/shared";
 
 type Home = {
   id?: string;
@@ -56,6 +46,7 @@ type Home = {
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
   heroImagePosition?: string | null;
+  heroImageMode?: string | null;
   logoKey?: string | null;
   faviconKey?: string | null;
   clubIntro?: string | null;
@@ -100,6 +91,7 @@ export default function AdminHomeContentPage() {
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
   const [heroImagePosition, setHeroImagePosition] = useState("center");
+  const [heroImageMode, setHeroImageMode] = useState<HeroImageMode>("BACKGROUND");
   const [sectionOrder, setSectionOrder] = useState<HomeSectionKey[]>([]);
   const [sectionVisibility, setSectionVisibility] = useState<Record<HomeSectionKey, boolean>>(
     normalizeHomeSectionVisibility(null),
@@ -111,6 +103,7 @@ export default function AdminHomeContentPage() {
     faviconKey,
     heroImageKey,
     heroImagePosition,
+    heroImageMode,
     sectionOrder,
     sectionVisibility,
   });
@@ -123,6 +116,7 @@ export default function AdminHomeContentPage() {
         faviconKey: data.faviconKey ?? null,
         heroImageKey: data.heroImageKey ?? null,
         heroImagePosition: normalizeHeroImagePosition(data.heroImagePosition),
+        heroImageMode: normalizeHeroImageMode(data.heroImageMode),
         sectionOrder: normalizeHomeSectionOrder(data.sectionOrder),
         sectionVisibility: normalizeHomeSectionVisibility(data.sectionVisibility),
       };
@@ -132,6 +126,7 @@ export default function AdminHomeContentPage() {
       setFaviconKey(next.faviconKey);
       setHeroImageKey(next.heroImageKey);
       setHeroImagePosition(next.heroImagePosition);
+      setHeroImageMode(next.heroImageMode);
       setSectionOrder(next.sectionOrder);
       setSectionVisibility(next.sectionVisibility);
       markClean(next);
@@ -177,6 +172,7 @@ export default function AdminHomeContentPage() {
       sectionVisibility,
       heroImageKey,
       heroImagePosition,
+      heroImageMode,
       logoKey,
       faviconKey,
     });
@@ -274,49 +270,15 @@ export default function AdminHomeContentPage() {
               onChange={(e) => patchField("bodyText", e.target.value)}
             />
           </div>
-          <KrajeeFileInput
-            label="Imagem de fundo"
-            folder="home"
-            value={heroImageKey}
-            onChange={setHeroImageKey}
-            preview="wide"
-            optional
-            hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
+          <HomeHeroImageFields
+            heroImageKey={heroImageKey}
+            onHeroImageKeyChange={setHeroImageKey}
+            heroImageMode={heroImageMode}
+            onHeroImageModeChange={setHeroImageMode}
+            heroImagePosition={heroImagePosition}
+            onHeroImagePositionChange={setHeroImagePosition}
+            mediaVersion={home.updatedAt}
           />
-          <div className="space-y-2">
-            <FieldLabel htmlFor="heroImagePosition">Zona da imagem a mostrar</FieldLabel>
-            <p className="text-xs text-muted">
-              Define o ponto focal do recorte (`background-position`). Útil quando o herói corta
-              a cara ou mostra só o tronco.
-            </p>
-            <select
-              id="heroImagePosition"
-              className="flex h-10 w-full rounded-md border border-line bg-ink px-3 text-sm text-cream"
-              value={heroImagePosition}
-              onChange={(e) => setHeroImagePosition(e.target.value)}
-            >
-              {HERO_POSITION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-              {/* Keep a saved custom value selectable even if not in the preset list. */}
-              {!HERO_POSITION_OPTIONS.some((o) => o.value === heroImagePosition) && (
-                <option value={heroImagePosition}>{heroImagePosition}</option>
-              )}
-            </select>
-            <div
-              className="mt-2 h-28 overflow-hidden rounded-md border border-line bg-ink bg-cover"
-              style={{
-                backgroundImage: heroImageKey
-                  ? `url(${mediaUrl(heroImageKey, home.updatedAt) ?? ""})`
-                  : undefined,
-                backgroundPosition: heroImagePosition,
-              }}
-              aria-hidden
-            />
-            <p className="text-xs text-muted">Pré-visualização do recorte (proporção ilustrativa).</p>
-          </div>
         </section>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">

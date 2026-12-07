@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { normalizeHeroImagePosition } from "@vh/shared";
+import { normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import type { HomeData } from "./types";
@@ -12,8 +13,43 @@ type Props = {
   footerSlogan?: string | null;
 };
 
-export function HomeHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
+function HeroCopy({
+  locale,
+  home,
+  clubName,
+  footerSlogan,
+}: Omit<Props, "heroImage">) {
   const copy = t(locale);
+  return (
+    <>
+      <span aria-hidden className="animate-rise mb-6 block h-1 w-14 bg-accent" />
+      <h1 className="animate-rise break-words font-display text-6xl leading-[0.9] tracking-wide text-cream sm:text-7xl md:text-8xl lg:text-9xl">
+        {home?.heroTitle ?? clubName ?? "VH Team Fighters"}
+      </h1>
+      <p className="animate-rise-delay mt-4 max-w-xl text-lg text-cream/80 md:text-xl">
+        {home?.heroSubtitle ?? footerSlogan ?? copy.home.subtitle}
+      </p>
+      <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
+        <Link
+          href={home?.ctaPrimaryHref ?? "/contactos"}
+          className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
+        >
+          {home?.ctaPrimaryLabel ?? copy.cta.enroll}
+        </Link>
+        {home?.ctaSecondaryHref && (
+          <Link
+            href={home.ctaSecondaryHref}
+            className="inline-flex h-12 items-center rounded-md border border-cream/30 px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
+          >
+            {home.ctaSecondaryLabel ?? copy.cta.learnMore}
+          </Link>
+        )}
+      </div>
+    </>
+  );
+}
+
+function BackgroundHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
   const backgroundPosition = normalizeHeroImagePosition(home?.heroImagePosition);
   return (
     <section className="relative min-h-[100svh] overflow-hidden">
@@ -27,33 +63,80 @@ export function HomeHero({ locale, home, heroImage, clubName, footerSlogan }: Pr
         role={heroImage ? "img" : undefined}
         aria-label={heroImage ? home?.heroTitle ?? "VH Team Fighters" : undefined}
       />
-      {heroImage && <div className="absolute inset-0 bg-ink/70 md:bg-ink/60" />}
+      {/* Dark overlay so cream text stays AA over any photo. */}
+      {heroImage && <div className="absolute inset-0 bg-ink/75" data-testid="hero-overlay" />}
       <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-5 pb-20 pt-32">
-        <span aria-hidden className="animate-rise mb-6 block h-1 w-14 bg-accent" />
-        <h1 className="animate-rise break-words font-display text-6xl leading-[0.9] tracking-wide text-cream sm:text-7xl md:text-8xl lg:text-9xl">
-          {home?.heroTitle ?? clubName ?? "VH Team Fighters"}
-        </h1>
-        <p className="animate-rise-delay mt-4 max-w-xl text-lg text-cream/80 md:text-xl">
-          {home?.heroSubtitle ?? footerSlogan ?? copy.home.subtitle}
-        </p>
-        <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
-          <Link
-            href={home?.ctaPrimaryHref ?? "/contactos"}
-            className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
-          >
-            {home?.ctaPrimaryLabel ?? copy.cta.enroll}
-          </Link>
-          {home?.ctaSecondaryHref && (
-            <Link
-              href={home.ctaSecondaryHref}
-              className="inline-flex h-12 items-center rounded-md border border-cream/30 px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
-            >
-              {home.ctaSecondaryLabel ?? copy.cta.learnMore}
-            </Link>
-          )}
+        <HeroCopy locale={locale} home={home} clubName={clubName} footerSlogan={footerSlogan} />
+      </div>
+    </section>
+  );
+}
+
+function FeatureHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
+  const alt = home?.heroTitle ?? clubName ?? "VH Team Fighters";
+  return (
+    <section className="relative overflow-hidden bg-ink">
+      <div className="absolute inset-0 bg-ink" aria-hidden />
+      <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
+      <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
+        <div className="order-1 flex justify-center md:order-2">
+          {heroImage ? (
+            <div className="rounded-lg border border-cream/10 bg-cream/[0.04] p-4 sm:p-6">
+              <Image
+                src={heroImage}
+                alt={alt}
+                width={640}
+                height={640}
+                priority
+                sizes="(max-width: 768px) 70vw, 420px"
+                className="mx-auto h-auto max-h-[280px] w-auto object-contain md:max-h-[460px]"
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="order-2 md:order-1">
+          <HeroCopy locale={locale} home={home} clubName={clubName} footerSlogan={footerSlogan} />
         </div>
       </div>
     </section>
+  );
+}
+
+export function HomeHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
+  const mode = normalizeHeroImageMode(home?.heroImageMode);
+
+  if (!heroImage) {
+    return (
+      <BackgroundHero
+        locale={locale}
+        home={home}
+        heroImage={null}
+        clubName={clubName}
+        footerSlogan={footerSlogan}
+      />
+    );
+  }
+
+  if (mode === "FEATURE") {
+    return (
+      <FeatureHero
+        locale={locale}
+        home={home}
+        heroImage={heroImage}
+        clubName={clubName}
+        footerSlogan={footerSlogan}
+      />
+    );
+  }
+
+  return (
+    <BackgroundHero
+      locale={locale}
+      home={home}
+      heroImage={heroImage}
+      clubName={clubName}
+      footerSlogan={footerSlogan}
+    />
   );
 }

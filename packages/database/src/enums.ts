@@ -39,6 +39,12 @@ export enum SponsorTier {
   BRONZE = "BRONZE",
 }
 
+/** How the homepage hero image is laid out on the public site. */
+export enum HeroImageMode {
+  BACKGROUND = "BACKGROUND",
+  FEATURE = "FEATURE",
+}
+
 export enum PlanKind {
   TRAINING = "TRAINING",
   MEMBERSHIP = "MEMBERSHIP",

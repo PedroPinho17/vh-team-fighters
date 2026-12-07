@@ -1,4 +1,4 @@
-import { normalizeHeroImagePosition } from "@vh/shared";
+import { normalizeHeroImageMode, normalizeHeroImagePosition, type HeroImageMode } from "@vh/shared";
 import type { HomeSectionKey } from "@/lib/home-sections";
 
 export type HomeAdminFields = {
@@ -20,6 +20,7 @@ export function buildHomeUpdatePayload(input: {
   sectionVisibility: Record<HomeSectionKey, boolean>;
   heroImageKey: string | null;
   heroImagePosition: string | null;
+  heroImageMode: HeroImageMode;
   logoKey: string | null;
   faviconKey: string | null;
 }) {
@@ -40,6 +41,7 @@ export function buildHomeUpdatePayload(input: {
     heroImagePosition: input.heroImagePosition
       ? normalizeHeroImagePosition(input.heroImagePosition)
       : null,
+    heroImageMode: normalizeHeroImageMode(input.heroImageMode),
     logoKey: input.logoKey,
     faviconKey: input.faviconKey,
   };

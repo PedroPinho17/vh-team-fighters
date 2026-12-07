@@ -22,25 +22,29 @@ describe("buildHomeUpdatePayload", () => {
       sectionVisibility: DEFAULT_HOME_SECTION_VISIBILITY,
       heroImageKey: "home/hero.jpg",
       heroImagePosition: "Top Left",
+      heroImageMode: "FEATURE",
       logoKey: null,
       faviconKey: null,
     });
     expect(payload.heroImagePosition).toBe("top left");
+    expect(payload.heroImageMode).toBe("FEATURE");
     expect(payload.heroImageKey).toBe("home/hero.jpg");
     expect(payload.ctaSecondaryLabel).toBeNull();
     expect(payload.clubIntro).toBe("Intro");
   });
 
-  it("sends null heroImagePosition when cleared", () => {
+  it("sends null heroImagePosition when cleared and normalizes mode", () => {
     const payload = buildHomeUpdatePayload({
       fields,
       sectionOrder: DEFAULT_HOME_SECTION_ORDER,
       sectionVisibility: DEFAULT_HOME_SECTION_VISIBILITY,
       heroImageKey: null,
       heroImagePosition: null,
+      heroImageMode: "BACKGROUND",
       logoKey: null,
       faviconKey: null,
     });
     expect(payload.heroImagePosition).toBeNull();
+    expect(payload.heroImageMode).toBe("BACKGROUND");
   });
 });

@@ -290,6 +290,7 @@ describe("TranslateService", () => {
         heroTitle: "Treina connosco",
         heroImageKey: "home/f522ea1e.jpg",
         heroImagePosition: "top left",
+        heroImageMode: "FEATURE",
         logoKey: "branding/logo.png",
         faviconKey: "branding/fav.png",
         updatedAt: "2026-12-04T09:00:00.000Z",
@@ -299,16 +300,39 @@ describe("TranslateService", () => {
         ...publicTextFields("/api/public/home")!,
         "heroImageKey",
         "heroImagePosition",
+        "heroImageMode",
         "logoKey",
         "faviconKey",
         "updatedAt",
       ]);
       expect(localized).toEqual({ ...home, heroTitle: `[${locale}] Treina connosco` });
+      expect(localized.heroImageMode).toBe("FEATURE");
       expect(home.heroTitle).toBe("Treina connosco");
       const sent = translateText.mock.calls.flatMap((call) => call[0] as string[]);
-      expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04|top left/);
+      expect(sent.join(" ")).not.toMatch(/home\/|branding\/|2026-12-04|top left|FEATURE/);
     },
   );
+
+  it("keeps heroImageMode identical across pt/en/es/fr on the public home payload", async () => {
+    process.env.DEEPL_API_KEY = "unit-test-key";
+    service.onModuleInit();
+    translateText.mockImplementation(async (chunk: string[]) =>
+      chunk.map((text) => ({ text: `[xx] ${text}` })),
+    );
+    const home = {
+      id: "h1",
+      heroTitle: "Treina",
+      heroImageMode: "FEATURE",
+      heroImageKey: "home/crest.png",
+    };
+    const fields = [...publicTextFields("/api/public/home")!, "heroImageMode"];
+    expect(home.heroImageMode).toBe("FEATURE");
+    for (const locale of ["en", "es", "fr"] as const) {
+      const localized = await service.localize(home, locale, fields);
+      expect(localized.heroImageMode).toBe("FEATURE");
+      expect(localized.heroImageKey).toBe("home/crest.png");
+    }
+  });
 
   it.each(["en", "es", "fr"] as const)(
     "translates only title/body text on the history payload and keeps year, founder, imageKey and updatedAt (%s)",
