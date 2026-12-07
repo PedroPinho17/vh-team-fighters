@@ -15,7 +15,7 @@ Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido) e *
 | Acessível por teclado; não perde a posição do cursor; volta a ocultar após submit | OK |
 | Aviso Caps Lock («Caps Lock está ativo») via `getModifierState` | OK |
 | Autocomplete correcto (`username` / `current-password` / `new-password`) | OK |
-| Alterar password: actual + nova + confirmar, regras em directo (mín. 12 = Better Auth), coincidência, força, toast de sucesso | OK |
+| Alterar password: atual + nova + confirmar, regras em direto (mín. 12 = Better Auth), coincidência, força, toast de sucesso | OK |
 | Sessões noutros dispositivos: a API usa sempre `revokeOtherSessions: true` (perfil informa o utilizador) | OK |
 | «Esqueci-me da palavra-passe»: pedido + página de token + reset, rate limit, mensagem genérica | OK |
 
@@ -45,7 +45,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Login (`/admin/login`) | OK | PasswordInput, forgot link, double-submit, `next` após sessão |
 | Esqueci-me (`/admin/forgot-password`) | OK | Mensagem genérica |
 | Reset (`/admin/reset-password`) | OK | Token inválido/expirado |
-| Alterar password obrigatória | OK | Regras em directo + força |
+| Alterar password obrigatória | OK | Regras em direto + força |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |
 | Utilizadores — criar / editar / repor / eliminar | Parcial | `AdminModal`; empty/skeleton; debounce; confirma com nome. Sem `aria-invalid` por campo |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |
@@ -81,11 +81,11 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 
 | Critério | Estado |
 | --- | --- |
-| Empty states com próxima acção clara nas listas admin | OK (`AdminEmptyState` / `AdminListBody`) |
+| Empty states com próxima ação clara nas listas admin | OK (`AdminEmptyState` / `AdminListBody`) |
 | Skeletons em vez de tabelas em branco | OK (`TableSkeleton`) |
 | 404 e error amigáveis (público + admin) | OK |
 | Sessão expirada → redirect para login com `?next=` e regresso após login | OK |
-| Logout visível; utilizador actual + papel | OK |
+| Logout visível; utilizador atual + papel | OK |
 | Tabelas: ordenação onde faz sentido; contagens de paginação; debounce na pesquisa | OK (Pager; debounce em utilizadores / pagamentos / members) |
 | Foco de teclado visível; Escape fecha modais; foco regressa ao trigger | OK (`AdminModal` + SweetAlert2) |
 | `<title>` por página admin (`Atletas \| VH Admin`) | OK (`AdminDocumentTitle`) |

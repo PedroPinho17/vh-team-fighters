@@ -35,7 +35,7 @@ Health: `GET /api/health` · Ready (inclui S3): `GET /api/ready`
 
 - Upload: a API gera URLs pré-assinados **sem** checksum CRC32 vazio (`requestChecksumCalculation: WHEN_REQUIRED`) e com `content-type` assinado (`signableHeaders`), para o PUT não poder mudar o tipo (ex. `text/html`).
 - Local (Garage): `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_PUBLIC_URL` = `http://vh-media.web.garage.localhost:3902` (endpoint web, GET anónimo). A API chama `PutBucketWebsite` + CORS no arranque.
-- Apagar media: remover um registo de media na app **não** apaga o objecto no S3/Garage (nem no R2) — fica órfão no bucket. Limpeza dos órfãos fica para mais tarde (script/lifecycle rule).
+- Apagar media: remover um registo de media na app **não** apaga o objeto no S3/Garage (nem no R2) — fica órfão no bucket. Limpeza dos órfãos fica para mais tarde (script/lifecycle rule).
 - Produção (R2): URL público `https://pub-….r2.dev` ou domínio custom — **sem** `/vh-media/` no caminho. CORS no bucket R2 para a origem do site. `S3_CORS_ORIGINS` é **obrigatório** em produção (lista de origens HTTPS do site; não usar `*`).
 - Pastas/tipos no presign: só `image/jpeg|png|webp` e pastas `uploads|gallery|people|posts|events|branding|home`.
 
@@ -136,16 +136,16 @@ Em produção, correr o seed apenas no primeiro arranque ou para recuperar o ace
 
 ## Auth e papéis
 
-- Registo público **desactivado** (`disableSignUp`).
+- Registo público **desativado** (`disableSignUp`).
 - Contas admin só via seed / processo interno.
 - Papéis: `SUPER_ADMIN` (sistema + módulos), `ADMIN` (clube + conteúdo), `EDITOR` (conteúdo), `NONE` (sem backoffice).
 - Hierarquia: `NONE` < `EDITOR` < `ADMIN` < `SUPER_ADMIN`. Helpers: web `apps/web/src/lib/roles.ts` (`hasRoleAtLeast`, `isAdminOrAbove`); API `apps/api/src/auth/role-hierarchy.ts`. `RolesGuard` deixa `SUPER_ADMIN` passar qualquer `@Roles`.
 - Sistema → Segurança (`/admin/security`): `ADMIN` e `SUPER_ADMIN` (gate `canManageSecurity` / `isAdminOrAbove`). Módulos continua só `SUPER_ADMIN` de propósito.
 - O seed promove `ADMIN_EMAIL` a `SUPER_ADMIN` com `mustChangePassword=true`.
-- Utilizadores: **Sistema → Utilizadores** (`/admin/utilizadores`, só `SUPER_ADMIN`; API `/api/admin/users*`). Cria contas com password temporária (`mustChangePassword=true`), enviada por email se `SMTP_HOST` estiver definido — caso contrário (ou se o envio falhar) é mostrada **uma única vez** no ecrã e nunca é registada em logs. Desactivar põe `user.active=false` (o `AdminGuard` responde 403 «Conta desactivada.»). Não se pode eliminar/despromover/desactivar a própria conta nem o último Super Admin activo. Se o utilizador tiver registos associados (`AuditLog.actorUserId`, `ContentTranslation.updatedBy`, `Payment.recordedByUserId`, `ModuleFlag.updatedBy`), «Eliminar» desactiva e anonimiza (nome «Utilizador removido», `deleted-<id>@invalid.local`, papel `NONE`, sem sessões/passkeys/credenciais). Migração: `UserActive1766100000000`.
+- Utilizadores: **Sistema → Utilizadores** (`/admin/utilizadores`, só `SUPER_ADMIN`; API `/api/admin/users*`). Cria contas com password temporária (`mustChangePassword=true`), enviada por email se `SMTP_HOST` estiver definido — caso contrário (ou se o envio falhar) é mostrada **uma única vez** no ecrã e nunca é registada em logs. Desativar põe `user.active=false` (o `AdminGuard` responde 403 «Conta desactivada.»). Não se pode eliminar/despromover/desativar a própria conta nem o último Super Admin ativo. Se o utilizador tiver registos associados (`AuditLog.actorUserId`, `ContentTranslation.updatedBy`, `Payment.recordedByUserId`, `ModuleFlag.updatedBy`), «Eliminar» desativa e anonimiza (nome «Utilizador removido», `deleted-<id>@invalid.local`, papel `NONE`, sem sessões/passkeys/credenciais). Migração: `UserActive1766100000000`.
 - Feature flags: tabela `ModuleFlag` + `/admin/modulos` (só Super Admin). A migração `RolesAndModuleFlags`
-  cria os 12 módulos com os defaults: `enrollments` / `events` / `news` / `gallery` activos; restantes futuros desactivados.
-  Módulos desactivados: API pública responde 404, backoffice 403, e o site esconde a secção.
+  cria os 12 módulos com os defaults: `enrollments` / `events` / `news` / `gallery` ativos; restantes futuros desativados.
+  Módulos desativados: API pública responde 404, backoffice 403, e o site esconde a secção.
 
 ### Promover um Super Admin em produção
 
@@ -166,11 +166,11 @@ UPDATE "user" SET role = 'SUPER_ADMIN', "updatedAt" = CURRENT_TIMESTAMP WHERE lo
 ```
 
 O papel é lido da base em cada pedido: basta recarregar o backoffice (não é preciso novo login).
-- A nova password não pode ser igual à actual; após a troca, iniciar sessão de novo.
+- A nova password não pode ser igual à atual; após a troca, iniciar sessão de novo.
 
 ## Proxy e porta 3001
 
-Em produção a API **não** deve ser publicada directamente na Internet.
+Em produção a API **não** deve ser publicada diretamente na Internet.
 O Traefik/Coolify fala com a API na rede interna; o browser só usa o domínio público (`/api` → API).
 
 Com `trust proxy`, se a porta 3001 estiver exposta sem proxy, `X-Forwarded-For` volta a ser falsificável e o rate limit de inscrições deixa de ser fiável.

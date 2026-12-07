@@ -52,7 +52,7 @@ flowchart TB
 | `packages/shared` | Tipos partilhados (pricing, locales, campos traduzíveis) |
 | PostgreSQL | Fonte de verdade |
 | Redis | Cache de payloads, filas BullMQ, throttles |
-| S3 | Objectos media |
+| S3 | Objetos media |
 
 ## 3. Layout do monorepo
 
@@ -109,7 +109,7 @@ Precedência: manual → DeepL fresco (`sourceHash`) → live DeepL (orçamento 
 
 ## 9. Media
 
-`POST /api/admin/media/presign` → cliente PUT directo ao bucket. URLs públicas via `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_*`.
+`POST /api/admin/media/presign` → cliente PUT direto ao bucket. URLs públicas via `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_*`.
 
 ## 10. Module flags
 
@@ -120,4 +120,4 @@ Chaves em `MODULE_FLAG_KEYS` ([`enums.ts`](../../packages/database/src/enums.ts)
 - Validação class-validator → 400.
 - Guards → 401/403/404 conforme contexto.
 - Sentry opcional (`SENTRY_DSN`).
-- Falhas de email reflectidas em `EnrollmentStatus.FAILED` / `ReminderSendStatus.FAILED`.
+- Falhas de email refletidas em `EnrollmentStatus.FAILED` / `ReminderSendStatus.FAILED`.
