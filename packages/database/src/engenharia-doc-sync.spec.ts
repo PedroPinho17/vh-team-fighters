@@ -50,6 +50,13 @@ describe("engenharia-doc-sync helpers (self-tests)", () => {
     );
   });
 
+  it("detects a §5 catalog heading that is not an entity (### Ghost)", () => {
+    const fixture = ["## 5. Catálogo", "### Ghost", "## 6. Relacionamentos"].join("\n");
+    const entityNames = new Set(entities.map((Entity) => Entity.name));
+    const extra = catalogHeadings(fixture).filter((name) => !entityNames.has(name));
+    expect(extra).toEqual(["Ghost"]);
+  });
+
   it("extractRelativeLinks returns relative paths and skips http(s)/mailto/#anchor", () => {
     const fixture = [
       "[ok](../README.md)",
@@ -76,6 +83,16 @@ describe("engenharia doc sync", () => {
     expect(
       missing,
       `Missing entity headings in 05 §5: ${missing.join(", ")}`,
+    ).toEqual([]);
+  });
+
+  it("every §5 catalog heading is an exported entity class name", () => {
+    const doc = readFileSync(MODELO_DOC, "utf8");
+    const entityNames = new Set(entities.map((Entity) => Entity.name));
+    const extra = catalogHeadings(doc).filter((name) => !entityNames.has(name));
+    expect(
+      extra,
+      `Unknown §5 headings (not an entity class): ${extra.join(", ")}`,
     ).toEqual([]);
   });
 
