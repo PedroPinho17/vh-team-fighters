@@ -489,6 +489,40 @@ describe("MembersService", () => {
       });
     });
 
+    it("get: recentPayments is an array, openDebtCents is the debt number", async () => {
+      members.findOneBy.mockResolvedValue(both());
+      plans.find.mockResolvedValue([trainingPlan, membershipPlan]);
+      const recentCharge = {
+        id: "c1",
+        memberId: "m1",
+        kind: ChargeKind.MONTHLY,
+        amountCents: 3000,
+        status: "PENDING",
+      };
+      const recentPayment = {
+        id: "p1",
+        memberId: "m1",
+        chargeId: "c1",
+        amountCents: 1500,
+        method: "CASH",
+        paidAt: new Date("2026-01-15T10:00:00.000Z"),
+      };
+      charges.find.mockResolvedValue([recentCharge]);
+      charges.createQueryBuilder.mockReturnValue(
+        mockQb({ getRawMany: [], getRawOne: { sum: "1500" } }),
+      );
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getMany: [recentPayment] }));
+
+      const detail = await service.get("m1");
+
+      expect(Array.isArray(detail.recentCharges)).toBe(true);
+      expect(detail.recentCharges).toEqual([recentCharge]);
+      expect(Array.isArray(detail.recentPayments)).toBe(true);
+      expect(detail.recentPayments).toEqual([recentPayment]);
+      expect(typeof detail.openDebtCents).toBe("number");
+      expect(detail.openDebtCents).toBe(1500);
+    });
+
     it("patch: 404 for an athlete-only member while «payments» is off", async () => {
       flags(false, true);
       members.findOneBy.mockResolvedValue(athleteOnly());

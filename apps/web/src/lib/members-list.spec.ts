@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  asDetailList,
+  asOpenDebtCents,
   memberExportFallbackName,
   memberExportPath,
   memberListQuery,
@@ -104,5 +106,14 @@ describe("payment filter and exports", () => {
     expect(toggleModalityId([], "boxe")).toEqual(["boxe"]);
     expect(toggleModalityId(["boxe"], "kick")).toEqual(["boxe", "kick"]);
     expect(toggleModalityId(["boxe", "kick"], "boxe")).toEqual(["kick"]);
+  });
+
+  it("coerces detail lists and open debt from a bad payload", () => {
+    expect(asDetailList(1500)).toEqual([]);
+    expect(asDetailList(undefined)).toEqual([]);
+    expect(asDetailList([{ id: "p1" }])).toEqual([{ id: "p1" }]);
+    expect(asOpenDebtCents([{ id: "p1" }])).toBe(0);
+    expect(asOpenDebtCents(undefined)).toBe(0);
+    expect(asOpenDebtCents(1500)).toBe(1500);
   });
 });

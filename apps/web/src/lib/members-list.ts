@@ -105,3 +105,13 @@ export function savedMessage(
 export function removalOutcome(response: unknown): "archived" | "deleted" {
   return response && typeof response === "object" && "ok" in response ? "deleted" : "archived";
 }
+
+/** Detail drawer lists must never call .map on a non-array (bad API payload → empty UI). */
+export function asDetailList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+/** Open debt from the detail payload; non-numbers become 0 so the drawer does not crash. */
+export function asOpenDebtCents(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
