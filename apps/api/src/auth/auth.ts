@@ -114,7 +114,7 @@ export const auth = betterAuth({
   advanced: {
     // httpOnly + SameSite=Lax + Secure in production (see authCookieAttributes).
     defaultCookieAttributes: authCookieAttributes({ ...process.env, authUrl }),
-    // Traefik/Coolify sets this header and must overwrite any client value (docs/GO_LIVE.md).
+    // Stamped by mountAuthIpMiddleware from Express req.ip; never trust a client value.
     ipAddress: {
       ipAddressHeaders: [...authIpAddressHeaders],
     },

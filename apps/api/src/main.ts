@@ -36,19 +36,14 @@ async function bootstrap() {
 
   const trustProxyHops = resolveTrustProxyHops();
   app.set("trust proxy", trustProxyHops);
-  app.use(helmet(API_HELMET_OPTIONS));
-  app.use(permissionsPolicy);
 
-  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
-  app.enableCors({
-    origin: resolveCorsOrigins(),
-    credentials: true,
-  });
-
+  // First Express middleware (root): stamp x-vh-client-ip on every request, then
+  // dispatch /api/auth/* to Better Auth (incl. sign-in limiter). Must run before
+  // helmet/CORS/body parsers and Nest routes such as /api/me/*.
   const expressApp = app.getHttpAdapter().getInstance();
   const authLimiter = new SlidingWindowRateLimiter(20, 15 * 60 * 1000);
   const authHandler = toNodeHandler(auth);
-  mountAuthIpMiddleware(expressApp, trustProxyHops, (req: Request, res: Response) => {
+  mountAuthIpMiddleware(expressApp, (req: Request, res: Response) => {
     if (
       req.method === "POST" &&
       (req.path.includes("sign-in") || req.path.includes("sign-up"))
@@ -60,6 +55,15 @@ async function bootstrap() {
       }
     }
     return authHandler(req, res);
+  });
+
+  app.use(helmet(API_HELMET_OPTIONS));
+  app.use(permissionsPolicy);
+
+  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
+  app.enableCors({
+    origin: resolveCorsOrigins(),
+    credentials: true,
   });
 
   expressApp.use(json({ limit: "100kb" }));

@@ -43,7 +43,7 @@ pnpm db:promote-super-admin
 
 ### Rate limit da reposição de palavra-passe e IP do cliente
 
-**Regra:** só o Express interpreta `X-Forwarded-For`, com `TRUST_PROXY_HOPS` (inteiro 0–3, omissão **1** em produção). Better Auth **não** lê XFF: usa o cabeçalho `x-vh-client-ip`, que a API define em cada pedido `/api/auth/*` a partir do mesmo `clientIp(req)` que os limitadores Nest.
+**Regra:** só o Express interpreta `X-Forwarded-For`, com `TRUST_PROXY_HOPS` (inteiro 0–3, omissão **1** em produção). Em **cada** pedido à API, o middleware remove qualquer `x-vh-client-ip` do cliente e grava o IP resolvido por Express (`clientIp(req)`). Better Auth **não** lê XFF: usa esse cabeçalho em `/api/auth/*` e em chamadas `auth.api.*` no servidor (ex.: alteração de palavra-passe). Os limitadores Nest usam o mesmo `clientIp(req)`.
 
 | Limite | Comportamento |
 | --- | --- |
@@ -52,7 +52,7 @@ pnpm db:promote-super-admin
 
 **Proxy (Traefik / Coolify):** substituir XFF (sem `forwardedHeaders.insecure`); não expor a porta **3001** sem proxy. Com Cloudflare, restringir `forwardedHeaders.trustedIPs` aos intervalos Cloudflare e manter `TRUST_PROXY_HOPS=1`.
 
-**Topologia:** pode expor só a web (`:3000`) com *rewrite* Next `/api` → `INTERNAL_API_URL` (ver `apps/web/next.config.ts`), **ou** encaminhar `/api/*` no Traefik directamente à API — em ambos os casos um salto de proxy e `TRUST_PROXY_HOPS=1` são típicos.
+**Topologia:** pode expor só a web (`:3000`) com *rewrite* Next `/api` → `INTERNAL_API_URL` (ver `apps/web/next.config.ts`), **ou** encaminhar `/api/*` no Traefik diretamente à API — em ambos os casos um salto de proxy e `TRUST_PROXY_HOPS=1` são típicos.
 
 **Verificação:** pedido externo com XFF forjado não deve mudar o IP usado para limites/logs. Detalhe: [`docs/engenharia/10-seguranca.md`](engenharia/10-seguranca.md).
 
