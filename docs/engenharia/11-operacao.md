@@ -45,6 +45,8 @@ Procedimentos em [`RUNBOOK.md`](../RUNBOOK.md) e GO_LIVE (`pg_dump` / restore; b
 
 Outline: Postgres + Redis + S3/R2 → API interna :3001 → Web :3000 → Traefik mesmo domínio `/` e `/api`. Detalhe: [`docker/COOLIFY.md`](../../docker/COOLIFY.md) e [`GO_LIVE.md`](../GO_LIVE.md).
 
+**Tipos de letra:** Bebas Neue e DM Sans são servidos pelo próprio site com `next/font/local` (ficheiros `.woff2` latin + latin-ext do Fontsource). O build e o browser nunca pedem nada a `fonts.googleapis.com` / `fonts.gstatic.com`, o que funciona em redes que bloqueiam o Google e evita enviar IPs de visitantes ao Google (RGPD). Ficheiros e licenças OFL em `apps/web/src/fonts` (carregamento em [`index.ts`](../../apps/web/src/fonts/index.ts)); o teste `self-hosted-fonts.spec.ts` falha se alguém voltar a importar `next/font/google`.
+
 ## 6. Troubleshooting
 
 | Sintoma | Acção |

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, DM_Sans } from "next/font/google";
 import { headers } from "next/headers";
+import { fontVariables } from "@/fonts";
 import { faviconMetadata, getBranding } from "@/lib/branding";
 import { getSiteContent } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
@@ -17,19 +17,6 @@ import { t } from "@/lib/i18n";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PWA_THEME_COLOR } from "./manifest";
 import "./globals.css";
-
-const display = Bebas_Neue({
-  weight: "400",
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const body = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-body",
-  display: "swap",
-});
 
 export const viewport: Viewport = {
   themeColor: PWA_THEME_COLOR,
@@ -102,7 +89,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const { locale } = await getPageContext();
   return (
     <html lang={HTML_LANG[locale]}>
-      <body className={`${display.variable} ${body.variable} font-sans antialiased`}>
+      <body className={`${fontVariables} font-sans antialiased`}>
         <a href="#conteudo" className="skip-link">
           {t(locale).common.skipToContent}
         </a>

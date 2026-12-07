@@ -100,3 +100,5 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
 - [ ] Decisão registada sobre fotografias de atletas no bucket público (ver secção 3)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal
+
+Tipos de letra servidos pelo próprio site, sem pedidos ao Google (licenças OFL em `apps/web/src/fonts`); ver [`engenharia/11-operacao.md`](engenharia/11-operacao.md#5-deploy).
