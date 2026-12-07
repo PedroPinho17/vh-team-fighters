@@ -58,6 +58,54 @@ html {
 
 body {
   overflow-x: clip;
+  /* Long words, emails and links wrap instead of pushing the layout sideways. */
+  overflow-wrap: break-word;
+  /* Landscape phones with a notch (viewport-fit=cover): keep page content clear of it.
+     Fixed bars, drawers and floating buttons add their own insets. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/*
+ * Safe-area helpers (viewport-fit=cover): keep content clear of the notch, the rounded
+ * corners and the home indicator. Each one is at least the normal spacing.
+ */
+@utility px-safe {
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+}
+@utility pl-safe {
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+}
+@utility pr-safe-tight {
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+@utility pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+@utility pb-safe {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+@utility pb-safe-tight {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+/* Pull a sticky footer to the edges of a px-safe / pb-safe container. */
+@utility mx-bleed-safe {
+  margin-left: calc(-1 * max(1.25rem, env(safe-area-inset-left)));
+  margin-right: calc(-1 * max(1.25rem, env(safe-area-inset-right)));
+}
+@utility mb-bleed-safe {
+  margin-bottom: calc(-1 * max(1.25rem, env(safe-area-inset-bottom)));
+}
+/* Floating buttons: 0.75rem from the edge, more when the device has an inset there. */
+@utility bottom-safe {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+@utility left-safe {
+  left: max(0.75rem, env(safe-area-inset-left));
+}
+@utility right-safe {
+  right: max(0.75rem, env(safe-area-inset-right));
 }
 
 .font-display {

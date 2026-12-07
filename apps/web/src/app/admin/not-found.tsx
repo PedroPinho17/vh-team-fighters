@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function AdminNotFound() {
   return (
-    <main id="conteudo" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-ink px-4 text-center">
+    <main id="conteudo" className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink px-4 py-8 text-center">
       <p className="text-xs uppercase tracking-[0.2em] text-muted">404</p>
       <h1 className="font-display text-5xl tracking-wide text-cream">Página não encontrada</h1>
       <p className="max-w-md text-sm text-muted">

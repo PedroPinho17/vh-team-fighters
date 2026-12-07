@@ -74,7 +74,8 @@ export function ServiceWorkerRegister() {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 bottom-20 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-md border border-line bg-ink px-4 py-3 text-sm text-cream shadow-lg shadow-black/40 sm:inset-x-auto sm:bottom-6 sm:left-6"
+      // Above the floating buttons (install, Dúvidas, Assistente: 44px tall at the bottom edge).
+      className="fixed bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.75rem)] left-safe right-safe z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-md border border-line bg-ink px-4 py-3 text-sm text-cream shadow-lg shadow-black/40 sm:right-auto sm:mx-0"
     >
       <p>Nova versão disponível</p>
       <button

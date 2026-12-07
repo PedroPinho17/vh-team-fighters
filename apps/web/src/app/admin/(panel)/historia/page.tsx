@@ -264,7 +264,7 @@ export default function AdminHistoriaPage() {
   if (enabled === false) {
     return (
       <div className="space-y-4">
-        <h1 className="font-display text-5xl">História</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">História</h1>
         <p className="text-muted">
           O módulo «História» está desativado. Activa-o em Sistema → Módulos.
         </p>
@@ -280,7 +280,7 @@ export default function AdminHistoriaPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-10">
       <div>
-        <h1 className="font-display text-5xl">História</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">História</h1>
         <p className="mt-2 text-sm text-muted">
           Intro, fundação e linha temporal da página pública /historia.
         </p>
@@ -315,7 +315,7 @@ export default function AdminHistoriaPage() {
           onChange={(e) => setMeta((m) => ({ ...m, bodyMarkdown: e.target.value }))}
           rows={6}
         />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2">
           <div>
             <FieldLabel htmlFor="hist-founded">Ano de fundação</FieldLabel>
             <Input
@@ -467,7 +467,7 @@ export default function AdminHistoriaPage() {
           {milestones.map((item, index) => (
             <li
               key={item.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
               <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(item.imageKey) ? (
@@ -485,7 +485,7 @@ export default function AdminHistoriaPage() {
                   <p className="truncate text-muted">{item.body}</p>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button
                   size="sm"
                   variant="outline"

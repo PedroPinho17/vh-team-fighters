@@ -10,7 +10,8 @@ import {
   useBillingAccess,
 } from "@/components/admin/billing-access";
 import { AdminListBody } from "@/components/admin/admin-list-body";
-import { AdminModal } from "@/components/admin/admin-modal";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
@@ -313,7 +314,7 @@ export default function AdminDefinicoesPagamentosPage() {
             {" · "}
             Pagamentos
           </p>
-          <h1 className="mt-2 font-display text-5xl">Pagamentos</h1>
+          <h1 className="mt-2 font-display text-4xl sm:text-5xl">Pagamentos</h1>
           <p className="mt-2 text-sm text-muted">
             Valores automáticos de inscrição e mensalidades por grupos de modalidades.
           </p>
@@ -388,58 +389,57 @@ export default function AdminDefinicoesPagamentosPage() {
             skeletonRows={4}
             skeletonCols={5}
           >
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="text-xs uppercase tracking-wider text-muted">
-                <tr>
-                  <th className="px-2 py-2">Nome</th>
-                  <th className="px-2 py-2">Mensal</th>
-                  <th className="px-2 py-2">Adicional</th>
-                  <th className="px-2 py-2">Estado</th>
-                  <th className="px-2 py-2 text-right">Acções</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((g) => (
-                  <tr key={g.id} className="border-t border-line">
-                    <td className="px-2 py-2">
-                      <p className="font-medium">{g.name}</p>
-                      {g.amountPendingConfirmation && (
-                        <p className="text-xs text-amber-200/90">Valor a confirmar com o treinador</p>
-                      )}
-                    </td>
-                    <td className="px-2 py-2 whitespace-nowrap">
-                      {formatCentsAsEuros(g.monthlyPriceCents)} €
-                    </td>
-                    <td className="px-2 py-2 whitespace-nowrap">
-                      {g.addOnPriceCents != null
-                        ? `${formatCentsAsEuros(g.addOnPriceCents)} €`
-                        : "—"}
-                    </td>
-                    <td className="px-2 py-2 text-xs text-muted">
-                      {g.active ? "Ativo" : "Inativo"}
-                    </td>
-                    <td className="px-2 py-2">
-                      <div className="flex justify-end gap-1">
-                        <Button type="button" size="sm" variant="outline" onClick={() => openEditGroup(g)}>
-                          Editar
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => deleteGroup(g)}
-                        >
-                          Eliminar
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResponsiveTable
+            label="Grupos de preços"
+            variant="plain"
+            rows={groups}
+            rowKey={(g) => g.id}
+            minTableWidth={640}
+            columns={[
+              {
+                key: "name",
+                header: "Nome",
+                card: "title",
+                cell: (g) => (
+                  <>
+                    <p className="font-medium">{g.name}</p>
+                    {g.amountPendingConfirmation && (
+                      <p className="text-xs font-normal text-amber-200/90">Valor a confirmar com o treinador</p>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "monthly",
+                header: "Mensal",
+                className: "whitespace-nowrap",
+                cell: (g) => `${formatCentsAsEuros(g.monthlyPriceCents)} €`,
+              },
+              {
+                key: "addon",
+                header: "Adicional",
+                className: "whitespace-nowrap",
+                cell: (g) => (g.addOnPriceCents != null ? `${formatCentsAsEuros(g.addOnPriceCents)} €` : "—"),
+              },
+              {
+                key: "state",
+                header: "Estado",
+                card: "badge",
+                className: "text-xs text-muted",
+                cell: (g) => (g.active ? "Ativo" : "Inativo"),
+              },
+            ]}
+            actions={(g) => (
+              <>
+                <Button type="button" size="sm" variant="outline" onClick={() => openEditGroup(g)}>
+                  Editar
+                </Button>
+                <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => deleteGroup(g)}>
+                  Eliminar
+                </Button>
+              </>
+            )}
+          />
           </AdminListBody>
         </div>
 
@@ -507,14 +507,14 @@ export default function AdminDefinicoesPagamentosPage() {
                   />
                   Valor a confirmar com o treinador
                 </label>
-                <div className="flex gap-2 pt-2">
+                <ModalActions>
                   <Button type="submit" disabled={busy}>
                     Guardar
                   </Button>
                   <Button type="button" variant="outline" onClick={closeGroupEditor}>
                     Cancelar
                   </Button>
-                </div>
+                </ModalActions>
               </form>
           </AdminModal>
         )}

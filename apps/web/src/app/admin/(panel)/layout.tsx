@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BadgePercent,
   Bot,
@@ -33,7 +33,6 @@ import {
   UserCog,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn, mediaUrl } from "@/lib/utils";
@@ -55,6 +54,7 @@ import {
 } from "@/lib/admin-nav";
 import { ASSISTANT_PATH, showAssistantShortcut } from "@/lib/assistant-shortcut";
 import { AdminDocumentTitle } from "@/components/admin/admin-document-title";
+import { ADMIN_MOBILE_NAV_ID, AdminMobileNav } from "@/components/admin/admin-mobile-nav";
 
 const ICONS: Record<AdminNavIcon, typeof Home> = {
   dashboard: LayoutDashboard,
@@ -117,7 +117,6 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const { data: session, isPending } = authClient.useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const user = session?.user as
     | {
         role?: string;
@@ -131,6 +130,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const mustChangePassword = Boolean(user?.mustChangePassword);
   const deactivated = user?.active === false;
   const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, role, modules));
+  const assistantShortcut = showAssistantShortcut({ role, modules, pathname });
 
   useEffect(() => {
     getPublicModules()
@@ -184,22 +184,6 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     setMobileOpen(false);
   }, [pathname]);
 
-  // Mobile drawer: lock page scroll, focus the close button, close on Escape.
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    drawerCloseRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMobileOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [mobileOpen]);
-
   if (
     isPending ||
     !session ||
@@ -208,7 +192,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     !isBackofficeRole(role)
   ) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
+      <div className="flex min-h-dvh items-center justify-center bg-ink text-muted">
         A verificar sessão...
       </div>
     );
@@ -238,7 +222,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors md:min-h-9",
+                        "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-9",
                         active
                           ? "bg-accent-soft font-semibold text-cream before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
                           : "text-cream/75 hover:bg-white/5 hover:text-cream",
@@ -266,7 +250,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
         <Link
           href={PROFILE_PATH}
           aria-current={pathname === PROFILE_PATH ? "page" : undefined}
-          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
         >
           <UserCog className="h-4 w-4 text-muted" aria-hidden />
           Perfil
@@ -274,14 +258,14 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
         <Link
           href="/"
           target="_blank"
-          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
         >
           <ExternalLink className="h-4 w-4 text-muted" aria-hidden />
           Ver site
         </Link>
         <button
           type="button"
-          className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream md:min-h-9"
+          className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
           onClick={signOut}
         >
           <LogOut className="h-4 w-4 text-muted" aria-hidden />
@@ -305,10 +289,10 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <div className="min-h-screen bg-ink text-cream">
+    <div className="min-h-dvh bg-ink text-cream">
       <AdminDocumentTitle />
-      <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">
+      <div className="flex min-h-dvh">
+        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-panel lg:flex">
           <div className="border-b border-line px-5 py-5">
             <Brand />
           </div>
@@ -319,14 +303,14 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-ink/95 px-4 md:px-8">
-            <div className="flex items-center gap-2 md:hidden">
+          <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-line bg-ink/95 px-4 pt-[env(safe-area-inset-top)] md:px-8">
+            <div className="flex min-w-0 items-center gap-2 lg:hidden">
               <button
                 type="button"
                 className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line text-cream"
                 aria-label="Abrir menu"
                 aria-expanded={mobileOpen}
-                aria-controls="admin-drawer"
+                aria-controls={mobileOpen ? ADMIN_MOBILE_NAV_ID : undefined}
                 onClick={() => setMobileOpen(true)}
               >
                 <Menu className="h-5 w-5" aria-hidden />
@@ -337,7 +321,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
             </div>
             <Link
               href={PROFILE_PATH}
-              className="hidden items-center gap-3 text-sm text-muted hover:text-cream md:flex"
+              className="hidden min-w-0 items-center gap-3 text-sm text-muted hover:text-cream lg:flex"
             >
               <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
               <span>
@@ -350,74 +334,56 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
             <Link
               href="/"
               target="_blank"
-              className="inline-flex min-h-11 items-center text-xs uppercase tracking-widest text-muted hover:text-cream md:hidden"
+              className="inline-flex min-h-11 shrink-0 items-center text-xs uppercase tracking-widest text-muted hover:text-cream lg:hidden"
             >
               Ver site
             </Link>
           </header>
 
-          <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none md:px-8 md:py-8">
+          <main
+            id="conteudo"
+            tabIndex={-1}
+            className={cn(
+              // pb-24 on phones: the last row's actions scroll clear of the floating Assistente
+              // button (bottom right) and of the Next.js dev badge (bottom left, dev only).
+              "min-w-0 flex-1 px-4 pb-24 pt-6 focus:outline-none md:px-8 md:pb-8 md:pt-8",
+              assistantShortcut && "md:pb-24",
+            )}
+          >
             {children}
           </main>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" role="presentation">
-          <button
-            type="button"
-            aria-label="Fechar menu"
-            tabIndex={-1}
-            className="absolute inset-0 bg-black/60"
+        <AdminMobileNav onClose={() => setMobileOpen(false)} brand={<Brand />}>
+          <Link
+            href={PROFILE_PATH}
             onClick={() => setMobileOpen(false)}
-          />
-          <div
-            id="admin-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu do backoffice"
-            className="absolute inset-y-0 left-0 flex w-[min(20rem,86vw)] flex-col border-r border-line bg-panel shadow-xl shadow-black/50"
+            className="flex min-h-11 items-center gap-3 border-b border-line px-5 py-3 text-sm text-muted hover:text-cream"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4">
-              <Brand />
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-cream hover:bg-white/5"
-                aria-label="Fechar menu"
-                onClick={() => setMobileOpen(false)}
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            <Link
-              href={PROFILE_PATH}
-              onClick={() => setMobileOpen(false)}
-              className="flex min-h-11 items-center gap-3 border-b border-line px-5 py-3 text-sm text-muted hover:text-cream"
-            >
-              <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
-              <span>
-                {session.user.name}
-                <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
-                  {roleLabel(role)}
-                </span>
+            <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
+            <span className="min-w-0 break-words">
+              {session.user.name}
+              <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
+                {roleLabel(role)}
               </span>
-            </Link>
-            <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Backoffice (móvel)">
-              <NavGroups onNavigate={() => setMobileOpen(false)} />
-            </nav>
-            <SidebarFooter />
-          </div>
-        </div>
+            </span>
+          </Link>
+          <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-5" aria-label="Backoffice (móvel)">
+            <NavGroups onNavigate={() => setMobileOpen(false)} />
+          </nav>
+          <SidebarFooter />
+        </AdminMobileNav>
       )}
 
-      {showAssistantShortcut({ role, modules, pathname }) && (
+      {assistantShortcut && (
         // Below drawers (z-40) and modals (z-50), so it never covers a form.
         <Link
           href={ASSISTANT_PATH}
           aria-label="Abrir o assistente de IA"
           title="Assistente de IA"
-          className="fixed bottom-5 right-5 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-sm text-cream/85 shadow-lg shadow-black/40 transition hover:border-accent hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="fixed bottom-safe right-safe z-30 inline-flex h-11 items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-sm text-cream/85 shadow-lg shadow-black/40 transition hover:border-accent hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Bot className="h-4 w-4 text-accent-bright" aria-hidden />
           <span className="hidden sm:inline">Assistente</span>

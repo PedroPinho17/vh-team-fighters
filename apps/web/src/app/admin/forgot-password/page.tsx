@@ -39,10 +39,10 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main id="conteudo" className="flex min-h-screen items-center justify-center bg-ink px-4">
+    <main id="conteudo" className="flex min-h-dvh items-center justify-center bg-ink px-4 py-8">
       <AdminDocumentTitle />
       {done ? (
-        <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl">
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 shadow-2xl sm:p-7">
           <h1 className="font-display text-3xl tracking-wide text-cream">Pedido enviado</h1>
           <p className="text-sm text-muted" role="status">
             {PASSWORD_GENERIC_RESET_MESSAGE}
@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
       ) : (
         <form
           onSubmit={onSubmit}
-          className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl"
+          className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 shadow-2xl sm:p-7"
           noValidate
         >
           <h1 className="font-display text-3xl tracking-wide text-cream">Esqueci-me da palavra-passe</h1>

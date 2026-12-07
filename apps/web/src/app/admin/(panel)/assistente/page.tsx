@@ -9,6 +9,7 @@ import {
   PUBLIC_MODULE_DEFAULTS,
   type PublicModules,
 } from "@/lib/modules";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +17,7 @@ import {
   assistantSuggestions,
   formatAssistantError,
   type AssistantReply,
+  type AssistantTable,
   type ChatTurn,
 } from "@/lib/assistant";
 
@@ -101,7 +103,7 @@ export default function AdminAssistentePage() {
   if (!allowed) {
     return (
       <div className="space-y-2">
-        <h1 className="font-display text-5xl">Assistente</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Assistente</h1>
         <p className="rounded-md border border-line bg-panel p-4 text-sm text-cream/70">
           Não tens permissão para aceder a esta área, ou o módulo «admin_assistant» está
           desativado. Contacta um administrador se precisares de acesso.
@@ -114,7 +116,7 @@ export default function AdminAssistentePage() {
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-5xl">Assistente</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Assistente</h1>
           <p className="mt-2 max-w-xl text-sm text-muted">
             {editor
               ? "Perguntas sobre horários, eventos, notícias, modalidades e patrocinadores. Sem dados financeiros nem fichas de atletas."
@@ -175,40 +177,24 @@ export default function AdminAssistentePage() {
                   <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                     {table.title}
                   </p>
-                  <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-                    <table className="w-full min-w-[480px] text-left text-xs">
-                      <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-                        <tr>
-                          {table.columns.map((col) => (
-                            <th key={col} className="px-2 py-2 font-medium">
-                              {col}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {table.rows.map((row, rIdx) => (
-                          <tr key={rIdx} className="border-t border-line hover:bg-row-hover">
-                            {table.columns.map((col) => (
-                              <td key={col} className="px-2 py-2 whitespace-nowrap">
-                                {formatCell(row[col])}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                        {!table.rows.length && (
-                          <tr>
-                            <td
-                              colSpan={table.columns.length}
-                              className="px-2 py-6 text-center text-muted"
-                            >
-                              Sem linhas.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ResponsiveTable
+                    label={table.title}
+                    rows={table.rows.map((row, index) => ({ row, index }))}
+                    rowKey={(r) => String(r.index)}
+                    minTableWidth={480}
+                    columns={table.columns.map((col, colIndex) => ({
+                      key: col,
+                      header: col,
+                      card: colIndex === 0 ? ("title" as const) : ("field" as const),
+                      className: "whitespace-nowrap",
+                      cell: (r: { row: AssistantTable["rows"][number] }) => formatCell(r.row[col]),
+                    }))}
+                    empty={
+                      <p className="rounded-lg border border-line bg-panel px-3 py-6 text-center text-muted">
+                        Sem linhas.
+                      </p>
+                    }
+                  />
                 </div>
               ))}
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Download } from "lucide-react";
 import {
   PWA_DISMISS_KEY,
   PWA_INSTALL_EVENT,
@@ -247,13 +248,12 @@ export function PwaInstall() {
           aria-label="Instalar aplicação"
           title="Instalar aplicação"
           onClick={(e) => openDialog(e.currentTarget)}
-          className="fixed z-40 inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-ink px-3 text-sm font-medium text-cream shadow-lg shadow-black/40 transition hover:border-accent hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-          style={{
-            left: "max(0.75rem, env(safe-area-inset-left))",
-            bottom: "max(0.75rem, env(safe-area-inset-bottom))",
-          }}
+          // Bottom-left, opposite the "Dúvidas" button (bottom-right); never wider than half the screen.
+          className="fixed bottom-safe left-safe z-40 inline-flex min-h-11 max-w-[calc(50vw-1rem)] items-center justify-center gap-2 rounded-md border border-line bg-ink px-3 text-sm font-medium text-cream shadow-lg shadow-black/40 transition hover:border-accent hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:max-w-none"
         >
-          Instalar aplicação
+          <Download className="h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
+          <span className="truncate sm:hidden">Instalar</span>
+          <span className="hidden sm:inline">Instalar aplicação</span>
         </button>
       ) : null}
     </>

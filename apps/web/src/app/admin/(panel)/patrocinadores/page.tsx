@@ -201,7 +201,7 @@ export default function AdminPatrocinadoresPage() {
   if (!enabled) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="font-display text-5xl">Patrocinadores</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Patrocinadores</h1>
         <p className="text-muted">
           O módulo Patrocinadores está desativado. Active-o em Módulos (Super Admin) para gerir
           parceiros.
@@ -215,9 +215,9 @@ export default function AdminPatrocinadoresPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-5xl">Patrocinadores</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Patrocinadores</h1>
           <p className="mt-2 text-sm text-muted">
             {canManageInternal
               ? "Campos públicos e internos (valor, contrapartidas, datas)."
@@ -234,7 +234,7 @@ export default function AdminPatrocinadoresPage() {
       <form
         onSubmit={onSubmit}
         noValidate
-        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
       >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
@@ -387,7 +387,7 @@ export default function AdminPatrocinadoresPage() {
           {items.map((item) => (
             <li
               key={item.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
               <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(item.logoUrl) ? (
@@ -409,7 +409,7 @@ export default function AdminPatrocinadoresPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                   Editar
                 </Button>

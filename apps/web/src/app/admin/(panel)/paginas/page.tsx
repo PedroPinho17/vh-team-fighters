@@ -124,7 +124,7 @@ export default function AdminPaginasPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <h1 className="font-display text-5xl">Páginas</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Páginas</h1>
         <p className="mt-2 text-sm text-muted">
           Textos editoriais e para motores de pesquisa das páginas públicas.
         </p>

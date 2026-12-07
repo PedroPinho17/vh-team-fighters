@@ -36,14 +36,23 @@ describe("SiteHeader markup", () => {
     expect(html).toContain("backdrop-blur-md");
   });
 
-  it("adds an 80px spacer on inner pages only", () => {
-    expect(render("/horarios")).toContain('<div aria-hidden="true" class="h-20"></div>');
-    expect(render("/")).not.toContain('class="h-20"></div>');
+  // 80px plus the top safe-area inset (installed app with a notch / status bar).
+  const SPACER = 'class="h-[calc(5rem+env(safe-area-inset-top))]"></div>';
+
+  it("adds an 80px spacer (plus the top safe area) on inner pages only", () => {
+    expect(render("/horarios")).toContain(`<div aria-hidden="true" ${SPACER}`);
+    expect(render("/")).not.toContain(SPACER);
   });
 
   it("lets the layout override the spacer", () => {
-    expect(render("/", { showSpacer: true })).toContain('class="h-20"></div>');
-    expect(render("/horarios", { showSpacer: false })).not.toContain('class="h-20"></div>');
+    expect(render("/", { showSpacer: true })).toContain(SPACER);
+    expect(render("/horarios", { showSpacer: false })).not.toContain(SPACER);
+  });
+
+  it("keeps the fixed bar clear of the notch", () => {
+    const headerClass = /<header class="([^"]*)"/.exec(render("/horarios"))?.[1] ?? "";
+    expect(headerClass).toContain("pt-[env(safe-area-inset-top)]");
+    expect(headerClass).toContain("pl-[env(safe-area-inset-left)]");
   });
 
   it("starts with the mobile drawer closed", () => {

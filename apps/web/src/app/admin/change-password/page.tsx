@@ -91,9 +91,9 @@ export default function ChangePasswordPage() {
 
   if (done) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-ink px-4">
+      <div className="flex min-h-dvh items-center justify-center bg-ink px-4 py-8">
         <AdminDocumentTitle />
-        <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center">
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 sm:p-7 text-center">
           <h1 className="font-display text-3xl text-cream">Palavra-passe alterada</h1>
           <p className="text-sm text-muted">Inicia sessão com a nova palavra-passe.</p>
           <Button
@@ -113,18 +113,18 @@ export default function ChangePasswordPage() {
 
   if (isPending || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
+      <div className="flex min-h-dvh items-center justify-center bg-ink px-4 text-muted">
         A carregar...
       </div>
     );
   }
 
   return (
-    <main id="conteudo" className="flex min-h-screen items-center justify-center bg-ink px-4">
+    <main id="conteudo" className="flex min-h-dvh items-center justify-center bg-ink px-4 py-8">
       <AdminDocumentTitle />
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7"
+        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 sm:p-7"
         noValidate
       >
         <h1 className="font-display text-3xl text-cream">Alterar palavra-passe</h1>

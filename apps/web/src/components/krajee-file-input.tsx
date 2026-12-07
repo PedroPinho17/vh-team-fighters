@@ -123,7 +123,7 @@ export function KrajeeFileInput({
         >
           <ImagePlus className="h-7 w-7 text-muted transition group-hover:text-accent-bright" />
           <span className="text-sm text-muted">Escolher imagem</span>
-          <span className="text-[11px] text-muted">JPG · PNG · WEBP</span>
+          <span className="text-xs text-muted">JPG · PNG · WEBP</span>
         </label>
       ) : (
         <div className="overflow-hidden rounded-md border border-line bg-panel">
@@ -159,7 +159,7 @@ export function KrajeeFileInput({
             </div>
             <button
               type="button"
-              className="inline-flex h-8 items-center gap-1.5 rounded px-2 text-xs text-muted transition hover:bg-white/5 hover:text-cream disabled:opacity-50"
+              className="inline-flex h-11 items-center gap-1.5 rounded px-2 text-xs text-muted transition hover:bg-white/5 hover:text-cream disabled:opacity-50 sm:h-8"
               onClick={() => inputRef.current?.click()}
               disabled={uploading}
             >
@@ -168,7 +168,7 @@ export function KrajeeFileInput({
             </button>
             <button
               type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded text-muted transition hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+              className="inline-flex h-11 w-11 items-center justify-center rounded text-muted transition hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50 sm:h-8 sm:w-8"
               onClick={clear}
               disabled={uploading}
               aria-label="Remover imagem"
@@ -191,7 +191,7 @@ export function KrajeeFileInput({
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
 
-      {hint ? <p className="text-[11px] leading-relaxed text-muted">{hint}</p> : null}
+      {hint ? <p className="text-xs leading-relaxed text-muted">{hint}</p> : null}
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
     </div>
   );

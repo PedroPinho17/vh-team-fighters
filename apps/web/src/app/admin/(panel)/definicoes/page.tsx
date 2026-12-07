@@ -96,7 +96,7 @@ export default function AdminDefinicoesPage() {
         className="mx-auto max-w-3xl space-y-8"
       >
         <div>
-          <h1 className="font-display text-5xl">Definições do site</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Definições do site</h1>
           <p className="mt-2 text-sm text-muted">
             Nome, motores de pesquisa e dados da associação usados em todo o site.
           </p>

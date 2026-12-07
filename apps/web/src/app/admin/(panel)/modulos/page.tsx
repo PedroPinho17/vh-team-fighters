@@ -143,7 +143,7 @@ export default function AdminModulosPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="font-display text-5xl tracking-wide md:text-6xl">Módulos</h1>
+      <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Módulos</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Activa ou desativa funcionalidades do site. Apenas Super Admin. Os módulos futuros
         começam desativados por omissão; conteúdo atual (inscrições, eventos, notícias, galeria)

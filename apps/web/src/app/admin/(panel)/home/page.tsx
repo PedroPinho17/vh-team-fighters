@@ -203,7 +203,7 @@ export default function AdminHomeContentPage() {
   return (
     <>
       <form onSubmit={onSubmit} noValidate className="max-w-3xl space-y-6">
-        <h1 className="font-display text-5xl text-cream">Página inicial</h1>
+        <h1 className="font-display text-4xl sm:text-5xl text-cream">Página inicial</h1>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
@@ -212,7 +212,7 @@ export default function AdminHomeContentPage() {
               Sem imagem carregada, o site usa o logótipo padrão.
             </p>
           </div>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             <KrajeeFileInput
               label="Logo do clube"
               folder="branding"

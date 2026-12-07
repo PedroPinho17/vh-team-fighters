@@ -118,7 +118,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="font-display text-5xl tracking-wide md:text-6xl">Painel</h1>
+      <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Painel</h1>
       <p className="mt-2 max-w-xl text-muted">
         Gere o conteúdo do site VH Team Fighters sem mexer em código.
         {session?.user.email ? ` · ${session.user.email}` : ""}

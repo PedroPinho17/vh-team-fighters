@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
@@ -10,7 +10,8 @@ import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
 import { type AdminPlan } from "@/lib/billing";
 import { ALREADY_CONVERTED_MESSAGE, isAlreadyConvertedConflict } from "@/lib/billing-ui";
 import { AdminListBody } from "@/components/admin/admin-list-body";
-import { AdminModal } from "@/components/admin/admin-modal";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
@@ -45,6 +46,15 @@ export default function AdminEnrollmentsPage() {
   const [items, setItems] = useState<Enrollment[]>([]);
   const { loading: listLoading, runLoad } = useListLoading();
   const [selected, setSelected] = useState<Enrollment | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
+
+  /** Select a row; on narrow screens the detail panel sits below the list, so bring it into view. */
+  function selectEnrollment(item: Enrollment) {
+    setSelected(item);
+    if (typeof window !== "undefined" && !window.matchMedia?.("(min-width: 1024px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -358,7 +368,7 @@ export default function AdminEnrollmentsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-5xl">Inscrições</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Inscrições</h1>
           <p className="mt-2 text-sm text-muted">
             Pedidos recebidos pelo formulário público. Marca como tratada quando contactares a pessoa.
           </p>
@@ -394,44 +404,42 @@ export default function AdminEnrollmentsPage() {
           skeletonRows={6}
           skeletonCols={4}
         >
-        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-3 py-2">Data</th>
-                <th className="px-3 py-2">Nome</th>
-                <th className="px-3 py-2">Email</th>
-                <th className="px-3 py-2">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <tr
-                  key={i.id}
-                  className={`cursor-pointer border-t border-line hover:bg-row-hover ${
-                    selected?.id === i.id ? "bg-panel-2" : ""
-                  }`}
-                  onClick={() => setSelected(i)}
-                >
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    {new Date(i.createdAt).toLocaleString("pt-PT")}
-                  </td>
-                  <td className="px-3 py-3 font-medium">
-                    {i.name}
-                    {canConvert && i.convertedMemberId && (
-                      <span className="ml-2 text-xs text-muted">(convertida)</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">{i.email}</td>
-                  <td className="px-3 py-3">{statusLabel[i.status] ?? i.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResponsiveTable
+          label="Inscrições"
+          rows={items}
+          rowKey={(i) => i.id}
+          breakpoint="lg"
+          onSelect={selectEnrollment}
+          isSelected={(i) => selected?.id === i.id}
+          selectLabel="Ver inscrição"
+          columns={[
+            {
+              key: "date",
+              header: "Data",
+              className: "whitespace-nowrap",
+              cell: (i) => new Date(i.createdAt).toLocaleString("pt-PT"),
+            },
+            {
+              key: "name",
+              header: "Nome",
+              card: "title",
+              className: "font-medium",
+              cell: (i) => (
+                <>
+                  {i.name}
+                  {canConvert && i.convertedMemberId && (
+                    <span className="ml-2 text-xs font-normal text-muted">(convertida)</span>
+                  )}
+                </>
+              ),
+            },
+            { key: "email", header: "Email", cell: (i) => i.email },
+            { key: "status", header: "Estado", card: "badge", cell: (i) => statusLabel[i.status] ?? i.status },
+          ]}
+        />
         </AdminListBody>
 
-        <aside className="border border-line bg-panel p-5">
+        <aside ref={detailRef} className="min-w-0 scroll-mt-20 border border-line bg-panel p-5">
           {selected ? (
             <div className="space-y-3 text-sm">
               <h2 className="font-display text-3xl text-cream">{selected.name}</h2>
@@ -563,14 +571,14 @@ export default function AdminEnrollmentsPage() {
                   (política de privacidade).
                 </span>
               </label>
-              <div className="flex gap-2">
+              <ModalActions>
                 <Button type="submit" disabled={busy}>
                   {busy ? "A criar..." : "Criar inscrição"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                   Cancelar
                 </Button>
-              </div>
+              </ModalActions>
             </form>
         </AdminModal>
       )}
@@ -615,14 +623,14 @@ export default function AdminEnrollmentsPage() {
                 rows={4}
                 maxLength={2000}
               />
-              <div className="flex gap-2">
+              <ModalActions>
                 <Button type="submit" disabled={busy}>
                   {busy ? "A guardar..." : "Guardar"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
                   Cancelar
                 </Button>
-              </div>
+              </ModalActions>
             </form>
         </AdminModal>
       )}
@@ -691,14 +699,14 @@ export default function AdminEnrollmentsPage() {
                   )}
                 </div>
               )}
-              <div className="flex gap-2">
+              <ModalActions>
                 <Button type="submit" disabled={busy}>
                   {busy ? "A converter..." : "Converter"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setConvertOpen(false)}>
                   Cancelar
                 </Button>
-              </div>
+              </ModalActions>
             </form>
         </AdminModal>
       )}

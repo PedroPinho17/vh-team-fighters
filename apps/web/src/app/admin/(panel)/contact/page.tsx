@@ -149,7 +149,7 @@ export default function AdminContactPage() {
         noValidate
         className="mx-auto max-w-2xl space-y-4"
       >
-        <h1 className="font-display text-5xl">Contactos</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Contactos</h1>
         <p className="text-sm text-muted">
           Estes dados alimentam a página pública e o rodapé do site.
         </p>

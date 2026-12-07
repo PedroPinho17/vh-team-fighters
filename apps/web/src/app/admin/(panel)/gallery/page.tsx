@@ -158,8 +158,8 @@ export default function AdminGalleryPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Galeria</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Galeria</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Nova imagem
@@ -169,7 +169,7 @@ export default function AdminGalleryPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
         noValidate
       >
         <p className="text-sm font-semibold text-muted">
@@ -257,7 +257,7 @@ export default function AdminGalleryPage() {
           {items.map((item) => (
             <li
               key={item.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
               <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(item.imageKey) ? (
@@ -278,7 +278,7 @@ export default function AdminGalleryPage() {
                   {item.album && <p className="text-muted">{item.album}</p>}
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                   Editar
                 </Button>

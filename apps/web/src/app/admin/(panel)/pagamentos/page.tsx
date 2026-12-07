@@ -5,7 +5,7 @@ import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { AdminListBody } from "@/components/admin/admin-list-body";
-import { AdminModal } from "@/components/admin/admin-modal";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
@@ -50,6 +50,8 @@ import {
   reminderQueueCount,
 } from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
+import { AdminFilters } from "@/components/admin/admin-filters";
+import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 
 type ChargesList = { items: ChargeRow[]; total: number; page: number; limit: number };
 type Summary = {
@@ -630,17 +632,55 @@ export default function AdminPagamentosPage() {
     }
   }
 
+  const chargeColumns: ResponsiveColumn<ChargeRow>[] = [
+    {
+      key: "name",
+      header: "Nome",
+      card: "title",
+      cell: (c) => (
+        <>
+          <p className="font-medium">{c.member?.fullName ?? "—"}</p>
+          {c.kind === "MEMBERSHIP" && c.member?.memberNumber && (
+            <p className="text-xs font-normal text-muted">N.º {c.member.memberNumber}</p>
+          )}
+        </>
+      ),
+    },
+    { key: "kind", header: "Tipo", cell: (c) => CHARGE_KIND_LABEL[c.kind] },
+    { key: "plan", header: "Plano", cell: (c) => c.plan?.name ?? "—" },
+    { key: "period", header: "Período", className: "whitespace-nowrap", cell: (c) => chargePeriodLabel(c.period) },
+    { key: "due", header: "Vencimento", className: "whitespace-nowrap", cell: (c) => formatDatePt(c.dueDate) },
+    {
+      key: "amounts",
+      header: "Valor / Pago / Em falta",
+      cardLabel: "Valor / pago / em falta",
+      className: "whitespace-nowrap text-xs",
+      cell: (c) => (
+        <>
+          {formatCentsAsEuros(c.amountCents)} € / {formatCentsAsEuros(c.paidCents)} € /{" "}
+          <span className="font-semibold">{formatCentsAsEuros(c.remainingCents)} €</span>
+        </>
+      ),
+    },
+    {
+      key: "status",
+      header: "Estado",
+      card: "badge",
+      cell: (c) => <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />,
+    },
+  ];
+
   return (
     <BillingAccessGate access={access} title="Pagamentos">
       <div className="space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="font-display text-5xl">Pagamentos</h1>
+            <h1 className="font-display text-4xl sm:text-5xl">Pagamentos</h1>
             <p className="mt-2 text-sm text-muted">
               Cobranças, registo manual em 2 cliques, exportações e lembretes.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
             <Button type="button" size="sm" onClick={openNew}>
               Nova cobrança
             </Button>
@@ -699,7 +739,25 @@ export default function AdminPagamentosPage() {
           </div>
         )}
 
-        <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-6">
+        <AdminFilters
+          className="md:grid-cols-2 lg:grid-cols-6"
+          activeCount={(period ? 1 : 0) + (kind ? 1 : 0) + (status ? 1 : 0) + (overdueOnly ? 1 : 0)}
+          primary={
+            <div className="space-y-1 md:order-last lg:col-span-2">
+              <FieldLabel htmlFor="charges-search" className="text-cream/70">
+                Pesquisar
+              </FieldLabel>
+              <Input
+                id="charges-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Nome, email, telefone, n.º sócio"
+                className="border-line-strong bg-ink text-cream"
+              />
+            </div>
+          }
+        >
           <div className="space-y-1 lg:col-span-1">
             <FieldLabel htmlFor="charges-period" className="text-cream/70">
               Período
@@ -712,15 +770,20 @@ export default function AdminPagamentosPage() {
               className="border-line-strong bg-ink text-cream"
             />
             <div className="flex flex-wrap gap-1 pt-1">
-              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod(currentPeriodMonth())}>
-                Mês atual
-              </button>
-              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod(currentPeriodYear())}>
-                Ano atual
-              </button>
-              <button type="button" className="text-[11px] text-accent-bright" onClick={() => setPeriod("")}>
-                Todos
-              </button>
+              {[
+                { label: "Mês atual", value: () => currentPeriodMonth() },
+                { label: "Ano atual", value: () => currentPeriodYear() },
+                { label: "Todos", value: () => "" },
+              ].map((quick) => (
+                <button
+                  key={quick.label}
+                  type="button"
+                  className="inline-flex min-h-11 items-center rounded px-2 text-xs text-accent-bright hover:text-cream sm:min-h-0 sm:px-0 sm:pr-2 sm:text-[11px]"
+                  onClick={() => setPeriod(quick.value())}
+                >
+                  {quick.label}
+                </button>
+              ))}
             </div>
           </div>
           <div className="space-y-1">
@@ -756,27 +819,16 @@ export default function AdminPagamentosPage() {
               <option value="WAIVED">Isento</option>
             </select>
           </div>
-          <div className="space-y-1 lg:col-span-2">
-            <FieldLabel htmlFor="charges-search" className="text-cream/70">
-              Pesquisar
-            </FieldLabel>
-            <Input
-              id="charges-search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Nome, email, telefone, n.º sócio"
-              className="border-line-strong bg-ink text-cream"
-            />
-          </div>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm text-cream/70">
+          <label className="flex min-h-11 items-center gap-2 self-end text-sm text-cream/70 md:order-last lg:pb-0">
             <input
               type="checkbox"
+              className="h-4 w-4"
               checked={overdueOnly}
               onChange={(e) => setOverdueOnly(e.target.checked)}
             />
             Só em atraso
           </label>
-        </div>
+        </AdminFilters>
 
         <AdminListBody
           loading={listLoading}
@@ -786,115 +838,83 @@ export default function AdminPagamentosPage() {
           skeletonRows={8}
           skeletonCols={8}
         >
-        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-          <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-3 py-2">Nome</th>
-                <th className="px-3 py-2">Tipo</th>
-                <th className="px-3 py-2">Plano</th>
-                <th className="px-3 py-2">Período</th>
-                <th className="px-3 py-2">Vencimento</th>
-                <th className="px-3 py-2">Valor / Pago / Em falta</th>
-                <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((c) => (
-                <tr key={c.id} className="border-t border-line align-top transition-colors hover:bg-row-hover">
-                  <td className="px-3 py-3">
-                    <p className="font-medium">{c.member?.fullName ?? "—"}</p>
-                    {c.kind === "MEMBERSHIP" && c.member?.memberNumber && (
-                      <p className="text-xs text-muted">N.º {c.member.memberNumber}</p>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">{CHARGE_KIND_LABEL[c.kind]}</td>
-                  <td className="px-3 py-3">{c.plan?.name ?? "—"}</td>
-                  <td className="px-3 py-3 whitespace-nowrap">{chargePeriodLabel(c.period)}</td>
-                  <td className="px-3 py-3 whitespace-nowrap">{formatDatePt(c.dueDate)}</td>
-                  <td className="px-3 py-3 whitespace-nowrap text-xs">
-                    {formatCentsAsEuros(c.amountCents)} € / {formatCentsAsEuros(c.paidCents)} € /{" "}
-                    <span className="font-semibold">{formatCentsAsEuros(c.remainingCents)} €</span>
-                  </td>
-                  <td className="px-3 py-3">
-                    <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
-                  </td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      {(c.status === "PENDING" || c.status === "PARTIAL") && (
-                        <Button type="button" size="sm" onClick={() => openPay(c)}>
-                          Pagar
-                        </Button>
-                      )}
-                      {c.paidCents === 0 && c.status !== "WAIVED" && c.status !== "PAID" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setModalError("");
-                            setWaiveCharge(c);
-                            setWaiveReason("");
-                          }}
-                        >
-                          Isentar
-                        </Button>
-                      )}
-                      {(c.status === "PAID" || c.status === "PARTIAL") && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openVoid(c)}
-                          aria-label="Editar ou anular pagamentos"
-                          title="Editar ou anular pagamentos"
-                        >
-                          Pagamentos
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEdit(c)}
-                        aria-label="Editar cobrança"
-                        title="Editar cobrança"
-                      >
-                        Editar
-                      </Button>
-                      {canDeleteCharge(c) && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => deleteCharge(c)}
-                          aria-label="Eliminar cobrança"
-                          title="Eliminar cobrança"
-                        >
-                          Eliminar
-                        </Button>
-                      )}
-                      {isWhatsAppActionVisible(c) && c.whatsappUrl && (
-                        <a
-                          href={c.whatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Avisar no WhatsApp"
-                          title="Avisar no WhatsApp"
-                          className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:h-9"
-                        >
-                          WhatsApp
-                        </a>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResponsiveTable
+          label="Cobranças"
+          rows={items}
+          rowKey={(c) => c.id}
+          columns={chargeColumns}
+          minTableWidth={960}
+          actions={(c) => (
+            <>
+              {(c.status === "PENDING" || c.status === "PARTIAL") && (
+                <Button type="button" size="sm" onClick={() => openPay(c)}>
+                  Pagar
+                </Button>
+              )}
+              {c.paidCents === 0 && c.status !== "WAIVED" && c.status !== "PAID" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setModalError("");
+                    setWaiveCharge(c);
+                    setWaiveReason("");
+                  }}
+                >
+                  Isentar
+                </Button>
+              )}
+              {(c.status === "PAID" || c.status === "PARTIAL") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openVoid(c)}
+                  aria-label="Editar ou anular pagamentos"
+                  title="Editar ou anular pagamentos"
+                >
+                  Pagamentos
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => openEdit(c)}
+                aria-label="Editar cobrança"
+                title="Editar cobrança"
+              >
+                Editar
+              </Button>
+              {canDeleteCharge(c) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => deleteCharge(c)}
+                  aria-label="Eliminar cobrança"
+                  title="Eliminar cobrança"
+                >
+                  Eliminar
+                </Button>
+              )}
+              {isWhatsAppActionVisible(c) && c.whatsappUrl && (
+                <a
+                  href={c.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Avisar no WhatsApp"
+                  title="Avisar no WhatsApp"
+                  className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:h-9"
+                >
+                  WhatsApp
+                </a>
+              )}
+            </>
+          )}
+        />
         </AdminListBody>
         <Pager
           page={page}
@@ -924,14 +944,14 @@ export default function AdminPagamentosPage() {
                 required
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Gerar
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -975,14 +995,14 @@ export default function AdminPagamentosPage() {
               <FieldLabel htmlFor="pay-notes">Notas (opcional)</FieldLabel>
               <Textarea id="pay-notes" value={payNotes} onChange={(e) => setPayNotes(e.target.value)} rows={2} />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setPayCharge(null)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Confirmar pagamento
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -1002,14 +1022,14 @@ export default function AdminPagamentosPage() {
                 rows={3}
               />
             </div>
-            <div className="flex justify-end gap-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setWaiveCharge(null)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Confirmar isenção
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -1023,9 +1043,9 @@ export default function AdminPagamentosPage() {
             {voidPayments.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between gap-3 border border-line p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 border border-line p-3 text-sm"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="font-medium">
                     {formatCentsAsEuros(p.amountCents)} € · {PAYMENT_METHOD_LABEL[p.method]}
                   </p>
@@ -1103,14 +1123,14 @@ export default function AdminPagamentosPage() {
                 className="border-line-strong bg-ink text-cream"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setEditPayment(null)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Guardar
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -1184,14 +1204,14 @@ export default function AdminPagamentosPage() {
                 className="border-line-strong bg-ink text-cream"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setEditCharge(null)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Guardar
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -1230,7 +1250,7 @@ export default function AdminPagamentosPage() {
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1">
                 <FieldLabel htmlFor="new-charge-amount" required>
                   Valor
@@ -1281,14 +1301,14 @@ export default function AdminPagamentosPage() {
               />
               <p className="text-xs text-muted">Guardada apenas na auditoria (a cobrança não tem campo de notas).</p>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setNewOpen(false)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={busy}>
                 Criar cobrança
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
@@ -1308,7 +1328,7 @@ export default function AdminPagamentosPage() {
               Já enviados ignorados: {remindPreview.skippedAlreadySent}. Sem email:{" "}
               {remindPreview.skippedNoEmail}.
             </p>
-            <div className="flex justify-end gap-2 pt-2">
+            <ModalActions>
               <Button type="button" variant="outline" onClick={() => setRemindPreview(null)}>
                 Cancelar
               </Button>
@@ -1319,7 +1339,7 @@ export default function AdminPagamentosPage() {
               >
                 Enviar agora
               </Button>
-            </div>
+            </ModalActions>
           </div>
         </AdminModal>
       )}

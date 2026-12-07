@@ -161,8 +161,8 @@ export default function AdminPostsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Notícias</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Notícias</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Nova notícia
@@ -273,20 +273,20 @@ export default function AdminPostsPage() {
           {posts.map((p) => (
             <li
               key={p.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(p.coverKey) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(p.coverKey)!} alt="" className="h-12 w-12 object-cover" />
+                  <img src={mediaUrl(p.coverKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
                 ) : null}
-                <span>
+                <span className="min-w-0 break-words">
                   {p.title}{" "}
                   <span className="text-muted">/{p.slug}</span>
                   {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
                 </span>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
                   Editar
                 </Button>

@@ -202,7 +202,8 @@ export function SiteFooter({
       </div>
 
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-5 text-xs text-muted">
+        {/* Extra bottom room on phones so the floating buttons never sit on these links. */}
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-5 text-xs text-muted sm:pb-5">
           <p>© {new Date().getFullYear()} {clubName}</p>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <Link href="/privacidade" className="inline-flex min-h-11 items-center hover:text-cream">

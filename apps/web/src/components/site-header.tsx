@@ -139,7 +139,7 @@ export function SiteHeader({
     <>
       <header
         className={cn(
-          "fixed inset-x-0 top-0 z-40 border-b transition-[background-color,backdrop-filter,border-color] duration-300",
+          "fixed inset-x-0 top-0 z-40 border-b pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] transition-[background-color,backdrop-filter,border-color] duration-300",
           solid
             ? "border-line bg-ink/95 backdrop-blur-md"
             : "border-transparent bg-transparent backdrop-blur-none",
@@ -235,9 +235,12 @@ export function SiteHeader({
         <div
           ref={drawerRef}
           id="mobile-nav"
-          className="fixed inset-x-0 bottom-0 top-20 z-30 overflow-y-auto border-t border-line bg-ink min-[1200px]:hidden"
+          className="fixed inset-x-0 bottom-0 top-[calc(5rem+env(safe-area-inset-top))] z-30 overflow-y-auto overscroll-contain border-t border-line bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] min-[1200px]:hidden"
         >
-          <nav className="mx-auto flex max-w-7xl flex-col px-5 pb-10 pt-4" aria-label={copy.mobileMenu}>
+          <nav
+            className="mx-auto flex max-w-7xl flex-col px-5 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-4"
+            aria-label={copy.mobileMenu}
+          >
             <div className="border-b border-line pb-4 pt-1">
               <LanguageSelect locale={locale} variant="full" />
             </div>
@@ -256,7 +259,7 @@ export function SiteHeader({
                 {mailHref && (
                   <a
                     href={mailHref}
-                    className="inline-flex min-h-11 items-center text-sm text-cream/85 hover:text-cream"
+                    className="inline-flex min-h-11 min-w-0 items-center break-all text-sm text-cream/85 hover:text-cream"
                   >
                     {email}
                   </a>
@@ -340,7 +343,7 @@ export function SiteHeader({
         </div>
       )}
 
-      {spacer && <div aria-hidden className="h-20" />}
+      {spacer && <div aria-hidden className="h-[calc(5rem+env(safe-area-inset-top))]" />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
@@ -187,7 +187,7 @@ export default function AdminMenuPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-5xl">Menu</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Menu</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
             Define o menu do cabeçalho do site: itens, ordem e subitens (um nível). Páginas de módulos
             desativados ou sem conteúdo não aparecem para os visitantes, mesmo estando ativas aqui.
@@ -214,7 +214,7 @@ export default function AdminMenuPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
       >
         <p className="text-sm font-semibold text-muted">
           {editing ? `A editar «${editing.label}»` : form.parentId ? "Novo subitem" : "Novo item"}
@@ -327,8 +327,8 @@ export default function AdminMenuPage() {
           return (
             <li
               key={node.id}
-              style={{ marginLeft: depth * 28 }}
-              className="flex flex-wrap items-start justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream"
+              style={{ "--depth": depth } as CSSProperties}
+              className="ml-[calc(var(--depth)*0.75rem)] flex flex-wrap items-start justify-between gap-4 border border-line bg-panel p-4 text-sm text-cream sm:ml-[calc(var(--depth)*1.75rem)]"
             >
               <div className="min-w-0">
                 <p className={node.visible ? "font-medium" : "font-medium text-muted line-through"}>

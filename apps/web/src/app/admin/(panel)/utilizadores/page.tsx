@@ -29,10 +29,11 @@ import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { Pager } from "@/components/admin/pager";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AdminModal } from "@/components/admin/admin-modal";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { FieldLabel } from "@/components/ui/field";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { normalizeTextInput } from "@/lib/form-ux";
@@ -226,9 +227,9 @@ export default function AdminUtilizadoresPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-5xl tracking-wide md:text-6xl">Utilizadores</h1>
+          <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Utilizadores</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Contas do backoffice e respectivos papéis. Apenas Super Admin. As palavras-passe temporárias
+            Contas do backoffice e respetivos papéis. Apenas Super Admin. As palavras-passe temporárias
             são enviadas por email; se o envio não estiver configurado, são mostradas uma única vez.
           </p>
         </div>
@@ -238,7 +239,7 @@ export default function AdminUtilizadoresPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[14rem] flex-1">
+        <div className="w-full flex-1 sm:min-w-[14rem]">
           <Label htmlFor="users-search">Pesquisar</Label>
           <Input
             id="users-search"
@@ -249,7 +250,7 @@ export default function AdminUtilizadoresPage() {
             autoComplete="off"
           />
         </div>
-        <div className="w-48">
+        <div className="w-full sm:w-48">
           <Label htmlFor="users-role">Papel</Label>
           <select
             id="users-role"
@@ -293,75 +294,79 @@ export default function AdminUtilizadoresPage() {
           onAction={q || roleFilter ? undefined : openCreate}
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-3 py-2">Nome</th>
-                <th className="px-3 py-2">Email</th>
-                <th className="px-3 py-2">Papel</th>
-                <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2">Criado em</th>
-                <th className="px-3 py-2 text-right">Acções</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((user) => {
-                const self = isSelf(user, currentUserId);
-                const removed = isRemovedUser(user);
-                return (
-                  <tr key={user.id} className="border-t border-line transition-colors hover:bg-row-hover">
-                    <td className="px-3 py-3 font-medium">
-                      {user.name}
-                      {self ? <span className="ml-2 text-xs text-muted">(tu)</span> : null}
-                    </td>
-                    <td className="px-3 py-3">{user.email}</td>
-                    <td className="px-3 py-3">{roleLabel(user.role)}</td>
-                    <td className="px-3 py-3">
-                      <span className={user.active ? "text-emerald-300" : "text-muted"}>
-                        {userStatusLabel(user.active)}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(user.createdAt)}</td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <Button size="sm" variant="outline" disabled={busy || removed} onClick={() => openEdit(user)}>
-                          Editar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busy || removed || (self && user.active)}
-                          title={self && user.active ? "Não podes desativar a tua própria conta." : undefined}
-                          onClick={() => toggleActive(user)}
-                        >
-                          {toggleActiveLabel(user.active)}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busy || removed}
-                          onClick={() => resetPassword(user)}
-                        >
-                          Repor palavra-passe
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy || self}
-                          title={self ? "Não podes eliminar a tua própria conta." : undefined}
-                          onClick={() => remove(user)}
-                        >
-                          Eliminar
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ResponsiveTable
+          label="Utilizadores"
+          rows={data.items}
+          rowKey={(user) => user.id}
+          minTableWidth={760}
+          columns={[
+            {
+              key: "name",
+              header: "Nome",
+              card: "title",
+              className: "font-medium",
+              cell: (user) => (
+                <>
+                  {user.name}
+                  {isSelf(user, currentUserId) ? <span className="ml-2 text-xs font-normal text-muted">(tu)</span> : null}
+                </>
+              ),
+            },
+            { key: "email", header: "Email", cell: (user) => user.email },
+            { key: "role", header: "Papel", cell: (user) => roleLabel(user.role) },
+            {
+              key: "state",
+              header: "Estado",
+              card: "badge",
+              cell: (user) => (
+                <span className={user.active ? "text-emerald-300" : "text-muted"}>{userStatusLabel(user.active)}</span>
+              ),
+            },
+            {
+              key: "created",
+              header: "Criado em",
+              className: "whitespace-nowrap text-muted",
+              cell: (user) => formatDate(user.createdAt),
+            },
+          ]}
+          actions={(user) => {
+            const self = isSelf(user, currentUserId);
+            const removed = isRemovedUser(user);
+            return (
+              <>
+                <Button size="sm" variant="outline" disabled={busy || removed} onClick={() => openEdit(user)}>
+                  Editar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || removed || (self && user.active)}
+                  title={self && user.active ? "Não podes desativar a tua própria conta." : undefined}
+                  onClick={() => toggleActive(user)}
+                >
+                  {toggleActiveLabel(user.active)}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || removed}
+                  onClick={() => resetPassword(user)}
+                >
+                  Repor palavra-passe
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy || self}
+                  title={self ? "Não podes eliminar a tua própria conta." : undefined}
+                  onClick={() => remove(user)}
+                >
+                  Eliminar
+                </Button>
+              </>
+            );
+          }}
+        />
       )}
 
       <Pager
@@ -436,14 +441,14 @@ export default function AdminUtilizadoresPage() {
                 É gerada uma palavra-passe temporária e o utilizador terá de a alterar no primeiro acesso.
               </p>
             )}
-            <div className="mt-2 flex flex-wrap gap-2">
+            <ModalActions>
               <Button type="submit" disabled={busy}>
                 {busy ? "A guardar..." : editing.mode === "create" ? "Criar utilizador" : "Guardar alterações"}
               </Button>
               <Button type="button" variant="outline" onClick={closeModal} disabled={busy}>
                 Cancelar
               </Button>
-            </div>
+            </ModalActions>
           </form>
         </AdminModal>
       )}
