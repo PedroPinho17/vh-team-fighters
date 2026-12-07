@@ -6,20 +6,33 @@ import { describe, expect, it } from "vitest";
 /** apps/web/src/fonts, resolved from this file (not from process.cwd()). */
 const FONTS_DIR = dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = join(FONTS_DIR, "..");
+const WEB_ROOT = join(SRC_DIR, "..");
+const PUBLIC_DIR = join(WEB_ROOT, "public");
 const SELF = fileURLToPath(import.meta.url);
 
 /** import … from "next/font/google", import("next/font/google"), require("next/font/google"). */
 const GOOGLE_FONT_IMPORT =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']next\/font\/google["']/;
 
-function sourceFiles(dir: string, out: string[] = []): string[] {
+const GOOGLE_FONT_HOST = /fonts\.(googleapis|gstatic)\.com/;
+
+function walkFiles(
+  dir: string,
+  pred: (name: string) => boolean,
+  out: string[] = [],
+): string[] {
+  if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir)) {
     if (name === "node_modules" || name.startsWith(".")) continue;
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) sourceFiles(full, out);
-    else if (/\.(c|m)?(t|j)sx?$/.test(name) && full !== SELF) out.push(full);
+    if (statSync(full).isDirectory()) walkFiles(full, pred, out);
+    else if (pred(name) && full !== SELF) out.push(full);
   }
   return out;
+}
+
+function sourceFiles(dir: string): string[] {
+  return walkFiles(dir, (name) => /\.(c|m)?(t|j)sx?$/.test(name));
 }
 
 describe("self-hosted fonts", () => {
@@ -37,6 +50,27 @@ describe("self-hosted fonts", () => {
     const offenders = files
       .filter((file) => GOOGLE_FONT_IMPORT.test(readFileSync(file, "utf8")))
       .map((file) => relative(SRC_DIR, file).replace(/\\/g, "/"));
+    expect(offenders).toEqual([]);
+  });
+
+  it("no CSS, next.config or public asset references Google Fonts hosts or next/font/google", () => {
+    const cssFiles = walkFiles(SRC_DIR, (name) => name.endsWith(".css"));
+    const configFiles = readdirSync(WEB_ROOT)
+      .filter((n) => n.startsWith("next.config."))
+      .map((n) => join(WEB_ROOT, n));
+    const publicFiles = walkFiles(
+      PUBLIC_DIR,
+      (name) => name.endsWith(".js") || name.endsWith(".json"),
+    );
+    const scanned = [...cssFiles, ...configFiles, ...publicFiles];
+    expect(scanned.length).toBeGreaterThan(0);
+    const offenders: string[] = [];
+    for (const file of scanned) {
+      const text = readFileSync(file, "utf8");
+      if (GOOGLE_FONT_HOST.test(text) || GOOGLE_FONT_IMPORT.test(text)) {
+        offenders.push(relative(WEB_ROOT, file).replace(/\\/g, "/"));
+      }
+    }
     expect(offenders).toEqual([]);
   });
 

@@ -113,6 +113,10 @@ jobs:
         env:
           NEXT_STANDALONE: "true"
           NEXT_TELEMETRY_DISABLED: "1"
+      - name: Verify next-font-manifest preloads
+        # Windows leaves next-font-manifest.json empty for local fonts; Linux CI fills it.
+        if: runner.os == 'Linux'
+        run: node scripts/check-next-font-manifest.mjs apps/web/.next/server/next-font-manifest.json
       - name: Backup and restore (pg_dump / pg_restore)
         env:
           # Same major as the postgres service: a newer client (e.g. apt's 18) emits
