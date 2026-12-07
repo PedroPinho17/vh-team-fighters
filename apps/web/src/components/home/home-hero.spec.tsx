@@ -82,6 +82,9 @@ describe("HomeHero", () => {
     expect(html).toContain('data-testid="home-hero-feature-copy"');
     expect(html).toContain("object-contain");
     expect(html).toContain("aspect-square");
+    // Explicit width (max-w + w-full), not a shrink-to-fit card wrapping the fill image.
+    expect(html).toMatch(/home-hero-feature-media[\s\S]*?w-full max-w-\[280px\] md:max-w-\[460px\]/);
+    expect(html).not.toContain("rounded-lg border border-cream/10");
     expect(html).toContain('src="https://cdn.example/crest.png"');
     expect(html).toContain('alt="Emblema de VH Team Fighters"');
     expect(html).toContain("bg-gradient-to-br");
