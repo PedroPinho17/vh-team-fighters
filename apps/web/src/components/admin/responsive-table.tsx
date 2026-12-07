@@ -43,6 +43,11 @@ export type ResponsiveTableProps<T> = {
   breakpoint?: "md" | "lg";
   /** Keep the first column visible while the table scrolls sideways. */
   stickyFirstColumn?: boolean;
+  /**
+   * Keep the actions column pinned on the right while the table scrolls sideways
+   * (tablets, landscape phones). Default: on when minTableWidth is set.
+   */
+  stickyActions?: boolean;
   /** Shown instead of the table and cards when there are no rows. */
   empty?: ReactNode;
   /** Row selection (master/detail lists): click, Enter or Space selects the row. */
@@ -91,6 +96,7 @@ export function ResponsiveTable<T>({
   minTableWidth,
   breakpoint = "md",
   stickyFirstColumn = false,
+  stickyActions,
   empty,
   onSelect,
   isSelected,
@@ -104,6 +110,8 @@ export function ResponsiveTable<T>({
 }: ResponsiveTableProps<T>) {
   const sortSelectId = useId();
   const bp = BREAKPOINT[breakpoint];
+  const pinActions = Boolean(actions) && (stickyActions ?? Boolean(minTableWidth));
+  const pinnedCell = "sticky right-0 z-10 shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.7)]";
 
   if (!rows.length && empty) return <>{empty}</>;
 
@@ -182,7 +190,10 @@ export function ResponsiveTable<T>({
                 );
               })}
               {actions && (
-                <th scope="col" className="px-3 py-2 text-right font-semibold">
+                <th
+                  scope="col"
+                  className={cn("px-3 py-2 text-right font-semibold", pinActions && pinnedCell, pinActions && "bg-panel-2")}
+                >
                   {actionsHeader}
                 </th>
               )}
@@ -200,7 +211,7 @@ export function ResponsiveTable<T>({
                   onClick={onSelect ? () => onSelect(row) : undefined}
                   onKeyDown={onSelect ? (e) => selectOnKey(e, row) : undefined}
                   className={cn(
-                    "border-t border-line align-top transition-colors hover:bg-row-hover",
+                    "group border-t border-line align-top transition-colors hover:bg-row-hover",
                     onSelect && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2",
                     selected && "bg-panel-2",
                     rowClassName?.(row),
@@ -219,7 +230,14 @@ export function ResponsiveTable<T>({
                     </td>
                   ))}
                   {actions && (
-                    <td className="px-3 py-3">
+                    <td
+                      data-actions
+                      className={cn(
+                        "px-3 py-3",
+                        pinActions && pinnedCell,
+                        pinActions && (selected ? "bg-panel-2" : "bg-panel group-hover:bg-row-hover"),
+                      )}
+                    >
                       <div className="flex flex-wrap items-center justify-end gap-1.5">{actions(row)}</div>
                     </td>
                   )}

@@ -907,7 +907,7 @@ export default function AdminPagamentosPage() {
                   rel="noopener noreferrer"
                   aria-label="Avisar no WhatsApp"
                   title="Avisar no WhatsApp"
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:h-9"
+                  className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:pointer-fine:h-9"
                 >
                   WhatsApp
                 </a>

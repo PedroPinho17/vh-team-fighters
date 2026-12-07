@@ -107,6 +107,18 @@ describe("ResponsiveTable", () => {
     expect(actionBar.className).toContain("[&>*]:flex-1");
   });
 
+  it("pins the actions column on the right when the table can scroll sideways", () => {
+    const actions = () => <button type="button">Editar</button>;
+    const { container, rerender } = render(
+      <ResponsiveTable label="Atletas" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} actions={actions} minTableWidth={720} />,
+    );
+    const cell = container.querySelector<HTMLElement>("td[data-actions]")!;
+    expect(cell.className).toContain("sticky right-0");
+    expect(container.querySelector("table")!.style.minWidth).toBe("720px");
+    rerender(<ResponsiveTable label="Atletas" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} actions={actions} />);
+    expect(container.querySelector<HTMLElement>("td[data-actions]")!.className).not.toContain("sticky");
+  });
+
   it("shows the empty state instead of both layouts when there are no rows", () => {
     const { container } = render(
       <ResponsiveTable

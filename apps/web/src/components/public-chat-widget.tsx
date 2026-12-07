@@ -111,7 +111,7 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
                 type="button"
                 disabled={loading}
                 onClick={() => void send(q)}
-                className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:min-h-9"
+                className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:pointer-fine:min-h-9"
               >
                 {q}
               </button>

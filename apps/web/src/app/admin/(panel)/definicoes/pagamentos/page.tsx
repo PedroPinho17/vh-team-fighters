@@ -543,7 +543,7 @@ export default function AdminDefinicoesPagamentosPage() {
               >
                 <span className="font-medium">{m.name}</span>
                 <select
-                  className="h-11 min-w-[12rem] rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                  className="h-11 min-w-[12rem] rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:pointer-fine:h-9"
                   value={m.priceGroupId ?? ""}
                   disabled={modalityBusy === m.id}
                   onChange={(e) =>

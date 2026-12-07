@@ -50,7 +50,7 @@ const empty = {
 };
 
 const SELECT_CLASS =
-  "h-11 sm:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  "h-11 sm:pointer-fine:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 const centsToEuros = formatCentsAsEuros;
 

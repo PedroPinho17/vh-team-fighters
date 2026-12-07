@@ -1533,7 +1533,7 @@ export function MembersGrid({
                   <div>
                     <FieldLabel>Método</FieldLabel>
                     <select
-                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:pointer-fine:h-9"
                       value={payMethod}
                       onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
                     >
