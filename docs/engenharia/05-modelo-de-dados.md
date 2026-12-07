@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Fonte de verdade: entidades TypeORM em [`entities/index.ts`](../../packages/database/src/entities/index.ts) e migrações listadas em [`migrations.spec.ts`](../../packages/database/src/migrations/migrations.spec.ts) (ficheiros `176*.ts` na mesma pasta). Tipos e *enums* em [`enums.ts`](../../packages/database/src/enums.ts). A maior parte das entidades herda `BaseIdEntity` (`id` texto CUID2) de [`base-id.ts`](../../packages/database/src/entities/base-id.ts) — classe abstracta, não registada no DataSource.
+Fonte de verdade: entidades TypeORM em [`entities/index.ts`](../../packages/database/src/entities/index.ts) e migrações listadas em [`migrations.spec.ts`](../../packages/database/src/migrations/migrations.spec.ts) (ficheiros `176*.ts` na mesma pasta). Tipos e *enums* em [`enums.ts`](../../packages/database/src/enums.ts). A maior parte das entidades herda `BaseIdEntity` (`id` texto CUID2) de [`base-id.ts`](../../packages/database/src/entities/base-id.ts) — classe abstrata, não registada no DataSource.
 
 Convenção Mermaid: `||--o{` um-para-muitos; `}o--||` muitos-para-um.
 
@@ -130,19 +130,21 @@ Entidades: **Enrollment**, **Member**, **MemberModality**, **Plan**, **PriceGrou
 
 ```mermaid
 erDiagram
-  Enrollment ||--o| Member : enrollmentId
-  Plan ||--o{ Member : trainingPlanId
-  Plan ||--o{ Member : membershipPlanId
-  Person ||--o{ Member : personId
+  User |o--o{ Charge : overriddenByUserId
+  User |o--o{ ContentTranslation : updatedBy
+  Enrollment |o--o| Member : enrollmentId
+  Plan |o--o{ Member : trainingPlanId
+  Plan |o--o{ Member : membershipPlanId
+  Person |o--o{ Member : personId
   Member ||--o{ MemberModality : memberId
   Modality ||--o{ MemberModality : modalityId
   Modality }o--o| PriceGroup : priceGroupId
   Member ||--o{ Charge : memberId
-  Plan ||--o{ Charge : planId
+  Plan |o--o{ Charge : planId
   Charge ||--o{ Payment : chargeId
   Member ||--o{ Payment : memberId
   Charge ||--o{ ReminderLog : chargeId
-  Payment ||--o| ReminderLog : paymentId
+  Payment |o--o{ ReminderLog : paymentId
   BillingSettings {
     text id PK
     int registrationFeeCents
@@ -188,6 +190,8 @@ erDiagram
     enum type
   }
 ```
+
+`Payment.recordedByUserId` e `AuditLog.actorUserId` são colunas de auditoria **sem** FK a `User` (apenas texto).
 
 ## 4. Diagrama ER — traduções
 
@@ -323,15 +327,15 @@ PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate`
 
 ### Charge (`Charge`)
 
-UK (`memberId`,`kind`,`period`); `ChargeKind` REGISTRATION|MONTHLY|MEMBERSHIP; `suggestedAmountCents` / `amountCents`; override fields; `prorationRatio`; `ChargeStatus`; UK auxiliar (`id`,`memberId`) para FK composta do Payment.
+UK (`memberId`,`kind`,`period`); `ChargeKind` REGISTRATION|MONTHLY|MEMBERSHIP; `suggestedAmountCents` / `amountCents`; override fields + FK `overriddenByUserId` → `User` SET NULL; `prorationRatio`; `ChargeStatus`; UK auxiliar (`id`,`memberId`) para FK composta do Payment.
 
 ### Payment (`Payment`)
 
-`chargeId` + **`memberId`** (desnormalizado, FK composta); `amountCents` > 0; `PaymentMethod`; `recordedByUserId`.
+`chargeId` + **`memberId`** (desnormalizado, FK composta); `amountCents` > 0; `PaymentMethod`; `recordedByUserId` (sem FK a `User`).
 
 ### AuditLog (`AuditLog`)
 
-Polymórfico (`entityType`, `entityId`); índices por entidade/acção/actor.
+Polimórfico (`entityType`, `entityId`); índices por entidade/ação/ator; `actorUserId` sem FK; `actorRole` como *snapshot* do papel no momento do registo.
 
 ### ReminderLog (`ReminderLog`)
 
@@ -339,7 +343,7 @@ Polymórfico (`entityType`, `entityId`); índices por entidade/acção/actor.
 
 ### ContentTranslation (`ContentTranslation`)
 
-UK (entityType, entityId, field, locale); `source` deepl|manual; `sourceHash`; FK `updatedBy` → user SET NULL.
+UK (entityType, entityId, field, locale); CHECK `locale` IN (`'en'`,`'es'`,`'fr'`) e `source` IN (`'deepl'`,`'manual'`) (migração `1765600000000-ContentTranslations.ts`); `sourceHash` derivado do texto PT fonte; FK `updatedBy` → `user` SET NULL (`1765700000000-ContentTranslationUpdatedByFk.ts`).
 
 ### TranslationCache (`TranslationCache`)
 
@@ -354,7 +358,7 @@ PK uuid; UK (`sourceHash`,`targetLang`); guarda `sourceText` + tradução.
 | Member–Modality | M:N | **MemberModality** | Um atleta pratica várias modalidades; histórico com `endedAt` |
 | Member–Charge | 1:N | `Charge.memberId` | Cada cobrança pertence a um só membro |
 | Charge–Payment | 1:N | `Payment.chargeId` | Vários pagamentos parciais por cobrança |
-| Member–Payment | 1:N | `Payment.memberId` | Consulta directa; **não** é M:N pagamento↔atletas — um pagamento não cobre vários membros |
+| Member–Payment | 1:N | `Payment.memberId` | Consulta direta; **não** é M:N pagamento↔atletas — um pagamento não cobre vários membros |
 | Modality–PriceGroup | N:1 | `Modality.priceGroupId` | Preço partilhado por grupo |
 | Member–Plan | N:1 (×2) | trainingPlanId, membershipPlanId | Legado / quota associação |
 
@@ -364,17 +368,20 @@ PK uuid; UK (`sourceHash`,`targetLang`); guarda `sourceText` + tradução.
 
 ### 1FN
 
-Atributos atómicos: valores monetários em **inteiros** (`amountCents`), não strings «35,00»; *enums* PostgreSQL; listagens em tabelas (`MemberModality`) em vez de CSV. Excepção consciente: `titles text[]` em Person e JSON (`sectionOrder`, `openingHours`) para documentos CMS flexíveis.
+Atributos atómicos: valores monetários em **inteiros** (`amountCents`), não strings «35,00»; *enums* PostgreSQL; listagens em tabelas (`MemberModality`) em vez de CSV. Exceção consciente: `titles text[]` em Person; JSON (`sectionOrder`, `openingHours`); e `Charge.prorationRatio` como string composta de auditoria (ex.: `"12/31"` = dias restantes / dias do mês em Lisboa).
 
 ### 2FN
 
-Chaves compostas naturais evitadas na app (PK surrogada `id`). A UK de negócio em Charge (`memberId`,`kind`,`period`) não carrega atributos que dependam só de parte da chave — `amountCents` descreve a cobrança completa.
+A 2FN aplica-se a **cada** chave candidata, não só à PK surrogate `id`:
+
+- **MemberModality** (`memberId`, `modalityId`): UK de negócio; `startedAt` / `endedAt` dependem do par inteiro; nome e preço da modalidade vivem em `Modality` / `PriceGroup`, não nesta linha.
+- **Charge** (`memberId`, `kind`, `period`): UK de negócio; `amountCents`, `suggestedAmountCents`, `prorationRatio` e estado descrevem a cobrança identificada por essa trinca — não há atributo que dependa só de `memberId` ou só de `period` dentro da mesma linha.
 
 ### 3FN
 
-Preço mensal não está copiado no Member: deriva de Modalidades → PriceGroup (`pricing.ts`). Nome da modalidade canónica em TrainingSlot via `modalityId`, não só texto.
+Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `PriceGroup` ([`pricing.ts`](../../packages/shared/src/pricing.ts)). O texto `TrainingSlot.modality` é dependência transitiva de `modalityId` (nome canónico em `Modality`) — **violação consciente de 3FN** documentada em §8.
 
-**Exemplo concreto:** se o preço Striking muda, actualiza-se `PriceGroup.monthlyPriceCents`; membros activos herdam o novo valor na próxima geração / recompute — não há coluna `Member.monthlyFeeCents` (evita anomalia de actualização).
+**Exemplo concreto:** se o preço Striking muda, atualiza-se `PriceGroup.monthlyPriceCents`; membros ativos herdam o novo valor na próxima geração / recompute — não há coluna `Member.monthlyFeeCents` (evita anomalia de atualização).
 
 ---
 
@@ -382,12 +389,16 @@ Preço mensal não está copiado no Member: deriva de Modalidades → PriceGroup
 
 | Padrão | Onde | Razão | Risco |
 | --- | --- | --- | --- |
+| `Member.fullName` / `email` / `phone` | Member | Copiados de `Enrollment` em `convert-to-athlete` ([`members.service.ts`](../../apps/api/src/members/members.service.ts)) | Podem divergir se a inscrição for editada depois |
 | `Payment.memberId` | Payment | Índice/consulta por membro; FK composta obriga igualdade com Charge | Duplicação; mitigado por migração PaymentChargeMemberFk |
 | `TrainingSlot.modality` texto | TrainingSlot | Legado i18n/display; canónico = `modalityId` | Divergência texto vs catálogo |
-| `Charge.prorationRatio` | Charge | Snapshot da fracção Lisboa para auditoria/recompute | String `"remaining/days"` a interpretar |
+| `Charge.prorationRatio` | Charge | *Snapshot* da fração Lisboa para auditoria/recompute | String `"remaining/days"` a interpretar |
 | `Charge.suggestedAmountCents` | Charge | Preserva sugestão quando há override | Dois números a manter coerentes |
-| `ReminderLog.recipientEmail` | ReminderLog | Snapshot no envio | Email desactualizado se membro mudar |
+| `ReminderLog.chargeId` | ReminderLog | Contexto da cobrança; redundante quando `paymentId` está preenchido | Duplicação aceitável para consultas por cobrança |
+| `ReminderLog.recipientEmail` | ReminderLog | *Snapshot* no envio | Email desatualizado se membro mudar |
+| `AuditLog.actorRole` | AuditLog | *Snapshot* do papel no momento da ação | Papel do utilizador pode mudar depois |
 | `AuditLog` polimórfico | AuditLog | Sem FK por entidade | Sem integridade referencial |
+| `ContentTranslation.sourceHash` | ContentTranslation | Invalida linhas DeepL quando o PT fonte muda | Recalcular em cada gravação PT |
 | `SiteSettings.navigationLinks` | SiteSettings | Legado face a NavItem | Dois modelos de menu |
 | `TranslationCache.sourceText` | TranslationCache | Debug / retranslate | Espaço em disco |
 | `ContentTranslation.entityType` varchar | ContentTranslation | Evitar migração a cada tipo novo | Typos em strings |

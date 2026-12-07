@@ -1,8 +1,8 @@
 # Documentação de engenharia — índice
 
-Material de engenharia de software do monorepo **VH Team Fighters**, derivado do código, das migrações, dos testes e da CI. Identificadores de código, tabelas e colunas mantêm-se exactamente como no repositório. Língua: português europeu (pt-PT).
+Material de engenharia de software do monorepo **VH Team Fighters**, derivado do código, das migrações, dos testes e da CI. Identificadores de código, tabelas e colunas mantêm-se exatamente como no repositório. Língua: português europeu (pt-PT).
 
-Documentação anterior em [`docs/`](../README.md) (por exemplo [`requirements.md`](../requirements.md)) continua disponível; esta pasta `docs/engenharia/` é a versão completa e alinhada ao estado actual do código (incluindo faturação automática e `heroImageMode`).
+Aprendizagem complementar: [`../LEARNING.md`](../LEARNING.md) e [`../testing.md`](../testing.md).
 
 ## Ordem de leitura recomendada
 
@@ -10,8 +10,8 @@ Documentação anterior em [`docs/`](../README.md) (por exemplo [`requirements.m
 | --- | --- | --- |
 | 1 | [01-visao-e-ambito.md](01-visao-e-ambito.md) | Clube, problema, *stakeholders*, âmbito e glossário |
 | 2 | [02-requisitos.md](02-requisitos.md) | RF / RNF (MoSCoW + estado), rastreabilidade |
-| 3 | [03-casos-de-uso.md](03-casos-de-uso.md) | Actores, diagramas e casos de uso detalhados |
-| 4 | [04-diagramas-de-atividade.md](04-diagramas-de-atividade.md) | Fluxos críticos (billing, pagamento, i18n, auth, cache) |
+| 3 | [03-casos-de-uso.md](03-casos-de-uso.md) | Atores, diagramas e casos de uso detalhados |
+| 4 | [04-diagramas-de-atividade.md](04-diagramas-de-atividade.md) | Fluxos críticos (faturação, pagamento, i18n, auth, cache) |
 | 5 | [05-modelo-de-dados.md](05-modelo-de-dados.md) | ER, tabelas, normalização, desnormalizações, migrações |
 | 6 | [06-arquitetura.md](06-arquitetura.md) | Contexto/contentores, monorepo, auth, cache, jobs |
 | 7 | [07-decisoes-de-arquitetura.md](07-decisoes-de-arquitetura.md) | ADRs datados pelo *git log* |
@@ -25,7 +25,7 @@ Documentação anterior em [`docs/`](../README.md) (por exemplo [`requirements.m
 
 - Cada afirmação de comportamento deve poder ser confirmada no código citado (ligações relativas).
 - Regras de negócio ainda não decididas com o clube estão em [12-questoes-em-aberto.md](12-questoes-em-aberto.md), marcadas **A confirmar com o clube**.
-- Existe um teste em `@vh/database` que falha se o documento do modelo de dados deixar de mencionar uma entidade ou uma migração registada no pacote.
+- O pacote `@vh/database` inclui `engenharia-doc-sync.spec.ts`: valida cabeçalhos §5, migrações §9 e ligações em `docs/` (ver [09-testes-e-qualidade.md](09-testes-e-qualidade.md) §7).
 
 ## Documentação operacional relacionada
 

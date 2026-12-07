@@ -6,7 +6,7 @@ Datas aproximadas a partir de `git log` e migrações. Formato: contexto, decis�
 
 | | |
 | --- | --- |
-| **Data** | Fundação do repositório (estrutura actual no README) |
+| **Data** | Fundação do repositório (estrutura atual no README) |
 | **Contexto** | Web, API e esquema partilham tipos (roles, pricing, locales). |
 | **Decisão** | Workspaces pnpm + Turborepo; pacotes `@vh/database` e `@vh/shared`. |
 | **Alternativas** | Repositórios separados; Nx. |
@@ -68,9 +68,9 @@ Datas aproximadas a partir de `git log` e migrações. Formato: contexto, decis�
 | --- | --- |
 | **Data** | **2026-12-04** `25875fe` Secure site revalidation… |
 | **Contexto** | Publicar alterações admin de imediato em 4 línguas. |
-| **Decisão** | Tags de cache agnósticas de locale; API devolve tags a revalidar. |
+| **Decisão** | Tags de cache agnósticas de locale; só mutações de `content-translations` devolvem `tags`; a página admin chama `revalidateSite` após gravar. |
 | **Alternativas** | ISR por path; Redis só na API. |
-| **Consequências** | Uma invalidação cobre pt/en/es/fr; exige coordenação API↔web. |
+| **Consequências** | Uma invalidação cobre pt/en/es/fr; outros CMS invalidam só Redis até haver gravação de traduções. |
 
 ## ADR-08 — Billing «smart» sem botão obrigatório «gerar mensalidades»
 
@@ -80,7 +80,7 @@ Datas aproximadas a partir de `git log` e migrações. Formato: contexto, decis�
 | **Contexto** | Mensalidades a partir de modalidades/grupos de preço; evitar esquecer geração. |
 | **Decisão** | Job diário 06:00 Lisbon + *ensure* em eventos (criar/reativar); endpoints manuais mantêm-se. |
 | **Alternativas** | Só botão admin; só cron. |
-| **Consequências** | Idempotência crítica; docs antigos (RNF-11 «cron por fazer») ficaram desactualizados — este ADR corrige. |
+| **Consequências** | Idempotência crítica; documentação legada que falava em cron «por fazer» ficou obsoleta — este ADR é a referência. |
 
 ## ADR-09 — Dinheiro em cêntimos
 
@@ -107,7 +107,7 @@ Datas aproximadas a partir de `git log` e migrações. Formato: contexto, decis�
 | | |
 | --- | --- |
 | **Data** | **2026-12-07** `aa79c07` / migração `1766500000000-HeroImageMode` |
-| **Contexto** | Hero full-bleed vs imagem objecto ao lado do texto. |
+| **Contexto** | Hero full-bleed vs imagem objeto ao lado do texto. |
 | **Decisão** | Enum `HeroImageMode` em SiteHome; UI admin em pt simples. |
 | **Alternativas** | Dois campos booleanos; só CSS. |
 | **Consequências** | Layouts distintos na web; campo nunca traduzido. |

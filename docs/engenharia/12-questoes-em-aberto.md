@@ -22,14 +22,13 @@ Itens que **não** devem ser inventados no código nem apresentados como decisã
 | Item | Notas |
 | --- | --- |
 | Formulários admin sem `aria-invalid` completo | [`ux-checklist.md`](../ux-checklist.md) — várias páginas **Parcial** |
-| Lembretes só manuais | Sem cron de `email_reminders` (contrasta com billing diário) |
+| Lembretes só manuais | Sem cron de `email_reminders` (contrasta com faturação diária) |
 | `TrainingSlot.modality` texto + `modalityId` | Desnormalização transitória |
 | `SiteSettings.navigationLinks` vs `NavItem` | Dois modelos de navegação |
-| `docs/requirements.md` antigo | RNF-11 dizia cron de cobranças «a implementar» — **obsoleto** face a ADR-08; usar esta pasta `engenharia/` |
-| Rate limit Nest vs XFF | Documentado em [10-seguranca.md](10-seguranca.md) |
+| IP do cliente atrás de proxy | Regra `TRUST_PROXY_HOPS` + `x-vh-client-ip` — [10-seguranca.md](10-seguranca.md), [GO_LIVE.md](../GO_LIVE.md) |
 | Portal do atleta / pagamento online | Fora de âmbito |
 | Cobertura web sem piso | Só API tem thresholds |
 
 ## 3. Funcionalidades futuras explícitas no código
 
-Comentários / defaults marcam `payments`, `membership`, `email_reminders`, `public_chat`, `admin_assistant` como módulos que podem estar desligados por omissão — activar só quando o clube e a operação estiverem prontos.
+Comentários / defaults marcam `payments`, `membership`, `email_reminders`, `public_chat`, `admin_assistant` como módulos que podem estar desligados por omissão — ativar só quando o clube e a operação estiverem prontos.

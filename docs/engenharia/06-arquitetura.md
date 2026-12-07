@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   Visitante[Visitante / browser]
-  Staff[Staff backoffice]
+  Staff[Equipa backoffice]
   SMTP[SMTP / Mailpit]
   DeepL[DeepL API]
   LLM[LLM opcional]
@@ -73,7 +73,7 @@ pnpm workspaces + Turborepo (`turbo.json`) orquestram build/`dependsOn`.
 2. Server Component faz *fetch* a `INTERNAL_API_URL` / proxy `/api/public/...`.
 3. Nest aplica `PublicLocaleInterceptor` (`?lang=`), lê Redis ou Postgres, resolve traduções.
 4. Resposta JSON; Next pode cachear com *tags* ([`cache-tags.ts`](../../apps/web/src/lib/cache-tags.ts)).
-5. Gravação admin → API → Postgres → invalida Redis → devolve tags → `revalidateTag`.
+5. Gravação admin → API → Postgres → invalida Redis → (se `/api/admin/translations`, devolve `tags`) → página admin `useAdminSave` chama `revalidateSite` → `revalidateTag`.
 
 ## 5. Autenticação e RBAC
 
@@ -97,11 +97,11 @@ pnpm workspaces + Turborepo (`turbo.json`) orquestram build/`dependsOn`.
 | Fila | Agendamento | Função |
 | --- | --- | --- |
 | `billing-monthly` | Cron 06:00 Lisbon | ensure mensalidades |
-| `enrollment-email` | sob pedido | notificar staff |
+| `enrollment-email` | sob pedido | notificar equipa |
 | `email-reminders` | sob pagamento / run manual | recibos e lembretes |
 | `content-translation-refresh` | debounce 5s após CMS | refrescar DeepL |
 
-Idempotência billing: inserts `orIgnore` / conflito na UK (`memberId`,`kind`,`period`).
+Idempotência da faturação: inserts `orIgnore` / conflito na UK (`memberId`,`kind`,`period`).
 
 ## 8. i18n e ContentTranslation
 
