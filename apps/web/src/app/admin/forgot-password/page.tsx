@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
             href="/admin/login"
             className="inline-flex h-11 w-full items-center justify-center rounded-md bg-accent text-sm font-semibold text-white hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Voltar ao login
+            Voltar ao início de sessão
           </Link>
         </div>
       ) : (
@@ -62,7 +62,7 @@ export default function ForgotPasswordPage() {
         >
           <h1 className="font-display text-3xl tracking-wide text-cream">Esqueci-me da palavra-passe</h1>
           <p className="text-sm text-muted">
-            Indica o email da conta. Se existir, recebes um link para escolher uma nova palavra-passe.
+            Indica o email da conta. Se existir, recebes uma ligação para escolher uma nova palavra-passe.
           </p>
           <div className="space-y-2">
             <FieldLabel htmlFor="forgot-email" required>
@@ -84,11 +84,11 @@ export default function ForgotPasswordPage() {
             <FieldError id="forgot-error">{error}</FieldError>
           </div>
           <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "A enviar..." : "Enviar link"}
+            {loading ? "A enviar..." : "Enviar ligação"}
           </Button>
           <p className="text-center text-sm text-muted">
             <Link href="/admin/login" className="underline hover:text-cream">
-              Voltar ao login
+              Voltar ao início de sessão
             </Link>
           </p>
         </form>

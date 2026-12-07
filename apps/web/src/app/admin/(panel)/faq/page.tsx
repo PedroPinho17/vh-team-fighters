@@ -160,7 +160,7 @@ export default function AdminFaqPage() {
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">Perguntas frequentes</h1>
         <p className="text-muted">
-          O módulo de perguntas frequentes está desactivado. Active-o em Módulos (Super Admin) para
+          O módulo de perguntas frequentes está desativado. Active-o em Módulos (Super Admin) para
           gerir perguntas.
         </p>
         <Button type="button" variant="secondary" onClick={() => router.push("/admin")}>

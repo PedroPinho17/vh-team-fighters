@@ -209,7 +209,7 @@ export default function AdminHomeContentPage() {
           <div>
             <h2 className="font-display text-3xl tracking-wide">Marca do clube</h2>
             <p className="mt-1 text-sm text-muted">
-              Sem upload, o site usa o logo padrão em <code className="text-cream/85">/logo.png</code>.
+              Sem imagem carregada, o site usa o logótipo padrão.
             </p>
           </div>
           <div className="grid gap-5 sm:grid-cols-2">

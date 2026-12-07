@@ -112,7 +112,7 @@ export function validateMenuForm(form: MenuForm): string | null {
   if (!KEY_PATTERN.test(key)) return "A chave só pode ter minúsculas, números, «-» e «_».";
   const href = form.href.trim();
   if (href && !isSafeNavHref(href)) {
-    return "O link tem de começar por / (página do site) ou http(s):// (site externo).";
+    return "A ligação tem de começar por / (página do site) ou http(s):// (site externo).";
   }
   return null;
 }
@@ -199,7 +199,7 @@ export function hiddenHint(node: Pick<AdminNavNode, "publicHiddenReason" | "key"
 
 /** One-line summary under an item's name. */
 export function menuItemSummary(node: Pick<AdminNavNode, "key" | "href" | "openInNewTab" | "visible">): string {
-  const parts = [node.href ? node.href : "sem link (agrupa subitens)", `chave: ${node.key}`];
+  const parts = [node.href ? node.href : "sem ligação (agrupa subitens)", `chave: ${node.key}`];
   if (node.openInNewTab) parts.push("novo separador");
   if (!node.visible) parts.push("oculto");
   return parts.join(" · ");

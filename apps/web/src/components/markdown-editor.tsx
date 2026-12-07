@@ -11,7 +11,7 @@ type Props = {
   onChange: (value: string) => void;
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange">;
 
-export function MarkdownEditor({ label = "Corpo (markdown)", value, onChange, ...rest }: Props) {
+export function MarkdownEditor({ label = "Texto", value, onChange, ...rest }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   function wrap(before: string, after = before) {
@@ -65,7 +65,7 @@ export function MarkdownEditor({ label = "Corpo (markdown)", value, onChange, ..
           variant="outline"
           onClick={() => wrap("[", "](https://)")}
         >
-          Link
+          Ligação
         </Button>
       </div>
       <Textarea
@@ -76,7 +76,7 @@ export function MarkdownEditor({ label = "Corpo (markdown)", value, onChange, ..
         {...rest}
       />
       <p className="text-xs text-muted">
-        Markdown simples: **negrito**, *itálico*, ## título, - lista, [texto](url)
+        Formatação simples: **negrito**, *itálico*, ## título, - lista, [texto](https://…)
       </p>
     </div>
   );

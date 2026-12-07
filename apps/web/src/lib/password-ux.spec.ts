@@ -24,7 +24,7 @@ describe("validatePasswordChange", () => {
   it("requires current when requireCurrent is true", () => {
     expect(
       validatePasswordChange({ ...valid, current: "", requireCurrent: true }).current,
-    ).toMatch(/palavra-passe actual/i);
+    ).toMatch(/palavra-passe atual/i);
   });
 
   it("skips current when requireCurrent is false (reset flow)", () => {
@@ -79,6 +79,6 @@ describe("reset copy", () => {
   });
 
   it("explains expired tokens", () => {
-    expect(PASSWORD_TOKEN_INVALID_MESSAGE).toMatch(/inválido|expirou/i);
+    expect(PASSWORD_TOKEN_INVALID_MESSAGE).toMatch(/inválida|expirou/i);
   });
 });

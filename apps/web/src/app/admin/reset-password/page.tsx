@@ -57,7 +57,7 @@ function ResetPasswordForm() {
         if (code === "INVALID_TOKEN" || /token|expir/i.test(err.message ?? "")) {
           setFormError(PASSWORD_TOKEN_INVALID_MESSAGE);
         } else {
-          setFormError(err.message ?? "Não foi possível repor a password.");
+          setFormError(err.message ?? "Não foi possível repor a palavra-passe.");
         }
         return;
       }
@@ -75,7 +75,7 @@ function ResetPasswordForm() {
   if (done) {
     return (
       <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center shadow-2xl">
-        <h1 className="font-display text-3xl text-cream">Palavra-passe actualizada</h1>
+        <h1 className="font-display text-3xl text-cream">Palavra-passe atualizada</h1>
         <p className="text-sm text-muted">Já podes iniciar sessão com a nova palavra-passe.</p>
         <Button
           type="button"
@@ -85,7 +85,7 @@ function ResetPasswordForm() {
             router.refresh();
           }}
         >
-          Ir para o login
+          Ir para o início de sessão
         </Button>
       </div>
     );
@@ -105,7 +105,7 @@ function ResetPasswordForm() {
         <p className="text-sm text-red-300" role="alert">
           {PASSWORD_TOKEN_INVALID_MESSAGE}{" "}
           <Link href="/admin/forgot-password" className="underline hover:text-cream">
-            Pedir novo link
+            Pedir nova ligação
           </Link>
         </p>
       ) : (
@@ -177,7 +177,7 @@ function ResetPasswordForm() {
       )}
       <p className="text-center text-sm text-muted">
         <Link href="/admin/login" className="underline hover:text-cream">
-          Voltar ao login
+          Voltar ao início de sessão
         </Link>
       </p>
     </form>

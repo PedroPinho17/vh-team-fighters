@@ -222,7 +222,7 @@ export default function AdminDefinicoesPagamentosPage() {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
-        setMsg("Grupo de preços actualizado.");
+        setMsg("Grupo de preços atualizado.");
       }
       closeGroupEditor();
       await load();
@@ -279,7 +279,7 @@ export default function AdminDefinicoesPagamentosPage() {
   async function runEnsureMonthly() {
     if (
       !(await confirm({
-        text: "Verificar e criar mensalidades em falta para todos os atletas activos no mês actual?",
+        text: "Verificar e criar mensalidades em falta para todos os atletas activos no mês atual?",
       }))
     ) {
       return;

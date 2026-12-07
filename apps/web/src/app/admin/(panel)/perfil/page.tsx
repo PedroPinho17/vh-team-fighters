@@ -161,7 +161,7 @@ export default function AdminProfilePage() {
     setNameError("");
     try {
       await patchProfile({ name: trimmed });
-      showSuccess("Nome actualizado.", { link: false });
+      showSuccess("Nome atualizado.", { link: false });
     } catch (err) {
       setNameError(errorText(err, "Não foi possível guardar o nome."));
     } finally {
@@ -176,9 +176,9 @@ export default function AdminProfilePage() {
     try {
       const { key } = await uploadImage(file, "avatars");
       await patchProfile({ image: key });
-      showSuccess("Foto de perfil actualizada.", { link: false });
+      showSuccess("Foto de perfil atualizada.", { link: false });
     } catch (err) {
-      setAvatarError(errorText(err, "Não foi possível actualizar a foto."));
+      setAvatarError(errorText(err, "Não foi possível atualizar a foto."));
     } finally {
       setAvatarBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -447,7 +447,7 @@ export default function AdminProfilePage() {
         <form onSubmit={onChangePassword} className="space-y-4" noValidate>
           <div className="space-y-2">
             <FieldLabel htmlFor="perfil-current" required>
-              Palavra-passe actual
+              Palavra-passe atual
             </FieldLabel>
             <PasswordInput
               id="perfil-current"

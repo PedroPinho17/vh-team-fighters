@@ -6,7 +6,7 @@ export const PASSWORD_GENERIC_RESET_MESSAGE =
   "Se existir uma conta com este email, enviámos instruções para repor a palavra-passe.";
 
 export const PASSWORD_TOKEN_INVALID_MESSAGE =
-  "Este link de reposição é inválido ou já expirou. Pede um novo.";
+  "Esta ligação de reposição é inválida ou já expirou. Pede uma nova.";
 
 export type PasswordStrength = "fraca" | "razoável" | "forte";
 
@@ -30,7 +30,7 @@ export function validatePasswordChange(input: {
 
   if (requireCurrent) {
     const current = input.current ?? "";
-    if (!current) errors.current = "Indica a palavra-passe actual.";
+    if (!current) errors.current = "Indica a palavra-passe atual.";
   }
 
   if (!next) {
@@ -38,7 +38,7 @@ export function validatePasswordChange(input: {
   } else if (next.length < PASSWORD_MIN_LENGTH) {
     errors.next = `A nova palavra-passe deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
   } else if (requireCurrent && input.current && next === input.current) {
-    errors.next = "A nova palavra-passe não pode ser igual à palavra-passe actual.";
+    errors.next = "A nova palavra-passe não pode ser igual à palavra-passe atual.";
   }
 
   if (!confirm) {

@@ -50,7 +50,7 @@ describe("validateProfilePasswordChange", () => {
   it("rejects a new password equal to the current one", () => {
     const same = "same-password-123";
     expect(validateProfilePasswordChange({ current: same, next: same, confirm: same })).toBe(
-      "A nova palavra-passe não pode ser igual à palavra-passe actual.",
+      "A nova palavra-passe não pode ser igual à palavra-passe atual.",
     );
   });
 });

@@ -126,7 +126,7 @@ export default function AdminPaginasPage() {
       <div>
         <h1 className="font-display text-5xl">Páginas</h1>
         <p className="mt-2 text-sm text-muted">
-          Textos editoriais e para motores de busca das páginas públicas.
+          Textos editoriais e para motores de pesquisa das páginas públicas.
         </p>
       </div>
 
@@ -174,13 +174,13 @@ export default function AdminPaginasPage() {
           value={form.bodyMarkdown}
           onChange={(bodyMarkdown) => setForm((f) => ({ ...f, bodyMarkdown }))}
         />
-        <FieldLabel htmlFor="page-seo-title">Título para motores de busca</FieldLabel>
+        <FieldLabel htmlFor="page-seo-title">Título para motores de pesquisa</FieldLabel>
         <Input
           id="page-seo-title"
           value={form.seoTitle}
           onChange={(e) => setForm((f) => ({ ...f, seoTitle: e.target.value }))}
         />
-        <FieldLabel htmlFor="page-seo-desc">Descrição para motores de busca</FieldLabel>
+        <FieldLabel htmlFor="page-seo-desc">Descrição para motores de pesquisa</FieldLabel>
         <Textarea
           id="page-seo-desc"
           value={form.seoDescription}

@@ -159,7 +159,7 @@ export default function AdminUtilizadoresPage() {
           body: JSON.stringify({ name: form.name.trim(), role: form.role, active: form.active }),
         });
         setEditing(null);
-        toast.showSuccess("Utilizador actualizado.", { link: false });
+        toast.showSuccess("Utilizador atualizado.", { link: false });
       }
       await load();
     } catch (err) {
@@ -190,7 +190,7 @@ export default function AdminUtilizadoresPage() {
         method: "PATCH",
         body: JSON.stringify({ active: next }),
       });
-      toast.showSuccess(next ? "Conta activada." : "Conta desactivada.", { link: false });
+      toast.showSuccess(next ? "Conta activada." : "Conta desativada.", { link: false });
     });
   }
 
@@ -228,7 +228,7 @@ export default function AdminUtilizadoresPage() {
         <div>
           <h1 className="font-display text-5xl tracking-wide md:text-6xl">Utilizadores</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Contas do backoffice e respectivos papéis. Apenas Super Admin. As passwords temporárias
+            Contas do backoffice e respectivos papéis. Apenas Super Admin. As palavras-passe temporárias
             são enviadas por email; se o envio não estiver configurado, são mostradas uma única vez.
           </p>
         </div>
@@ -332,7 +332,7 @@ export default function AdminUtilizadoresPage() {
                           size="sm"
                           variant="secondary"
                           disabled={busy || removed || (self && user.active)}
-                          title={self && user.active ? "Não podes desactivar a tua própria conta." : undefined}
+                          title={self && user.active ? "Não podes desativar a tua própria conta." : undefined}
                           onClick={() => toggleActive(user)}
                         >
                           {toggleActiveLabel(user.active)}
@@ -343,7 +343,7 @@ export default function AdminUtilizadoresPage() {
                           disabled={busy || removed}
                           onClick={() => resetPassword(user)}
                         >
-                          Repor password
+                          Repor palavra-passe
                         </Button>
                         <Button
                           size="sm"
@@ -433,7 +433,7 @@ export default function AdminUtilizadoresPage() {
             )}
             {editing.mode === "create" && (
               <p className="text-xs text-muted">
-                É gerada uma password temporária e o utilizador terá de a alterar no primeiro acesso.
+                É gerada uma palavra-passe temporária e o utilizador terá de a alterar no primeiro acesso.
               </p>
             )}
             <div className="mt-2 flex flex-wrap gap-2">
@@ -449,9 +449,9 @@ export default function AdminUtilizadoresPage() {
       )}
 
       {credentials && (
-        <AdminModal title="Password temporária" onClose={() => setCredentials(null)}>
+        <AdminModal title="Palavra-passe temporária" onClose={() => setCredentials(null)}>
           <p className="text-sm text-muted">
-            O email para {credentials.name} ({credentials.email}) não foi enviado. Copia esta password
+            O email para {credentials.name} ({credentials.email}) não foi enviado. Copia esta palavra-passe
             e entrega-a em mão — <strong className="text-cream">não volta a ser mostrada</strong>.
           </p>
           <p

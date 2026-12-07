@@ -137,7 +137,7 @@ describe("delete confirm and summary", () => {
   it("summarises link, key and flags", () => {
     expect(menuItemSummary(node("a"))).toBe("/a · chave: a");
     expect(menuItemSummary(node("b", { href: null, openInNewTab: true, visible: false }))).toBe(
-      "sem link (agrupa subitens) · chave: b · novo separador · oculto",
+      "sem ligação (agrupa subitens) · chave: b · novo separador · oculto",
     );
   });
 });

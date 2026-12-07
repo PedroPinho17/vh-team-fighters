@@ -76,7 +76,7 @@ export default function ChangePasswordPage() {
             ? msg
             : Array.isArray(msg)
               ? msg.join(", ")
-              : "Não foi possível alterar a password.",
+              : "Não foi possível alterar a palavra-passe.",
         );
       }
       setHideSignal((n) => n + 1);
@@ -94,8 +94,8 @@ export default function ChangePasswordPage() {
       <div className="flex min-h-screen items-center justify-center bg-ink px-4">
         <AdminDocumentTitle />
         <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center">
-          <h1 className="font-display text-3xl text-cream">Password alterada</h1>
-          <p className="text-sm text-muted">Inicia sessão com a nova password.</p>
+          <h1 className="font-display text-3xl text-cream">Palavra-passe alterada</h1>
+          <p className="text-sm text-muted">Inicia sessão com a nova palavra-passe.</p>
           <Button
             type="button"
             className="w-full"
@@ -104,7 +104,7 @@ export default function ChangePasswordPage() {
               router.refresh();
             }}
           >
-            Ir para o login
+            Ir para o início de sessão
           </Button>
         </div>
       </div>
@@ -127,14 +127,14 @@ export default function ChangePasswordPage() {
         className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7"
         noValidate
       >
-        <h1 className="font-display text-3xl text-cream">Alterar password</h1>
+        <h1 className="font-display text-3xl text-cream">Alterar palavra-passe</h1>
         <p className="text-sm text-muted">
-          A conta foi criada com uma password temporária. Define uma nova antes de continuar.
-          Depois terás de iniciar sessão com a nova password.
+          A conta foi criada com uma palavra-passe temporária. Define uma nova antes de continuar.
+          Depois terás de iniciar sessão com a nova palavra-passe.
         </p>
         <div className="space-y-2">
           <FieldLabel htmlFor="currentPassword" required>
-            Password actual
+            Palavra-passe atual
           </FieldLabel>
           <PasswordInput
             id="currentPassword"
@@ -152,7 +152,7 @@ export default function ChangePasswordPage() {
         </div>
         <div className="space-y-2">
           <FieldLabel htmlFor="newPassword" required>
-            Nova password
+            Nova palavra-passe
           </FieldLabel>
           <PasswordInput
             id="newPassword"
@@ -175,7 +175,7 @@ export default function ChangePasswordPage() {
         </div>
         <div className="space-y-2">
           <FieldLabel htmlFor="confirm" required>
-            Confirmar nova password
+            Confirmar nova palavra-passe
           </FieldLabel>
           <PasswordInput
             id="confirm"
@@ -195,7 +195,7 @@ export default function ChangePasswordPage() {
           />
           {confirm ? (
             <FieldHint id="confirm-match">
-              {matchOk ? "As passwords coincidem." : "As passwords ainda não coincidem."}
+              {matchOk ? "As palavras-passe coincidem." : "As palavras-passe ainda não coincidem."}
             </FieldHint>
           ) : null}
           <FieldError id="confirm-err">{fieldErrors.confirm}</FieldError>

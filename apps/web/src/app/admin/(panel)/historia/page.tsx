@@ -266,7 +266,7 @@ export default function AdminHistoriaPage() {
       <div className="space-y-4">
         <h1 className="font-display text-5xl">História</h1>
         <p className="text-muted">
-          O módulo «História» está desactivado. Activa-o em Sistema → Módulos.
+          O módulo «História» está desativado. Activa-o em Sistema → Módulos.
         </p>
         <Button type="button" variant="outline" onClick={() => router.push("/admin/modulos")}>
           Ir para Módulos
@@ -341,13 +341,13 @@ export default function AdminHistoriaPage() {
             />
           </div>
         </div>
-        <FieldLabel htmlFor="hist-seo-title">Título para motores de busca</FieldLabel>
+        <FieldLabel htmlFor="hist-seo-title">Título para motores de pesquisa</FieldLabel>
         <Input
           id="hist-seo-title"
           value={meta.seoTitle}
           onChange={(e) => setMeta((m) => ({ ...m, seoTitle: e.target.value }))}
         />
-        <FieldLabel htmlFor="hist-seo-desc">Descrição para motores de busca</FieldLabel>
+        <FieldLabel htmlFor="hist-seo-desc">Descrição para motores de pesquisa</FieldLabel>
         <Textarea
           id="hist-seo-desc"
           value={meta.seoDescription}

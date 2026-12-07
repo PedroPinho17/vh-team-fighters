@@ -709,7 +709,7 @@ export function MembersGrid({
       });
       setOverrideCharge(null);
       if (detailId) await reloadDrawer(detailId);
-      setNotice("Valor da cobrança actualizado.");
+      setNotice("Valor da cobrança atualizado.");
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : "Erro ao alterar o valor.");
     } finally {
@@ -909,7 +909,7 @@ export function MembersGrid({
         </div>
         <div className="flex items-end">
           <Button type="button" variant="outline" className="w-full border-line-strong text-cream" onClick={() => loadMembers()}>
-            Actualizar lista
+            Atualizar lista
           </Button>
         </div>
       </div>
