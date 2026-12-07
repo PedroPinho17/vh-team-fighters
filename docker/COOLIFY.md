@@ -10,10 +10,11 @@
 
 ## Reverse proxy
 
-Prefer a single domain:
+Prefer a single domain. Two valid layouts (choose one; do not expose API :3001 on the public Internet):
 
-- `https://vhteamfighters.pt/` → web
-- `https://vhteamfighters.pt/api/*` → api
+**A — Web only (matches `docker-compose.prod.yml`):** Traefik → web `:3000`; Next rewrites `/api/:path*` to `INTERNAL_API_URL` (`http://api:3001`). X-Forwarded-For is forwarded unchanged; set `TRUST_PROXY_HOPS=1` on the API.
+
+**B — Split routes:** Traefik sends `/` to web and `/api/*` directly to api `:3001` on the internal network. Still `TRUST_PROXY_HOPS=1`.
 
 Set:
 

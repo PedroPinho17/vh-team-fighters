@@ -12,8 +12,9 @@ import * as Sentry from "@sentry/nestjs";
 import { AppModule } from "./app.module";
 import { QueryFailedExceptionFilter } from "./common/db-errors";
 import { auth } from "./auth/auth";
-import { assertProductionEnv } from "./env";
+import { assertProductionEnv, resolveTrustProxyHops } from "./env";
 import { SlidingWindowRateLimiter, clientIp } from "./common/rate-limit";
+import { mountAuthIpMiddleware } from "./auth/auth-ip.middleware";
 import { API_HELMET_OPTIONS, permissionsPolicy, resolveCorsOrigins } from "./common/security";
 
 async function bootstrap() {
@@ -33,7 +34,8 @@ async function bootstrap() {
   // SIGTERM/SIGINT → onApplicationShutdown (TypeORM DataSource, Better Auth pool, BullMQ).
   app.enableShutdownHooks();
 
-  app.set("trust proxy", 1);
+  const trustProxyHops = resolveTrustProxyHops();
+  app.set("trust proxy", trustProxyHops);
   app.use(helmet(API_HELMET_OPTIONS));
   app.use(permissionsPolicy);
 
@@ -46,8 +48,7 @@ async function bootstrap() {
   const expressApp = app.getHttpAdapter().getInstance();
   const authLimiter = new SlidingWindowRateLimiter(20, 15 * 60 * 1000);
   const authHandler = toNodeHandler(auth);
-  expressApp.use((req: Request, res: Response, next: () => void) => {
-    if (!req.path.startsWith("/api/auth")) return next();
+  mountAuthIpMiddleware(expressApp, trustProxyHops, (req: Request, res: Response) => {
     if (
       req.method === "POST" &&
       (req.path.includes("sign-in") || req.path.includes("sign-up"))

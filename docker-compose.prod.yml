@@ -27,6 +27,7 @@ services:
       REDIS_HOST: redis
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:?Defina S3_PUBLIC_URL no .env}
       ALLOW_INSECURE_S3: ${ALLOW_INSECURE_S3:-false}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     expose:
       - "3001"
     depends_on:

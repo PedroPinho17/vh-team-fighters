@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  CLIENT_IP_HEADER,
   INCR_WITH_TTL_LUA,
   SlidingWindowRateLimiter,
   clientIp,
@@ -8,18 +9,25 @@ import {
 } from "./rate-limit";
 
 describe("clientIp", () => {
-  it("uses req.ip and ignores spoofed X-Forwarded-For", () => {
+  it("uses req.ip and does not read X-Forwarded-For from headers", () => {
     const req = {
       ip: "203.0.113.10",
       headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
       socket: { remoteAddress: "10.0.0.1" },
     };
-    // clientIp must not read headers — only ip/socket
     expect(clientIp(req)).toBe("203.0.113.10");
   });
 
-  it("falls back to socket address", () => {
+  it("falls back to socket address when trust proxy leaves ip unset", () => {
     expect(clientIp({ socket: { remoteAddress: "127.0.0.1" } })).toBe("127.0.0.1");
+  });
+
+  it("normalises IPv4-mapped IPv6", () => {
+    expect(clientIp({ ip: "::ffff:203.0.113.9" })).toBe("203.0.113.9");
+  });
+
+  it("exports CLIENT_IP_HEADER for Better Auth", () => {
+    expect(CLIENT_IP_HEADER).toBe("x-vh-client-ip");
   });
 });
 

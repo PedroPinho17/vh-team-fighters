@@ -26,14 +26,27 @@ export class SlidingWindowRateLimiter {
 }
 
 /**
- * Prefer Express `req.ip` (respects `trust proxy`).
- * Do not trust client-supplied X-Forwarded-For for rate limits.
+ * Header Better Auth reads for the client IP. Set only by {@link mountAuthIpMiddleware}
+ * after Express has resolved `req.ip` from trusted proxy hops — never trust a client value.
+ */
+export const CLIENT_IP_HEADER = "x-vh-client-ip" as const;
+
+/** Strip IPv4-mapped IPv6 (`::ffff:a.b.c.d` → `a.b.c.d`). */
+export function normalizeClientIp(ip: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  return mapped?.[1] ?? ip;
+}
+
+/**
+ * Prefer Express `req.ip` (respects `trust proxy` / TRUST_PROXY_HOPS).
+ * Do not read X-Forwarded-For here — Express already applied the hop count.
  */
 export function clientIp(req: {
   ip?: string;
   socket?: { remoteAddress?: string };
 }): string {
-  return req.ip || req.socket?.remoteAddress || "unknown";
+  const raw = req.ip || req.socket?.remoteAddress || "unknown";
+  return normalizeClientIp(raw);
 }
 
 /**

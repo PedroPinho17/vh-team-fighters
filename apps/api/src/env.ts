@@ -16,6 +16,21 @@ for (const path of candidates) {
 
 const DEV_PLACEHOLDER_SECRET = "dev-secret-change-me";
 
+/**
+ * Number of reverse-proxy hops Express should trust when deriving `req.ip`
+ * from `X-Forwarded-For` (0 = ignore XFF; default 1). Integer 0..3.
+ */
+export function resolveTrustProxyHops(
+  raw: string | undefined = process.env.TRUST_PROXY_HOPS,
+): number {
+  if (raw === undefined || raw.trim() === "") return 1;
+  const n = Number(raw.trim());
+  if (!Number.isInteger(n) || n < 0 || n > 3) {
+    throw new Error("TRUST_PROXY_HOPS deve ser um inteiro entre 0 e 3 (omissão: 1).");
+  }
+  return n;
+}
+
 export function resolveAuthSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET?.trim();
   const isProd = process.env.NODE_ENV === "production";
