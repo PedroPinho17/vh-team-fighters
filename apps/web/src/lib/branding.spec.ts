@@ -49,16 +49,19 @@ describe("favicon metadata", () => {
     expect(faviconMetadata(branding).icon).toEqual([STATIC_FAVICON]);
   });
 
-  it("prefers the CMS favicon with ?v= and its type, keeping the static apple icon", async () => {
+  it("emits only the CMS favicon (no static icon-192) and keeps the static apple icon", async () => {
     home.value = { faviconKey: "branding/fav.png", updatedAt: "2026-03-04T12:00:00.000Z" };
     const branding = await getBranding();
     const v = Date.parse("2026-03-04T12:00:00.000Z");
     const cms = `https://media.example.org/branding/fav.png?v=${v}`;
-    expect(faviconMetadata(branding)).toEqual({
-      icon: [{ url: cms, type: "image/png" }, STATIC_FAVICON],
+    const icons = faviconMetadata(branding);
+    expect(icons).toEqual({
+      icon: [{ url: cms, type: "image/png" }],
       shortcut: cms,
       apple: [STATIC_APPLE_TOUCH_ICON],
     });
+    expect(icons.icon.map((i) => i.url)).not.toContain("/icons/icon-192.png");
+    expect(icons.apple).toEqual([STATIC_APPLE_TOUCH_ICON]);
   });
 
   it.each([
@@ -72,8 +75,9 @@ describe("favicon metadata", () => {
     expect(iconTypeFromUrl(url)).toBe(type);
   });
 
-  it("omits the type for an unknown extension", () => {
+  it("omits the type for an unknown extension and still excludes the static fallback", () => {
     const icons = faviconMetadata({ hasCmsFavicon: true, cmsFaviconUrl: "https://cdn/x/fav" });
-    expect(icons.icon).toEqual([{ url: "https://cdn/x/fav" }, STATIC_FAVICON]);
+    expect(icons.icon).toEqual([{ url: "https://cdn/x/fav" }]);
+    expect(icons.icon.map((i) => i.url)).not.toContain(STATIC_FAVICON.url);
   });
 });

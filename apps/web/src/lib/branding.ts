@@ -90,7 +90,8 @@ export function faviconMetadata(
   }
   const type = iconTypeFromUrl(cms);
   return {
-    icon: [type ? { url: cms, type } : { url: cms }, STATIC_FAVICON],
+    // CMS only — a sized static icon in the same list makes Chrome prefer it over the upload.
+    icon: [type ? { url: cms, type } : { url: cms }],
     shortcut: cms,
     apple: [STATIC_APPLE_TOUCH_ICON],
   };
