@@ -50,7 +50,7 @@ export function HomeQuickInfo({ locale, today, nextSlot, address, phone, waDigit
               href={mapsSearchUrl(address)}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-block text-accent-bright hover:text-cream"
+              className="inline-flex min-h-11 items-center text-accent-bright hover:text-cream"
             >
               {copy.howToGet}
             </a>

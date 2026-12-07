@@ -102,9 +102,26 @@ Aplicado em: Atletas, Sócios, Pagamentos, Planos, Utilizadores, Inscrições, T
 ## Por fazer / limitações
 
 - Erros de hidratação intermitentes em páginas públicas em `next dev` (aparecem também antes destas alterações; não estão ligados ao layout). Ficam por investigar à parte.
-- O diálogo de instalação (`@khmyznikov/pwa-install`) usa Shadow DOM próprio; só se ajustam as cores. Ver medição abaixo.
+- O diálogo de instalação (`@khmyznikov/pwa-install`) usa Shadow DOM próprio. No telemóvel abre como folha inferior recolhida (nome + «Instalar» visíveis; o resto aparece ao puxar para cima), o que é o comportamento da biblioteca e não corta a ação principal. Os textos em português dessa biblioteca são pt-BR («Abra o menu do seu navegador», «Adicionar à Tela de Início») e não são controláveis por nós; as variáveis `--pi-*` passadas em `THEME_STYLES` não existem no pacote 0.7.0, por isso as cores do diálogo também não mudam. Fica para uma tarefa própria (trocar de biblioteca ou fazer o diálogo).
 - Não há testes e2e (o projeto não tem ferramenta para isso); as verificações por largura foram feitas com a ferramenta local descrita acima.
 
 ## Resultados da medição
 
-Ver secção seguinte (atualizada no fim do trabalho).
+Depois das alterações, em todas as 46 rotas (15 públicas, 3 de autenticação, 28 do backoffice) × 10 tamanhos:
+
+- Deslocamento horizontal da página: 0. Elementos fora do ecrã: 0. Campos com letra < 16 px abaixo de 768: 0. Texto < 12 px: 0.
+- Áreas de toque < 44 px abaixo de 768: 0 (a última, «Como chegar» na faixa de informação do início, foi corrigida depois da medição).
+- Em ecrãs táteis de 640 px ou mais (tablets, telemóvel deitado) os botões compactos mantêm 44 px; com rato passam a 36 px a partir de `sm`.
+
+| Verificação | 320 | 360 | 390 | 414 | 768 | 1024 | 1280 | 1440 | 1920 | 844×390 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Início: sem deslocamento; «Instalar» (esquerda) e «Dúvidas» (direita) sem sobreposição | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| Login: cartão cabe, «Entrar» visível | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `/admin/atletas`: vista | cartões | cartões | cartões | cartões | tabela | tabela | tabela | tabela | tabela | tabela |
+| `/admin/atletas`: «Detalhe» visível sem deslizar para o lado | OK | OK | OK | OK | OK¹ | OK¹ | OK | OK | OK | OK¹ |
+| Gaveta de detalhe: cabe, «Fechar» e «Editar» visíveis | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| «Novo registo»: cabe, «Criar» e «Fechar» visíveis sem deslizar | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+
+¹ A tabela desliza dentro da sua caixa e a coluna «Ações» fica fixa à direita.
+
+Antes: «Criar» em «Novo registo» e «Editar»/«Arquivar» na gaveta nunca estavam visíveis sem deslizar (em nenhuma largura); a coluna de ações das tabelas largas ficava fora do ecrã abaixo de 1280 px; 1 a 28 áreas de toque abaixo de 44 px por página no telemóvel.
