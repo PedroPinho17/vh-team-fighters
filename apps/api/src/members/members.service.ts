@@ -256,29 +256,34 @@ export class MembersService {
     const chargeKinds = enabledChargeKinds(flags);
     const profile = member.isAthlete && member.isMember ? "both" : member.isAthlete ? "athlete" : "member";
     const debtKinds = kindsForMemberDebt(profile, chargeKinds);
-    const [recentCharges, recentPayments, openDebtCents, [item]] = await Promise.all([
-      this.charges.find({
-        where: { memberId: id, kind: In(chargeKinds) },
-        order: { dueDate: "DESC" },
-        take: 12,
-      }),
-      this.openDebtCents(id, debtKinds),
-      this.payments
-        .createQueryBuilder("p")
-        .innerJoin("p.charge", "c")
-        .where("p.memberId = :id", { id })
-        .andWhere("c.kind IN (:...kinds)", { kinds: chargeKinds })
-        .orderBy("p.paidAt", "DESC")
-        .addOrderBy("p.id", "ASC")
-        .take(12)
-        .getMany(),
-      this.enrich([member], {
-        period: lisbonYearMonth(),
-        paymentStatus: "all",
-        kinds: kindsForMemberList(profile, chargeKinds),
-        debtKinds,
-        payments: flags.payments,
-      }),
+    // Named promises keep destructuring aligned with Promise.all order (debt ≠ payments).
+    const recentChargesP = this.charges.find({
+      where: { memberId: id, kind: In(chargeKinds) },
+      order: { dueDate: "DESC" },
+      take: 12,
+    });
+    const openDebtCentsP = this.openDebtCents(id, debtKinds);
+    const recentPaymentsP = this.payments
+      .createQueryBuilder("p")
+      .innerJoin("p.charge", "c")
+      .where("p.memberId = :id", { id })
+      .andWhere("c.kind IN (:...kinds)", { kinds: chargeKinds })
+      .orderBy("p.paidAt", "DESC")
+      .addOrderBy("p.id", "ASC")
+      .take(12)
+      .getMany();
+    const enrichP = this.enrich([member], {
+      period: lisbonYearMonth(),
+      paymentStatus: "all",
+      kinds: kindsForMemberList(profile, chargeKinds),
+      debtKinds,
+      payments: flags.payments,
+    });
+    const [recentCharges, openDebtCents, recentPayments, [item]] = await Promise.all([
+      recentChargesP,
+      openDebtCentsP,
+      recentPaymentsP,
+      enrichP,
     ]);
     return {
       ...item,

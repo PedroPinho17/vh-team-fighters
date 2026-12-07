@@ -66,6 +66,8 @@ import {
   type MembersGridMode,
   PAYMENT_FILTERS,
   type PaymentListFilter,
+  asDetailList,
+  asOpenDebtCents,
   memberExportFallbackName,
   memberExportPath,
   memberListQuery,
@@ -114,7 +116,8 @@ type MemberDetail = MemberListItem & {
   address?: string | null;
   citizenCardNumber?: string | null;
   joinedAt?: string | null;
-  recentPayments?: RawPayment[];
+  recentCharges?: unknown;
+  recentPayments?: unknown;
 };
 
 type GenerateResult = {
@@ -395,10 +398,16 @@ export function MembersGrid({
         `/api/admin/charges?memberId=${encodeURIComponent(id)}&limit=${DRAWER_CHARGES_LIMIT}`,
       ),
     ]);
-    setDetail(data);
-    setDetailCharges(charges.items);
+    const safeDebt = asOpenDebtCents(data.openDebtCents);
+    setDetail({
+      ...data,
+      openDebtCents: safeDebt,
+      recentCharges: asDetailList(data.recentCharges),
+      recentPayments: asDetailList(data.recentPayments),
+    });
+    setDetailCharges(Array.isArray(charges.items) ? charges.items : []);
     setDetailId(id);
-    setPayEuros(formatCentsAsEuros(data.openDebtCents ?? 0));
+    setPayEuros(formatCentsAsEuros(safeDebt));
     setPayRef("");
     setPayNotes("");
   }
@@ -411,7 +420,7 @@ export function MembersGrid({
     [detailCharges],
   );
 
-  const detailDebtCents = detail?.openDebtCents ?? 0;
+  const detailDebtCents = asOpenDebtCents(detail?.openDebtCents);
 
   const detailMissingPriceGroup = useMemo(() => {
     if (mode !== "athlete" || !detail) return false;
@@ -1553,30 +1562,7 @@ export function MembersGrid({
                   </Button>
                 </form>
               )}
-              <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
-                  Pagamentos recentes
-                </p>
-                <ul className="space-y-2">
-                  {(detail.recentPayments ?? []).map((p) => (
-                    <li
-                      key={p.id}
-                      className="rounded-md border border-line bg-ink p-3"
-                    >
-                      <p className="font-medium">
-                        {formatCentsAsEuros(p.amountCents)} € · {PAYMENT_METHOD_LABEL[p.method]}
-                      </p>
-                      <p className="text-xs text-muted">
-                        {formatDatePt(p.paidAt.slice(0, 10))}
-                        {p.reference ? ` · ref. ${p.reference}` : ""}
-                      </p>
-                    </li>
-                  ))}
-                  {!(detail.recentPayments ?? []).length && (
-                    <li className="text-muted">Sem pagamentos.</li>
-                  )}
-                </ul>
-              </div>
+              <MemberDetailRecentPayments recentPayments={detail.recentPayments} />
               </>
               )}
               <div className="flex flex-wrap gap-2 pt-2">
@@ -1681,6 +1667,32 @@ function FormFooter({
       <Button type="button" variant="outline" onClick={onCancel}>
         Cancelar
       </Button>
+    </div>
+  );
+}
+
+/** Exported for tests: drawer must tolerate a non-array recentPayments payload. */
+export function MemberDetailRecentPayments({ recentPayments }: { recentPayments?: unknown }) {
+  const payments = asDetailList<RawPayment>(recentPayments);
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
+        Pagamentos recentes
+      </p>
+      <ul className="space-y-2">
+        {payments.map((p) => (
+          <li key={p.id} className="rounded-md border border-line bg-ink p-3">
+            <p className="font-medium">
+              {formatCentsAsEuros(p.amountCents)} € · {PAYMENT_METHOD_LABEL[p.method]}
+            </p>
+            <p className="text-xs text-muted">
+              {formatDatePt(p.paidAt.slice(0, 10))}
+              {p.reference ? ` · ref. ${p.reference}` : ""}
+            </p>
+          </li>
+        ))}
+        {!payments.length && <li className="text-muted">Sem pagamentos.</li>}
+      </ul>
     </div>
   );
 }
