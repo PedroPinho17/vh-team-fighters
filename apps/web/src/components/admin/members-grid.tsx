@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { X } from "lucide-react";
 import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
@@ -1346,15 +1347,15 @@ export function MembersGrid({
           <aside className="flex h-full w-full max-w-md flex-col border-l border-line bg-panel text-cream shadow-xl">
             <div className="flex items-center justify-between border-b border-line p-4">
               <h2 className="font-display text-2xl">{detail.fullName}</h2>
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                className="text-cream"
+                aria-label="Fechar"
+                title="Fechar"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-white/5 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 onClick={closeDetail}
               >
-                Fechar
-              </Button>
+                <X className="h-5 w-5" aria-hidden />
+              </button>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
               {drawerError && (
