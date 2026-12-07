@@ -203,7 +203,7 @@ export default function AdminPatrocinadoresPage() {
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">Patrocinadores</h1>
         <p className="text-muted">
-          O módulo Patrocinadores está desactivado. Active-o em Módulos (Super Admin) para gerir
+          O módulo Patrocinadores está desativado. Active-o em Módulos (Super Admin) para gerir
           parceiros.
         </p>
         <Button type="button" variant="secondary" onClick={() => router.push("/admin")}>

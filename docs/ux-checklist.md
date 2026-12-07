@@ -107,7 +107,17 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 
 ---
 
-## 5. Testes mínimos esperados
+## 5. Linguagem simples no backoffice
+
+| Critério | Estado |
+| --- | --- |
+| Linguagem simples no backoffice: sem termos técnicos ou em inglês; cada campo diz o que faz e onde aparece no site | OK (`admin-plain-pt.spec.ts`) |
+
+Evitar em labels, ajudas, placeholders, empty states, botões e erros: Hero, CTA, label/link como jargão de campo, fallback, legado, full-bleed, background-position, Badge, Footer, href, slug, e equivalentes. Os nomes dos campos no código continuam em inglês.
+
+---
+
+## 6. Testes mínimos esperados
 
 - PasswordInput (toggle aria, autocomplete, caps lock no código)
 - Validação de change-password / reset
@@ -117,5 +127,6 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 - `AdminListBody` (skeleton / empty / children)
 - `EuroInput`
 - Padrões por tipo de formulário (`admin-form-patterns.spec.ts`)
+- Linguagem simples no backoffice (`admin-plain-pt.spec.ts`)
 
 Correr: `pnpm test` (web + api + database).

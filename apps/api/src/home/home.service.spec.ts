@@ -64,6 +64,21 @@ describe("HomeService", () => {
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
   });
 
+  it("update persists heroImageMode and invalidates cache", async () => {
+    homes.find.mockResolvedValue([{ id: "h1", heroImageMode: "BACKGROUND" }]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({ heroImageMode: "FEATURE" } as never);
+    expect(result).toMatchObject({ id: "h1", heroImageMode: "FEATURE" });
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("omitting heroImageMode keeps the stored value", async () => {
+    homes.find.mockResolvedValue([{ id: "h1", heroImageMode: "FEATURE", heroTitle: "VH" }]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({ heroTitle: "VH Team" } as never);
+    expect(result).toMatchObject({ id: "h1", heroTitle: "VH Team", heroImageMode: "FEATURE" });
+  });
+
   it("invalidatePublicCache deletes Redis key", async () => {
     await service.invalidatePublicCache();
     expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);

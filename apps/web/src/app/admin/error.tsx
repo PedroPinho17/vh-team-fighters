@@ -30,7 +30,7 @@ export default function AdminError({
           href="/admin/login"
           className="inline-flex h-11 items-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Ir para o login
+          Ir para o início de sessão
         </Link>
       </div>
     </main>

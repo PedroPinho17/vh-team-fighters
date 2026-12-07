@@ -13,6 +13,7 @@ import { UserActive1766100000000 } from "./1766100000000-UserActive";
 import { NavItem1766200000000 } from "./1766200000000-NavItem";
 import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualLabels";
 import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
+import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -361,6 +362,30 @@ describe("HeroImagePosition1766000000000", () => {
   it("down drops heroImagePosition", async () => {
     const sql = await run(migration, "down");
     expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "heroImagePosition"');
+  });
+});
+
+describe("HeroImageMode1766500000000", () => {
+  const migration = new HeroImageMode1766500000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HeroImageMode1766500000000");
+  });
+
+  it("up creates the enum and adds heroImageMode defaulting to BACKGROUND", async () => {
+    const sql = await run(migration, "up");
+    expect(sql[0]).toContain(`CREATE TYPE "HeroImageMode" AS ENUM ('BACKGROUND', 'FEATURE')`);
+    const alter = sql.find((s) => s.startsWith('ALTER TABLE "SiteHome"'));
+    expect(alter).toContain('ADD COLUMN IF NOT EXISTS "heroImageMode" "HeroImageMode" NOT NULL DEFAULT \'BACKGROUND\'');
+  });
+
+  it("down drops the column before the enum type", async () => {
+    const sql = await run(migration, "down");
+    const dropColumn = sql.findIndex((s) => s.includes('DROP COLUMN IF EXISTS "heroImageMode"'));
+    const dropType = sql.findIndex((s) => s.includes('DROP TYPE IF EXISTS "HeroImageMode"'));
+    expect(dropColumn).toBeGreaterThanOrEqual(0);
+    expect(dropType).toBeGreaterThanOrEqual(0);
+    expect(dropColumn).toBeLessThan(dropType);
   });
 });
 

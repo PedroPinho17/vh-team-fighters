@@ -29,11 +29,11 @@ import {
 } from "@/lib/modules";
 
 const cards = [
-  { href: "/admin/home", label: "Página inicial", desc: "Hero, logo e favicon", icon: Home },
+  { href: "/admin/home", label: "Página inicial", desc: "Topo, logo e ícone do separador", icon: Home },
   {
     href: "/admin/definicoes",
     label: "Definições",
-    desc: "Nome, SEO, menu e associação",
+    desc: "Nome, pesquisa, menu e associação",
     icon: Settings2,
   },
   {
@@ -48,15 +48,15 @@ const cards = [
     desc: "Boxe, kickboxing e mais",
     icon: Dumbbell,
   },
-  { href: "/admin/people", label: "Lutadores / Coaches", desc: "Equipa e bios", icon: Users },
+  { href: "/admin/people", label: "Lutadores / Treinadores", desc: "Equipa e biografias", icon: Users },
   { href: "/admin/schedule", label: "Horários", desc: "Treinos semanais", icon: CalendarDays },
   { href: "/admin/events", label: "Eventos", desc: "Combates e datas", icon: FileText },
   { href: "/admin/posts", label: "Notícias", desc: "Publicações", icon: Newspaper },
   { href: "/admin/gallery", label: "Galeria", desc: "Fotos", icon: Images },
   {
     href: "/admin/faq",
-    label: "FAQ",
-    desc: "Perguntas frequentes",
+    label: "Perguntas frequentes",
+    desc: "Dúvidas comuns",
     icon: CircleHelp,
     moduleKey: "faq" as const,
   },
@@ -85,14 +85,14 @@ const cards = [
   {
     href: "/admin/security",
     label: "Segurança",
-    desc: "Passkeys / WebAuthn",
+    desc: "Chaves de acesso",
     icon: Lock,
     adminOnly: true,
   },
   {
     href: "/admin/modulos",
     label: "Módulos",
-    desc: "Feature flags do sistema",
+    desc: "Funcionalidades",
     icon: SlidersHorizontal,
     superAdminOnly: true,
   },

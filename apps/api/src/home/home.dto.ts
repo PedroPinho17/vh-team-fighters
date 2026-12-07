@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsEnum,
   IsIn,
   IsOptional,
   IsString,
@@ -10,6 +11,7 @@ import {
   ValidateIf,
   type ValidationOptions,
 } from "class-validator";
+import { HeroImageMode } from "@vh/database";
 import { HOME_SECTION_KEYS, isHeroImagePosition } from "@vh/shared";
 
 const KNOWN_SECTION_KEYS: readonly string[] = HOME_SECTION_KEYS;
@@ -86,6 +88,11 @@ export class UpdateHomeDto {
   @IsString()
   @IsHeroImagePosition()
   heroImagePosition?: string | null;
+
+  /** Omitted on PUT keeps the stored value (stripUndefined). Explicit null is rejected. */
+  @ValidateIf((_, v) => v !== undefined)
+  @IsEnum(HeroImageMode)
+  heroImageMode?: HeroImageMode;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)

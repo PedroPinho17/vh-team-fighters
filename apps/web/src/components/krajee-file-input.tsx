@@ -75,7 +75,7 @@ export function KrajeeFileInput({
       onChange(key);
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : "Falha no upload");
+      setError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
       URL.revokeObjectURL(objectUrl);
       setLocalPreview(null);
       setPreviewName(null);

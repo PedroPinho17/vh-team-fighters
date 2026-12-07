@@ -24,7 +24,7 @@ describe("canRemovePasskey", () => {
   });
 
   it("exposes a Portuguese block message", () => {
-    expect(LAST_PASSKEY_BLOCK_MESSAGE).toMatch(/passkey/i);
+    expect(LAST_PASSKEY_BLOCK_MESSAGE).toMatch(/chave de acesso/i);
   });
 });
 
@@ -37,20 +37,20 @@ describe("validateProfilePasswordChange", () => {
 
   it("rejects mismatched confirmation", () => {
     expect(validateProfilePasswordChange({ ...valid, confirm: "other-password-789" })).toBe(
-      "As passwords novas não coincidem.",
+      "As palavras-passe novas não coincidem.",
     );
   });
 
   it("rejects short passwords", () => {
     expect(validateProfilePasswordChange({ ...valid, next: "short", confirm: "short" })).toBe(
-      "A nova password deve ter pelo menos 12 caracteres.",
+      "A nova palavra-passe deve ter pelo menos 12 caracteres.",
     );
   });
 
   it("rejects a new password equal to the current one", () => {
     const same = "same-password-123";
     expect(validateProfilePasswordChange({ current: same, next: same, confirm: same })).toBe(
-      "A nova password não pode ser igual à password actual.",
+      "A nova palavra-passe não pode ser igual à palavra-passe atual.",
     );
   });
 });

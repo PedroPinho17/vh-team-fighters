@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, UpdateDateColumn } from "typeorm";
+import { HeroImageMode } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "SiteHome" })
@@ -30,6 +31,15 @@ export class SiteHome extends BaseIdEntity {
   /** CSS background-position for the hero image (keywords or `x% y%`). */
   @Column({ type: "text", nullable: true })
   heroImagePosition!: string | null;
+
+  /** Full-bleed photo vs contained emblem beside the copy. Not translatable. */
+  @Column({
+    type: "enum",
+    enum: HeroImageMode,
+    enumName: "HeroImageMode",
+    default: HeroImageMode.BACKGROUND,
+  })
+  heroImageMode!: HeroImageMode;
 
   @Column({ type: "text", nullable: true })
   logoKey!: string | null;

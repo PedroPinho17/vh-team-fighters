@@ -24,7 +24,7 @@ describe("validatePasswordChange", () => {
   it("requires current when requireCurrent is true", () => {
     expect(
       validatePasswordChange({ ...valid, current: "", requireCurrent: true }).current,
-    ).toMatch(/password actual/i);
+    ).toMatch(/palavra-passe atual/i);
   });
 
   it("skips current when requireCurrent is false (reset flow)", () => {
@@ -47,7 +47,7 @@ describe("validatePasswordChange", () => {
   it("rejects mismatched confirmation", () => {
     expect(
       validatePasswordChange({ ...valid, confirm: "other-password-789" }).confirm,
-    ).toBe("As passwords novas não coincidem.");
+    ).toBe("As palavras-passe novas não coincidem.");
   });
 
   it("rejects a new password equal to the current one", () => {
@@ -79,6 +79,6 @@ describe("reset copy", () => {
   });
 
   it("explains expired tokens", () => {
-    expect(PASSWORD_TOKEN_INVALID_MESSAGE).toMatch(/inválido|expirou/i);
+    expect(PASSWORD_TOKEN_INVALID_MESSAGE).toMatch(/inválida|expirou/i);
   });
 });

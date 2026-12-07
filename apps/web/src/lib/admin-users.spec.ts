@@ -52,13 +52,13 @@ describe("confirm messages", () => {
     const msg = buildDeleteUserConfirm(user);
     expect(msg).toContain("«Ana Silva»");
     expect(msg).toContain("ana@clube.pt");
-    expect(msg).toContain("desactivada e anonimizada");
+    expect(msg).toContain("desativada e anonimizada");
     expect(msg).toContain("eliminada definitivamente");
   });
 
   it("toggle confirm differs for activate / deactivate", () => {
     expect(buildToggleActiveConfirm(user, true)).toBe("Activar a conta de «Ana Silva»?");
-    expect(buildToggleActiveConfirm(user, false)).toContain("Desactivar a conta de «Ana Silva»");
+    expect(buildToggleActiveConfirm(user, false)).toContain("Desativar a conta de «Ana Silva»");
   });
 
   it("reset confirm names the user", () => {
@@ -69,7 +69,7 @@ describe("confirm messages", () => {
 describe("describeCredentialsResult", () => {
   it("does not show a password when it was e-mailed", () => {
     expect(describeCredentialsResult({ emailed: true }, "a@b.pt")).toEqual({
-      message: "Password temporária enviada por email para a@b.pt.",
+      message: "Palavra-passe temporária enviada por email para a@b.pt.",
       temporaryPassword: null,
     });
   });
@@ -85,7 +85,7 @@ describe("describeDeleteResult", () => {
   it("distinguishes delete from deactivate", () => {
     expect(describeDeleteResult({ deleted: true })).toBe("Utilizador eliminado.");
     expect(describeDeleteResult({ deactivated: true, reason: "Tem registos." })).toContain(
-      "desactivado e anonimizado. Tem registos.",
+      "desativado e anonimizado. Tem registos.",
     );
   });
 });
@@ -93,8 +93,8 @@ describe("describeDeleteResult", () => {
 describe("row helpers", () => {
   it("labels status and toggle", () => {
     expect(userStatusLabel(true)).toBe("Activo");
-    expect(userStatusLabel(false)).toBe("Desactivado");
-    expect(toggleActiveLabel(true)).toBe("Desactivar");
+    expect(userStatusLabel(false)).toBe("Desativado");
+    expect(toggleActiveLabel(true)).toBe("Desativar");
     expect(toggleActiveLabel(false)).toBe("Activar");
   });
 

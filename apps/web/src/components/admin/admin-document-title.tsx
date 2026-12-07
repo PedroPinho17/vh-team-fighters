@@ -8,7 +8,7 @@ import { PROFILE_PATH } from "@/lib/admin-profile";
 const EXTRA_TITLES: Record<string, string> = {
   [PROFILE_PATH]: "Perfil",
   "/admin/definicoes/pagamentos": "Definições de pagamentos",
-  "/admin/login": "Login",
+  "/admin/login": "Início de sessão",
   "/admin/change-password": "Alterar palavra-passe",
   "/admin/forgot-password": "Repor palavra-passe",
   "/admin/reset-password": "Nova palavra-passe",

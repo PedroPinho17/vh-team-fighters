@@ -176,7 +176,7 @@ export default function AdminAssociacaoPage() {
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-5xl">Associação</h1>
         <p className="text-muted">
-          O módulo Associação está desactivado. Active-o em Módulos (Super Admin) para gerir noites
+          O módulo Associação está desativado. Active-o em Módulos (Super Admin) para gerir noites
           e ementas.
         </p>
         <Button type="button" variant="secondary" onClick={() => router.push("/admin")}>

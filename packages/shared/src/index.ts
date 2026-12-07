@@ -40,6 +40,13 @@ export {
   normalizeHeroImagePosition,
   type HeroImagePositionKeyword,
 } from "./hero-image-position";
+export {
+  DEFAULT_HERO_IMAGE_MODE,
+  HERO_IMAGE_MODES,
+  isHeroImageMode,
+  normalizeHeroImageMode,
+  type HeroImageMode,
+} from "./hero-image-mode";
 export { escapeHtml, markdownToHtml } from "./markdown";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {

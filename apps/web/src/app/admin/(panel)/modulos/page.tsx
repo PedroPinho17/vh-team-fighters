@@ -33,7 +33,7 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
   },
   public_chat: {
     title: "Chat público",
-    description: "Widget no site com respostas só a partir de conteúdo público (Groq Free Tier).",
+    description: "Assistente no site que responde só com base no conteúdo público.",
   },
   admin_assistant: {
     title: "Assistente admin",
@@ -56,7 +56,7 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     description: "Álbuns e fotos públicas.",
   },
   faq: {
-    title: "FAQ",
+    title: "Perguntas frequentes",
     description: "Perguntas frequentes no site e na página inicial.",
   },
   association: {
@@ -120,14 +120,14 @@ export default function AdminModulosPage() {
       notifyModulesChanged({ key, enabled: updated.enabled });
       // Module flags show/hide whole sections of the public site: refresh every area.
       const published = await publishSite(ADMIN_AREA_TAGS.modules);
-      const state = enabled ? "Módulo activado" : "Módulo desactivado";
+      const state = enabled ? "Módulo activado" : "Módulo desativado";
       setMsg(
         published
           ? `${state} e publicado no site.`
           : `${state}. O site pode demorar até 5 minutos a atualizar.`,
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível actualizar o módulo.");
+      setError(e instanceof Error ? e.message : "Não foi possível atualizar o módulo.");
     } finally {
       setBusyKey(null);
     }
@@ -145,8 +145,8 @@ export default function AdminModulosPage() {
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-5xl tracking-wide md:text-6xl">Módulos</h1>
       <p className="mt-2 max-w-2xl text-muted">
-        Activa ou desactiva funcionalidades do site. Apenas Super Admin. Os módulos futuros
-        começam desactivados por omissão; conteúdo actual (inscrições, eventos, notícias, galeria)
+        Activa ou desativa funcionalidades do site. Apenas Super Admin. Os módulos futuros
+        começam desativados por omissão; conteúdo atual (inscrições, eventos, notícias, galeria)
         começa activo.
       </p>
 
@@ -201,7 +201,7 @@ export default function AdminModulosPage() {
                 type="button"
                 role="switch"
                 aria-checked={on}
-                aria-label={`${on ? "Desactivar" : "Activar"} ${copy.title}`}
+                aria-label={`${on ? "Desativar" : "Activar"} ${copy.title}`}
                 disabled={busyKey === row.key}
                 onClick={() => toggle(row.key, !on)}
                 className={cn(

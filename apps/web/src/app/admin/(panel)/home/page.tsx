@@ -6,12 +6,13 @@ import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { HomeHeroImageFields } from "@/components/admin/home-hero-image-fields";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -28,22 +29,11 @@ import {
   type HomeSectionKey,
 } from "@/lib/home-sections";
 import { buildHomeUpdatePayload } from "@/lib/home-admin-payload";
-import { mediaUrl } from "@/lib/utils";
-import { normalizeHeroImagePosition } from "@vh/shared";
-
-const HERO_POSITION_OPTIONS: { value: string; label: string }[] = [
-  { value: "center", label: "Centro" },
-  { value: "top", label: "Topo" },
-  { value: "bottom", label: "Fundo" },
-  { value: "left", label: "Esquerda" },
-  { value: "right", label: "Direita" },
-  { value: "top left", label: "Canto superior esquerdo" },
-  { value: "top right", label: "Canto superior direito" },
-  { value: "bottom left", label: "Canto inferior esquerdo" },
-  { value: "bottom right", label: "Canto inferior direito" },
-  { value: "50% 20%", label: "Rosto / topo (50% 20%)" },
-  { value: "50% 30%", label: "Peito / meio-alto (50% 30%)" },
-];
+import {
+  normalizeHeroImageMode,
+  normalizeHeroImagePosition,
+  type HeroImageMode,
+} from "@vh/shared";
 
 type Home = {
   id?: string;
@@ -56,6 +46,7 @@ type Home = {
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
   heroImagePosition?: string | null;
+  heroImageMode?: HeroImageMode | null;
   logoKey?: string | null;
   faviconKey?: string | null;
   clubIntro?: string | null;
@@ -100,6 +91,7 @@ export default function AdminHomeContentPage() {
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
   const [heroImagePosition, setHeroImagePosition] = useState("center");
+  const [heroImageMode, setHeroImageMode] = useState<HeroImageMode>("BACKGROUND");
   const [sectionOrder, setSectionOrder] = useState<HomeSectionKey[]>([]);
   const [sectionVisibility, setSectionVisibility] = useState<Record<HomeSectionKey, boolean>>(
     normalizeHomeSectionVisibility(null),
@@ -111,6 +103,7 @@ export default function AdminHomeContentPage() {
     faviconKey,
     heroImageKey,
     heroImagePosition,
+    heroImageMode,
     sectionOrder,
     sectionVisibility,
   });
@@ -123,6 +116,7 @@ export default function AdminHomeContentPage() {
         faviconKey: data.faviconKey ?? null,
         heroImageKey: data.heroImageKey ?? null,
         heroImagePosition: normalizeHeroImagePosition(data.heroImagePosition),
+        heroImageMode: normalizeHeroImageMode(data.heroImageMode),
         sectionOrder: normalizeHomeSectionOrder(data.sectionOrder),
         sectionVisibility: normalizeHomeSectionVisibility(data.sectionVisibility),
       };
@@ -132,6 +126,7 @@ export default function AdminHomeContentPage() {
       setFaviconKey(next.faviconKey);
       setHeroImageKey(next.heroImageKey);
       setHeroImagePosition(next.heroImagePosition);
+      setHeroImageMode(next.heroImageMode);
       setSectionOrder(next.sectionOrder);
       setSectionVisibility(next.sectionVisibility);
       markClean(next);
@@ -177,6 +172,7 @@ export default function AdminHomeContentPage() {
       sectionVisibility,
       heroImageKey,
       heroImagePosition,
+      heroImageMode,
       logoKey,
       faviconKey,
     });
@@ -213,7 +209,7 @@ export default function AdminHomeContentPage() {
           <div>
             <h2 className="font-display text-3xl tracking-wide">Marca do clube</h2>
             <p className="mt-1 text-sm text-muted">
-              Sem upload, o site usa o logo padrão em <code className="text-cream/85">/logo.png</code>.
+              Sem imagem carregada, o site usa o logótipo padrão.
             </p>
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -227,32 +223,28 @@ export default function AdminHomeContentPage() {
               hint="Aparece no topo e no rodapé do site."
             />
             <KrajeeFileInput
-              label="Favicon"
+              label="Ícone do separador"
               folder="branding"
               value={faviconKey}
               onChange={setFaviconKey}
               preview="square"
               optional
-              hint="Ícone da tab do browser. Ideal: PNG quadrado."
+              hint="Ícone do separador do navegador. Ideal: imagem PNG quadrada."
             />
           </div>
         </section>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
-            <h2 className="font-display text-3xl tracking-wide">Hero</h2>
+            <h2 className="font-display text-3xl tracking-wide">Topo da página inicial</h2>
             <p className="mt-1 text-sm text-muted">
-              Título, CTAs e imagem de fundo da primeira secção.
+              Título, botões e imagem da primeira secção.
             </p>
           </div>
           {(
             [
-              ["heroTitle", "Título hero"],
+              ["heroTitle", "Título"],
               ["heroSubtitle", "Subtítulo"],
-              ["ctaPrimaryLabel", "CTA principal (label)"],
-              ["ctaPrimaryHref", "CTA principal (link)"],
-              ["ctaSecondaryLabel", "CTA secundário (label)"],
-              ["ctaSecondaryHref", "CTA secundário (link)"],
             ] as const
           ).map(([name, label]) => (
             <div key={name} className="space-y-2">
@@ -266,68 +258,78 @@ export default function AdminHomeContentPage() {
             </div>
           ))}
           <div className="space-y-2">
-            <FieldLabel htmlFor="bodyText">Texto (legado / fallback)</FieldLabel>
+            <FieldLabel htmlFor="ctaPrimaryLabel">Botão principal: texto</FieldLabel>
+            <Input
+              id="ctaPrimaryLabel"
+              name="ctaPrimaryLabel"
+              value={fields.ctaPrimaryLabel}
+              onChange={(e) => patchField("ctaPrimaryLabel", e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="ctaPrimaryHref">Botão principal: para onde leva</FieldLabel>
+            <Input
+              id="ctaPrimaryHref"
+              name="ctaPrimaryHref"
+              value={fields.ctaPrimaryHref}
+              onChange={(e) => patchField("ctaPrimaryHref", e.target.value)}
+              aria-describedby="ctaPrimaryHref-hint"
+            />
+            <FieldHint id="ctaPrimaryHref-hint">Ex.: /contactos</FieldHint>
+          </div>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="ctaSecondaryLabel">Botão secundário: texto</FieldLabel>
+            <Input
+              id="ctaSecondaryLabel"
+              name="ctaSecondaryLabel"
+              value={fields.ctaSecondaryLabel}
+              onChange={(e) => patchField("ctaSecondaryLabel", e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="ctaSecondaryHref">Botão secundário: para onde leva</FieldLabel>
+            <Input
+              id="ctaSecondaryHref"
+              name="ctaSecondaryHref"
+              value={fields.ctaSecondaryHref}
+              onChange={(e) => patchField("ctaSecondaryHref", e.target.value)}
+              aria-describedby="ctaSecondaryHref-hint"
+            />
+            <FieldHint id="ctaSecondaryHref-hint">Ex.: /contactos</FieldHint>
+          </div>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="bodyText">Texto de apresentação</FieldLabel>
             <Textarea
               id="bodyText"
               name="bodyText"
               value={fields.bodyText}
               onChange={(e) => patchField("bodyText", e.target.value)}
+              aria-describedby="bodyText-hint"
             />
+            <FieldHint id="bodyText-hint">
+              Aparece na secção «O clube» quando a introdução dedicada está vazia.
+            </FieldHint>
           </div>
-          <KrajeeFileInput
-            label="Imagem de fundo"
-            folder="home"
-            value={heroImageKey}
-            onChange={setHeroImageKey}
-            preview="wide"
-            optional
-            hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
+          <HomeHeroImageFields
+            heroImageKey={heroImageKey}
+            onHeroImageKeyChange={setHeroImageKey}
+            heroImageMode={heroImageMode}
+            onHeroImageModeChange={setHeroImageMode}
+            heroImagePosition={heroImagePosition}
+            onHeroImagePositionChange={setHeroImagePosition}
+            mediaVersion={home.updatedAt}
           />
-          <div className="space-y-2">
-            <FieldLabel htmlFor="heroImagePosition">Zona da imagem a mostrar</FieldLabel>
-            <p className="text-xs text-muted">
-              Define o ponto focal do recorte (`background-position`). Útil quando o herói corta
-              a cara ou mostra só o tronco.
-            </p>
-            <select
-              id="heroImagePosition"
-              className="flex h-10 w-full rounded-md border border-line bg-ink px-3 text-sm text-cream"
-              value={heroImagePosition}
-              onChange={(e) => setHeroImagePosition(e.target.value)}
-            >
-              {HERO_POSITION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-              {/* Keep a saved custom value selectable even if not in the preset list. */}
-              {!HERO_POSITION_OPTIONS.some((o) => o.value === heroImagePosition) && (
-                <option value={heroImagePosition}>{heroImagePosition}</option>
-              )}
-            </select>
-            <div
-              className="mt-2 h-28 overflow-hidden rounded-md border border-line bg-ink bg-cover"
-              style={{
-                backgroundImage: heroImageKey
-                  ? `url(${mediaUrl(heroImageKey, home.updatedAt) ?? ""})`
-                  : undefined,
-                backgroundPosition: heroImagePosition,
-              }}
-              aria-hidden
-            />
-            <p className="text-xs text-muted">Pré-visualização do recorte (proporção ilustrativa).</p>
-          </div>
         </section>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
             <h2 className="font-display text-3xl tracking-wide">Faixa rápida e O clube</h2>
             <p className="mt-1 text-sm text-muted">
-              CTA da faixa sob o hero e texto curto da secção «O clube».
+              Botão da faixa sob o topo e texto curto da secção «O clube».
             </p>
           </div>
           <div className="space-y-2">
-            <FieldLabel htmlFor="quickInfoCtaLabel">CTA faixa rápida (label)</FieldLabel>
+            <FieldLabel htmlFor="quickInfoCtaLabel">Botão da faixa rápida: texto</FieldLabel>
             <Input
               id="quickInfoCtaLabel"
               name="quickInfoCtaLabel"
@@ -352,8 +354,8 @@ export default function AdminHomeContentPage() {
           <div>
             <h2 className="font-display text-3xl tracking-wide">Secções da página</h2>
             <p className="mt-1 text-sm text-muted">
-              Liga/desliga e reordena (setas). O hero fica sempre no topo. Secções sem conteúdo
-              continuam ocultas no site público.
+              Liga/desliga e reordena (setas). O topo da página inicial fica sempre em primeiro
+              lugar. Secções sem conteúdo continuam ocultas no site público.
             </p>
           </div>
           <ul className="divide-y divide-line border border-line">
@@ -409,14 +411,14 @@ export default function AdminHomeContentPage() {
           onDirtyChange={setTranslationDirty}
           disabledReason={UNSAVED_PT_REASON}
           fields={[
-            { field: "heroTitle", label: "Título hero", ptValue: fields.heroTitle },
+            { field: "heroTitle", label: "Título", ptValue: fields.heroTitle },
             { field: "heroSubtitle", label: "Subtítulo", ptValue: fields.heroSubtitle },
-            { field: "ctaPrimaryLabel", label: "CTA principal (label)", ptValue: fields.ctaPrimaryLabel },
-            { field: "ctaSecondaryLabel", label: "CTA secundário (label)", ptValue: fields.ctaSecondaryLabel },
-            { field: "quickInfoCtaLabel", label: "CTA faixa rápida (label)", ptValue: fields.quickInfoCtaLabel },
+            { field: "ctaPrimaryLabel", label: "Botão principal: texto", ptValue: fields.ctaPrimaryLabel },
+            { field: "ctaSecondaryLabel", label: "Botão secundário: texto", ptValue: fields.ctaSecondaryLabel },
+            { field: "quickInfoCtaLabel", label: "Botão da faixa rápida: texto", ptValue: fields.quickInfoCtaLabel },
             // The form pre-fills «O clube» from the legacy text; only the stored value is translatable.
             { field: "clubIntro", label: "Introdução «O clube»", ptValue: home.clubIntro ? fields.clubIntro : "" },
-            { field: "bodyText", label: "Texto (legado / fallback)", ptValue: fields.bodyText },
+            { field: "bodyText", label: "Texto de apresentação", ptValue: fields.bodyText },
           ]}
         />
       </div>

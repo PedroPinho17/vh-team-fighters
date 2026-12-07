@@ -47,7 +47,7 @@ export function buildUsersQuery(opts: { q?: string; page?: number; limit?: numbe
 }
 
 export function userStatusLabel(active: boolean): string {
-  return active ? "Activo" : "Desactivado";
+  return active ? "Activo" : "Desativado";
 }
 
 /** Confirm text for the delete button: names the user and explains the deactivate-if-dependencies rule. */
@@ -55,20 +55,20 @@ export function buildDeleteUserConfirm(user: Pick<AdminUser, "name" | "email">):
   return (
     `Eliminar o utilizador «${user.name}» (${user.email})?\n\n` +
     "Se tiver registos associados (auditoria, traduções, pagamentos ou módulos), a conta não é apagada: " +
-    "fica desactivada e anonimizada, e perde o acesso. Caso contrário, é eliminada definitivamente."
+    "fica desativada e anonimizada, e perde o acesso. Caso contrário, é eliminada definitivamente."
   );
 }
 
 export function buildToggleActiveConfirm(user: Pick<AdminUser, "name">, nextActive: boolean): string {
   return nextActive
     ? `Activar a conta de «${user.name}»?`
-    : `Desactivar a conta de «${user.name}»? Perde o acesso de imediato e as sessões abertas são terminadas.`;
+    : `Desativar a conta de «${user.name}»? Perde o acesso de imediato e as sessões abertas são terminadas.`;
 }
 
 export function buildResetPasswordConfirm(user: Pick<AdminUser, "name" | "email">): string {
   return (
-    `Repor a password de «${user.name}» (${user.email})?\n\n` +
-    "É gerada uma password temporária, as sessões abertas são terminadas e o utilizador terá de a alterar no próximo acesso."
+    `Repor a palavra-passe de «${user.name}» (${user.email})?\n\n` +
+    "É gerada uma palavra-passe temporária, as sessões abertas são terminadas e o utilizador terá de a alterar no próximo acesso."
   );
 }
 
@@ -78,23 +78,23 @@ export function describeCredentialsResult(
   email: string,
 ): { message: string; temporaryPassword: string | null } {
   if (result.emailed || !result.temporaryPassword) {
-    return { message: `Password temporária enviada por email para ${email}.`, temporaryPassword: null };
+    return { message: `Palavra-passe temporária enviada por email para ${email}.`, temporaryPassword: null };
   }
   return {
-    message: "Não foi possível enviar o email. Copia a password temporária agora — não volta a ser mostrada.",
+    message: "Não foi possível enviar o email. Copia a palavra-passe temporária agora — não volta a ser mostrada.",
     temporaryPassword: result.temporaryPassword,
   };
 }
 
 export function describeDeleteResult(result: UserDeleteResponse): string {
   return "deactivated" in result
-    ? `Utilizador desactivado e anonimizado. ${result.reason}`
+    ? `Utilizador desativado e anonimizado. ${result.reason}`
     : "Utilizador eliminado.";
 }
 
 /** Toggle button label for a row. */
 export function toggleActiveLabel(active: boolean): string {
-  return active ? "Desactivar" : "Activar";
+  return active ? "Desativar" : "Activar";
 }
 
 /** True when the row belongs to the signed-in user (cannot delete / demote / deactivate yourself). */

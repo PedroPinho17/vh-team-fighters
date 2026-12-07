@@ -244,10 +244,10 @@ export default function AdminMenuPage() {
           required
         />
         <p className="-mt-2 text-xs text-muted">
-          Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais: history, coaches,
-          fighters, sponsors, news, events, gallery e association.
+          Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais reservadas:
+          history, fighters, sponsors, news, events, gallery, association e a dos treinadores.
         </p>
-        <FieldLabel htmlFor="menu-href">Link</FieldLabel>
+        <FieldLabel htmlFor="menu-href">Para onde leva</FieldLabel>
         <Input
           id="menu-href"
           value={form.href}

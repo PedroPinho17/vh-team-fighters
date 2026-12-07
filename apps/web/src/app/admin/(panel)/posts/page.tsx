@@ -190,21 +190,21 @@ export default function AdminPostsPage() {
           aria-describedby={fieldErrors.title ? "post-title-err" : undefined}
         />
         <FieldError id="post-title-err">{fieldErrors.title}</FieldError>
-        <FieldLabel htmlFor="post-slug">Slug</FieldLabel>
+        <FieldLabel htmlFor="post-slug">Endereço no site</FieldLabel>
         <Input
           id="post-slug"
           value={form.slug}
           onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
           placeholder="opcional — gerado do título"
         />
-        <FieldLabel htmlFor="post-excerpt">Excerpt</FieldLabel>
+        <FieldLabel htmlFor="post-excerpt">Resumo</FieldLabel>
         <Input
           id="post-excerpt"
           value={form.excerpt}
           onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
         />
         <FieldLabel htmlFor="post-body" required>
-          Corpo (markdown)
+          Texto do artigo
         </FieldLabel>
         <MarkdownEditor
           id="post-body"

@@ -112,7 +112,7 @@ export function validateMenuForm(form: MenuForm): string | null {
   if (!KEY_PATTERN.test(key)) return "A chave só pode ter minúsculas, números, «-» e «_».";
   const href = form.href.trim();
   if (href && !isSafeNavHref(href)) {
-    return "O link tem de começar por / (página do site) ou http(s):// (site externo).";
+    return "A ligação tem de começar por / (página do site) ou http(s):// (site externo).";
   }
   return null;
 }
@@ -151,8 +151,8 @@ export function buildMenuDeleteConfirm(node: Pick<AdminNavNode, "label" | "child
 export type HiddenHint = { text: string; href: string; linkLabel: string };
 
 const CONTENT_ADMIN: Record<string, { href: string; linkLabel: string }> = {
-  coaches: { href: "/admin/people", linkLabel: "Abrir Lutadores / Coaches" },
-  fighters: { href: "/admin/people", linkLabel: "Abrir Lutadores / Coaches" },
+  coaches: { href: "/admin/people", linkLabel: "Abrir Lutadores / Treinadores" },
+  fighters: { href: "/admin/people", linkLabel: "Abrir Lutadores / Treinadores" },
   news: { href: "/admin/posts", linkLabel: "Abrir Notícias" },
   events: { href: "/admin/events", linkLabel: "Abrir Eventos" },
   gallery: { href: "/admin/gallery", linkLabel: "Abrir Galeria" },
@@ -199,7 +199,7 @@ export function hiddenHint(node: Pick<AdminNavNode, "publicHiddenReason" | "key"
 
 /** One-line summary under an item's name. */
 export function menuItemSummary(node: Pick<AdminNavNode, "key" | "href" | "openInNewTab" | "visible">): string {
-  const parts = [node.href ? node.href : "sem link (agrupa subitens)", `chave: ${node.key}`];
+  const parts = [node.href ? node.href : "sem ligação (agrupa subitens)", `chave: ${node.key}`];
   if (node.openInNewTab) parts.push("novo separador");
   if (!node.visible) parts.push("oculto");
   return parts.join(" · ");
