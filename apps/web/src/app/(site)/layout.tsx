@@ -1,6 +1,7 @@
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
 import { PublicChatWidget } from "@/components/public-chat-widget";
+import { PwaInstallLoader } from "@/components/pwa/pwa-install-loader";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getPublicModules } from "@/lib/modules";
@@ -56,6 +57,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         locale={locale}
       />
       <PublicChatWidget enabled={modules.public_chat} locale={locale} />
+      <PwaInstallLoader />
     </>
   );
 }
