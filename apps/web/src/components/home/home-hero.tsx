@@ -88,20 +88,23 @@ function FeatureHero({ locale, home, heroImage, clubName, footerSlogan }: Props)
     >
       <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
       <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
-        <div className="order-1 flex justify-center md:order-2" data-testid="home-hero-feature-media">
+        <div
+          className="order-1 flex w-full justify-center md:order-2"
+          data-testid="home-hero-feature-media"
+        >
           {heroImage ? (
-            <div className="rounded-lg border border-cream/10 bg-cream/[0.04] p-4 sm:p-6">
-              <div className="relative aspect-square w-full max-w-[280px] md:max-w-[460px]">
-                <Image
-                  src={heroImage}
-                  alt={alt}
-                  fill
-                  priority
-                  sizes="(max-width: 768px) 70vw, 460px"
-                  unoptimized={!isConfiguredMediaUrl(heroImage)}
-                  className="object-contain"
-                />
-              </div>
+            // Width on this box (not a shrink-to-fit card): fill needs a non-zero containing block.
+            // No bordered panel — transparent crest sits on the section gradient (no hero cards).
+            <div className="relative aspect-square w-full max-w-[280px] md:max-w-[460px]">
+              <Image
+                src={heroImage}
+                alt={alt}
+                fill
+                priority
+                sizes="(max-width: 768px) 70vw, 460px"
+                unoptimized={!isConfiguredMediaUrl(heroImage)}
+                className="object-contain"
+              />
             </div>
           ) : null}
         </div>
