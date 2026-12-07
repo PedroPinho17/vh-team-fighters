@@ -188,7 +188,7 @@ export default function AdminGalleryPage() {
           describedBy={fieldErrors.image ? "gallery-image-err" : undefined}
         />
         <FieldError id="gallery-image-err">{fieldErrors.image}</FieldError>
-        <FieldLabel htmlFor="gallery-alt">Alt</FieldLabel>
+        <FieldLabel htmlFor="gallery-alt">Descrição da foto</FieldLabel>
         <Input id="gallery-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
         <FieldLabel htmlFor="gallery-album">Álbum</FieldLabel>
         <Input

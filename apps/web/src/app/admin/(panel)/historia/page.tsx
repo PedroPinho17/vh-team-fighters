@@ -308,7 +308,7 @@ export default function AdminHistoriaPage() {
           onChange={(e) => setMeta((m) => ({ ...m, intro: e.target.value }))}
           rows={3}
         />
-        <FieldLabel htmlFor="hist-body">Corpo (markdown)</FieldLabel>
+        <FieldLabel htmlFor="hist-body">Texto</FieldLabel>
         <Textarea
           id="hist-body"
           value={meta.bodyMarkdown}
@@ -333,7 +333,7 @@ export default function AdminHistoriaPage() {
             <FieldError id="hist-founded-err">{metaFieldErrors.foundedYear}</FieldError>
           </div>
           <div>
-            <FieldLabel htmlFor="hist-founder">Fundador / head coach</FieldLabel>
+            <FieldLabel htmlFor="hist-founder">Fundador / treinador principal</FieldLabel>
             <Input
               id="hist-founder"
               value={meta.founderName}
@@ -341,13 +341,13 @@ export default function AdminHistoriaPage() {
             />
           </div>
         </div>
-        <FieldLabel htmlFor="hist-seo-title">SEO — título</FieldLabel>
+        <FieldLabel htmlFor="hist-seo-title">Título para motores de busca</FieldLabel>
         <Input
           id="hist-seo-title"
           value={meta.seoTitle}
           onChange={(e) => setMeta((m) => ({ ...m, seoTitle: e.target.value }))}
         />
-        <FieldLabel htmlFor="hist-seo-desc">SEO — descrição</FieldLabel>
+        <FieldLabel htmlFor="hist-seo-desc">Descrição para motores de busca</FieldLabel>
         <Textarea
           id="hist-seo-desc"
           value={meta.seoDescription}
@@ -369,7 +369,7 @@ export default function AdminHistoriaPage() {
         fields={[
           { field: "title", ptValue: meta.title },
           { field: "intro", ptValue: meta.intro },
-          { field: "bodyMarkdown", label: "Corpo (markdown)", ptValue: meta.bodyMarkdown },
+          { field: "bodyMarkdown", label: "Texto", ptValue: meta.bodyMarkdown },
           { field: "seoTitle", ptValue: meta.seoTitle },
           { field: "seoDescription", ptValue: meta.seoDescription },
         ]}

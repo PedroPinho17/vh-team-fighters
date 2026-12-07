@@ -56,7 +56,7 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     description: "Álbuns e fotos públicas.",
   },
   faq: {
-    title: "FAQ",
+    title: "Perguntas frequentes",
     description: "Perguntas frequentes no site e na página inicial.",
   },
   association: {

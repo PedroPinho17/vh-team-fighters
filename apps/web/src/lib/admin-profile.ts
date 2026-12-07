@@ -10,7 +10,7 @@ export const PROFILE_PATH = "/admin/perfil";
 export const PROFILE_PASSKEYS_PATH = `${PROFILE_PATH}#passkeys`;
 
 export const LAST_PASSKEY_BLOCK_MESSAGE =
-  "Não podes remover a única passkey enquanto a conta não tiver password. Define uma password ou adiciona outra passkey primeiro.";
+  "Não podes remover a única chave de acesso enquanto a conta não tiver palavra-passe. Define uma palavra-passe ou adiciona outra chave de acesso primeiro.";
 
 export { PASSWORD_MIN_LENGTH };
 

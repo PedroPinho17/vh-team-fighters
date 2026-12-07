@@ -161,7 +161,7 @@ export default function AdminPeoplePage() {
   return (
     <div className="space-y-8">
       <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Lutadores / Coaches</h1>
+        <h1 className="font-display text-5xl">Lutadores / Treinadores</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Novo registo
@@ -187,7 +187,7 @@ export default function AdminPeoplePage() {
           onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Person["role"] }))}
         >
           <option value="FIGHTER">Lutador</option>
-          <option value="COACH">Coach</option>
+          <option value="COACH">Treinador</option>
         </select>
         <FieldLabel htmlFor="people-name" required>
           Nome
@@ -202,7 +202,7 @@ export default function AdminPeoplePage() {
         />
         <FieldError id="people-name-err">{fieldErrors.name}</FieldError>
         <FieldLabel htmlFor="people-bio" required>
-          Bio
+          Biografia
         </FieldLabel>
         <Textarea
           id="people-bio"
@@ -282,7 +282,7 @@ export default function AdminPeoplePage() {
       <AdminListBody
         loading={loading}
         empty={!loading && people.length === 0}
-        emptyTitle="Ainda não há lutadores nem coaches"
+        emptyTitle="Ainda não há lutadores nem treinadores"
         emptyDescription="Preenche o formulário acima para adicionar o primeiro registo."
         actionLabel="Ir ao formulário"
         onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
@@ -302,7 +302,7 @@ export default function AdminPeoplePage() {
                 ) : null}
                 <div>
                   <p className="font-semibold">
-                    {p.name} · {p.role}
+                    {p.name} · {p.role === "COACH" ? "Treinador" : "Lutador"}
                     {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
                   </p>
                   <p className="text-sm text-cream/85">{p.bio}</p>

@@ -3,7 +3,7 @@
 export const PASSWORD_MIN_LENGTH = 12;
 
 export const PASSWORD_GENERIC_RESET_MESSAGE =
-  "Se existir uma conta com este email, enviámos instruções para repor a password.";
+  "Se existir uma conta com este email, enviámos instruções para repor a palavra-passe.";
 
 export const PASSWORD_TOKEN_INVALID_MESSAGE =
   "Este link de reposição é inválido ou já expirou. Pede um novo.";
@@ -30,21 +30,21 @@ export function validatePasswordChange(input: {
 
   if (requireCurrent) {
     const current = input.current ?? "";
-    if (!current) errors.current = "Indica a password actual.";
+    if (!current) errors.current = "Indica a palavra-passe actual.";
   }
 
   if (!next) {
-    errors.next = "Indica a nova password.";
+    errors.next = "Indica a nova palavra-passe.";
   } else if (next.length < PASSWORD_MIN_LENGTH) {
-    errors.next = `A nova password deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
+    errors.next = `A nova palavra-passe deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
   } else if (requireCurrent && input.current && next === input.current) {
-    errors.next = "A nova password não pode ser igual à password actual.";
+    errors.next = "A nova palavra-passe não pode ser igual à palavra-passe actual.";
   }
 
   if (!confirm) {
-    errors.confirm = "Confirma a nova password.";
+    errors.confirm = "Confirma a nova palavra-passe.";
   } else if (next && confirm !== next) {
-    errors.confirm = "As passwords novas não coincidem.";
+    errors.confirm = "As palavras-passe novas não coincidem.";
   }
 
   return errors;

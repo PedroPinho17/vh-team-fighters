@@ -98,7 +98,7 @@ export default function AdminProfilePage() {
 
   const loadPasskeys = useCallback(async () => {
     const { data, error } = await authClient.passkey.listUserPasskeys();
-    if (error) throw new Error(error.message ?? "Não foi possível carregar as passkeys.");
+    if (error) throw new Error(error.message ?? "Não foi possível carregar as chaves de acesso.");
     setPasskeys((data as unknown as PasskeyItem[]) ?? []);
   }, []);
 
@@ -237,11 +237,11 @@ export default function AdminProfilePage() {
       setConfirmPwd("");
       setPasswordFieldErrors({});
       setPasswordHideSignal((n) => n + 1);
-      showSuccess("Password alterada. As sessões noutros dispositivos foram terminadas.", {
+      showSuccess("Palavra-passe alterada. As sessões noutros dispositivos foram terminadas.", {
         link: false,
       });
     } catch (err) {
-      setPasswordError(errorText(err, "Não foi possível alterar a password."));
+      setPasswordError(errorText(err, "Não foi possível alterar a palavra-passe."));
     } finally {
       setSavingPassword(false);
     }
@@ -253,7 +253,7 @@ export default function AdminProfilePage() {
     const label = passkeyName.trim() || "Admin VH";
     try {
       const { data, error } = await authClient.passkey.addPasskey({ name: label });
-      if (error) throw new Error(error.message ?? "Falha ao registar a passkey.");
+      if (error) throw new Error(error.message ?? "Falha ao registar a chave de acesso.");
       const id = (data as { id?: string } | null | undefined)?.id;
       if (id) {
         await adminFetch("/api/admin/me/passkeys/registered", {
@@ -263,9 +263,9 @@ export default function AdminProfilePage() {
       }
       setPasskeyName("");
       await Promise.all([loadPasskeys(), loadMethods()]);
-      showSuccess("Passkey registada.", { link: false });
+      showSuccess("Chave de acesso registada.", { link: false });
     } catch (err) {
-      setPasskeyError(errorText(err, "Falha ao registar a passkey."));
+      setPasskeyError(errorText(err, "Falha ao registar a chave de acesso."));
     } finally {
       setPasskeyBusy(false);
     }
@@ -274,7 +274,7 @@ export default function AdminProfilePage() {
   async function onRenamePasskey(id: string) {
     const trimmed = editingName.trim();
     if (!trimmed) {
-      setPasskeyError("Indica um nome para a passkey.");
+      setPasskeyError("Indica um nome para a chave de acesso.");
       return;
     }
     setPasskeyBusy(true);
@@ -286,9 +286,9 @@ export default function AdminProfilePage() {
       });
       setEditingId(null);
       await loadPasskeys();
-      showSuccess("Passkey renomeada.", { link: false });
+      showSuccess("Chave de acesso renomeada.", { link: false });
     } catch (err) {
-      setPasskeyError(errorText(err, "Não foi possível renomear a passkey."));
+      setPasskeyError(errorText(err, "Não foi possível renomear a chave de acesso."));
     } finally {
       setPasskeyBusy(false);
     }
@@ -300,8 +300,8 @@ export default function AdminProfilePage() {
       return;
     }
     const ok = await confirmDanger({
-      title: "Remover passkey",
-      text: `Queres remover a passkey "${pk.name || "Passkey"}"?`,
+      title: "Remover chave de acesso",
+      text: `Queres remover a chave de acesso "${pk.name || "Chave de acesso"}"?`,
       confirmText: "Remover",
     });
     if (!ok) return;
@@ -312,13 +312,13 @@ export default function AdminProfilePage() {
         method: "DELETE",
       });
       await Promise.all([loadPasskeys(), loadMethods()]);
-      showSuccess("Passkey removida.", { link: false });
+      showSuccess("Chave de acesso removida.", { link: false });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setPasskeyError(err.message || LAST_PASSKEY_BLOCK_MESSAGE);
         showError(err.message || LAST_PASSKEY_BLOCK_MESSAGE);
       } else {
-        setPasskeyError(errorText(err, "Não foi possível remover a passkey."));
+        setPasskeyError(errorText(err, "Não foi possível remover a chave de acesso."));
       }
     } finally {
       setPasskeyBusy(false);
@@ -341,7 +341,7 @@ export default function AdminProfilePage() {
     <div className="max-w-2xl space-y-6">
       <div>
         <h1 className="font-display text-5xl">Perfil</h1>
-        <p className="mt-2 text-muted">Gere a tua identidade, password e passkeys de acesso.</p>
+        <p className="mt-2 text-muted">Gere a tua identidade, palavra-passe e chaves de acesso.</p>
       </div>
 
       <section className={SECTION} aria-labelledby="perfil-identidade">
@@ -437,17 +437,17 @@ export default function AdminProfilePage() {
 
       <section className={SECTION} aria-labelledby="perfil-password">
         <h2 id="perfil-password" className="font-display text-2xl">
-          Password
+          Palavra-passe
         </h2>
         <p className="text-sm text-muted">
           {methods?.hasPassword === false
-            ? "Esta conta ainda não tem password. Entra com passkey."
+            ? "Esta conta ainda não tem palavra-passe. Entra com chave de acesso."
             : `Mínimo ${PASSWORD_MIN_LENGTH} caracteres. A sessão neste dispositivo mantém-se; as outras são terminadas.`}
         </p>
         <form onSubmit={onChangePassword} className="space-y-4" noValidate>
           <div className="space-y-2">
             <FieldLabel htmlFor="perfil-current" required>
-              Password actual
+              Palavra-passe actual
             </FieldLabel>
             <PasswordInput
               id="perfil-current"
@@ -463,7 +463,7 @@ export default function AdminProfilePage() {
           </div>
           <div className="space-y-2">
             <FieldLabel htmlFor="perfil-new" required>
-              Nova password
+              Nova palavra-passe
             </FieldLabel>
             <PasswordInput
               id="perfil-new"
@@ -487,7 +487,7 @@ export default function AdminProfilePage() {
           </div>
           <div className="space-y-2">
             <FieldLabel htmlFor="perfil-confirm" required>
-              Confirmar nova password
+              Confirmar nova palavra-passe
             </FieldLabel>
             <PasswordInput
               id="perfil-confirm"
@@ -509,7 +509,7 @@ export default function AdminProfilePage() {
             />
             {confirmPwd ? (
               <FieldHint id="perfil-match">
-                {pwdMatch ? "As passwords coincidem." : "As passwords ainda não coincidem."}
+                {pwdMatch ? "As palavras-passe coincidem." : "As palavras-passe ainda não coincidem."}
               </FieldHint>
             ) : null}
             <FieldError id="perfil-confirm-err">{passwordFieldErrors.confirm}</FieldError>
@@ -520,17 +520,18 @@ export default function AdminProfilePage() {
             </p>
           )}
           <Button type="submit" disabled={savingPassword}>
-            {savingPassword ? "A guardar..." : "Alterar password"}
+            {savingPassword ? "A guardar..." : "Alterar palavra-passe"}
           </Button>
         </form>
       </section>
 
       <section id="passkeys" className={`${SECTION} scroll-mt-24`} aria-labelledby="perfil-passkeys">
         <h2 id="perfil-passkeys" className="font-display text-2xl">
-          Passkeys
+          Chaves de acesso
         </h2>
         <p className="text-sm text-muted">
-          Usa Windows Hello, Touch ID, Face ID ou uma chave de segurança para entrar sem password.
+          Usa Windows Hello, Touch ID, Face ID ou uma chave de segurança para entrar sem
+          palavra-passe.
         </p>
 
         <div className="space-y-2">
@@ -542,7 +543,7 @@ export default function AdminProfilePage() {
             placeholder="Portátil Pedro"
           />
           <Button type="button" disabled={passkeyBusy} onClick={() => void onAddPasskey()}>
-            Registar passkey
+            Registar chave de acesso
           </Button>
         </div>
 
@@ -578,7 +579,7 @@ export default function AdminProfilePage() {
                   </div>
                 ) : (
                   <div>
-                    <p className="font-semibold">{pk.name || "Passkey"}</p>
+                    <p className="font-semibold">{pk.name || "Chave de acesso"}</p>
                     <p className="text-xs text-muted">
                       {[pk.deviceType, date && `Criada em ${date}`].filter(Boolean).join(" · ")}
                     </p>
@@ -634,7 +635,9 @@ export default function AdminProfilePage() {
               </li>
             );
           })}
-          {!passkeys.length && <li className="text-sm text-muted">Ainda sem passkeys registadas.</li>}
+          {!passkeys.length && (
+            <li className="text-sm text-muted">Ainda sem chaves de acesso registadas.</li>
+          )}
         </ul>
       </section>
     </div>

@@ -247,7 +247,7 @@ export default function AdminMenuPage() {
           Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais: history, coaches,
           fighters, sponsors, news, events, gallery e association.
         </p>
-        <FieldLabel htmlFor="menu-href">Link</FieldLabel>
+        <FieldLabel htmlFor="menu-href">Para onde leva</FieldLabel>
         <Input
           id="menu-href"
           value={form.href}

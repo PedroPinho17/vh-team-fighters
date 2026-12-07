@@ -98,7 +98,7 @@ export default function AdminDefinicoesPage() {
         <div>
           <h1 className="font-display text-5xl">Definições do site</h1>
           <p className="mt-2 text-sm text-muted">
-            Nome, SEO e dados da associação usados em todo o site.
+            Nome, motores de busca e dados da associação usados em todo o site.
           </p>
         </div>
 
@@ -116,20 +116,20 @@ export default function AdminDefinicoesPage() {
         </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-          <h2 className="font-semibold">Geral e SEO</h2>
+          <h2 className="font-semibold">Geral e motores de busca</h2>
           <FieldLabel htmlFor="settings-clubName" required>
             Nome do clube
           </FieldLabel>
           <Input id="settings-clubName" name="clubName" defaultValue={settings.clubName} required />
           <FieldLabel htmlFor="settings-footerSlogan">Slogan (rodapé)</FieldLabel>
           <Input id="settings-footerSlogan" name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
-          <FieldLabel htmlFor="settings-defaultSeoTitle">Título SEO predefinido</FieldLabel>
+          <FieldLabel htmlFor="settings-defaultSeoTitle">Título para motores de busca (predefinido)</FieldLabel>
           <Input
             id="settings-defaultSeoTitle"
             name="defaultSeoTitle"
             defaultValue={settings.defaultSeoTitle ?? ""}
           />
-          <FieldLabel htmlFor="settings-defaultSeoDescription">Descrição SEO predefinida</FieldLabel>
+          <FieldLabel htmlFor="settings-defaultSeoDescription">Descrição para motores de busca (predefinida)</FieldLabel>
           <Textarea
             id="settings-defaultSeoDescription"
             name="defaultSeoDescription"
@@ -193,10 +193,10 @@ export default function AdminDefinicoesPage() {
           disabledReason={UNSAVED_PT_REASON}
           fields={[
             { field: "footerSlogan", label: "Slogan (rodapé)", ptValue: settings.footerSlogan ?? "" },
-            { field: "defaultSeoTitle", label: "Título SEO predefinido", ptValue: settings.defaultSeoTitle ?? "" },
+            { field: "defaultSeoTitle", label: "Título para motores de busca (predefinido)", ptValue: settings.defaultSeoTitle ?? "" },
             {
               field: "defaultSeoDescription",
-              label: "Descrição SEO predefinida",
+              label: "Descrição para motores de busca (predefinida)",
               ptValue: settings.defaultSeoDescription ?? "",
             },
           ]}

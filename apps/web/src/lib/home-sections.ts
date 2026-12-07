@@ -23,10 +23,10 @@ export const HOME_SECTION_LABELS_PT: Record<HomeSectionKey, string> = {
   club: "O clube",
   modalities: "Modalidades",
   schedule: "Horários",
-  people: "Coaches e lutadores",
+  people: "Treinadores e lutadores",
   plans: "Preços",
   newsEvents: "Eventos e notícias",
   sponsors: "Patrocinadores",
-  faq: "FAQ",
+  faq: "Perguntas frequentes",
   contact: "Contactos",
 };

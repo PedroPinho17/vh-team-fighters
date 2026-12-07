@@ -71,13 +71,13 @@ export function HomeHeroImageFields({
   return (
     <div className="space-y-5">
       <KrajeeFileInput
-        label="Imagem de fundo"
+        label="Imagem"
         folder="home"
         value={heroImageKey}
         onChange={onHeroImageKeyChange}
         preview="wide"
         optional
-        hint="Imagem full-bleed atrás do título. Sem upload, usa o gradiente escuro."
+        hint="Imagem atrás do título, a ocupar toda a largura. Sem imagem, usa o fundo escuro."
       />
 
       <fieldset className="space-y-3">
@@ -127,8 +127,8 @@ export function HomeHeroImageFields({
         <div className="space-y-2">
           <FieldLabel htmlFor="heroImagePosition">Zona da imagem a mostrar</FieldLabel>
           <p className="text-xs text-muted">
-            Define o ponto focal do recorte (`background-position`). Útil quando o herói corta
-            a cara ou mostra só o tronco.
+            Define a zona da imagem a privilegiar no recorte. Útil quando o topo corta a cara ou
+            mostra só o tronco.
           </p>
           <select
             id="heroImagePosition"

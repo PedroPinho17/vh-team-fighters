@@ -126,7 +126,7 @@ export default function AdminPaginasPage() {
       <div>
         <h1 className="font-display text-5xl">Páginas</h1>
         <p className="mt-2 text-sm text-muted">
-          Textos editoriais e SEO das páginas públicas (sem código).
+          Textos editoriais e para motores de busca das páginas públicas.
         </p>
       </div>
 
@@ -170,17 +170,17 @@ export default function AdminPaginasPage() {
           rows={2}
         />
         <MarkdownEditor
-          label="Corpo (markdown)"
+          label="Texto"
           value={form.bodyMarkdown}
           onChange={(bodyMarkdown) => setForm((f) => ({ ...f, bodyMarkdown }))}
         />
-        <FieldLabel htmlFor="page-seo-title">SEO — título</FieldLabel>
+        <FieldLabel htmlFor="page-seo-title">Título para motores de busca</FieldLabel>
         <Input
           id="page-seo-title"
           value={form.seoTitle}
           onChange={(e) => setForm((f) => ({ ...f, seoTitle: e.target.value }))}
         />
-        <FieldLabel htmlFor="page-seo-desc">SEO — descrição</FieldLabel>
+        <FieldLabel htmlFor="page-seo-desc">Descrição para motores de busca</FieldLabel>
         <Textarea
           id="page-seo-desc"
           value={form.seoDescription}
@@ -202,7 +202,7 @@ export default function AdminPaginasPage() {
         fields={[
           { field: "title", ptValue: form.title },
           { field: "intro", ptValue: form.intro },
-          { field: "bodyMarkdown", label: "Corpo (markdown)", ptValue: form.bodyMarkdown },
+          { field: "bodyMarkdown", label: "Texto", ptValue: form.bodyMarkdown },
           { field: "seoTitle", ptValue: form.seoTitle },
           { field: "seoDescription", ptValue: form.seoDescription },
         ]}

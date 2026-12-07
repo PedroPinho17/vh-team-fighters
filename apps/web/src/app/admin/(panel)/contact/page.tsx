@@ -96,7 +96,7 @@ export default function AdminContactPage() {
       if (!extracted) {
         setFieldErrors({
           mapEmbedUrl:
-            "URL inválida. Usa só o src do iframe (https://www.google.com/maps/embed…), ou deixa vazio para gerar a partir da morada.",
+            "Ligação do mapa inválida. Usa só a ligação de incorporação do Google Maps (https://www.google.com/maps/embed…), ou deixa vazio para gerar a partir da morada.",
         });
         requestAnimationFrame(() => focusFirstInvalidField(formEl));
         return;
@@ -175,34 +175,34 @@ export default function AdminContactPage() {
             autoComplete="email"
             defaultValue={contact.email ?? ""}
           />
-          <FieldLabel htmlFor="contact-instagram">Instagram URL</FieldLabel>
+          <FieldLabel htmlFor="contact-instagram">Ligação do Instagram</FieldLabel>
           <Input
             id="contact-instagram"
             name="instagramUrl"
             type="url"
             defaultValue={contact.instagramUrl ?? ""}
           />
-          <FieldLabel htmlFor="contact-facebook">Facebook URL</FieldLabel>
+          <FieldLabel htmlFor="contact-facebook">Ligação do Facebook</FieldLabel>
           <Input
             id="contact-facebook"
             name="facebookUrl"
             type="url"
             defaultValue={contact.facebookUrl ?? ""}
           />
-          <FieldLabel htmlFor="contact-youtube">YouTube URL</FieldLabel>
+          <FieldLabel htmlFor="contact-youtube">Ligação do YouTube</FieldLabel>
           <Input
             id="contact-youtube"
             name="youtubeUrl"
             type="url"
             defaultValue={contact.youtubeUrl ?? ""}
           />
-          <FieldLabel htmlFor="mapEmbedUrl">URL embed do mapa</FieldLabel>
+          <FieldLabel htmlFor="mapEmbedUrl">Código do mapa (incorporação)</FieldLabel>
           <p className="text-xs text-muted">
-            Opcional. Só o URL do atributo <code className="text-cream/80">src</code> do iframe
-            (Google Maps → Partilhar → Incorporar um mapa). Tem de começar por{" "}
+            Opcional. Cola a ligação de incorporação do Google Maps (Partilhar → Incorporar um
+            mapa). Tem de começar por{" "}
             <code className="text-cream/80">https://www.google.com/maps/embed</code>. Se colares o
-            iframe inteiro, extraímos o <code className="text-cream/80">src</code> automaticamente.
-            Em branco, o mapa público é gerado a partir da morada (sem chave de API).
+            código completo, extraímos a ligação automaticamente. Em branco, o mapa público é
+            gerado a partir da morada.
           </p>
           <Input
             id="mapEmbedUrl"

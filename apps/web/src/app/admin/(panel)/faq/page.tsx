@@ -158,9 +158,10 @@ export default function AdminFaqPage() {
   if (!enabled) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="font-display text-5xl">FAQ</h1>
+        <h1 className="font-display text-5xl">Perguntas frequentes</h1>
         <p className="text-muted">
-          O módulo FAQ está desactivado. Active-o em Módulos (Super Admin) para gerir perguntas.
+          O módulo de perguntas frequentes está desactivado. Active-o em Módulos (Super Admin) para
+          gerir perguntas.
         </p>
         <Button type="button" variant="secondary" onClick={() => router.push("/admin")}>
           Voltar ao painel
@@ -172,7 +173,7 @@ export default function AdminFaqPage() {
   return (
     <div className="space-y-8">
       <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">FAQ</h1>
+        <h1 className="font-display text-5xl">Perguntas frequentes</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Nova pergunta

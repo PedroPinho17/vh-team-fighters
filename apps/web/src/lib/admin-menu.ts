@@ -151,8 +151,8 @@ export function buildMenuDeleteConfirm(node: Pick<AdminNavNode, "label" | "child
 export type HiddenHint = { text: string; href: string; linkLabel: string };
 
 const CONTENT_ADMIN: Record<string, { href: string; linkLabel: string }> = {
-  coaches: { href: "/admin/people", linkLabel: "Abrir Lutadores / Coaches" },
-  fighters: { href: "/admin/people", linkLabel: "Abrir Lutadores / Coaches" },
+  coaches: { href: "/admin/people", linkLabel: "Abrir Lutadores / Treinadores" },
+  fighters: { href: "/admin/people", linkLabel: "Abrir Lutadores / Treinadores" },
   news: { href: "/admin/posts", linkLabel: "Abrir Notícias" },
   events: { href: "/admin/events", linkLabel: "Abrir Eventos" },
   gallery: { href: "/admin/gallery", linkLabel: "Abrir Galeria" },

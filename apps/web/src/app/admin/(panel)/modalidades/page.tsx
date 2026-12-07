@@ -111,7 +111,7 @@ export default function AdminModalidadesPage() {
     const nextErrors: Record<string, string> = {};
     if (!SLUG_PATTERN.test(slug)) {
       nextErrors.slug =
-        "Slug inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.";
+        "Endereço inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.";
     }
     const orderParsed = parseNonNegativeInt(form.order);
     if (!orderParsed.ok) {
@@ -206,7 +206,7 @@ export default function AdminModalidadesPage() {
         />
         <FieldError id="modality-name-err">{fieldErrors.name}</FieldError>
         <FieldLabel htmlFor="modality-slug" required>
-          Slug (endereço)
+          Endereço no site
         </FieldLabel>
         <Input
           id="modality-slug"
