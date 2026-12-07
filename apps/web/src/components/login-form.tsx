@@ -35,7 +35,7 @@ function destinationFor(user: SessionUserLike): string | null {
 function reasonMessage(): string {
   if (typeof window === "undefined") return "";
   return new URLSearchParams(window.location.search).get("reason") === "deactivated"
-    ? "Conta desactivada."
+    ? "Conta desativada."
     : "";
 }
 

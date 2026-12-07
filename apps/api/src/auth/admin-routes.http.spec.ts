@@ -467,7 +467,7 @@ describe("admin routes HTTP guards", () => {
       .post("/api/admin/me/change-password")
       .send({ currentPassword: "OldPassword12!", newPassword: "NewPassword12!" });
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe("Conta desactivada.");
+    expect(res.body.message).toBe("Conta desativada.");
   });
 
   it("covers all me profile routes", () => {

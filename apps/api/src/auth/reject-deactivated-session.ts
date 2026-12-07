@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 
-export const DEACTIVATED_ACCOUNT_MESSAGE = "Conta desactivada.";
+export const DEACTIVATED_ACCOUNT_MESSAGE = "Conta desativada.";
 
 /**
  * Better Auth `databaseHooks.session.create.before`: refuse a new session when the

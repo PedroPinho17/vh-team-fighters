@@ -147,7 +147,7 @@ export default function AdminModulosPage() {
       <p className="mt-2 max-w-2xl text-muted">
         Activa ou desativa funcionalidades do site. Apenas Super Admin. Os módulos futuros
         começam desativados por omissão; conteúdo atual (inscrições, eventos, notícias, galeria)
-        começa activo.
+        começa ativo.
       </p>
 
       {error ? (

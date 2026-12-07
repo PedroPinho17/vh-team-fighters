@@ -279,7 +279,7 @@ export default function AdminDefinicoesPagamentosPage() {
   async function runEnsureMonthly() {
     if (
       !(await confirm({
-        text: "Verificar e criar mensalidades em falta para todos os atletas activos no mês atual?",
+        text: "Verificar e criar mensalidades em falta para todos os atletas ativos no mês atual?",
       }))
     ) {
       return;
@@ -417,7 +417,7 @@ export default function AdminDefinicoesPagamentosPage() {
                         : "—"}
                     </td>
                     <td className="px-2 py-2 text-xs text-muted">
-                      {g.active ? "Activo" : "Inactivo"}
+                      {g.active ? "Ativo" : "Inativo"}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end gap-1">
@@ -494,7 +494,7 @@ export default function AdminDefinicoesPagamentosPage() {
                     checked={groupForm.active}
                     onChange={(e) => setGroupForm((f) => ({ ...f, active: e.target.checked }))}
                   />
-                  Activo
+                  Ativo
                 </label>
                 <label className="flex items-start gap-2 text-sm">
                   <input
@@ -562,7 +562,7 @@ export default function AdminDefinicoesPagamentosPage() {
                       .filter((g) => g.id === m.priceGroupId)
                       .map((g) => (
                         <option key={g.id} value={g.id}>
-                          {g.name} (inactivo)
+                          {g.name} (inativo)
                         </option>
                       ))}
                 </select>
@@ -575,7 +575,7 @@ export default function AdminDefinicoesPagamentosPage() {
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Mensalidades</h2>
           <p className="text-sm text-muted">
-            Cria cobranças mensais em falta para atletas activos (fluxo automático).
+            Cria cobranças mensais em falta para atletas ativos (fluxo automático).
           </p>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void runEnsureMonthly()}>
             Verificar mensalidades em falta

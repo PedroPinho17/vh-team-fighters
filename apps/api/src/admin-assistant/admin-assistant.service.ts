@@ -34,7 +34,7 @@ export function systemPromptFor(role: string): string {
     return `${SYSTEM_PROMPT_BASE}
 És um editor de conteúdos. Não tens acesso a pagamentos, cobranças, inscrições, contratos ou fichas de atletas.
 Se pedirem dados financeiros, de pagamentos ou de atletas/sócios, responde exactamente: "${EDITOR_FINANCIAL_DENIAL}"
-Podes consultar horários, eventos, notícias, modalidades (só nomes e totais), galeria, FAQ e patrocinadores públicos (nome, escalão, activo e website).`;
+Podes consultar horários, eventos, notícias, modalidades (só nomes e totais), galeria, FAQ e patrocinadores públicos (nome, escalão, ativo e website).`;
   }
   return SYSTEM_PROMPT;
 }
@@ -72,7 +72,7 @@ export class AdminAssistantService implements OnModuleInit {
     const toolDefs = await this.tools.listToolDefinitions(actor.role);
     if (!toolDefs.length) {
       throw new HttpException(
-        "Não há módulos de dados activos para o assistente (pagamentos, quotas ou inscrições).",
+        "Não há módulos de dados ativos para o assistente (pagamentos, quotas ou inscrições).",
         HttpStatus.BAD_REQUEST,
       );
     }

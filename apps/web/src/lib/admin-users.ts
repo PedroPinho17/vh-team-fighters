@@ -47,7 +47,7 @@ export function buildUsersQuery(opts: { q?: string; page?: number; limit?: numbe
 }
 
 export function userStatusLabel(active: boolean): string {
-  return active ? "Activo" : "Desativado";
+  return active ? "Ativo" : "Desativado";
 }
 
 /** Confirm text for the delete button: names the user and explains the deactivate-if-dependencies rule. */

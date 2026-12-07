@@ -211,7 +211,7 @@ export class MediaService implements OnModuleInit {
   async deleteObject(key: string): Promise<void> {
     const trimmed = key.trim();
     if (!isMediaKey(trimmed) || !trimmed.startsWith("avatars/")) {
-      throw new BadRequestException("Só é permitido apagar objectos em avatars/.");
+      throw new BadRequestException("Só é permitido apagar objetos em avatars/.");
     }
     await this.client.send(
       new DeleteObjectCommand({

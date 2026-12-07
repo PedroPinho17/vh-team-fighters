@@ -30,7 +30,7 @@ export const EDITOR_ASSISTANT_SUGGESTIONS = [
   "Que eventos estão publicados?",
   "Quais as últimas notícias?",
   "Quantos atletas há em cada modalidade?",
-  "Quais são os patrocinadores activos?",
+  "Quais são os patrocinadores ativos?",
 ];
 
 export function assistantSuggestions(modules: PublicModules, role?: unknown): string[] {

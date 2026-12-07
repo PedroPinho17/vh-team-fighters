@@ -53,6 +53,8 @@ export const ADMIN_PLAIN_PT_RULES: ReadonlyArray<{ name: string; re: RegExp }> =
   { name: "bio", re: /\bbio\b/i },
   { name: "coach", re: /\bcoaches?\b/i },
   { name: "actual", re: /\bactual\b/i },
+  { name: "desactiv", re: /desactiv/i },
+  { name: "acção", re: /acção/i },
   { name: "busca", re: /\bbusca\b/i },
 ];
 
@@ -162,9 +164,18 @@ describe("admin plain pt-PT (no technical jargon)", () => {
       "Sem upload",
       "CTA principal (label)",
       "Palavra-passe actual",
+      "Conta desactivada.",
+      "Esta acção é permanente.",
       "motores de busca",
     ];
-    const mustPass = ["Título", "Palavra-passe atual", "modality-slug-err", "ctaPrimaryHref"];
+    const mustPass = [
+      "Título",
+      "Palavra-passe atual",
+      "Conta desativada.",
+      "Esta ação é permanente.",
+      "modality-slug-err",
+      "ctaPrimaryHref",
+    ];
 
     for (const bad of mustFlag) {
       expect(collectPlainPtHits([bad], "self"), `expected to flag ${JSON.stringify(bad)}`).not.toEqual(

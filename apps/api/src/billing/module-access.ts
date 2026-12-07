@@ -14,7 +14,7 @@ export async function assertBillingEnabled(modules: ModulesService): Promise<{
   ]);
   if (!payments && !membership) {
     throw new ForbiddenException(
-      "Os módulos «payments» e «membership» estão desactivados.",
+      "Os módulos «payments» e «membership» estão desativados.",
     );
   }
   return { payments, membership };
@@ -27,7 +27,7 @@ export async function assertKindModule(
   const key = moduleKeyForKind(kind);
   const enabled = await modules.isEnabled(key);
   if (!enabled) {
-    throw new ForbiddenException(`O módulo «${key}» está desactivado.`);
+    throw new ForbiddenException(`O módulo «${key}» está desativado.`);
   }
 }
 
@@ -37,10 +37,10 @@ export async function assertAthleteMemberFlags(
 ): Promise<void> {
   const { payments, membership } = await assertBillingEnabled(modules);
   if (flags.isAthlete && !payments) {
-    throw new ForbiddenException("O módulo «payments» está desactivado.");
+    throw new ForbiddenException("O módulo «payments» está desativado.");
   }
   if (flags.isMember && !membership) {
-    throw new ForbiddenException("O módulo «membership» está desactivado.");
+    throw new ForbiddenException("O módulo «membership» está desativado.");
   }
 }
 

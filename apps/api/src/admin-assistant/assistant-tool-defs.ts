@@ -68,7 +68,7 @@ function kindProperty(kinds: Array<"TRAINING" | "MEMBERSHIP">) {
     type: "string",
     enum: kinds,
     description:
-      "TRAINING = mensalidades de atletas; MEMBERSHIP = quotas de sócios. Só valores de módulos activos.",
+      "TRAINING = mensalidades de atletas; MEMBERSHIP = quotas de sócios. Só valores de módulos ativos.",
   };
 }
 
@@ -157,7 +157,7 @@ export function buildAssistantTools(
         type: "function",
         function: {
           name: "countActiveMembers",
-          description: "Conta atletas ativos e/ou sócios ativos (status ACTIVE) conforme módulos activos.",
+          description: "Conta atletas ativos e/ou sócios ativos (status ACTIVE) conforme módulos ativos.",
           parameters: {
             type: "object",
             properties: { kind },
@@ -214,7 +214,7 @@ export function buildAssistantTools(
         parameters: {
           type: "object",
           properties: {
-            period: { type: "string", description: "YYYY-MM. Opcional: mês actual em Lisboa." },
+            period: { type: "string", description: "YYYY-MM. Opcional: mês atual em Lisboa." },
             paymentStatus: {
               type: "string",
               enum: ["all", "paid", "unpaid"],
@@ -235,7 +235,7 @@ export function buildAssistantTools(
       function: {
         name: "listSponsorsSummary",
         description:
-          "Patrocinadores do clube para a direcção: nome, escalão, activo, valor (cêntimos), início e fim. Sem notas internas.",
+          "Patrocinadores do clube para a direção: nome, escalão, ativo, valor (cêntimos), início e fim. Sem notas internas.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -255,7 +255,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       function: {
         name: "listModalitiesWithAthleteCounts",
         description:
-          "Modalidades do clube com o número de atletas activos inscritos. Só nomes e totais, sem nomes de pessoas.",
+          "Modalidades do clube com o número de atletas ativos inscritos. Só nomes e totais, sem nomes de pessoas.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -281,7 +281,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       function: {
         name: "listPublicSponsors",
         description:
-          "Patrocinadores visíveis: apenas nome, escalão, activo e website. Nunca valores, datas de contrato ou notas.",
+          "Patrocinadores visíveis: apenas nome, escalão, ativo e website. Nunca valores, datas de contrato ou notas.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },

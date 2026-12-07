@@ -59,7 +59,7 @@ import {
 } from "../members/period-payment";
 import type { LlmToolDefinition } from "../llm/llm.types";
 
-export const SPONSORS_MODULE_OFF = "O módulo de patrocinadores está desactivado.";
+export const SPONSORS_MODULE_OFF = "O módulo de patrocinadores está desativado.";
 
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 
@@ -345,7 +345,7 @@ export class AssistantToolsService {
       return {
         forLlm: {
           matches: [],
-          note: "Módulos de faturação desactivados.",
+          note: "Módulos de faturação desativados.",
           enabledModules: { payments: flags.payments, membership: flags.membership },
         },
         table: { title: "Membros", columns: ["Nome"], rows: [] },
@@ -530,7 +530,7 @@ export class AssistantToolsService {
     if (!flags.payments) disabled.push("payments");
     if (!flags.membership) disabled.push("membership");
     if (disabled.length) {
-      summary.note = `Módulo(s) desactivado(s): ${disabled.join(", ")}. Campos desses perfis foram omitidos.`;
+      summary.note = `Módulo(s) desativado(s): ${disabled.join(", ")}. Campos desses perfis foram omitidos.`;
     }
 
     return {
@@ -589,7 +589,7 @@ export class AssistantToolsService {
     flags: AssistantModuleFlags,
   ): Promise<ToolExecution> {
     if (!flags.enrollments) {
-      throw new BadRequestException("O módulo «enrollments» está desactivado.");
+      throw new BadRequestException("O módulo «enrollments» está desativado.");
     }
 
     const limit = optionalLimit(args.limit);
@@ -683,7 +683,7 @@ export class AssistantToolsService {
     enabled: PlanKind[],
   ): Promise<ToolExecution> {
     if (!enabled.length) {
-      throw new BadRequestException("Módulos de faturação desactivados.");
+      throw new BadRequestException("Módulos de faturação desativados.");
     }
     const period = args.period == null || args.period === ""
       ? parseMemberPeriod(undefined)

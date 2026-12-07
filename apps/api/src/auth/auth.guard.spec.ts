@@ -56,14 +56,14 @@ describe("AuthGuard", () => {
     expect(req.session).toEqual(session);
   });
 
-  it("throws ForbiddenException «Conta desactivada.» when the user is inactive", async () => {
+  it("throws ForbiddenException «Conta desativada.» when the user is inactive", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", email: "a@example.com", active: false },
       session: {},
     });
     await expect(guard.canActivate(fakeContext({ headers: {} }))).rejects.toMatchObject({
       status: 403,
-      message: "Conta desactivada.",
+      message: "Conta desativada.",
     });
   });
 
@@ -88,14 +88,14 @@ describe("AdminGuard", () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it("throws ForbiddenException «Conta desactivada.» when the user is inactive", async () => {
+  it("throws ForbiddenException «Conta desativada.» when the user is inactive", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", role: "SUPER_ADMIN", mustChangePassword: false, active: false },
       session: {},
     });
     await expect(guard.canActivate(fakeContext({ headers: {} }))).rejects.toMatchObject({
       status: 403,
-      message: "Conta desactivada.",
+      message: "Conta desativada.",
     });
   });
 

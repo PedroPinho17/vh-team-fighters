@@ -92,7 +92,7 @@ describe("describeDeleteResult", () => {
 
 describe("row helpers", () => {
   it("labels status and toggle", () => {
-    expect(userStatusLabel(true)).toBe("Activo");
+    expect(userStatusLabel(true)).toBe("Ativo");
     expect(userStatusLabel(false)).toBe("Desativado");
     expect(toggleActiveLabel(true)).toBe("Desativar");
     expect(toggleActiveLabel(false)).toBe("Activar");

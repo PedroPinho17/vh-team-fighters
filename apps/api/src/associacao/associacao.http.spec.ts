@@ -204,12 +204,12 @@ describe("associacao HTTP", () => {
     const res = await request(app.getHttpServer())
       .put("/api/admin/associacao/p1")
       .send({
-        title: "Noite actualizada",
+        title: "Noite atualizada",
         category: AssociationPostCategory.NOITE_TEMATICA,
       });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
-      title: "Noite actualizada",
+      title: "Noite atualizada",
       description: "Mantém",
       eventTimeLabel: "20h",
     });
