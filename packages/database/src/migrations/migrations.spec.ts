@@ -379,10 +379,13 @@ describe("HeroImageMode1766500000000", () => {
     expect(alter).toContain('ADD COLUMN IF NOT EXISTS "heroImageMode" "HeroImageMode" NOT NULL DEFAULT \'BACKGROUND\'');
   });
 
-  it("down drops the column and the enum type", async () => {
+  it("down drops the column before the enum type", async () => {
     const sql = await run(migration, "down");
-    expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "heroImageMode"');
-    expect(sql.join("\n")).toContain('DROP TYPE IF EXISTS "HeroImageMode"');
+    const dropColumn = sql.findIndex((s) => s.includes('DROP COLUMN IF EXISTS "heroImageMode"'));
+    const dropType = sql.findIndex((s) => s.includes('DROP TYPE IF EXISTS "HeroImageMode"'));
+    expect(dropColumn).toBeGreaterThanOrEqual(0);
+    expect(dropType).toBeGreaterThanOrEqual(0);
+    expect(dropColumn).toBeLessThan(dropType);
   });
 });
 

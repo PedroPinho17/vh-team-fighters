@@ -35,7 +35,7 @@ describe("HomeHeroImageFields", () => {
     );
     expect(html).toContain("Zona da imagem a mostrar");
     expect(html).toContain('id="heroImagePosition"');
-    expect(html).toContain("Pré-visualização do recorte");
+    expect(html).toContain("Fotografia atrás do título");
     expect(html).not.toContain("Pré-visualização da imagem");
   });
 
@@ -45,9 +45,18 @@ describe("HomeHeroImageFields", () => {
     );
     expect(html).not.toContain("Zona da imagem a mostrar");
     expect(html).not.toContain('id="heroImagePosition"');
-    expect(html).toContain("Pré-visualização da imagem");
-    expect(html).toContain("object-contain");
+    expect(html).toContain('id="heroFeaturePreviewLabel"');
+    expect(html).toContain("aria-labelledby=\"heroFeaturePreviewLabel\"");
+    expect(html).toContain("Emblema ou logótipo");
     expect(html).toContain("https://cdn.example/home/crest.png");
+  });
+
+  it("keeps the resolution status region mounted", () => {
+    const html = renderToStaticMarkup(
+      <HomeHeroImageFields {...base} heroImageMode="BACKGROUND" />,
+    );
+    expect(html).toContain('data-testid="hero-image-resolution-warning"');
+    expect(html).toContain('role="status"');
   });
 
   it("renders both display-mode radio options", () => {

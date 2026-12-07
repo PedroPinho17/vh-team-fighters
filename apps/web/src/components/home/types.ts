@@ -1,3 +1,5 @@
+import type { HeroImageMode } from "@vh/shared";
+
 export type HomeData = {
   heroTitle: string;
   heroSubtitle: string;
@@ -10,7 +12,7 @@ export type HomeData = {
   /** CSS background-position; keywords or `x% y%`. */
   heroImagePosition?: string | null;
   /** Full-bleed photo vs contained emblem; identical across locales. */
-  heroImageMode?: string | null;
+  heroImageMode?: HeroImageMode | null;
   clubIntro?: string | null;
   quickInfoCtaLabel?: string | null;
   sectionOrder?: string[] | null;

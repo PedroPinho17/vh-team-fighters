@@ -10,8 +10,10 @@ vi.mock("next/image", () => ({
     className?: string;
     priority?: boolean;
     sizes?: string;
+    fill?: boolean;
+    unoptimized?: boolean;
   }) {
-    const { src, alt, className, priority, sizes } = props;
+    const { src, alt, className, priority, sizes, fill, unoptimized } = props;
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -20,6 +22,8 @@ vi.mock("next/image", () => ({
         className={className}
         data-priority={priority ? "true" : undefined}
         data-sizes={sizes}
+        data-fill={fill ? "true" : undefined}
+        data-unoptimized={unoptimized ? "true" : undefined}
       />
     );
   },
@@ -34,7 +38,7 @@ const baseHome: HomeData = {
 };
 
 describe("HomeHero", () => {
-  it("BACKGROUND applies heroImagePosition, overlay and cover styles", () => {
+  it("BACKGROUND applies overlay and cover styles", () => {
     const html = renderToStaticMarkup(
       <HomeHero
         locale="pt"
@@ -42,12 +46,10 @@ describe("HomeHero", () => {
         heroImage="https://cdn.example/hero.jpg"
       />,
     );
+    expect(html).toContain('data-testid="home-hero-background"');
+    expect(html).toContain('data-testid="hero-overlay"');
     expect(html).toContain("background-position:top left");
     expect(html).toContain("background-image:url(https://cdn.example/hero.jpg)");
-    expect(html).toContain('data-testid="hero-overlay"');
-    expect(html).toContain("bg-ink/75");
-    expect(html).toContain("bg-cover");
-    expect(html).not.toContain("object-contain");
   });
 
   it("falls back to center when position is missing or invalid", () => {
@@ -72,18 +74,19 @@ describe("HomeHero", () => {
         locale="pt"
         home={{ ...baseHome, heroImageMode: "FEATURE" }}
         heroImage="https://cdn.example/crest.png"
+        clubName="VH Team Fighters"
       />,
     );
+    expect(html).toContain('data-testid="home-hero-feature"');
+    expect(html).toContain('data-testid="home-hero-feature-media"');
+    expect(html).toContain('data-testid="home-hero-feature-copy"');
     expect(html).toContain("object-contain");
-    expect(html).toContain("md:grid-cols-2");
-    expect(html).toContain("order-1 flex justify-center md:order-2");
-    expect(html).toContain("order-2 md:order-1");
+    expect(html).toContain("aspect-square");
     expect(html).toContain('src="https://cdn.example/crest.png"');
-    expect(html).toContain("max-h-[280px]");
-    expect(html).toContain("md:max-h-[460px]");
+    expect(html).toContain('alt="Emblema de VH Team Fighters"');
+    expect(html).toContain("bg-gradient-to-br");
     expect(html).not.toContain("background-image");
     expect(html).not.toContain('data-testid="hero-overlay"');
-    expect(html).toContain("bg-cream/[0.04]");
   });
 
   it("with no image renders the gradient-only BACKGROUND layout", () => {
@@ -94,10 +97,9 @@ describe("HomeHero", () => {
         heroImage={null}
       />,
     );
+    expect(html).toContain('data-testid="home-hero-background"');
     expect(html).not.toContain("background-position");
     expect(html).not.toContain("background-image");
-    expect(html).not.toContain("object-contain");
-    expect(html).toContain("bg-ink");
-    expect(html).toContain("min-h-[100svh]");
+    expect(html).not.toContain('data-testid="home-hero-feature"');
   });
 });

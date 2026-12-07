@@ -3,6 +3,7 @@ import Link from "next/link";
 import { normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { isConfiguredMediaUrl } from "@/lib/utils";
 import type { HomeData } from "./types";
 
 type Props = {
@@ -12,6 +13,11 @@ type Props = {
   clubName?: string | null;
   footerSlogan?: string | null;
 };
+
+function crestAlt(locale: PublicLocale, clubName?: string | null): string {
+  const name = clubName?.trim() || "VH Team Fighters";
+  return t(locale).home.heroCrestAlt.replace("{clubName}", name);
+}
 
 function HeroCopy({
   locale,
@@ -52,7 +58,7 @@ function HeroCopy({
 function BackgroundHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
   const backgroundPosition = normalizeHeroImagePosition(home?.heroImagePosition);
   return (
-    <section className="relative min-h-[100svh] overflow-hidden">
+    <section className="relative min-h-[100svh] overflow-hidden" data-testid="home-hero-background">
       <div
         className="absolute inset-0 bg-ink bg-cover"
         style={
@@ -74,28 +80,32 @@ function BackgroundHero({ locale, home, heroImage, clubName, footerSlogan }: Pro
 }
 
 function FeatureHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
-  const alt = home?.heroTitle ?? clubName ?? "VH Team Fighters";
+  const alt = crestAlt(locale, clubName);
   return (
-    <section className="relative overflow-hidden bg-ink">
-      <div className="absolute inset-0 bg-ink" aria-hidden />
+    <section
+      className="relative overflow-hidden bg-gradient-to-br from-ink via-ink to-panel"
+      data-testid="home-hero-feature"
+    >
       <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
       <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
-        <div className="order-1 flex justify-center md:order-2">
+        <div className="order-1 flex justify-center md:order-2" data-testid="home-hero-feature-media">
           {heroImage ? (
             <div className="rounded-lg border border-cream/10 bg-cream/[0.04] p-4 sm:p-6">
-              <Image
-                src={heroImage}
-                alt={alt}
-                width={640}
-                height={640}
-                priority
-                sizes="(max-width: 768px) 70vw, 420px"
-                className="mx-auto h-auto max-h-[280px] w-auto object-contain md:max-h-[460px]"
-              />
+              <div className="relative aspect-square w-full max-w-[280px] md:max-w-[460px]">
+                <Image
+                  src={heroImage}
+                  alt={alt}
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 70vw, 460px"
+                  unoptimized={!isConfiguredMediaUrl(heroImage)}
+                  className="object-contain"
+                />
+              </div>
             </div>
           ) : null}
         </div>
-        <div className="order-2 md:order-1">
+        <div className="order-2 md:order-1" data-testid="home-hero-feature-copy">
           <HeroCopy locale={locale} home={home} clubName={clubName} footerSlogan={footerSlogan} />
         </div>
       </div>

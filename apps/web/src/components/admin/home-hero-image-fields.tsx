@@ -2,6 +2,11 @@
 
 import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
+import {
+  bindHeroImageNaturalSize,
+  heroImageUploadHint,
+  selectHeroImageMode,
+} from "@/lib/hero-image-fields";
 import { heroImageResolutionWarning } from "@/lib/hero-image-resolution";
 import { mediaUrl } from "@/lib/utils";
 import { normalizeHeroImageMode, type HeroImageMode } from "@vh/shared";
@@ -17,8 +22,8 @@ const HERO_POSITION_OPTIONS: { value: string; label: string }[] = [
   { value: "top right", label: "Canto superior direito" },
   { value: "bottom left", label: "Canto inferior esquerdo" },
   { value: "bottom right", label: "Canto inferior direito" },
-  { value: "50% 20%", label: "Rosto / topo (50% 20%)" },
-  { value: "50% 30%", label: "Peito / meio-alto (50% 30%)" },
+  { value: "50% 20%", label: "Rosto / topo" },
+  { value: "50% 30%", label: "Peito / meio-alto" },
 ];
 
 type Props = {
@@ -47,20 +52,10 @@ export function HomeHeroImageFields({
 
   useEffect(() => {
     setNaturalSize(null);
-    if (!previewUrl) return;
-    let cancelled = false;
-    const img = new window.Image();
-    img.onload = () => {
-      if (cancelled) return;
-      setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
-    };
-    img.onerror = () => {
-      if (!cancelled) setNaturalSize(null);
-    };
-    img.src = previewUrl;
-    return () => {
-      cancelled = true;
-    };
+    return bindHeroImageNaturalSize(previewUrl, {
+      onLoad: (w, h) => setNaturalSize({ w, h }),
+      onError: () => setNaturalSize(null),
+    });
   }, [previewUrl]);
 
   const warning =
@@ -77,7 +72,7 @@ export function HomeHeroImageFields({
         onChange={onHeroImageKeyChange}
         preview="wide"
         optional
-        hint="Imagem atrás do título, a ocupar toda a largura. Sem imagem, usa o fundo escuro."
+        hint={heroImageUploadHint(mode)}
       />
 
       <fieldset className="space-y-3">
@@ -89,7 +84,7 @@ export function HomeHeroImageFields({
               name="heroImageMode"
               className="mt-1 size-4 accent-[var(--accent)]"
               checked={mode === "BACKGROUND"}
-              onChange={() => onHeroImageModeChange("BACKGROUND")}
+              onChange={() => selectHeroImageMode("BACKGROUND", onHeroImageModeChange)}
             />
             <span>
               <span className="block text-cream">Foto de fundo a toda a largura</span>
@@ -104,7 +99,7 @@ export function HomeHeroImageFields({
               name="heroImageMode"
               className="mt-1 size-4 accent-[var(--accent)]"
               checked={mode === "FEATURE"}
-              onChange={() => onHeroImageModeChange("FEATURE")}
+              onChange={() => selectHeroImageMode("FEATURE", onHeroImageModeChange)}
             />
             <span>
               <span className="block text-cream">Imagem ao lado do texto</span>
@@ -117,11 +112,13 @@ export function HomeHeroImageFields({
         </div>
       </fieldset>
 
-      {warning && (
-        <p className="rounded-md border border-line bg-ink/50 px-3 py-2 text-sm text-cream/85" role="status">
-          {warning}
-        </p>
-      )}
+      <p
+        className="rounded-md border border-line bg-ink/50 px-3 py-2 text-sm text-cream/85 empty:hidden"
+        role="status"
+        data-testid="hero-image-resolution-warning"
+      >
+        {warning ?? ""}
+      </p>
 
       {mode === "BACKGROUND" ? (
         <div className="space-y-2">
@@ -157,13 +154,16 @@ export function HomeHeroImageFields({
         </div>
       ) : (
         <div className="space-y-2">
-          <FieldLabel htmlFor="heroFeaturePreview">Pré-visualização da imagem</FieldLabel>
+          <p id="heroFeaturePreviewLabel" className="text-sm font-medium">
+            Pré-visualização da imagem
+          </p>
           <FieldHint id="heroFeaturePreviewHint">
             A imagem aparece inteira, sem cortes, ao lado do texto no site.
           </FieldHint>
           <div
             id="heroFeaturePreview"
             className="flex min-h-28 items-center justify-center rounded-md border border-line bg-cream/5 p-4"
+            aria-labelledby="heroFeaturePreviewLabel"
             aria-describedby="heroFeaturePreviewHint"
           >
             {previewUrl ? (

@@ -46,7 +46,7 @@ type Home = {
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
   heroImagePosition?: string | null;
-  heroImageMode?: string | null;
+  heroImageMode?: HeroImageMode | null;
   logoKey?: string | null;
   faviconKey?: string | null;
   clubIntro?: string | null;

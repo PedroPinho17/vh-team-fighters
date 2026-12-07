@@ -268,6 +268,12 @@ export const UI_COPY = {
     mapTitle: pack("Mapa VH Team Fighters", "VH Team Fighters map", "Mapa VH Team Fighters", "Plan VH Team Fighters"),
   },
   home: {
+    heroCrestAlt: pack(
+      "Emblema de {clubName}",
+      "{clubName} crest",
+      "Emblema de {clubName}",
+      "Emblème de {clubName}",
+    ),
     subtitle: pack(
       "Kickboxing com atitude, disciplina e resultados",
       "Kickboxing with attitude, discipline and results",

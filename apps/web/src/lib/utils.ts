@@ -21,19 +21,38 @@ export function mediaVersion(value?: string | number | Date | null): string | nu
   return /^[\w.-]{1,64}$/.test(value) ? value : null;
 }
 
+const DEFAULT_MEDIA_BASE = "http://vh-media.web.garage.localhost:3902";
+
+function mediaPublicBase(): string {
+  return (process.env.NEXT_PUBLIC_S3_PUBLIC_URL ?? DEFAULT_MEDIA_BASE).replace(/\/$/, "");
+}
+
+/**
+ * True when `url` is absolute and shares the origin of the configured media host
+ * (NEXT_PUBLIC_S3_PUBLIC_URL or its local fallback). Relative keys are not configured URLs.
+ */
+export function isConfiguredMediaUrl(url: string | null | undefined): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  try {
+    const configured = new URL(mediaPublicBase());
+    const candidate = new URL(url);
+    return candidate.origin === configured.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function mediaUrl(key?: string | null, version?: string | number | Date | null) {
   if (!key) return null;
   let url = key;
   if (!key.startsWith("http")) {
-    const base =
-      process.env.NEXT_PUBLIC_S3_PUBLIC_URL ??
-      "http://vh-media.web.garage.localhost:3902";
+    const base = mediaPublicBase();
     // R2 public / Garage website: só a key. Path-style legado: NEXT_PUBLIC_S3_INCLUDE_BUCKET=true
     if (process.env.NEXT_PUBLIC_S3_INCLUDE_BUCKET === "true") {
       const bucket = process.env.NEXT_PUBLIC_S3_BUCKET ?? "vh-media";
-      url = `${base.replace(/\/$/, "")}/${bucket}/${key}`;
+      url = `${base}/${bucket}/${key}`;
     } else {
-      url = `${base.replace(/\/$/, "")}/${key}`;
+      url = `${base}/${key}`;
     }
   }
   const bust = mediaVersion(version);
