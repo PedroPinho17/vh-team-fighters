@@ -14,6 +14,7 @@ import {
   type PublicLocale,
 } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { BEFORE_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/before-install-capture";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PWA_THEME_COLOR } from "./manifest";
 import "./globals.css";
@@ -23,6 +24,7 @@ export const viewport: Viewport = {
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 /** Pathname from the middleware, and the page language (the back office is always Portuguese). */
@@ -75,7 +77,7 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: {
       capable: true,
       title: "VH Team",
-      statusBarStyle: "black",
+      statusBarStyle: "black-translucent",
     },
     formatDetection: { telephone: false },
     ...(page.pathname && !page.admin
@@ -90,6 +92,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={HTML_LANG[locale]}>
       <body className={`${fontVariables} font-sans antialiased`}>
+        <script dangerouslySetInnerHTML={{ __html: BEFORE_INSTALL_CAPTURE_SCRIPT }} />
         <a href="#conteudo" className="skip-link">
           {t(locale).common.skipToContent}
         </a>
