@@ -47,7 +47,7 @@ export default async function ModalidadesPage() {
                     )}
                     <Link
                       href={`/horarios#${encodeURIComponent(m.slug || m.name)}`}
-                      className="mt-auto pt-5 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"
+                      className="mt-auto inline-flex min-h-11 items-center self-start pt-2 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"
                     >
                       {copy.scheduleLink}
                     </Link>

@@ -45,7 +45,7 @@ function PeopleBlock({
     <div>
       <div className="mb-8 flex items-end justify-between gap-4">
         <h2 className="font-display text-5xl tracking-wide text-cream">{title}</h2>
-        <Link href={href} className="text-sm uppercase tracking-widest text-accent-bright">
+        <Link href={href} className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright">
           {seeAll}
         </Link>
       </div>

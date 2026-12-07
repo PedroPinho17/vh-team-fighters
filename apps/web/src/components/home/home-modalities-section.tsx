@@ -15,7 +15,7 @@ export function HomeModalitiesSection({ locale, modalities }: Props) {
           <h2 className="font-display text-5xl tracking-wide">{copy.home.modalities}</h2>
           <Link
             href="/modalidades"
-            className="text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
+            className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
           >
             {copy.home.modalitiesAll}
           </Link>
@@ -48,7 +48,7 @@ export function HomeModalitiesSection({ locale, modalities }: Props) {
                   </p>
                   <Link
                     href={`/horarios#${encodeURIComponent(m.slug || m.name)}`}
-                    className="mt-auto pt-5 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"
+                    className="mt-auto inline-flex min-h-11 items-center self-start pt-2 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"
                   >
                     {copy.modalities.scheduleLink}
                   </Link>

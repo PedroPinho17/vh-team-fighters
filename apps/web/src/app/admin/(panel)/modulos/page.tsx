@@ -167,7 +167,7 @@ export default function AdminModulosPage() {
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 font-semibold text-white transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
+            className="mt-3 inline-flex h-11 items-center rounded-md bg-accent px-4 font-semibold text-white transition hover:bg-accent-strong hover:text-cream disabled:opacity-60"
           >
             {loading ? "A carregar..." : "Tentar novamente"}
           </button>

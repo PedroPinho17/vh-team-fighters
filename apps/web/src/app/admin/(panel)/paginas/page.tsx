@@ -136,7 +136,7 @@ export default function AdminPaginasPage() {
             key={p.key}
             type="button"
             onClick={() => selectPage(p.key)}
-            className={`rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
+            className={`min-h-11 rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:min-h-0 ${
               selectedKey === p.key
                 ? "border-accent bg-accent text-white"
                 : "border-line-strong text-cream/70 hover:border-accent hover:text-cream"

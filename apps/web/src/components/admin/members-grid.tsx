@@ -889,7 +889,7 @@ export function MembersGrid({
                 key={filter.id}
                 type="button"
                 aria-pressed={paymentFilter === filter.id}
-                className={`min-h-10 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:min-h-0 sm:flex-none ${
+                className={`min-h-11 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:min-h-0 sm:flex-none ${
                   paymentFilter === filter.id
                     ? "bg-accent text-white"
                     : "text-muted hover:bg-white/5 hover:text-cream"
@@ -1395,7 +1395,7 @@ export function MembersGrid({
                     type="button"
                     role="tab"
                     aria-selected={drawerTab === tab}
-                    className={`min-h-10 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:min-h-0 ${
+                    className={`min-h-11 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:min-h-0 ${
                       drawerTab === tab
                         ? "bg-accent text-white"
                         : "text-muted hover:bg-white/5 hover:text-cream"

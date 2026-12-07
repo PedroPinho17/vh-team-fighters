@@ -230,7 +230,7 @@ export function TranslationField({
                 onClick={() => setLocale(code)}
                 onKeyDown={(event) => onTabKeyDown(event, code)}
                 className={cn(
-                  "inline-flex min-h-9 min-w-11 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+                  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold tracking-wider transition-colors sm:min-h-9 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
                   selected
                     ? "border-accent bg-accent/15 text-cream"
                     : "border-line-strong text-muted hover:bg-white/5 hover:text-cream",

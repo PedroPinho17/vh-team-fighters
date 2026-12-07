@@ -137,7 +137,7 @@ export default function AdminAssistentePage() {
             type="button"
             disabled={busy}
             onClick={() => void submit(chip)}
-            className="rounded-md border border-line-strong bg-panel px-3 py-2 text-left text-xs text-cream/75 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
+            className="min-h-11 rounded-md border border-line-strong bg-panel px-3 py-2 text-left text-xs text-cream/75 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
           >
             {chip}
           </button>

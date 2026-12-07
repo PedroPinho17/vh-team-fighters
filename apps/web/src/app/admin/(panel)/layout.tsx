@@ -315,7 +315,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
               >
                 <Menu className="h-5 w-5" aria-hidden />
               </button>
-              <Link href="/admin" className="font-display text-xl tracking-wide">
+              <Link href="/admin" className="inline-flex min-h-11 items-center font-display text-xl tracking-wide">
                 VH ADMIN
               </Link>
             </div>
