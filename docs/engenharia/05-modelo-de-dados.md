@@ -1,0 +1,425 @@
+# Modelo de dados
+
+Fonte de verdade: entidades TypeORM em [`entities/index.ts`](../../packages/database/src/entities/index.ts) e migrações listadas em [`migrations.spec.ts`](../../packages/database/src/migrations/migrations.spec.ts) (ficheiros `176*.ts` na mesma pasta). Tipos e *enums* em [`enums.ts`](../../packages/database/src/enums.ts). A maior parte das entidades herda `BaseIdEntity` (`id` texto CUID2) de [`base-id.ts`](../../packages/database/src/entities/base-id.ts) — classe abstracta, não registada no DataSource.
+
+Convenção Mermaid: `||--o{` um-para-muitos; `}o--||` muitos-para-um.
+
+---
+
+## 1. Diagrama ER — autenticação
+
+Entidades: **User**, **Session**, **Account**, **Verification**, **Passkey**.
+
+```mermaid
+erDiagram
+  User ||--o{ Session : userId
+  User ||--o{ Account : userId
+  User ||--o{ Passkey : userId
+  User {
+    text id PK
+    text email UK
+    enum role
+    boolean active
+    boolean mustChangePassword
+  }
+  Session {
+    text id PK
+    text token UK
+    text userId FK
+  }
+  Account {
+    text id PK
+    text accountId
+    text providerId
+    text userId FK
+  }
+  Passkey {
+    text id PK
+    text userId FK
+    text credentialID
+  }
+  Verification {
+    text id PK
+    text identifier
+    text value
+  }
+```
+
+## 2. Diagrama ER — CMS e site
+
+Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **TrainingSlot**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
+
+```mermaid
+erDiagram
+  Modality }o--o| PriceGroup : priceGroupId
+  TrainingSlot }o--o| Modality : modalityId
+  NavItem }o--o| NavItem : parentId
+  SiteHome {
+    text id PK
+    enum heroImageMode
+    text heroTitle
+  }
+  SiteSettings {
+    text id PK
+    text clubName
+  }
+  PageContent {
+    text id PK
+    text key UK
+  }
+  NavItem {
+    text id PK
+    text key UK
+    text parentId
+  }
+  ContactSettings {
+    text id PK
+  }
+  Person {
+    text id PK
+    enum role
+  }
+  TrainingSlot {
+    text id PK
+    text modality
+    text modalityId FK
+  }
+  Modality {
+    text id PK
+    text slug UK
+    text priceGroupId FK
+  }
+  Event {
+    text id PK
+  }
+  Post {
+    text id PK
+    text slug UK
+  }
+  GalleryItem {
+    text id PK
+  }
+  FaqItem {
+    text id PK
+  }
+  AssociationPost {
+    text id PK
+    enum category
+  }
+  Sponsor {
+    text id PK
+    enum tier
+  }
+  HistoryMilestone {
+    text id PK
+    int year
+  }
+  ModuleFlag {
+    text key PK
+    boolean enabled
+  }
+  PriceGroup {
+    text id PK
+    text name UK
+  }
+```
+
+## 3. Diagrama ER — membros e faturação
+
+Entidades: **Enrollment**, **Member**, **MemberModality**, **Plan**, **PriceGroup**, **BillingSettings**, **Charge**, **Payment**, **AuditLog**, **ReminderLog**.
+
+```mermaid
+erDiagram
+  Enrollment ||--o| Member : enrollmentId
+  Plan ||--o{ Member : trainingPlanId
+  Plan ||--o{ Member : membershipPlanId
+  Person ||--o{ Member : personId
+  Member ||--o{ MemberModality : memberId
+  Modality ||--o{ MemberModality : modalityId
+  Modality }o--o| PriceGroup : priceGroupId
+  Member ||--o{ Charge : memberId
+  Plan ||--o{ Charge : planId
+  Charge ||--o{ Payment : chargeId
+  Member ||--o{ Payment : memberId
+  Charge ||--o{ ReminderLog : chargeId
+  Payment ||--o| ReminderLog : paymentId
+  BillingSettings {
+    text id PK
+    int registrationFeeCents
+  }
+  Member {
+    text id PK
+    varchar memberNumber UK
+    enum status
+  }
+  MemberModality {
+    uuid id PK
+    text memberId FK
+    text modalityId FK
+  }
+  Charge {
+    text id PK
+    enum kind
+    varchar period
+    int amountCents
+    varchar prorationRatio
+  }
+  Payment {
+    text id PK
+    text chargeId FK
+    text memberId FK
+    int amountCents
+  }
+  Plan {
+    text id PK
+    enum kind
+    int amountCents
+  }
+  Enrollment {
+    text id PK
+    enum status
+  }
+  AuditLog {
+    text id PK
+    text action
+  }
+  ReminderLog {
+    text id PK
+    enum type
+  }
+```
+
+## 4. Diagrama ER — traduções
+
+Entidades: **ContentTranslation**, **TranslationCache**.
+
+```mermaid
+erDiagram
+  ContentTranslation {
+    text id PK
+    varchar entityType
+    varchar entityId
+    varchar field
+    varchar locale
+    varchar source
+  }
+  TranslationCache {
+    uuid id PK
+    varchar sourceHash
+    varchar targetLang
+  }
+```
+
+---
+
+## 5. Catálogo de entidades (colunas e restrições)
+
+Resumo por classe exportada em [`entities/index.ts`](../../packages/database/src/entities/index.ts). Detalhe fino: ficheiro da entidade + migração que a criou/alterou.
+
+### User (`user`)
+
+| Coluna | Tipo | Nulo | Notas |
+| --- | --- | --- | --- |
+| id | text PK | não | BaseIdEntity |
+| name, email | text | não | email único |
+| emailVerified | boolean | não | default false |
+| image | text | sim | |
+| role | UserRole | não | SUPER_ADMIN, ADMIN, EDITOR, NONE |
+| mustChangePassword | boolean | não | |
+| active | boolean | não | default true (migração UserActive) |
+| createdAt, updatedAt | timestamp(3) | não | |
+
+### Session (`session`)
+
+token único; FK `userId` → User CASCADE.
+
+### Account (`account`)
+
+Better Auth; `accountId`, `providerId`, tokens; FK User CASCADE. Migração CredentialAccountIdIsUserId alinha `accountId` a `userId` para credential.
+
+### Verification (`verification`)
+
+Tokens Better Auth (`identifier`, `value`, `expiresAt`).
+
+### Passkey (`passkey`)
+
+WebAuthn; índice `userId`; FK User CASCADE.
+
+### SiteHome (`SiteHome`)
+
+Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroImageMode`** (BACKGROUND|FEATURE), `clubIntro`, `sectionOrder` / `sectionVisibility` jsonb.
+
+### SiteSettings (`SiteSettings`)
+
+`clubName`, SEO, `navigationLinks` jsonb (legado), campos associação/história.
+
+### PageContent (`PageContent`)
+
+`key` único; título, markdown, SEO.
+
+### NavItem (`NavItem`)
+
+Menu CMS; `key` único; `parentId` auto-FK (migração); `href`, `label`, `sortOrder`, `visible`.
+
+### ContactSettings (`ContactSettings`)
+
+Morada, mapa, redes, `openingHours` jsonb.
+
+### Person (`Person`)
+
+`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado.
+
+### TrainingSlot (`TrainingSlot`)
+
+`WeekDay`; `startTime`/`endTime` texto; **`modality` texto** + **`modalityId`** FK opcional → Modality.
+
+### Modality (`Modality`)
+
+`slug` único; `priceGroupId` → PriceGroup; publicado.
+
+### Event, Post, GalleryItem, FaqItem
+
+CMS clássico; Post.slug único; índices published/order.
+
+### AssociationPost (`AssociationPost`)
+
+`AssociationPostCategory`; WhatsApp reserva; ordem.
+
+### Sponsor (`Sponsor`)
+
+`SponsorTier` OURO|PRATA|BRONZE; `amountCents` opcional.
+
+### HistoryMilestone (`HistoryMilestone`)
+
+`year`, `title`, `body`, `sortOrder`.
+
+### ModuleFlag (`ModuleFlag`)
+
+PK `key`; `enabled`; sem BaseIdEntity.
+
+### Enrollment (`Enrollment`)
+
+Pedido público; `EnrollmentStatus`; `privacyConsent`, `consentAt`, `erasedAt`.
+
+### Member (`Member`)
+
+Ficha; `isAthlete`/`isMember` (check: pelo menos um); `memberNumber` UK; `MemberStatus`; FKs Plan, Enrollment, Person; campos ficha (photoKey, address, citizenCardNumber).
+
+### MemberModality (`MemberModality`)
+
+PK uuid; UK (`memberId`,`modalityId`); `startedAt`/`endedAt`; M:N Member–Modality.
+
+### Plan (`Plan`)
+
+`PlanKind`, `BillingCycle`, `amountCents`, `dueDay` 1–28.
+
+### PriceGroup (`PriceGroup`)
+
+`monthlyPriceCents`, `addOnPriceCents`, `amountPendingConfirmation`, `name` UK.
+
+### BillingSettings (`BillingSettings`)
+
+PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate`; `prorateFirstMonth`.
+
+### Charge (`Charge`)
+
+UK (`memberId`,`kind`,`period`); `ChargeKind` REGISTRATION|MONTHLY|MEMBERSHIP; `suggestedAmountCents` / `amountCents`; override fields; `prorationRatio`; `ChargeStatus`; UK auxiliar (`id`,`memberId`) para FK composta do Payment.
+
+### Payment (`Payment`)
+
+`chargeId` + **`memberId`** (desnormalizado, FK composta); `amountCents` > 0; `PaymentMethod`; `recordedByUserId`.
+
+### AuditLog (`AuditLog`)
+
+Polymórfico (`entityType`, `entityId`); índices por entidade/acção/actor.
+
+### ReminderLog (`ReminderLog`)
+
+`ReminderType`, `ReminderSendStatus`; `recipientEmail` snapshot; unique parciais SENT.
+
+### ContentTranslation (`ContentTranslation`)
+
+UK (entityType, entityId, field, locale); `source` deepl|manual; `sourceHash`; FK `updatedBy` → user SET NULL.
+
+### TranslationCache (`TranslationCache`)
+
+PK uuid; UK (`sourceHash`,`targetLang`); guarda `sourceText` + tradução.
+
+---
+
+## 6. Relacionamentos importantes
+
+| Relação | Cardinalidade | Implementação | Porquê |
+| --- | --- | --- | --- |
+| Member–Modality | M:N | **MemberModality** | Um atleta pratica várias modalidades; histórico com `endedAt` |
+| Member–Charge | 1:N | `Charge.memberId` | Cada cobrança pertence a um só membro |
+| Charge–Payment | 1:N | `Payment.chargeId` | Vários pagamentos parciais por cobrança |
+| Member–Payment | 1:N | `Payment.memberId` | Consulta directa; **não** é M:N pagamento↔atletas — um pagamento não cobre vários membros |
+| Modality–PriceGroup | N:1 | `Modality.priceGroupId` | Preço partilhado por grupo |
+| Member–Plan | N:1 (×2) | trainingPlanId, membershipPlanId | Legado / quota associação |
+
+---
+
+## 7. Normalização (1FN → 2FN → 3FN)
+
+### 1FN
+
+Atributos atómicos: valores monetários em **inteiros** (`amountCents`), não strings «35,00»; *enums* PostgreSQL; listagens em tabelas (`MemberModality`) em vez de CSV. Excepção consciente: `titles text[]` em Person e JSON (`sectionOrder`, `openingHours`) para documentos CMS flexíveis.
+
+### 2FN
+
+Chaves compostas naturais evitadas na app (PK surrogada `id`). A UK de negócio em Charge (`memberId`,`kind`,`period`) não carrega atributos que dependam só de parte da chave — `amountCents` descreve a cobrança completa.
+
+### 3FN
+
+Preço mensal não está copiado no Member: deriva de Modalidades → PriceGroup (`pricing.ts`). Nome da modalidade canónica em TrainingSlot via `modalityId`, não só texto.
+
+**Exemplo concreto:** se o preço Striking muda, actualiza-se `PriceGroup.monthlyPriceCents`; membros activos herdam o novo valor na próxima geração / recompute — não há coluna `Member.monthlyFeeCents` (evita anomalia de actualização).
+
+---
+
+## 8. Desnormalizações intencionais
+
+| Padrão | Onde | Razão | Risco |
+| --- | --- | --- | --- |
+| `Payment.memberId` | Payment | Índice/consulta por membro; FK composta obriga igualdade com Charge | Duplicação; mitigado por migração PaymentChargeMemberFk |
+| `TrainingSlot.modality` texto | TrainingSlot | Legado i18n/display; canónico = `modalityId` | Divergência texto vs catálogo |
+| `Charge.prorationRatio` | Charge | Snapshot da fracção Lisboa para auditoria/recompute | String `"remaining/days"` a interpretar |
+| `Charge.suggestedAmountCents` | Charge | Preserva sugestão quando há override | Dois números a manter coerentes |
+| `ReminderLog.recipientEmail` | ReminderLog | Snapshot no envio | Email desactualizado se membro mudar |
+| `AuditLog` polimórfico | AuditLog | Sem FK por entidade | Sem integridade referencial |
+| `SiteSettings.navigationLinks` | SiteSettings | Legado face a NavItem | Dois modelos de menu |
+| `TranslationCache.sourceText` | TranslationCache | Debug / retranslate | Espaço em disco |
+| `ContentTranslation.entityType` varchar | ContentTranslation | Evitar migração a cada tipo novo | Typos em strings |
+
+---
+
+## 9. Histórico de migrações
+
+| Ficheiro | Data lógica (timestamp) | O que mudou |
+| --- | --- | --- |
+| `1764750000000-InitialSchema.ts` | 1764750000000 | Esquema inicial auth + CMS base (User, Session, Account, Verification, Passkey, SiteHome, Person, TrainingSlot, Event, Post, GalleryItem, ContactSettings, Enrollment) |
+| `1764800000000-CredentialAccountIdIsUserId.ts` | 1764800000000 | Corrige `account.accountId` para credential = userId |
+| `1764900000000-RolesAndModuleFlags.ts` | 1764900000000 | SUPER_ADMIN + ModuleFlag |
+| `1765000000000-CmsAssociationSponsors.ts` | 1765000000000 | SiteSettings, PageContent, Modality, FaqItem, AssociationPost, Sponsor |
+| `1765100000000-MembersPaymentsCharges.ts` | 1765100000000 | Plan, Member, Charge, Payment, AuditLog, ReminderLog |
+| `1765200000000-MemberModalitiesAndFicha.ts` | 1765200000000 | MemberModality, ficha Member, TrainingSlot.modalityId |
+| `1765300000000-TranslationCache.ts` | 1765300000000 | TranslationCache |
+| `1765400000000-ClubHistory.ts` | 1765400000000 | HistoryMilestone + meta história + flag history |
+| `1765500000000-HomeSections.ts` | 1765500000000 | Secções homepage SiteHome |
+| `1765600000000-ContentTranslations.ts` | 1765600000000 | ContentTranslation |
+| `1765700000000-ContentTranslationUpdatedByFk.ts` | 1765700000000 | FK updatedBy → user |
+| `1765800000000-PaymentChargeMemberFk.ts` | 1765800000000 | FK composta Payment ↔ Charge(memberId) |
+| `1765900000000-TrainingSlotModalityCanonical.ts` | 1765900000000 | Canonicaliza modalityId / texto |
+| `1766000000000-HeroImagePosition.ts` | 1766000000000 | SiteHome.heroImagePosition |
+| `1766100000000-UserActive.ts` | 1766100000000 | user.active |
+| `1766200000000-NavItem.ts` | 1766200000000 | NavItem + seed IA |
+| `1766300000000-NavItemManualLabels.ts` | 1766300000000 | Traduções manuais labels nav |
+| `1766400000000-SmartBilling.ts` | 1766400000000 | PriceGroup, BillingSettings, ChargeKind, smart billing |
+| `1766500000000-HeroImageMode.ts` | 1766500000000 | HeroImageMode + SiteHome.heroImageMode |
+
+---
+
+## 10. Enums PostgreSQL / TypeScript
+
+UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
