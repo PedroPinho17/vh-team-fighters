@@ -103,8 +103,7 @@ jobs:
       - name: Test Web
         run: pnpm --filter web test
       - name: Test database
-        # migrations.spec.ts mocks QueryRunner (no live Postgres). engenharia-doc-sync
-        # only reads docs + entity/migration file names from disk.
+        # engenharia-doc-sync + hero-image-mode-sync are disk-only (no Postgres).
         run: pnpm --filter @vh/database test
       - name: Build API
         run: pnpm --filter @vh/api build
