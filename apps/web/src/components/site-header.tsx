@@ -12,6 +12,7 @@ import { NavAnchor } from "@/components/nav-anchor";
 import { NavDropdown } from "@/components/nav-dropdown";
 import { t } from "@/lib/i18n";
 import { requestPwaInstall } from "@/lib/pwa/install-visibility";
+import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 import { getFocusableElements, getNextFocus } from "@/lib/focus-trap";
 import {
   fromResolvedNav,
@@ -74,6 +75,7 @@ export function SiteHeader({
   const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
   const phoneHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
   const mailHref = email ? `mailto:${email}` : null;
+  const showInstall = useInstallCtaVisible();
 
   useEffect(() => {
     setSrc(logoUrl || "/logo.png");
@@ -329,16 +331,18 @@ export function SiteHeader({
                 {copy.cta.enroll}
               </Link>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                requestPwaInstall();
-              }}
-              className="mt-4 inline-flex min-h-12 items-center justify-center border border-line px-5 text-sm font-semibold uppercase tracking-[0.14em] text-cream transition hover:border-accent hover:text-cream"
-            >
-              Instalar aplicação
-            </button>
+            {showInstall ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  requestPwaInstall();
+                }}
+                className="mt-4 inline-flex min-h-12 items-center justify-center border border-line px-5 text-sm font-semibold uppercase tracking-[0.14em] text-cream transition hover:border-accent hover:text-cream"
+              >
+                Instalar aplicação
+              </button>
+            ) : null}
           </nav>
         </div>
       )}

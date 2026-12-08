@@ -26,6 +26,7 @@ describe("SponsorsService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const redis = {
     getJson: vi.fn(),
@@ -36,6 +37,9 @@ describe("SponsorsService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    sponsors.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     service = new SponsorsService(sponsors as never, redis as never);
   });
 

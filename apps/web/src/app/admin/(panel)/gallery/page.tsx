@@ -18,7 +18,8 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldError, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
@@ -40,7 +41,7 @@ export default function AdminGalleryPage() {
   const [imageKey, setImageKey] = useState<string | null>(null);
   const [alt, setAlt] = useState("");
   const [album, setAlbum] = useState("");
-  const [sortOrder, setSortOrder] = useState("0");
+  const [sortOrder, setSortOrder] = useState("1");
   const [published, setPublished] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<{ image?: string; order?: string }>({});
   const { toast, dismiss, saving, run } = useAdminSave();
@@ -55,13 +56,29 @@ export default function AdminGalleryPage() {
   });
 
   async function load() {
-    setItems(await adminFetch<Item[]>("/api/admin/gallery"));
+    const data = await adminFetch<Item[]>("/api/admin/gallery");
+    setItems(data);
+    return data;
+  }
+
+  function emptyCreateState(list: Item[]) {
+    return {
+      imageKey: null as string | null,
+      alt: "",
+      album: "",
+      sortOrder: String(nextListOrder(list.map((i) => i.sortOrder))),
+      published: true,
+    };
   }
 
   useEffect(() => {
     if (session) {
-      runLoad(() => load()).catch(console.error);
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, runLoad]);
 
   function applyForm(next: {
@@ -79,10 +96,11 @@ export default function AdminGalleryPage() {
     markClean(next);
   }
 
-  function resetForm() {
+  function resetForm(list?: Item[]) {
+    const source = Array.isArray(list) ? list : items;
     setEditingId(null);
     setFieldErrors({});
-    applyForm({ imageKey: null, alt: "", album: "", sortOrder: "0", published: true });
+    applyForm(emptyCreateState(source));
   }
 
   function goToCreate() {
@@ -139,8 +157,10 @@ export default function AdminGalleryPage() {
       { tags: ADMIN_AREA_TAGS.gallery },
     );
     if (ok) {
-      resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -151,8 +171,10 @@ export default function AdminGalleryPage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -161,7 +183,7 @@ export default function AdminGalleryPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Galeria</h1>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Nova imagem
           </Button>
         )}
@@ -210,10 +232,15 @@ export default function AdminGalleryPage() {
             setFieldErrors((prev) => ({ ...prev, order: undefined }));
           }}
           aria-invalid={fieldErrors.order ? true : undefined}
-          aria-describedby={fieldErrors.order ? "gallery-order-err" : undefined}
+          aria-describedby={
+            [fieldErrors.order ? "gallery-order-err" : null, "gallery-order-hint"]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           required
         />
         <FieldError id="gallery-order-err">{fieldErrors.order}</FieldError>
+        <FieldHint id="gallery-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -227,7 +254,7 @@ export default function AdminGalleryPage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -254,7 +281,9 @@ export default function AdminGalleryPage() {
         skeletonCols={4}
       >
         <ul className="space-y-2">
-          {items.map((item) => (
+          {[...items]
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map((item) => (
             <li
               key={item.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"

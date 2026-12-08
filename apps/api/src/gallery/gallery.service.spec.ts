@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundException } from "@nestjs/common";
 import { GalleryService } from "./gallery.service";
 
+function mockMaxQuery(max: string | number | null) {
+  const getRawOne = vi.fn().mockResolvedValue({ max });
+  const select = vi.fn().mockReturnValue({ getRawOne });
+  return vi.fn().mockReturnValue({ select });
+}
+
 describe("GalleryService", () => {
   const items = {
     find: vi.fn(),
@@ -9,6 +15,7 @@ describe("GalleryService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: mockMaxQuery(null),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
@@ -16,6 +23,8 @@ describe("GalleryService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    items.create.mockImplementation((x) => x);
+    items.createQueryBuilder = mockMaxQuery(null);
     service = new GalleryService(items as never, redis as never, translations as never);
   });
 
@@ -56,10 +65,27 @@ describe("GalleryService", () => {
     await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("create invalidates cache", async () => {
-    items.save.mockResolvedValue({ id: "g1" });
-    await service.create({ imageKey: "k" } as never);
+  it("create defaults sortOrder to 1 when the list is empty", async () => {
+    items.save.mockImplementation(async (entity) => ({ id: "g1", ...entity }));
+    const created = await service.create({ imageKey: "k" } as never);
+    expect(created).toMatchObject({ imageKey: "k", sortOrder: 1 });
+    expect(items.create).toHaveBeenCalledWith({ imageKey: "k", sortOrder: 1 });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
+  });
+
+  it("create defaults sortOrder to max + 1", async () => {
+    items.createQueryBuilder = mockMaxQuery("4");
+    items.save.mockImplementation(async (entity) => ({ id: "g2", ...entity }));
+    const created = await service.create({ imageKey: "k2" } as never);
+    expect(created.sortOrder).toBe(5);
+  });
+
+  it("create respects an explicit sortOrder", async () => {
+    items.createQueryBuilder = mockMaxQuery("4");
+    items.save.mockImplementation(async (entity) => ({ id: "g3", ...entity }));
+    const created = await service.create({ imageKey: "k3", sortOrder: 2 } as never);
+    expect(created.sortOrder).toBe(2);
+    expect(items.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it("update invalidates cache and keeps omitted fields", async () => {

@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 import { AssociationPost, SiteSettings } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import { PUBLIC_ASSOCIACAO_CACHE_KEY } from "../common/cache-keys";
@@ -64,9 +65,11 @@ export class AssociacaoService {
   }
 
   async create(dto: UpsertAssociationPostDto) {
+    const order = dto.order ?? (await nextSortOrder(this.posts, "order"));
     const saved = await this.posts.save(
       this.posts.create({
         ...dto,
+        order,
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
       }),
     );

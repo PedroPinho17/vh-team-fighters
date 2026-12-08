@@ -376,10 +376,10 @@ describe("NavService.create", () => {
     );
   });
 
-  it("starts at 0 for the first child and honours an explicit sortOrder and flags", async () => {
+  it("starts at 1 for the first child and honours an explicit sortOrder and flags", async () => {
     const ctx = setup();
     const first = await ctx.service.create(dto({ key: "a", parentId: "nav_home" }), ACTOR);
-    expect(first.sortOrder).toBe(0);
+    expect(first.sortOrder).toBe(1);
     const explicit = await ctx.service.create(
       dto({ key: "b", sortOrder: 7, visible: false, openInNewTab: true, href: "https://x.pt" }),
       ACTOR,

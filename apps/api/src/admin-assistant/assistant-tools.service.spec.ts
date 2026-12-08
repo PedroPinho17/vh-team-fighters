@@ -296,7 +296,7 @@ describe("AssistantToolsService", () => {
     sponsors.find.mockResolvedValue([
       {
         name: "Acme",
-        tier: "GOLD",
+        tier: "OURO",
         active: true,
         amountCents: 50000,
         startsAt: new Date("2026-01-01T00:00:00Z"),
@@ -318,7 +318,7 @@ describe("AssistantToolsService", () => {
 
   it("public sponsor tool never returns amounts or contract dates", async () => {
     sponsors.find.mockResolvedValue([
-      { name: "Acme", tier: "GOLD", active: true, websiteUrl: "https://acme.pt" },
+      { name: "Acme", tier: "OURO", active: true, websiteUrl: "https://acme.pt" },
     ]);
     const result = await service.execute("listPublicSponsors", {}, UserRole.EDITOR);
     const json = JSON.stringify(result.forLlm);

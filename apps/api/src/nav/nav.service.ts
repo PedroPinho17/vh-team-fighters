@@ -288,7 +288,8 @@ export class NavService {
 
         const siblings = all.filter((row) => row.parentId === parentId);
         const sortOrder =
-          dto.sortOrder ?? (siblings.length ? Math.max(...siblings.map((row) => row.sortOrder)) + 1 : 0);
+          dto.sortOrder ??
+          (siblings.length ? Math.max(...siblings.map((row) => row.sortOrder)) + 1 : 1);
         const created = repo.create({
           key: dto.key,
           label: dto.label,

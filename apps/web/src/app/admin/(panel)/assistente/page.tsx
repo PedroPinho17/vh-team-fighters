@@ -20,6 +20,7 @@ import {
   type AssistantTable,
   type ChatTurn,
 } from "@/lib/assistant";
+import { handleAssistantQuestionKeyDown } from "@/lib/assistant-question-keydown";
 
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -207,14 +208,26 @@ export default function AdminAssistentePage() {
           id="assistant-question"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) =>
+            handleAssistantQuestionKeyDown(e, {
+              busy,
+              value: question,
+              onSubmit: () => void submit(question),
+            })
+          }
           rows={3}
           maxLength={500}
           placeholder="Escreve a tua pergunta…"
           className="border-line-strong bg-ink text-cream placeholder:text-muted"
           disabled={busy}
         />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] text-muted">{question.trim().length}/500</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[11px] text-muted">
+            {question.trim().length}/500
+            <span className="ml-2 text-muted/80">
+              Enter para perguntar, Shift+Enter para mudar de linha
+            </span>
+          </p>
           <Button type="submit" disabled={busy || question.trim().length < 2}>
             {busy ? "A consultar…" : "Perguntar"}
           </Button>

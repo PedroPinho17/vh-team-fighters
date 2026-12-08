@@ -18,6 +18,7 @@ import type {
   UpsertPriceGroupDto,
 } from "./billing-settings.dto";
 import { isUniqueViolation } from "../common/db-errors";
+import { nextSortOrder } from "../common/next-sort-order";
 
 export type BillingActor = { id?: string | null; role?: string | null };
 
@@ -105,12 +106,13 @@ export class BillingSettingsService {
     try {
       return await this.dataSource.transaction(async (manager) => {
         const repo = manager.getRepository(PriceGroup);
+        const sortOrder = dto.sortOrder ?? (await nextSortOrder(repo, "sortOrder"));
         const saved = await repo.save(
           repo.create({
             name: dto.name,
             monthlyPriceCents: dto.monthlyPriceCents,
             addOnPriceCents: dto.addOnPriceCents ?? null,
-            sortOrder: dto.sortOrder ?? 0,
+            sortOrder,
             active: dto.active ?? true,
             amountPendingConfirmation: dto.amountPendingConfirmation ?? false,
           }),

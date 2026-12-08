@@ -41,6 +41,7 @@ describe("plans HTTP", () => {
     save: vi.fn(async (x) => ({ id: "p1", ...x })),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const chargesRepo = { count: vi.fn().mockResolvedValue(0) };
   const membersRepo = { count: vi.fn().mockResolvedValue(0) };
@@ -77,6 +78,9 @@ describe("plans HTTP", () => {
     plansRepo.find.mockResolvedValue([]);
     plansRepo.save.mockImplementation(async (x) => ({ id: "p1", ...x }));
     plansRepo.create.mockImplementation((x) => x);
+    plansRepo.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     asRole(UserRole.ADMIN);
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { requestPwaInstall } from "@/lib/pwa/install-visibility";
+import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 
 type Props = {
   className?: string;
@@ -8,6 +9,9 @@ type Props = {
 
 /** Footer / menu trigger that opens the branded PWA install dialog. */
 export function InstallAppButton({ className }: Props) {
+  const visible = useInstallCtaVisible();
+  if (!visible) return null;
+
   return (
     <button
       type="button"

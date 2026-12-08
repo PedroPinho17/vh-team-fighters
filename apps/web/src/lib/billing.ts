@@ -53,6 +53,8 @@ export type MemberListItem = {
   periodAmountCents?: number;
   periodPaidAt?: string | null;
   registrationDebt?: boolean;
+  /** Remaining cents on open REGISTRATION charge(s), when known. */
+  registrationDebtCents?: number;
   modalityIds?: string[];
   modalities?: Array<{ id: string; name: string; slug?: string }>;
   photoKey?: string | null;

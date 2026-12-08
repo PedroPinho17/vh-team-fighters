@@ -19,7 +19,8 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldError, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { parseNonNegativeInt } from "@vh/shared";
@@ -31,16 +32,18 @@ import { TableSkeleton } from "@/components/admin/table-skeleton";
 
 const CATEGORIES = ["NOITE_TEMATICA", "EMENTA", "ATIVIDADE"] as const;
 
-const empty = {
-  title: "",
-  category: "NOITE_TEMATICA" as AssociationPost["category"],
-  eventDate: "",
-  eventTimeLabel: "",
-  description: "",
-  order: "0",
-  published: true,
-  whatsappReservationEnabled: false,
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    title: "",
+    category: "NOITE_TEMATICA" as AssociationPost["category"],
+    eventDate: "",
+    eventTimeLabel: "",
+    description: "",
+    order: String(nextOrder),
+    published: true,
+    whatsappReservationEnabled: false,
+  };
+}
 
 const SELECT_CLASS =
   "h-11 sm:pointer-fine:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -51,7 +54,7 @@ export default function AdminAssociacaoPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [items, setItems] = useState<AssociationPost[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
@@ -72,22 +75,29 @@ export default function AdminAssociacaoPage() {
   }, []);
 
   async function load() {
-    await runLoad(async () => {
-      setItems(await adminFetch<AssociationPost[]>("/api/admin/associacao"));
-    });
+    const data = await adminFetch<AssociationPost[]>("/api/admin/associacao");
+    setItems(data);
+    return data;
   }
 
   useEffect(() => {
-    if (session && enabled) load().catch(console.error);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (session && enabled) {
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, enabled]);
 
-  function resetForm() {
+  function resetForm(list?: AssociationPost[]) {
+    const source = Array.isArray(list) ? list : items;
+    const next = emptyForm(nextListOrder(source.map((i) => i.order)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setImageUrl(null);
     setFieldErrors({});
-    markClean({ form: empty, imageUrl: null });
+    markClean({ form: next, imageUrl: null });
   }
 
   async function startEdit(item: AssociationPost) {
@@ -150,8 +160,10 @@ export default function AdminAssociacaoPage() {
       { tags: ADMIN_AREA_TAGS.associacao },
     );
     if (ok) {
-      resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -162,8 +174,10 @@ export default function AdminAssociacaoPage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -196,7 +210,7 @@ export default function AdminAssociacaoPage() {
           </p>
         </div>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Nova publicação
           </Button>
         )}
@@ -280,9 +294,14 @@ export default function AdminAssociacaoPage() {
             setForm((f) => ({ ...f, order: e.target.value }));
           }}
           aria-invalid={fieldErrors.order ? true : undefined}
-          aria-describedby={fieldErrors.order ? "assoc-order-err" : undefined}
+          aria-describedby={
+            [fieldErrors.order ? "assoc-order-err" : null, "assoc-order-hint"]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         />
         <FieldError id="assoc-order-err">{fieldErrors.order}</FieldError>
+        <FieldHint id="assoc-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -306,7 +325,7 @@ export default function AdminAssociacaoPage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -338,7 +357,9 @@ export default function AdminAssociacaoPage() {
         skeletonCols={3}
       >
         <ul className="space-y-2">
-          {items.map((item) => (
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
             <li
               key={item.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"

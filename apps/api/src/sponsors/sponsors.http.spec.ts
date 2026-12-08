@@ -62,6 +62,7 @@ describe("sponsors HTTP", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const modules = { isEnabled: vi.fn() };
@@ -99,6 +100,9 @@ describe("sponsors HTTP", () => {
     repo.find.mockResolvedValue([fullRow]);
     repo.findOneBy.mockResolvedValue({ ...fullRow });
     repo.save.mockImplementation(async (x) => ({ ...fullRow, ...x }));
+    repo.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
   });
 
   it("GET /api/public/sponsors → 404 when module disabled", async () => {

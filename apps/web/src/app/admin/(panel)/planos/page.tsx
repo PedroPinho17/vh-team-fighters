@@ -19,7 +19,8 @@ import { AdminListBody } from "@/components/admin/admin-list-body";
 import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
@@ -50,7 +51,7 @@ type PlanForm = {
   sortOrder: string;
 };
 
-const emptyForm = (defaultKind: PlanKind): PlanForm => ({
+const emptyForm = (defaultKind: PlanKind, nextOrder = 1): PlanForm => ({
   name: "",
   description: "",
   kind: defaultKind,
@@ -59,7 +60,7 @@ const emptyForm = (defaultKind: PlanKind): PlanForm => ({
   dueDay: "8",
   isPublic: false,
   active: true,
-  sortOrder: "0",
+  sortOrder: String(nextOrder),
 });
 
 function planToForm(plan: AdminPlan): PlanForm {
@@ -109,24 +110,33 @@ export default function AdminPlanosPage() {
     const qs = params.toString();
     const data = await adminFetch<AdminPlan[]>(`/api/admin/plans${qs ? `?${qs}` : ""}`);
     setItems(data);
+    return data;
   }, [kindFilter]);
 
   useEffect(() => {
     if (access.ready && access.roleOk) {
-      void runLoad(() => load());
+      void runLoad(async () => {
+        await load();
+      });
     }
   }, [access.ready, access.roleOk, load, runLoad]);
 
   const visibleItems = useMemo(() => {
-    return items.filter((p) => {
-      if (p.kind === "TRAINING" && !access.payments) return false;
-      if (p.kind === "MEMBERSHIP" && !access.membership) return false;
-      return true;
-    });
+    return items
+      .filter((p) => {
+        if (p.kind === "TRAINING" && !access.payments) return false;
+        if (p.kind === "MEMBERSHIP" && !access.membership) return false;
+        return true;
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
   }, [items, access.payments, access.membership]);
 
-  function resetForm() {
-    const next = emptyForm(enabledKinds[0] ?? "TRAINING");
+  function resetForm(list?: AdminPlan[]) {
+    const source = Array.isArray(list) ? list : items;
+    const next = emptyForm(
+      enabledKinds[0] ?? "TRAINING",
+      nextListOrder(source.map((p) => p.sortOrder)),
+    );
     setEditingId(null);
     setForm(next);
     markClean(next);
@@ -208,8 +218,8 @@ export default function AdminPlanosPage() {
       { tags: ADMIN_AREA_TAGS.plans },
     );
     if (ok) {
-      resetForm();
-      await load().catch(console.error);
+      const data = await load().catch(console.error);
+      if (data) resetForm(data);
     }
   }
 
@@ -224,8 +234,8 @@ export default function AdminPlanosPage() {
       { tags: ADMIN_AREA_TAGS.plans, message: "Plano desativado e retirado do site." },
     );
     if (ok) {
-      if (editingId === plan.id) resetForm();
-      await load().catch(console.error);
+      const data = await load().catch(console.error);
+      if (editingId === plan.id && data) resetForm(data);
     }
   }
 
@@ -243,8 +253,8 @@ export default function AdminPlanosPage() {
       message: "Plano removido (ou desativado, se tiver cobranças) e retirado do site.",
     });
     if (ok) {
-      if (editingId === plan.id) resetForm();
-      await load().catch(console.error);
+      const data = await load().catch(console.error);
+      if (editingId === plan.id && data) resetForm(data);
     }
   }
 
@@ -259,7 +269,7 @@ export default function AdminPlanosPage() {
             </p>
           </div>
           {editingId && (
-            <Button type="button" variant="secondary" onClick={resetForm}>
+            <Button type="button" variant="secondary" onClick={() => resetForm()}>
               Novo plano
             </Button>
           )}
@@ -388,15 +398,19 @@ export default function AdminPlanosPage() {
             id="plan-sort-order"
             type="number"
             min={0}
+            step={1}
+            inputMode="numeric"
             value={form.sortOrder}
             onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
+            aria-describedby="plan-sort-order-hint"
           />
+          <FieldHint id="plan-sort-order-hint">{ORDER_FIELD_HINT}</FieldHint>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={button.disabled}>
               {button.label}
             </Button>
             {editingId && (
-              <Button type="button" variant="outline" onClick={resetForm}>
+              <Button type="button" variant="outline" onClick={() => resetForm()}>
                 Cancelar
               </Button>
             )}

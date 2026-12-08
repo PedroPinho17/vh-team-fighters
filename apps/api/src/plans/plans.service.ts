@@ -9,6 +9,7 @@ import { FindOperator, In, Repository } from "typeorm";
 import { Charge, Member, Plan, PlanKind } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { assertBillingEnabled, assertKindModule, enabledKinds } from "../billing/module-access";
 import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
@@ -64,13 +65,14 @@ export class PlansService {
   async create(dto: UpsertPlanDto) {
     await assertKindModule(this.modules, dto.kind);
     this.assertPublicRules(dto.kind, dto.isPublic);
+    const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.plans, "sortOrder"));
     const saved = await this.plans.save(
       this.plans.create({
         ...dto,
         dueDay: dto.dueDay ?? 8,
         isPublic: dto.kind === PlanKind.MEMBERSHIP ? false : Boolean(dto.isPublic),
         active: dto.active ?? true,
-        sortOrder: dto.sortOrder ?? 0,
+        sortOrder,
         description: dto.description ?? null,
       }),
     );

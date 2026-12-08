@@ -11,6 +11,7 @@ import { Repository } from "typeorm";
 import { Sponsor, UserRole } from "@vh/database";
 import { isAdminOrAbove } from "../auth/role-hierarchy";
 import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import {
@@ -102,7 +103,8 @@ export class SponsorsService {
     this.assertCanWrite(dto, role, "definir");
     const data = this.toEntityData(dto, role);
     this.assertDateRange(data.startsAt ?? null, data.endsAt ?? null);
-    const saved = await this.sponsors.save(this.sponsors.create(data));
+    const order = data.order ?? (await nextSortOrder(this.sponsors, "order"));
+    const saved = await this.sponsors.save(this.sponsors.create({ ...data, order }));
     await this.invalidate();
     return hasFullSponsorAccess(role) ? saved : toRestrictedSponsor(saved);
   }

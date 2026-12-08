@@ -53,6 +53,7 @@ import {
   formatEuroDisplay,
   planSelectOptions,
 } from "@/lib/billing-ui";
+import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { Pager } from "@/components/admin/pager";
 import {
   type MemberHistoryEntry,
@@ -800,8 +801,20 @@ export function MembersGrid({
         <>
           {m.fullName}
           {m.registrationDebt && (
-            <span className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100">
-              Inscrição em dívida
+            <span
+              className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100"
+              title={
+                typeof m.registrationDebtCents === "number" && m.registrationDebtCents > 0
+                  ? `Taxa de inscrição de ${formatEuroDisplay(m.registrationDebtCents)} ainda não paga`
+                  : "Taxa de inscrição ainda não paga"
+              }
+              aria-label={
+                typeof m.registrationDebtCents === "number" && m.registrationDebtCents > 0
+                  ? `Taxa de inscrição de ${formatEuroDisplay(m.registrationDebtCents)} ainda não paga`
+                  : "Taxa de inscrição ainda não paga"
+              }
+            >
+              Taxa de inscrição por pagar
             </span>
           )}
           {pinned?.created && pinned.row.id === m.id && (
@@ -1035,7 +1048,12 @@ export function MembersGrid({
           onClose={() => setFormOpen(false)}
           size="xl"
         >
-            <form onSubmit={submitForm} className="space-y-3 text-cream" noValidate>
+            <form
+              onSubmit={submitForm}
+              className="space-y-3 text-cream"
+              noValidate
+              {...ANTI_AUTOFILL_FORM}
+            >
               <FieldLabel htmlFor="member-full-name" required>
                 Nome completo
               </FieldLabel>
@@ -1043,7 +1061,7 @@ export function MembersGrid({
                 id="member-full-name"
                 value={form.fullName}
                 onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                autoComplete="name"
+                {...ANTI_AUTOFILL_INPUT}
                 required
               />
               <div className="grid gap-3 md:grid-cols-2">
@@ -1053,7 +1071,7 @@ export function MembersGrid({
                     id="member-email"
                     type="email"
                     inputMode="email"
-                    autoComplete="email"
+                    {...ANTI_AUTOFILL_INPUT}
                     value={form.email}
                     onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                   />
@@ -1064,7 +1082,7 @@ export function MembersGrid({
                     id="member-phone"
                     type="tel"
                     inputMode="tel"
-                    autoComplete="tel"
+                    {...ANTI_AUTOFILL_INPUT}
                     value={form.phone}
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   />
@@ -1320,7 +1338,7 @@ export function MembersGrid({
                     <FieldLabel htmlFor="guardian-name">Nome</FieldLabel>
                     <Input
                       id="guardian-name"
-                      autoComplete="name"
+                      {...ANTI_AUTOFILL_INPUT}
                       value={form.guardianName}
                       onChange={(e) => setForm((f) => ({ ...f, guardianName: e.target.value }))}
                     />
@@ -1329,7 +1347,7 @@ export function MembersGrid({
                       id="guardian-phone"
                       type="tel"
                       inputMode="tel"
-                      autoComplete="tel"
+                      {...ANTI_AUTOFILL_INPUT}
                       value={form.guardianPhone}
                       onChange={(e) => setForm((f) => ({ ...f, guardianPhone: e.target.value }))}
                     />
@@ -1338,7 +1356,7 @@ export function MembersGrid({
                       id="guardian-email"
                       type="email"
                       inputMode="email"
-                      autoComplete="email"
+                      {...ANTI_AUTOFILL_INPUT}
                       value={form.guardianEmail}
                       onChange={(e) => setForm((f) => ({ ...f, guardianEmail: e.target.value }))}
                     />

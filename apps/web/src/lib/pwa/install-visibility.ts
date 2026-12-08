@@ -26,20 +26,6 @@ export function isDismissedRecently(dismissedAt: string | null | undefined, nowM
   return nowMs - ts < PWA_DISMISS_TTL_MS;
 }
 
-/** Auto-open only on the public site, never admin/auth, never when already installed. */
-export function shouldAutoOpenInstall(opts: {
-  pathname: string;
-  standalone: boolean;
-  dismissedRecently: boolean;
-}): boolean {
-  if (opts.standalone) return false;
-  if (opts.dismissedRecently) return false;
-  const path = opts.pathname.split("?")[0] || "/";
-  if (path === "/admin" || path.startsWith("/admin/")) return false;
-  if (path === "/offline" || path.startsWith("/offline/")) return false;
-  return true;
-}
-
 /** iOS Safari (not Chrome/Firefox/Edge on iOS) — needs Share → Add to Home Screen. */
 export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
   const ua = userAgent;

@@ -26,6 +26,7 @@ import { mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { formatCentsAsEuros, parseEurosToCents, parseNonNegativeInt } from "@vh/shared";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 
 type SponsorAdmin = PublicSponsor & {
   active?: boolean;
@@ -37,17 +38,19 @@ type SponsorAdmin = PublicSponsor & {
 
 const TIERS: PublicSponsor["tier"][] = ["OURO", "PRATA", "BRONZE"];
 
-const empty = {
-  name: "",
-  websiteUrl: "",
-  tier: "OURO" as PublicSponsor["tier"],
-  order: "0",
-  active: true,
-  amountEuros: "",
-  counterpartNotes: "",
-  startsAt: "",
-  endsAt: "",
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    name: "",
+    websiteUrl: "",
+    tier: "OURO" as PublicSponsor["tier"],
+    order: String(nextOrder),
+    active: true,
+    amountEuros: "",
+    counterpartNotes: "",
+    startsAt: "",
+    endsAt: "",
+  };
+}
 
 const SELECT_CLASS =
   "h-11 sm:pointer-fine:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -62,7 +65,7 @@ export default function AdminPatrocinadoresPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [items, setItems] = useState<SponsorAdmin[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, showError, saving, run } = useAdminSave();
@@ -82,22 +85,29 @@ export default function AdminPatrocinadoresPage() {
   }, []);
 
   async function load() {
-    await runLoad(async () => {
-      setItems(await adminFetch<SponsorAdmin[]>("/api/admin/sponsors"));
-    });
+    const data = await adminFetch<SponsorAdmin[]>("/api/admin/sponsors");
+    setItems(data);
+    return data;
   }
 
   useEffect(() => {
-    if (session && enabled) load().catch(console.error);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (session && enabled) {
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, enabled]);
 
-  function resetForm() {
+  function resetForm(list?: SponsorAdmin[]) {
+    const source = Array.isArray(list) ? list : items;
+    const next = emptyForm(nextListOrder(source.map((i) => i.order)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setLogoUrl(null);
     setFieldErrors({});
-    markClean({ form: empty, logoUrl: null });
+    markClean({ form: next, logoUrl: null });
   }
 
   async function startEdit(item: SponsorAdmin) {
@@ -176,8 +186,10 @@ export default function AdminPatrocinadoresPage() {
       { tags: ADMIN_AREA_TAGS.sponsors },
     );
     if (ok) {
-      resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -189,8 +201,10 @@ export default function AdminPatrocinadoresPage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -225,7 +239,7 @@ export default function AdminPatrocinadoresPage() {
           </p>
         </div>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Novo patrocinador
           </Button>
         )}
@@ -280,6 +294,7 @@ export default function AdminPatrocinadoresPage() {
           onChange={(e) =>
             setForm((f) => ({ ...f, tier: e.target.value as PublicSponsor["tier"] }))
           }
+          aria-describedby="sponsor-tier-hint"
         >
           {TIERS.map((t) => (
             <option key={t} value={t}>
@@ -287,6 +302,9 @@ export default function AdminPatrocinadoresPage() {
             </option>
           ))}
         </select>
+        <FieldHint id="sponsor-tier-hint">
+          Define o destaque na página Patrocinadores: primeiro Ouro, depois Prata e Bronze.
+        </FieldHint>
         <FieldLabel htmlFor="sponsor-order">Ordem</FieldLabel>
         <Input
           id="sponsor-order"
@@ -300,9 +318,14 @@ export default function AdminPatrocinadoresPage() {
             setForm((f) => ({ ...f, order: e.target.value }));
           }}
           aria-invalid={fieldErrors.order ? true : undefined}
-          aria-describedby={fieldErrors.order ? "sponsor-order-err" : undefined}
+          aria-describedby={
+            [fieldErrors.order ? "sponsor-order-err" : null, "sponsor-order-hint"]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         />
         <FieldError id="sponsor-order-err">{fieldErrors.order}</FieldError>
+        <FieldHint id="sponsor-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -366,7 +389,7 @@ export default function AdminPatrocinadoresPage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -384,7 +407,9 @@ export default function AdminPatrocinadoresPage() {
         skeletonCols={3}
       >
         <ul className="space-y-2">
-          {items.map((item) => (
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
             <li
               key={item.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"

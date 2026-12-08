@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { FaqItem } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { SiteContentService } from "../site-content/site-content.service";
 import { UpsertFaqDto } from "./faq.dto";
@@ -27,7 +28,8 @@ export class FaqService {
   }
 
   async create(dto: UpsertFaqDto) {
-    const saved = await this.faq.save(this.faq.create(dto));
+    const order = dto.order ?? (await nextSortOrder(this.faq, "order"));
+    const saved = await this.faq.save(this.faq.create({ ...dto, order }));
     await this.siteContent.invalidatePublic();
     return saved;
   }

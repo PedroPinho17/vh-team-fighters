@@ -10,6 +10,7 @@ describe("ScheduleService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const modalities = { findOneBy: vi.fn(), createQueryBuilder: vi.fn() };
@@ -18,6 +19,9 @@ describe("ScheduleService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     modalities.findOneBy.mockResolvedValue(null);
+    slots.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     service = new ScheduleService(slots as never, redis as never, modalities as never);
   });
 

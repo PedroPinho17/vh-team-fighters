@@ -59,10 +59,11 @@ describe("SiteHeader mobile menu", () => {
     const { user, toggle, drawer } = await openMenu();
     const links = within(drawer).getAllByRole("link");
     links[links.length - 1].focus();
-    // Last link → (Instalar aplicação button) → wraps back to the toggle.
+    // Last focusable in the drawer → next Tab wraps back toward the toggle.
     await user.tab();
-    await user.tab();
-    expect([toggle, ...Array.from(drawer.querySelectorAll("a, button"))]).toContain(document.activeElement);
+    expect([toggle, ...Array.from(drawer.querySelectorAll("a, button"))]).toContain(
+      document.activeElement,
+    );
     toggle.focus();
     await user.tab({ shift: true });
     expect(drawer.contains(document.activeElement)).toBe(true);

@@ -11,6 +11,7 @@ import {
   CircleHelp,
   Contact,
   CreditCard,
+  Download,
   Dumbbell,
   ExternalLink,
   FileText,
@@ -38,6 +39,8 @@ import { authClient } from "@/lib/auth-client";
 import { cn, mediaUrl } from "@/lib/utils";
 import { PROFILE_PATH } from "@/lib/admin-profile";
 import { isBackofficeRole, normalizeRole, roleLabel } from "@/lib/roles";
+import { requestPwaInstall } from "@/lib/pwa/install-visibility";
+import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 import {
   getPublicModules,
   MODULES_CHANGED_EVENT,
@@ -245,6 +248,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   }
 
   function SidebarFooter() {
+    const showInstall = useInstallCtaVisible();
     return (
       <div className="space-y-0.5 border-t border-line p-3">
         <Link
@@ -263,6 +267,16 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
           <ExternalLink className="h-4 w-4 text-muted" aria-hidden />
           Ver site
         </Link>
+        {showInstall ? (
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:pointer-fine:min-h-9"
+            onClick={() => requestPwaInstall()}
+          >
+            <Download className="h-4 w-4 text-muted" aria-hidden />
+            Instalar aplicação
+          </button>
+        ) : null}
         <button
           type="button"
           className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:pointer-fine:min-h-9"
