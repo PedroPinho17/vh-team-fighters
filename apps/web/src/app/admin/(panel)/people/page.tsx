@@ -245,7 +245,14 @@ export default function AdminPeoplePage() {
           value={form.titles}
           onChange={(e) => setForm((f) => ({ ...f, titles: e.target.value }))}
         />
-        <KrajeeFileInput label="Foto" folder="people" value={photoKey} onChange={setPhotoKey} optional />
+        <KrajeeFileInput
+          key={editingId ?? "new"}
+          label="Foto"
+          folder="people"
+          value={photoKey}
+          onChange={setPhotoKey}
+          optional
+        />
         <FieldLabel htmlFor="people-sort">Ordem</FieldLabel>
         <Input
           id="people-sort"

@@ -198,6 +198,7 @@ export default function AdminGalleryPage() {
           {editingId ? "A editar" : "Criar nova"}
         </p>
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Imagem"
           folder="gallery"
           value={imageKey}

@@ -260,6 +260,7 @@ export default function AdminModalidadesPage() {
           rows={4}
         />
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Imagem"
           folder="modalities"
           value={imageUrl}

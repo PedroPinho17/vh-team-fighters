@@ -275,6 +275,7 @@ export default function AdminAssociacaoPage() {
           rows={4}
         />
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Cartaz / imagem"
           folder="associacao"
           value={imageUrl}
