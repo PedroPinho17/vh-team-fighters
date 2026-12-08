@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import { QueryFailedError } from "typeorm";
 import { PostsService } from "./posts.service";
+import { fakeSlugRedirects } from "../testing/fake-slug-redirects";
 
 function uniqueViolation() {
   return new QueryFailedError(
@@ -24,10 +25,25 @@ describe("PostsService", () => {
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: PostsService;
+  let slugRedirects: ReturnType<typeof fakeSlugRedirects>;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PostsService(posts as never, redis as never, translations as never);
+    slugRedirects = fakeSlugRedirects();
+    service = new PostsService(posts as never, redis as never, translations as never, slugRedirects as never);
+  });
+
+  it("a slug change keeps the old link: getBySlug(old) returns the post under its new slug", async () => {
+    posts.findOneBy.mockResolvedValueOnce({ id: "p1", slug: "treino-aberto", published: true });
+    posts.save.mockImplementation(async (x) => x);
+    await service.update("p1", { title: "T", slug: "treino-aberto-sabado", body: "b", published: true } as never);
+    expect(slugRedirects.rows).toEqual([expect.objectContaining({ oldSlug: "treino-aberto", postId: "p1" })]);
+
+    posts.findOneBy.mockImplementation(async (where: { slug?: string; id?: string }) =>
+      where.id === "p1" ? { id: "p1", slug: "treino-aberto-sabado", published: true } : null,
+    );
+    await expect(service.getBySlug("treino-aberto")).resolves.toMatchObject({ slug: "treino-aberto-sabado" });
+    expect(posts.findOneBy).toHaveBeenLastCalledWith({ id: "p1", published: true });
   });
 
   it("listPublic returns cache hit without querying", async () => {

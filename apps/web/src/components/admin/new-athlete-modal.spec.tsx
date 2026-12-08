@@ -150,3 +150,62 @@ describe("NewAthleteModal", () => {
     expect(posts).toBe(2);
   });
 });
+
+describe("NewAthleteModal with the «plans» module", () => {
+  const PLANS = [
+    { id: "plan_m", name: "Mensalidade", kind: "TRAINING", active: true, billingCycle: "MONTHLY", amountCents: 2800 },
+    { id: "plan_old", name: "Antigo", kind: "TRAINING", active: false, billingCycle: "MONTHLY", amountCents: 2000 },
+  ];
+
+  function planRoutes(post: (body: Record<string, unknown>) => unknown) {
+    adminFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.startsWith("/api/admin/plans")) return PLANS;
+      if (path.startsWith("/api/admin/members/pricing")) {
+        return path.includes("planId=plan_m") ? { ...PRICING, monthlyCents: 2800, firstMonthCents: 2800, feeSource: "plan" } : PRICING;
+      }
+      if (path === "/api/admin/members" && init?.method === "POST") {
+        return post(JSON.parse(String(init.body)) as Record<string, unknown>);
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+  }
+
+  it("with the module off shows no plan field and never loads plans", async () => {
+    planRoutes(() => ({ id: "n", fullName: "Ana" }));
+    renderModal({ prefill: { fullName: "Ana" } });
+    fireEvent.click(screen.getByLabelText("Boxe"));
+    await screen.findByText(/Primeiro pagamento/);
+    expect(screen.queryByLabelText("Plano (opcional)")).toBeNull();
+    expect(adminFetch.mock.calls.some((c) => String(c[0]).startsWith("/api/admin/plans"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Criar atleta" }));
+    await waitFor(() => expect(adminFetch.mock.calls.some((c) => c[1]?.method === "POST")).toBe(true));
+    const post = adminFetch.mock.calls.find((c) => c[1]?.method === "POST");
+    expect(JSON.parse(String(post?.[1].body))).not.toHaveProperty("trainingPlanId");
+  });
+
+  it("with the module on lists active monthly plans, reprices the first payment and sends the plan", async () => {
+    planRoutes(() => ({ id: "n", fullName: "Ana" }));
+    const { onDone } = renderModal({ prefill: { fullName: "Ana" }, plansEnabled: true });
+    fireEvent.click(screen.getByLabelText("Boxe"));
+    const select = (await screen.findByLabelText("Plano (opcional)")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2));
+    expect(select.options[0].text).toBe("Sem plano (preço das modalidades)");
+    expect(select.options[1].text).toMatch(/^Mensalidade · 28,00\s€\/mês$/);
+    fireEvent.change(select, { target: { value: "plan_m" } });
+    await waitFor(() =>
+      expect(
+        screen.getByText(/28,00 € \(mensalidade de dezembro, plano «Mensalidade»\) = 53,00 €/),
+      ).toBeTruthy(),
+    );
+    expect(adminFetch.mock.calls.some((c) => String(c[0]).includes("planId=plan_m"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Criar atleta" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    const post = adminFetch.mock.calls.find((c) => c[1]?.method === "POST");
+    expect(JSON.parse(String(post?.[1].body))).toMatchObject({ trainingPlanId: "plan_m" });
+  });
+
+  it("is hidden when payments is off even with the module on", () => {
+    renderModal({ paymentsEnabled: false, plansEnabled: true });
+    expect(screen.queryByLabelText("Plano (opcional)")).toBeNull();
+  });
+});

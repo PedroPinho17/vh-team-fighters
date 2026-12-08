@@ -32,6 +32,9 @@ export { ContentTranslation } from "./content-translation.entity";
 export { NavItem } from "./nav-item.entity";
 export { PriceGroup } from "./price-group.entity";
 export { BillingSettings } from "./billing-settings.entity";
+export { Notification } from "./notification.entity";
+export { NotificationRecipient } from "./notification-recipient.entity";
+export { SlugRedirect } from "./slug-redirect.entity";
 export type { ContentTranslationSource } from "./content-translation.entity";
 
 import { User } from "./user.entity";
@@ -67,6 +70,9 @@ import { ContentTranslation } from "./content-translation.entity";
 import { NavItem } from "./nav-item.entity";
 import { PriceGroup } from "./price-group.entity";
 import { BillingSettings } from "./billing-settings.entity";
+import { Notification } from "./notification.entity";
+import { NotificationRecipient } from "./notification-recipient.entity";
+import { SlugRedirect } from "./slug-redirect.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -103,4 +109,7 @@ export const entities = [
   NavItem,
   PriceGroup,
   BillingSettings,
+  Notification,
+  NotificationRecipient,
+  SlugRedirect,
 ] as const;

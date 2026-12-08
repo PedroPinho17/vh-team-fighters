@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,10 @@ import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { AdminDrawer } from "@/components/admin/admin-drawer";
+import { MemberAvatar } from "@/components/admin/member-avatar";
+import { TrainingPlanSelect, useTrainingPlans } from "@/components/admin/training-plan-select";
+import { SendNotificationModal } from "@/components/admin/send-notification-modal";
+import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { EuroInput } from "@/components/ui/euro-input";
@@ -24,7 +28,6 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { mediaUrl } from "@/lib/utils";
 import type { Modality } from "@/lib/site-content";
 import {
   ChargeStatusBadge,
@@ -133,6 +136,8 @@ type MemberDetail = MemberListItem & {
   joinedAt?: string | null;
   /** Monthly fee typed by hand; null = from the modalities. */
   monthlyFeeCents?: number | null;
+  /** Module «plans» only (absent while the module is off). */
+  trainingPlanId?: string | null;
   /** Registration (inscrição) status, for athletes while payments is on. */
   registration?: MemberRegistration | null;
   recentCharges?: unknown;
@@ -175,6 +180,8 @@ type MemberForm = {
   modalityIds: string[];
   /** Athletes: monthly fee typed by hand (empty = from the modalities). */
   monthlyFeeEuros: string;
+  /** Athletes, module «plans» only: optional training plan ("" = none). */
+  trainingPlanId: string;
   membershipPlanId: string;
   memberNumber: string;
   isAthlete: boolean;
@@ -205,6 +212,7 @@ function emptyForm(mode: MembersGridMode): MemberForm {
     citizenCardNumber: "",
     modalityIds: [],
     monthlyFeeEuros: "",
+    trainingPlanId: "",
     membershipPlanId: "",
     memberNumber: "",
     isAthlete: mode === "athlete",
@@ -231,6 +239,7 @@ function memberToForm(m: MemberDetail): MemberForm {
     citizenCardNumber: m.citizenCardNumber ?? "",
     modalityIds: m.modalityIds ?? m.modalities?.map((mod) => mod.id) ?? [],
     monthlyFeeEuros: m.monthlyFeeCents != null ? formatCentsAsEuros(m.monthlyFeeCents) : "",
+    trainingPlanId: m.trainingPlanId ?? "",
     membershipPlanId: m.membershipPlanId ?? "",
     memberNumber: m.memberNumber ?? "",
     isAthlete: m.isAthlete,
@@ -265,16 +274,28 @@ export function MembersGrid({
   subtitle,
   paymentsEnabled,
   membershipEnabled,
+  emailRemindersEnabled = false,
+  plansEnabled = false,
 }: {
   mode: MembersGridMode;
   title: string;
   subtitle: string;
   paymentsEnabled: boolean;
   membershipEnabled: boolean;
+  /** Module «Lembretes por email»: the email channel of «Enviar notificação» needs it. */
+  emailRemindersEnabled?: boolean;
+  /** Module «plans»: athletes get an optional training plan. */
+  plansEnabled?: boolean;
 }) {
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
+  /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
+  const [notify, setNotify] = useState<{ preselected?: PersonRef[] } | null>(null);
+  const canNotify = mode === "athlete" && paymentsEnabled;
+  /** Training plans exist only with «plans» (and «payments») on. */
+  const withPlans = plansEnabled && paymentsEnabled;
+  const trainingPlans = useTrainingPlans(withPlans && mode === "athlete");
 
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [items, setItems] = useState<MemberListItem[]>([]);
@@ -570,6 +591,8 @@ export function MembersGrid({
     if (form.isAthlete && paymentsEnabled) {
       body.monthlyFeeCents = monthlyOverrideCents(form.monthlyFeeEuros);
     }
+    // Plan fields only with the module on: the API refuses them otherwise (stored plans stay).
+    if (form.isAthlete && withPlans) body.trainingPlanId = form.trainingPlanId || null;
     if (form.isMember) {
       body.membershipPlanId = form.membershipPlanId || null;
       body.memberNumber = form.memberNumber.trim() || null;
@@ -829,7 +852,7 @@ export function MembersGrid({
         body: JSON.stringify({ period: genPeriod.trim(), kind: planKind }),
       });
       setGenResult(
-        `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s) (já existentes ou sem plano compatível).`,
+        `Período ${result.period}: ${plural(result.created, "criada", "criadas")}, ${plural(result.skipped, "ignorada", "ignoradas")} (já existentes ou sem plano compatível).`,
       );
       await loadMembers();
       if (detailId) await reloadDrawer(detailId);
@@ -890,23 +913,26 @@ export function MembersGrid({
       card: "title",
       className: "font-medium",
       cell: (m) => (
-        <>
-          {m.fullName}
-          <RegistrationDebtBadge
-            registrationDebt={m.registrationDebt}
-            registrationDebtCents={m.registrationDebtCents}
-          />
-          {pinned?.created && pinned.row.id === m.id && (
-            <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
-              Novo
-            </span>
-          )}
-          {!!m.modalities?.length && (
-            <p className="mt-0.5 text-xs font-normal text-muted">
-              {m.modalities.map((mod) => mod.name).join(", ")}
-            </p>
-          )}
-        </>
+        <div className="flex items-center gap-3">
+          {mode === "athlete" && <MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />}
+          <div className="min-w-0">
+            {m.fullName}
+            <RegistrationDebtBadge
+              registrationDebt={m.registrationDebt}
+              registrationDebtCents={m.registrationDebtCents}
+            />
+            {pinned?.created && pinned.row.id === m.id && (
+              <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
+                Novo
+              </span>
+            )}
+            {!!m.modalities?.length && (
+              <p className="mt-0.5 text-xs font-normal text-muted">
+                {m.modalities.map((mod) => mod.name).join(", ")}
+              </p>
+            )}
+          </div>
+        </div>
       ),
     },
     { key: "status", header: "Estado", card: "badge", cell: (m) => <MemberStatusBadge status={m.status} /> },
@@ -943,6 +969,11 @@ export function MembersGrid({
           {mode === "member" && (
             <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
               {genLabel}
+            </Button>
+          )}
+          {canNotify && (
+            <Button type="button" variant="secondary" onClick={() => setNotify({})}>
+              Enviar notificação
             </Button>
           )}
           <Button type="button" onClick={openCreate}>
@@ -1131,7 +1162,7 @@ export function MembersGrid({
         <AdminModal
           title={editingId ? "Editar registo" : "Novo registo"}
           onClose={() => setFormOpen(false)}
-          size="xl"
+          size="lg"
         >
             <form
               onSubmit={submitForm}
@@ -1300,6 +1331,15 @@ export function MembersGrid({
                 </div>
               )}
 
+              {form.isAthlete && withPlans && (
+                <TrainingPlanSelect
+                  id="member-training-plan"
+                  value={form.trainingPlanId}
+                  onChange={(v) => setForm((f) => ({ ...f, trainingPlanId: v }))}
+                  plans={trainingPlans}
+                />
+              )}
+
               {mode === "athlete" && (
                 <>
                   {membershipEnabled && (
@@ -1457,9 +1497,18 @@ export function MembersGrid({
         <AdminDrawer
           title={detail.fullName}
           onClose={closeDetail}
-          active={!formOpen && !overrideCharge && !genOpen}
+          active={!formOpen && !overrideCharge && !genOpen && !notify}
           footer={
             <>
+              {canNotify && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setNotify({ preselected: [{ id: detail.id, fullName: detail.fullName }] })}
+                >
+                  Enviar notificação
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
                 Editar
               </Button>
@@ -1682,6 +1731,7 @@ export function MembersGrid({
         <NewAthleteModal
           modalities={modalityOptions}
           paymentsEnabled={paymentsEnabled}
+          plansEnabled={withPlans}
           onClose={() => setNewAthleteOpen(false)}
           onDone={onNewAthleteDone}
         />
@@ -1692,6 +1742,7 @@ export function MembersGrid({
           title="Editar valor"
           error={drawerError || undefined}
           onClose={() => setOverrideCharge(null)}
+          size="md"
         >
             <form onSubmit={submitOverride} className="space-y-3 text-cream">
               <p className="text-sm text-muted">
@@ -1729,8 +1780,16 @@ export function MembersGrid({
         </AdminModal>
       )}
 
+      {notify && (
+        <SendNotificationModal
+          emailAvailable={emailRemindersEnabled}
+          preselected={notify.preselected}
+          onClose={() => setNotify(null)}
+        />
+      )}
+
       {genOpen && mode === "member" && (
-        <AdminModal title={genLabel} onClose={() => setGenOpen(false)}>
+        <AdminModal title={genLabel} onClose={() => setGenOpen(false)} size="md">
             <form onSubmit={runGenerate} className="space-y-3 text-cream">
               <p className="text-sm text-muted">{genHint}</p>
               <FieldLabel htmlFor="member-gen-period" required>
@@ -1819,13 +1878,8 @@ function DetailMeta({
 }) {
   return (
     <DetailBlock>
-      {detail.photoKey && mediaUrl(detail.photoKey) && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={mediaUrl(detail.photoKey) ?? ""}
-          alt=""
-          className="h-24 w-24 rounded-md border border-line object-cover"
-        />
+      {(mode === "athlete" || detail.photoKey) && (
+        <MemberAvatar fullName={detail.fullName} photoKey={detail.photoKey} size={96} />
       )}
       <MemberStatusBadge status={detail.status} />
       {!!detail.modalities?.length && (

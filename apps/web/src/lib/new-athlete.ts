@@ -58,6 +58,8 @@ export type NewAthleteForm = {
   exemptReason: string;
   /** Only when the modalities have no price: euros typed by the admin. */
   monthlyEuros: string;
+  /** Module «plans» only: optional training plan id ("" = none). */
+  trainingPlanId: string;
 };
 
 export type NewAthletePrefill = {
@@ -76,8 +78,17 @@ export type AthletePricing = {
   prorationRatio: string | null;
   priced: boolean;
   missingPriceGroup: boolean;
+  /** Where the monthly price came from (same precedence as billing). */
+  feeSource?: "override" | "plan" | "modalities";
   registrationFeeCents: number;
 };
+
+/** GET /api/admin/members/pricing for the chosen modalities (and plan, module «plans»). */
+export function pricingPath(modalityIds: string[], trainingPlanId = ""): string {
+  const qs = new URLSearchParams({ modalityIds: modalityIds.join(",") });
+  if (trainingPlanId) qs.set("planId", trainingPlanId);
+  return `/api/admin/members/pricing?${qs}`;
+}
 
 export type DuplicateMatch = {
   id: string;
@@ -106,6 +117,7 @@ export function emptyNewAthleteForm(today: string, prefill: NewAthletePrefill = 
     registrationEuros: "",
     exemptReason: "",
     monthlyEuros: "",
+    trainingPlanId: "",
   };
 }
 
@@ -164,11 +176,16 @@ export function firstMonthCents(form: NewAthleteForm, pricing: AthletePricing | 
  * «Primeiro pagamento: 25,00 € (inscrição) + 30,00 € (mensalidade de dezembro) = 55,00 €».
  * Null while there is nothing to add up yet (no modality chosen, no price).
  */
-export function firstPaymentSummary(form: NewAthleteForm, pricing: AthletePricing | null): string | null {
+export function firstPaymentSummary(
+  form: NewAthleteForm,
+  pricing: AthletePricing | null,
+  planName?: string | null,
+): string | null {
   const month = firstMonthCents(form, pricing);
   const registration = registrationCents(form, pricing);
   if (!pricing || month == null || registration == null || !form.modalityIds.length) return null;
-  const monthLabel = `mensalidade de ${monthNamePt(pricing.period)}${pricing.prorationRatio ? ", proporcional" : ""}`;
+  const plan = pricing.feeSource === "plan" && planName ? `, plano «${planName}»` : "";
+  const monthLabel = `mensalidade de ${monthNamePt(pricing.period)}${plan}${pricing.prorationRatio ? ", proporcional" : ""}`;
   const parts: string[] = [];
   if (form.registrationMode === "CHARGE") parts.push(`${formatEuroDisplay(registration)} (inscrição)`);
   parts.push(`${formatEuroDisplay(month)} (${monthLabel})`);
@@ -206,7 +223,7 @@ export function newAthleteFormError(form: NewAthleteForm, pricing: AthletePricin
 export function buildNewAthleteBody(
   form: NewAthleteForm,
   pricing: AthletePricing | null,
-  opts: { enrollmentId?: string; force?: boolean } = {},
+  opts: { enrollmentId?: string; force?: boolean; plansEnabled?: boolean } = {},
 ): Record<string, unknown> {
   const guardian = {
     guardianName: form.guardianName.trim() || null,
@@ -234,6 +251,8 @@ export function buildNewAthleteBody(
     registration,
   };
   if (pricing && !pricing.priced) body.monthlyFeeCents = monthlyOverrideCents(form.monthlyEuros);
+  // Plan fields only exist with the «plans» module on (the API refuses them otherwise).
+  if (opts.plansEnabled) body.trainingPlanId = form.trainingPlanId || null;
   if (opts.enrollmentId) body.enrollmentId = opts.enrollmentId;
   if (opts.force) body.force = true;
   return body;

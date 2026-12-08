@@ -105,6 +105,8 @@ describe("PlansService.remove", () => {
       members as never,
       modules as never,
       translations as never,
+      repo() as never,
+      repo() as never,
     );
   });
 

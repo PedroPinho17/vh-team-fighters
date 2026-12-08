@@ -383,6 +383,7 @@ export default function AdminUtilizadoresPage() {
           title={editing.mode === "create" ? "Novo utilizador" : "Editar utilizador"}
           error={formError}
           onClose={closeModal}
+          size="lg"
         >
           <form onSubmit={onSubmit} className="grid gap-3" noValidate>
             <FieldLabel htmlFor="user-name" required>
@@ -454,7 +455,7 @@ export default function AdminUtilizadoresPage() {
       )}
 
       {credentials && (
-        <AdminModal title="Palavra-passe temporária" onClose={() => setCredentials(null)}>
+        <AdminModal title="Palavra-passe temporária" onClose={() => setCredentials(null)} size="md">
           <p className="text-sm text-muted">
             O email para {credentials.name} ({credentials.email}) não foi enviado. Copia esta palavra-passe
             e entrega-a em mão — <strong className="text-cream">não volta a ser mostrada</strong>.

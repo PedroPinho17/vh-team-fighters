@@ -11,6 +11,11 @@ export type ReminderJobData = {
   grouped?: boolean;
 };
 
+/** Job name of one «Enviar notificação» email (one job per recipient, same queue). */
+export const NOTIFICATION_EMAIL_JOB = "notification";
+
+export type NotificationEmailJobData = { recipientId: string };
+
 export const REMINDER_JOB_OPTIONS = {
   attempts: 5,
   backoff: { type: "exponential" as const, delay: 3000 },

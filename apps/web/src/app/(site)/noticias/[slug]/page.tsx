@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
@@ -7,8 +7,10 @@ import { markdownToHtml } from "@/lib/markdown";
 import { getRequestLocale } from "@/lib/locale-server";
 import { DATE_LOCALE } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { movedPostPath } from "@/lib/slug-redirect";
 
 type Post = {
+  slug?: string;
   title: string;
   body: string;
   excerpt?: string | null;
@@ -51,6 +53,9 @@ export default async function NoticiaDetailPage({
   const { slug } = await params;
   const post = await loadPost(slug);
   if (!post) notFound();
+  // Old slug (the post was renamed): permanent redirect to the current address.
+  const moved = movedPostPath(slug, post.slug);
+  if (moved) permanentRedirect(moved);
 
   const locale = await getRequestLocale();
   const copy = t(locale).news;

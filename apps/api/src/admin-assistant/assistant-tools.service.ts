@@ -13,6 +13,9 @@ import {
   MemberModality,
   MemberStatus,
   Modality,
+  Notification,
+  NotificationAudience,
+  NotificationChannel,
   Payment,
   Plan,
   PlanKind,
@@ -21,6 +24,7 @@ import {
   Sponsor,
   TrainingSlot,
 } from "@vh/database";
+import { notificationTemplate } from "@vh/shared";
 import {
   isChargeOverdue,
   remainingCents,
@@ -73,6 +77,22 @@ import type { LlmToolDefinition } from "../llm/llm.types";
 
 export const SPONSORS_MODULE_OFF = "O módulo de patrocinadores está desativado.";
 
+const NOTIFICATION_CHANNEL_LABEL: Record<NotificationChannel, string> = {
+  [NotificationChannel.EMAIL]: "Email",
+  [NotificationChannel.WHATSAPP]: "WhatsApp",
+  [NotificationChannel.EMAIL_AND_WHATSAPP]: "Email e WhatsApp",
+  [NotificationChannel.WHATSAPP_GROUP]: "Grupo do WhatsApp",
+};
+
+const NOTIFICATION_AUDIENCE_LABEL: Record<NotificationAudience, string> = {
+  [NotificationAudience.MEMBERS]: "Atletas escolhidos",
+  [NotificationAudience.UNPAID]: "Pagamento em falta",
+  [NotificationAudience.OVERDUE]: "Em atraso",
+  [NotificationAudience.ACTIVE_ATHLETES]: "Todos os atletas ativos",
+  [NotificationAudience.MODALITIES]: "Por modalidade",
+  [NotificationAudience.WHATSAPP_GROUP]: "Grupo do clube",
+};
+
 const UNPAID: ChargeStatus[] = [ChargeStatus.PENDING, ChargeStatus.PARTIAL];
 
 @Injectable()
@@ -94,6 +114,7 @@ export class AssistantToolsService {
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(RegistrationsService) private readonly registrations: RegistrationsService,
     @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
+    @InjectRepository(Notification) private readonly notifications?: Repository<Notification>,
   ) {}
 
   async moduleFlags(): Promise<AssistantModuleFlags> {
@@ -178,6 +199,8 @@ export class AssistantToolsService {
         return this.getRegistrationSummary(flags);
       case "listAthletesByRegistrationStatus":
         return this.listAthletesByRegistrationStatus(args, flags);
+      case "listRecentNotifications":
+        return this.listRecentNotifications(args, enabled);
       default: {
         const _exhaustive: never = name;
         throw new BadRequestException(`Ferramenta não implementada: ${_exhaustive}`);
@@ -672,6 +695,47 @@ export class AssistantToolsService {
           Estado: i.status,
           "Criada em": i.createdAt.slice(0, 10),
           Convertida: i.isConverted,
+        })),
+      },
+    };
+  }
+
+  /** Read-only: what was sent, when and to how many. No names, contacts or message text. */
+  private async listRecentNotifications(
+    args: Record<string, unknown>,
+    enabled: PlanKind[],
+  ): Promise<ToolExecution> {
+    if (!enabled.length) {
+      throw new BadRequestException("Módulos de faturação desativados.");
+    }
+    const raw = Number(args.limit ?? 10);
+    const take = Number.isInteger(raw) ? Math.min(Math.max(raw, 1), 20) : 10;
+    const rows = this.notifications
+      ? await this.notifications.find({ order: { createdAt: "DESC" }, take })
+      : [];
+    const items = rows.map((n) => ({
+      date: n.createdAt.toISOString().slice(0, 16).replace("T", " "),
+      channel: NOTIFICATION_CHANNEL_LABEL[n.channel] ?? n.channel,
+      audience: NOTIFICATION_AUDIENCE_LABEL[n.audienceType] ?? n.audienceType,
+      period: typeof n.audienceParams?.period === "string" ? n.audienceParams.period : null,
+      template: notificationTemplate(n.templateKey)?.label ?? n.templateKey,
+      emails: n.emailCount,
+      whatsapp: n.whatsappCount,
+      skipped: n.skippedCount,
+    }));
+    return {
+      forLlm: { count: items.length, items, note: "Só leitura: o assistente não envia notificações." },
+      table: {
+        title: "Notificações recentes",
+        columns: ["Data", "Canal", "Público", "Modelo", "Emails", "WhatsApp", "Sem contacto"],
+        rows: items.map((i) => ({
+          Data: i.date,
+          Canal: i.channel,
+          Público: i.period ? `${i.audience} (${i.period})` : i.audience,
+          Modelo: i.template,
+          Emails: i.emails,
+          WhatsApp: i.whatsapp,
+          "Sem contacto": i.skipped,
         })),
       },
     };

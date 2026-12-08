@@ -29,7 +29,11 @@ export default async function ModalidadesPage() {
             {modalities.map((m) => {
               const image = mediaUrl(m.imageUrl);
               return (
-                <li key={m.id} className="flex flex-col border border-line bg-panel">
+                <li
+                  key={m.id}
+                  id={m.slug || undefined}
+                  className="flex scroll-mt-24 flex-col border border-line bg-panel"
+                >
                   <div className="aspect-[16/10] bg-ink">
                     {image ? (
                       // eslint-disable-next-line @next/next/no-img-element

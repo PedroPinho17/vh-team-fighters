@@ -4,7 +4,7 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { BillingCycle, Charge, Member, Plan, PlanKind, UserRole } from "@vh/database";
+import { BillingCycle, Charge, Member, Modality, Plan, PlanKind, PriceGroup, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -46,6 +46,11 @@ describe("plans HTTP", () => {
   const chargesRepo = { count: vi.fn().mockResolvedValue(0) };
   const membersRepo = { count: vi.fn().mockResolvedValue(0) };
   const modules = { isEnabled: vi.fn() };
+  const priceGroupsRepo = { find: vi.fn() };
+  const modalitiesRepo = { find: vi.fn() };
+  /** Every module on except the ones listed. */
+  const modulesOff = (...off: string[]) =>
+    modules.isEnabled.mockImplementation(async (key: string) => !off.includes(key));
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
 
   beforeAll(async () => {
@@ -59,6 +64,8 @@ describe("plans HTTP", () => {
         { provide: getRepositoryToken(Plan), useValue: plansRepo },
         { provide: getRepositoryToken(Charge), useValue: chargesRepo },
         { provide: getRepositoryToken(Member), useValue: membersRepo },
+        { provide: getRepositoryToken(PriceGroup), useValue: priceGroupsRepo },
+        { provide: getRepositoryToken(Modality), useValue: modalitiesRepo },
         { provide: ModulesService, useValue: modules },
         { provide: ContentTranslationsService, useValue: translations },
       ],
@@ -88,6 +95,74 @@ describe("plans HTTP", () => {
     getSession.mockResolvedValue(null);
     const res = await request(app.getHttpServer()).get("/api/public/plans");
     expect(res.status).toBe(200);
+  });
+
+  it("public price list: public training plans while «plans» is on", async () => {
+    getSession.mockResolvedValue(null);
+    plansRepo.find.mockResolvedValue([{ id: "p1", name: "Mensalidade", amountCents: 3000 }]);
+    const res = await request(app.getHttpServer()).get("/api/public/plans");
+    expect(res.body).toEqual([{ id: "p1", name: "Mensalidade", amountCents: 3000 }]);
+    expect(plansRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { active: true, isPublic: true, kind: PlanKind.TRAINING } }),
+    );
+    expect(priceGroupsRepo.find).not.toHaveBeenCalled();
+  });
+
+  it("public price list: price groups (confirmed, with their modalities) while «plans» is off", async () => {
+    getSession.mockResolvedValue(null);
+    modulesOff("plans");
+    priceGroupsRepo.find.mockResolvedValue([
+      { id: "g2", name: "Jiu Jitsu", monthlyPriceCents: 1500, sortOrder: 2, active: true, amountPendingConfirmation: true },
+      { id: "g1", name: "Striking", monthlyPriceCents: 3500, sortOrder: 1, active: true, amountPendingConfirmation: false },
+    ]);
+    modalitiesRepo.find.mockResolvedValue([
+      { name: "Kickboxing", priceGroupId: "g1", published: true, order: 2 },
+      { name: "Boxe", priceGroupId: "g1", published: true, order: 1 },
+      { name: "Escondida", priceGroupId: "g1", published: false, order: 3 },
+    ]);
+    const res = await request(app.getHttpServer()).get("/api/public/plans");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        id: "g1",
+        name: "Striking",
+        description: "Boxe, Kickboxing",
+        billingCycle: BillingCycle.MONTHLY,
+        amountCents: 3500,
+        sortOrder: 1,
+      },
+    ]);
+    expect(plansRepo.find).not.toHaveBeenCalled();
+  });
+
+  it("public price list: an empty array when no price group is ready (the site shows its empty state)", async () => {
+    getSession.mockResolvedValue(null);
+    modulesOff("plans");
+    priceGroupsRepo.find.mockResolvedValue([]);
+    modalitiesRepo.find.mockResolvedValue([]);
+    const res = await request(app.getHttpServer()).get("/api/public/plans");
+    expect(res.body).toEqual([]);
+  });
+
+  it("«plans» off: creating a training plan is a pt-PT 400", async () => {
+    modulesOff("plans");
+    const res = await request(app.getHttpServer()).post("/api/admin/plans").send(validPlan);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/módulo «Planos» está desativado/);
+    expect(plansRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("«plans» off: the admin list only has quota plans; nothing at all without sócios", async () => {
+    modulesOff("plans");
+    await request(app.getHttpServer()).get("/api/admin/plans").expect(200);
+    expect(plansRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { kind: expect.objectContaining({ _value: [PlanKind.MEMBERSHIP] }) } }),
+    );
+    plansRepo.find.mockClear();
+    modulesOff("plans", "membership");
+    const res = await request(app.getHttpServer()).get("/api/admin/plans");
+    expect(res.body).toEqual([]);
+    expect(plansRepo.find).not.toHaveBeenCalled();
   });
 
   it.each([

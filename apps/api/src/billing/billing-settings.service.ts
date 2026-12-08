@@ -47,6 +47,7 @@ export class BillingSettingsService {
       registrationFeeCents: row.registrationFeeCents,
       chargeRegistrationOnReactivate: row.chargeRegistrationOnReactivate,
       prorateFirstMonth: row.prorateFirstMonth,
+      whatsappGroupName: row.whatsappGroupName ?? null,
       updatedAt: row.updatedAt,
     };
   }
@@ -64,6 +65,9 @@ export class BillingSettingsService {
       row.registrationFeeCents = dto.registrationFeeCents;
       row.chargeRegistrationOnReactivate = dto.chargeRegistrationOnReactivate;
       row.prorateFirstMonth = dto.prorateFirstMonth;
+      if (dto.whatsappGroupName !== undefined) {
+        row.whatsappGroupName = dto.whatsappGroupName?.trim() || null;
+      }
       const saved = await repo.save(row);
       await this.audit.record(
         {
@@ -88,6 +92,7 @@ export class BillingSettingsService {
         registrationFeeCents: saved.registrationFeeCents,
         chargeRegistrationOnReactivate: saved.chargeRegistrationOnReactivate,
         prorateFirstMonth: saved.prorateFirstMonth,
+        whatsappGroupName: saved.whatsappGroupName ?? null,
         updatedAt: saved.updatedAt,
       };
     });

@@ -232,6 +232,7 @@ export default function AdminEventsPage() {
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
         />
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Imagem do evento"
           folder="events"
           value={imageKey}

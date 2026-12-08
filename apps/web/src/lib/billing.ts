@@ -84,6 +84,8 @@ export type ChargeRow = {
     email?: string | null;
     phone?: string | null;
     memberNumber?: string | null;
+    /** Active modality names, shown under the name. */
+    modalities?: string[];
   } | null;
   plan?: { id: string; name: string; kind: PlanKind } | null;
 };

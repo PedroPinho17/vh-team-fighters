@@ -25,6 +25,13 @@ export class PutBillingSettingsDto {
 
   @IsBoolean()
   prorateFirstMonth!: boolean;
+
+  /** «Nome do grupo do WhatsApp» (display only). Omitted = unchanged; empty = cleared. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120, { message: "O nome do grupo tem no máximo 120 caracteres." })
+  whatsappGroupName?: string | null;
 }
 
 export class UpsertPriceGroupDto {

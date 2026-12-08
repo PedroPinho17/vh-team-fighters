@@ -5,13 +5,26 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Backoffice code: athletes no longer have a training plan (the fee comes from modalities). */
+/** Backoffice code: training plans exist only behind the optional «plans» module. */
 const SCAN_ROOTS = [join(ROOT, "app", "admin"), join(ROOT, "components", "admin"), join(ROOT, "lib")];
 
-const FORBIDDEN = [/Plano de treino/i, /Plano treino/i, /planos de treino/i, /trainingPlan/, /convert-to-athlete/];
+const TRAINING_PLAN = [/Plano de treino/i, /Plano treino/i, /planos de treino/i, /trainingPlan/];
 
-/** The public site still lists the public price plans (TRAINING) and is out of scope. */
-const ALLOWED = new Set([join(ROOT, "lib", "i18n.ts")]);
+/** Never again: the old «converter em atleta» endpoint. */
+const GONE = [/convert-to-athlete/];
+
+/**
+ * A file that mentions training plans must also check the module: one of these gates
+ * (see lib/modules.ts trainingPlansOn and the plansEnabled props).
+ */
+const GATES = [/trainingPlansOn\(/, /plansEnabled/, /withPlans/, /modules\.plans/, /PLANS_MODULE_DESCRIPTION/];
+
+/** Files that only describe the module or render the gated select. */
+const ALLOWED = new Set([
+  join(ROOT, "lib", "i18n.ts"),
+  join(ROOT, "lib", "modules.ts"),
+  join(ROOT, "components", "admin", "training-plan-select.tsx"),
+]);
 
 function files(path: string): string[] {
   const stat = statSync(path);
@@ -19,16 +32,32 @@ function files(path: string): string[] {
   return readdirSync(path).flatMap((entry) => files(join(path, entry)));
 }
 
-describe("«Plano de treino» is gone from the admin", () => {
-  it("no admin screen, helper or request mentions a training plan", () => {
+describe("training plans in the admin are gated by the «plans» module", () => {
+  it("every screen, helper or request that mentions a training plan checks the module", () => {
     const hits: string[] = [];
     for (const file of SCAN_ROOTS.flatMap(files)) {
       if (ALLOWED.has(file)) continue;
       const text = readFileSync(file, "utf8");
-      for (const re of FORBIDDEN) {
-        if (re.test(text)) hits.push(`${relative(ROOT, file)}: ${re}`);
+      const mentions = TRAINING_PLAN.filter((re) => re.test(text));
+      if (mentions.length && !GATES.some((re) => re.test(text))) {
+        hits.push(`${relative(ROOT, file)}: ${mentions.join(", ")}`);
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it("the old conversion endpoint is gone", () => {
+    const hits = SCAN_ROOTS.flatMap(files).filter((file) =>
+      GONE.some((re) => re.test(readFileSync(file, "utf8"))),
+    );
+    expect(hits.map((f) => relative(ROOT, f))).toEqual([]);
+  });
+
+  it("the gated places send plan fields only with the module on", () => {
+    const grid = readFileSync(join(ROOT, "components", "admin", "members-grid.tsx"), "utf8");
+    expect(grid).toContain("if (form.isAthlete && withPlans) body.trainingPlanId");
+    expect(grid).toContain("const withPlans = plansEnabled && paymentsEnabled;");
+    const athlete = readFileSync(join(ROOT, "lib", "new-athlete.ts"), "utf8");
+    expect(athlete).toContain("if (opts.plansEnabled) body.trainingPlanId");
   });
 });

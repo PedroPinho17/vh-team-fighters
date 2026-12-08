@@ -12,6 +12,7 @@ export type PublicModuleKey =
   | "history"
   | "payments"
   | "membership"
+  | "plans"
   | "email_reminders"
   | "admin_assistant"
   | "public_chat";
@@ -33,10 +34,27 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   history: true,
   payments: false,
   membership: false,
+  plans: false,
   email_reminders: false,
   admin_assistant: false,
   public_chat: false,
 };
+
+/** What «Planos» changes, in plain pt-PT (shown under its toggle in Módulos). */
+export const PLANS_MODULE_DESCRIPTION =
+  "Planos de treino opcionais para atletas. Ligado: cada atleta pode ter um plano, e o preço do plano substitui o das modalidades (uma mensalidade definida à mão continua a valer mais); a tabela de preços do site mostra os planos públicos. Desligado: a mensalidade vem sempre das modalidades e o site mostra os grupos de preços. Desligar não apaga planos nem atribuições.";
+
+/** Notice in Módulos when /admin/planos sent the admin there (?aviso=planos). */
+export const PLANS_REDIRECT_NOTICE =
+  "A página Planos só existe com o módulo «Planos» ou o de sócios ligado. Liga «Planos» abaixo para atribuir planos a atletas.";
+
+/** Where /admin/planos sends the admin when neither training nor quota plans are on. */
+export const PLANS_REDIRECT_PATH = "/admin/modulos?aviso=planos";
+
+/** Training plans for athletes are available: «payments» and the optional «plans» both on. */
+export function trainingPlansOn(modules: Pick<PublicModules, "payments" | "plans">): boolean {
+  return modules.payments && modules.plans;
+}
 
 export async function getPublicModules(): Promise<PublicModules> {
   const remote = await publicGet<Partial<Record<string, boolean>>>("/api/public/modules").catch(

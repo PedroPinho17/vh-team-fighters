@@ -263,6 +263,7 @@ export default function AdminPatrocinadoresPage() {
           required
         />
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Logótipo"
           folder="sponsors"
           value={logoUrl}

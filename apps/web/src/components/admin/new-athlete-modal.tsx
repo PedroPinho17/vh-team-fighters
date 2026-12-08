@@ -28,7 +28,9 @@ import {
   firstPaymentSummary,
   matchedByLabel,
   newAthleteFormError,
+  pricingPath,
 } from "@/lib/new-athlete";
+import { TrainingPlanSelect, useTrainingPlans } from "@/components/admin/training-plan-select";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { EuroInput } from "@/components/ui/euro-input";
@@ -62,6 +64,7 @@ export function NewAthleteModal({
   prefill,
   modalities,
   paymentsEnabled,
+  plansEnabled = false,
   onClose,
   onDone,
 }: {
@@ -69,6 +72,8 @@ export function NewAthleteModal({
   prefill?: NewAthletePrefill;
   modalities: NewAthleteModality[];
   paymentsEnabled: boolean;
+  /** Module «plans»: shows the optional «Plano» select. */
+  plansEnabled?: boolean;
   onClose: () => void;
   onDone: (outcome: NewAthleteOutcome) => void | Promise<void>;
 }) {
@@ -84,6 +89,9 @@ export function NewAthleteModal({
   /** The fee is prefilled once from the settings; after that it is the admin's value. */
   const feeTouched = useRef(false);
 
+  const withPlans = plansEnabled && paymentsEnabled;
+  const trainingPlans = useTrainingPlans(withPlans);
+  const planId = withPlans ? form.trainingPlanId : "";
   const modalityKey = form.modalityIds.join(",");
   useEffect(() => {
     if (!paymentsEnabled || !modalityKey) {
@@ -94,7 +102,7 @@ export function NewAthleteModal({
     let cancelled = false;
     setPricingLoading(true);
     const timer = setTimeout(() => {
-      adminFetch<AthletePricing>(`/api/admin/members/pricing?modalityIds=${encodeURIComponent(modalityKey)}`)
+      adminFetch<AthletePricing>(pricingPath(modalityKey.split(","), planId))
         .then((data) => {
           if (cancelled) return;
           setPricing(data);
@@ -119,9 +127,13 @@ export function NewAthleteModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [modalityKey, paymentsEnabled]);
+  }, [modalityKey, paymentsEnabled, planId]);
 
-  const summary = firstPaymentSummary(form, pricing);
+  const summary = firstPaymentSummary(
+    form,
+    pricing,
+    trainingPlans.find((p) => p.id === planId)?.name,
+  );
   const enrollmentId = prefill?.enrollmentId;
 
   function update<K extends keyof NewAthleteForm>(key: K, value: NewAthleteForm[K]) {
@@ -134,7 +146,7 @@ export function NewAthleteModal({
     try {
       const created = await adminFetch<{ id: string; fullName: string }>("/api/admin/members", {
         method: "POST",
-        body: JSON.stringify(buildNewAthleteBody(form, pricing, { enrollmentId, force })),
+        body: JSON.stringify(buildNewAthleteBody(form, pricing, { enrollmentId, force, plansEnabled: withPlans })),
       });
       await onDone({ kind: "created", memberId: created.id, fullName: created.fullName ?? form.fullName.trim() });
     } catch (err) {
@@ -192,7 +204,7 @@ export function NewAthleteModal({
 
   if (!paymentsEnabled) {
     return (
-      <AdminModal title={title} onClose={onClose}>
+      <AdminModal title={title} onClose={onClose} size="md">
         <p role="alert" className="text-sm text-cream/85">
           {PAYMENTS_OFF_MESSAGE}
         </p>
@@ -208,7 +220,7 @@ export function NewAthleteModal({
   const fid = (name: string) => `${ids}-${name}`;
 
   return (
-    <AdminModal title={title} onClose={onClose} size="xl">
+    <AdminModal title={title} onClose={onClose} size="lg">
       <form onSubmit={onSubmit} className="space-y-4 text-cream" noValidate {...ANTI_AUTOFILL_FORM}>
         <div>
           <FieldLabel htmlFor={fid("name")} required>
@@ -378,6 +390,15 @@ export function NewAthleteModal({
             </div>
           )}
         </fieldset>
+
+        {withPlans && (
+          <TrainingPlanSelect
+            id={fid("plan")}
+            value={form.trainingPlanId}
+            onChange={(v) => update("trainingPlanId", v)}
+            plans={trainingPlans}
+          />
+        )}
 
         <fieldset className="space-y-2 rounded-md border border-line p-3">
           <legend className="px-1 text-sm font-medium">Taxa de inscrição</legend>

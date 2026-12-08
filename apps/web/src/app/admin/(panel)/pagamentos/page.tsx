@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { formatCentsAsEuros } from "@vh/shared";
+import { formatCentsAsEuros, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -46,9 +46,13 @@ import {
   exportTruncatedMessage,
   formatEuroDisplay,
   isWhatsAppActionVisible,
+  reminderPreviewCopy,
   reminderQueueCount,
+  reminderResultMessage,
 } from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
+import { SendNotificationModal } from "@/components/admin/send-notification-modal";
+import { NotificationHistory } from "@/components/admin/notification-history";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 
@@ -90,6 +94,8 @@ const PAGE_SIZE = 50;
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [period, setPeriod] = useState(currentPeriodMonth());
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [historyKey, setHistoryKey] = useState(0);
   const [kind, setKind] = useState<"" | ChargeKindFilter>("");
   const [status, setStatus] = useState<"" | ChargeStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -442,7 +448,7 @@ export default function AdminPagamentosPage() {
         body: JSON.stringify({ period: genPeriod.trim(), kind: "MEMBERSHIP" as PlanKind }),
       });
       setMsg(
-        `Período ${result.period}: ${result.created} criadas, ${result.skipped} ignoradas (já existiam ou plano incompatível).`,
+        `Período ${result.period}: ${plural(result.created, "quota criada", "quotas criadas")}, ${plural(result.skipped, "ignorada", "ignoradas")} (já existiam ou plano incompatível).`,
       );
       setGenOpen(false);
       await load();
@@ -501,9 +507,7 @@ export default function AdminPagamentosPage() {
         body: JSON.stringify({ dryRun: false }),
       });
       setRemindPreview(null);
-      setMsg(
-        `Lembretes: ${result.enqueued} na fila · ${result.skippedAlreadySent} já enviados · ${result.skippedNoEmail} sem email.`,
-      );
+      setMsg(reminderResultMessage(result));
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Erro ao enviar lembretes.");
     } finally {
@@ -643,11 +647,13 @@ export default function AdminPagamentosPage() {
           {c.kind === "MEMBERSHIP" && c.member?.memberNumber && (
             <p className="text-xs font-normal text-muted">N.º {c.member.memberNumber}</p>
           )}
+          {c.kind !== "MEMBERSHIP" && !!c.member?.modalities?.length && (
+            <p className="mt-0.5 text-xs font-normal text-muted">{c.member.modalities.join(", ")}</p>
+          )}
         </>
       ),
     },
     { key: "kind", header: "Tipo", cell: (c) => CHARGE_KIND_LABEL[c.kind] },
-    { key: "plan", header: "Plano", cell: (c) => c.plan?.name ?? "—" },
     { key: "period", header: "Período", className: "whitespace-nowrap", cell: (c) => chargePeriodLabel(c.period) },
     { key: "due", header: "Vencimento", className: "whitespace-nowrap", cell: (c) => formatDatePt(c.dueDate) },
     {
@@ -709,6 +715,9 @@ export default function AdminPagamentosPage() {
                 Enviar lembretes por email
               </Button>
             )}
+            <Button type="button" size="sm" variant="secondary" onClick={() => setNotifyOpen(true)}>
+              Enviar notificação
+            </Button>
           </div>
         </div>
 
@@ -717,13 +726,13 @@ export default function AdminPagamentosPage() {
         {summary && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: "Total previsto", value: formatEuroDisplay(summary.totals.amountCents), hint: `${summary.totals.count} cobranças` },
+              { label: "Total previsto", value: formatEuroDisplay(summary.totals.amountCents), hint: plural(summary.totals.count, "cobrança", "cobranças") },
               { label: "Pago", value: formatEuroDisplay(summary.totals.paidCents) },
               { label: "Pendente", value: formatEuroDisplay(summary.totals.outstandingCents) },
               {
                 label: "Em atraso",
                 value: formatEuroDisplay(summary.totals.overdueCents),
-                hint: `${summary.totals.overdueCount} cobranças`,
+                hint: plural(summary.totals.overdueCount, "cobrança", "cobranças"),
                 accent: true,
               },
             ].map((kpi) => (
@@ -836,7 +845,7 @@ export default function AdminPagamentosPage() {
           emptyTitle="Sem cobranças para estes filtros."
           emptyDescription={total > 0 ? `${total} no total com outros filtros.` : undefined}
           skeletonRows={8}
-          skeletonCols={8}
+          skeletonCols={7}
         >
         <ResponsiveTable
           label="Cobranças"
@@ -924,10 +933,21 @@ export default function AdminPagamentosPage() {
           busy={busy}
           onPageChange={setPage}
         />
+
+        <NotificationHistory refreshKey={historyKey} />
       </div>
 
+      {notifyOpen && (
+        <SendNotificationModal
+          emailAvailable={access.emailReminders}
+          defaultPeriod={period.trim().length === 7 ? period.trim() : ""}
+          onClose={() => setNotifyOpen(false)}
+          onCreated={() => setHistoryKey((k) => k + 1)}
+        />
+      )}
+
       {genOpen && access.membership && (
-        <AdminModal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)}>
+        <AdminModal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)} size="md">
           <form className="space-y-3" onSubmit={onGenerate}>
             <p className="text-sm text-muted">
               Quotas de sócio. Use YYYY para planos anuais ou YYYY-MM para mensais.
@@ -957,7 +977,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {payCharge && (
-        <AdminModal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)}>
+        <AdminModal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)} size="lg">
           <form className="space-y-3" onSubmit={submitPay}>
             <p className="text-sm text-muted">
               {payCharge.member?.fullName} · {chargePeriodLabel(payCharge.period)} · em falta{" "}
@@ -1008,7 +1028,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {waiveCharge && (
-        <AdminModal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)}>
+        <AdminModal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)} size="md">
           <form className="space-y-3" onSubmit={submitWaive}>
             <div className="space-y-1">
               <FieldLabel htmlFor="waive-reason" required>
@@ -1035,7 +1055,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {voidCharge && (
-        <AdminModal title="Pagamentos da cobrança" error={modalError} onClose={() => setVoidCharge(null)}>
+        <AdminModal title="Pagamentos da cobrança" error={modalError} onClose={() => setVoidCharge(null)} size="lg">
           <div className="space-y-3">
             {!voidPayments.length && (
               <p className="text-sm text-muted">Sem pagamentos nesta cobrança.</p>
@@ -1072,7 +1092,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {editPayment && (
-        <AdminModal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)}>
+        <AdminModal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)} size="lg">
           <form className="space-y-3" onSubmit={submitEditPayment}>
             <p className="text-sm text-muted">
               {editPayment.charge.member?.fullName} · {chargePeriodLabel(editPayment.charge.period)} ·
@@ -1136,7 +1156,7 @@ export default function AdminPagamentosPage() {
       )}
 
       {editCharge && (
-        <AdminModal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)}>
+        <AdminModal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)} size="lg">
           <form className="space-y-3" onSubmit={submitEdit}>
             <p className="text-sm text-muted">
               {editCharge.member?.fullName} · {chargePeriodLabel(editCharge.period)} ·{" "}
@@ -1315,20 +1335,30 @@ export default function AdminPagamentosPage() {
       )}
 
       {remindPreview && (
-        <AdminModal title="Confirmar lembretes" error={modalError} onClose={() => setRemindPreview(null)}>
+        <AdminModal
+          title="Confirmar lembretes"
+          description="Cada cobrança recebe no máximo um lembrete de cada tipo."
+          error={modalError}
+          onClose={() => setRemindPreview(null)}
+          size="md"
+        >
           <div className="space-y-3 text-sm text-cream/85">
-            {reminderQueueCount(remindPreview) === 0 ? (
-              <p>Não há lembretes a enviar.</p>
-            ) : (
-              <p>
-                Serão enfileirados cerca de <strong>{remindPreview.beforeDue}</strong> emails antes
-                do vencimento e <strong>{remindPreview.overdue}</strong> emails de atraso.
-              </p>
-            )}
-            <p className="text-xs text-muted">
-              Já enviados ignorados: {remindPreview.skippedAlreadySent}. Sem email:{" "}
-              {remindPreview.skippedNoEmail}.
-            </p>
+            {(() => {
+              const copy = reminderPreviewCopy(remindPreview);
+              return (
+                <>
+                  <p>{copy.headline}</p>
+                  {copy.details.length > 0 && (
+                    <ul className="list-disc space-y-1 pl-5">
+                      {copy.details.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {copy.skipped && <p className="text-muted">{copy.skipped}</p>}
+                </>
+              );
+            })()}
             <ModalActions>
               <Button type="button" variant="outline" onClick={() => setRemindPreview(null)}>
                 Cancelar

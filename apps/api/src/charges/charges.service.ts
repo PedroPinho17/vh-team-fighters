@@ -1028,6 +1028,7 @@ export class ChargesService {
   private async toRows(charges: Charge[], today: string): Promise<ChargeRow[]> {
     const paidMap = new Map<string, number>();
     const pendingConfirm = new Set<string>();
+    const modalityNames = new Map<string, string[]>();
     if (charges.length > 0) {
       const raw = await this.payments
         .createQueryBuilder("p")
@@ -1053,9 +1054,33 @@ export class ChargesService {
         [memberIds],
       );
       for (const r of confirmRows) pendingConfirm.add(r.memberId);
+
+      // Shown under the name instead of the old «Plano» column (and in the exports).
+      const modalityRows: Array<{ memberId: string; name: string }> = await this.dataSource.query(
+        `
+        SELECT mm."memberId" AS "memberId", mod.name AS name
+        FROM "MemberModality" mm
+        INNER JOIN "Modality" mod ON mod.id = mm."modalityId"
+        WHERE mm."memberId" = ANY($1)
+          AND mm."endedAt" IS NULL
+        ORDER BY mod."order" ASC, mod.name ASC
+        `,
+        [memberIds],
+      );
+      for (const r of modalityRows ?? []) {
+        const list = modalityNames.get(r.memberId) ?? [];
+        list.push(r.name);
+        modalityNames.set(r.memberId, list);
+      }
     }
     return charges.map((c) =>
-      this.toRow(c, paidMap.get(c.id) ?? 0, today, pendingConfirm.has(c.memberId)),
+      this.toRow(
+        c,
+        paidMap.get(c.id) ?? 0,
+        today,
+        pendingConfirm.has(c.memberId),
+        modalityNames.get(c.memberId) ?? [],
+      ),
     );
   }
 
@@ -1064,6 +1089,7 @@ export class ChargesService {
     paidCents: number,
     today: string,
     amountPendingConfirmation = false,
+    modalities: string[] = [],
   ): ChargeRow {
     const remaining = remainingCents(charge.amountCents, paidCents);
     const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
@@ -1110,6 +1136,7 @@ export class ChargesService {
             email: member.email,
             phone: member.phone,
             memberNumber: member.memberNumber,
+            modalities,
           }
         : null,
       plan: plan ? { id: plan.id, name: plan.name, kind: plan.kind } : null,

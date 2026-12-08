@@ -217,6 +217,7 @@ export default function AdminPostsPage() {
         />
         <FieldError id="post-body-err">{fieldErrors.body}</FieldError>
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Imagem de capa"
           folder="posts"
           value={coverKey}

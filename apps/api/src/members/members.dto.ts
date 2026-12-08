@@ -143,6 +143,10 @@ export class UpsertMemberDto {
   @OptionalString(MEMBER_LIMITS.id)
   membershipPlanId?: string | null;
 
+  /** Optional training plan (module «plans»): a pt-PT 400 while the module is off. */
+  @OptionalString(MEMBER_LIMITS.id)
+  trainingPlanId?: string | null;
+
   @OptionalString(MEMBER_LIMITS.id)
   personId?: string | null;
 
@@ -234,6 +238,10 @@ export class PatchMemberDto {
 
   @OptionalString(MEMBER_LIMITS.id)
   membershipPlanId?: string | null;
+
+  /** Optional training plan (module «plans»): a pt-PT 400 while the module is off. */
+  @OptionalString(MEMBER_LIMITS.id)
+  trainingPlanId?: string | null;
 
   @OptionalString(MEMBER_LIMITS.id)
   personId?: string | null;

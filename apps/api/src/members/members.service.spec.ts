@@ -1114,6 +1114,74 @@ describe("MembersService", () => {
     });
   });
 
+  describe("training plans (module «plans»)", () => {
+    const athlete = { fullName: "Ana", isAthlete: true, modalityIds: ["mod-boxe"] };
+    const plansOff = () => modules.isEnabled.mockImplementation(async (key: string) => key !== "plans");
+
+    it("off: any plan field on create is a pt-PT 400 and nothing is saved", async () => {
+      plansOff();
+      for (const trainingPlanId of ["plan-t", null]) {
+        await expect(service.create({ ...athlete, trainingPlanId })).rejects.toThrow(
+          /módulo «Planos» está desativado/,
+        );
+      }
+      expect(members.save).not.toHaveBeenCalled();
+    });
+
+    it("off: a plan field on patch is a 400; edits without it keep the stored plan", async () => {
+      plansOff();
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Rui",
+        isAthlete: true,
+        isMember: false,
+        trainingPlanId: "plan-t",
+        status: MemberStatus.ACTIVE,
+      });
+      await expect(service.patch("m1", { trainingPlanId: null })).rejects.toBeInstanceOf(BadRequestException);
+      const saved = await service.patch("m1", { notes: "ok" });
+      expect(saved).toMatchObject({ notes: "ok", trainingPlanId: "plan-t" });
+    });
+
+    it("on: an athlete can get an active monthly training plan (no modality price needed)", async () => {
+      billingAutomation.suggestedMonthlyForModalities.mockResolvedValueOnce({
+        suggestedAmountCents: 0,
+        primaryGroupId: "",
+        groupIds: [],
+        missingPriceGroup: true,
+      });
+      await service.create({ ...athlete, trainingPlanId: "plan-t" });
+      expect(members.create).toHaveBeenCalledWith(expect.objectContaining({ trainingPlanId: "plan-t" }));
+    });
+
+    it("on: quota plans, inactive or unknown plans are refused", async () => {
+      await expect(service.create({ ...athlete, trainingPlanId: "plan-m" })).rejects.toThrow(
+        /plano de treino mensal/,
+      );
+      await expect(service.create({ ...athlete, trainingPlanId: "ghost" })).rejects.toThrow(/não encontrado/);
+      plans.findOneBy.mockResolvedValueOnce({ ...trainingPlan, active: false });
+      await expect(service.create({ ...athlete, trainingPlanId: "plan-t" })).rejects.toThrow(/inativo/);
+    });
+
+    it("on: a sócio-only record never keeps a training plan", async () => {
+      await service.create({ fullName: "Rui", isMember: true, membershipPlanId: "plan-m", trainingPlanId: "plan-t" });
+      expect(members.create).toHaveBeenCalledWith(expect.objectContaining({ trainingPlanId: null }));
+    });
+
+    it("pricing: the plan price wins over the modalities and is reported as the source", async () => {
+      const res = await service.pricing("mod-boxe", "plan-t");
+      expect(res).toMatchObject({ monthlyCents: 3000, feeSource: "plan", priced: true });
+      plans.findOneBy.mockResolvedValueOnce({ ...trainingPlan, amountCents: 2200 });
+      expect(await service.pricing("mod-boxe", "plan-t")).toMatchObject({ monthlyCents: 2200, firstMonthCents: 2200 });
+      expect(await service.pricing("mod-boxe")).toMatchObject({ monthlyCents: 3000, feeSource: "modalities" });
+    });
+
+    it("pricing: a plan while the module is off is a 400", async () => {
+      plansOff();
+      await expect(service.pricing("mod-boxe", "plan-t")).rejects.toThrow(/módulo «Planos»/);
+    });
+  });
+
   describe("pricing (live summary)", () => {
     it("monthly price of the chosen modalities, registration fee and first payment", async () => {
       const res = await service.pricing("mod-boxe, mod-bjj");

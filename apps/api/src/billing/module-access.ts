@@ -1,4 +1,4 @@
-import { ForbiddenException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { ChargeKind, PlanKind } from "@vh/database";
 import { ModulesService } from "../modules/modules.service";
 import { moduleKeyForKind } from "./billing.utils";
@@ -29,6 +29,20 @@ export async function assertKindModule(
   if (!enabled) {
     throw new ForbiddenException(`O módulo «${key}» está desativado.`);
   }
+  // Training plans also need the optional «plans» module.
+  if (kind === PlanKind.TRAINING && !(await modules.isEnabled("plans"))) {
+    throw new BadRequestException(PLANS_MODULE_OFF);
+  }
+}
+
+/** pt-PT 400 for any plan field / training plan while the «plans» module is off. */
+export const PLANS_MODULE_OFF =
+  "O módulo «Planos» está desativado: a mensalidade vem das modalidades. Ativa-o em Módulos para usar planos de atletas.";
+
+/** Training plans for athletes are usable: «payments» and the optional «plans» both on. */
+export async function trainingPlansEnabled(modules: ModulesService): Promise<boolean> {
+  const [payments, plans] = await Promise.all([modules.isEnabled("payments"), modules.isEnabled("plans")]);
+  return payments && plans;
 }
 
 export async function assertAthleteMemberFlags(

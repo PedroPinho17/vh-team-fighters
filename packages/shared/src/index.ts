@@ -48,6 +48,26 @@ export {
   type HeroImageMode,
 } from "./hero-image-mode";
 export { escapeHtml, markdownToHtml } from "./markdown";
+export { plural, pluralWord } from "./plural";
+export {
+  NOTIFICATION_TEMPLATES,
+  NOTIFICATION_VARIABLES,
+  PER_ATHLETE_VARIABLES,
+  notificationTemplate,
+  perAthleteVariablesIn,
+  periodLabelPt,
+  periodsLabelPt,
+  renderNotificationTemplate,
+  templateVariables,
+  toE164,
+  unknownVariablesIn,
+  waMeLink,
+  waMeShareLink,
+  type NotificationTemplate,
+  type NotificationTemplateKey,
+  type NotificationVariableKey,
+  type NotificationVariables,
+} from "./notifications";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {
   PRIVACY_POLICY_INTRO,

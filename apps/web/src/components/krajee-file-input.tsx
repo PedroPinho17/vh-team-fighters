@@ -47,11 +47,35 @@ export function KrajeeFileInput({
   const [error, setError] = useState("");
   const [remoteBroken, setRemoteBroken] = useState(false);
 
+  /**
+   * The key this component last reported through onChange. A `value` that differs from it
+   * comes from outside (another item opened for editing, «Nova …», «Cancelar», a reset
+   * after saving): the local preview of an earlier upload then belongs to a different
+   * item and must go, or the form would show (and look like it saves) the wrong image.
+   */
+  const emittedRef = useRef<string | null>(value ?? null);
+
+  function emit(key: string | null) {
+    emittedRef.current = key;
+    onChange(key);
+  }
+
   const displayUrl = localPreview || (!remoteBroken ? mediaUrl(value) : null);
   const meta = previewName ?? (value ? value.split("/").pop() : null);
 
   useEffect(() => {
     setRemoteBroken(false);
+    const next = value ?? null;
+    if (next === emittedRef.current) return;
+    emittedRef.current = next;
+    setLocalPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setPreviewName(null);
+    setPreviewSize(null);
+    setError("");
+    if (inputRef.current) inputRef.current.value = "";
   }, [value]);
 
   useEffect(() => {
@@ -72,7 +96,7 @@ export function KrajeeFileInput({
     setUploading(true);
     try {
       const { key } = await uploadImage(file, folder);
-      onChange(key);
+      emit(key);
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
@@ -80,7 +104,7 @@ export function KrajeeFileInput({
       setLocalPreview(null);
       setPreviewName(null);
       setPreviewSize(null);
-      onChange(null);
+      emit(null);
       if (inputRef.current) inputRef.current.value = "";
     } finally {
       setUploading(false);
@@ -94,7 +118,7 @@ export function KrajeeFileInput({
     setPreviewSize(null);
     setError("");
     setRemoteBroken(false);
-    onChange(null);
+    emit(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 

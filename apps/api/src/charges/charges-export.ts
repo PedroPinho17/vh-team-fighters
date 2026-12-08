@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { plural } from "@vh/shared";
 import { ChargeKind, ChargeStatus } from "@vh/database";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 
@@ -27,6 +28,8 @@ export type ChargeRow = {
     email: string | null;
     phone: string | null;
     memberNumber: string | null;
+    /** Active modality names (athletes), in the site order. */
+    modalities: string[];
   } | null;
   plan: { id: string; name: string; kind: string } | null;
   whatsappUrl: string | null;
@@ -50,6 +53,12 @@ function formatDatePt(iso: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
+/** Athlete's active modalities («Boxe, Kickboxing»); `empty` when there are none. */
+export function modalitiesLabel(row: Pick<ChargeRow, "member">, empty: string): string {
+  const names = row.member?.modalities ?? [];
+  return names.length ? names.join(", ") : empty;
+}
+
 export function buildChargesCsv(rows: ChargeRow[]): string {
   return buildCsv(
     [
@@ -58,7 +67,7 @@ export function buildChargesCsv(rows: ChargeRow[]): string {
       "Email",
       "Telefone",
       "Tipo",
-      "Plano",
+      "Modalidades",
       "Período",
       "Vencimento",
       "Valor (EUR)",
@@ -73,7 +82,7 @@ export function buildChargesCsv(rows: ChargeRow[]): string {
       r.member?.email ?? "",
       r.member?.phone ?? "",
       KIND_LABEL[r.kind],
-      r.plan?.name ?? "",
+      modalitiesLabel(r, ""),
       r.period,
       r.dueDate,
       formatEurosCsv(r.amountCents),
@@ -98,7 +107,7 @@ export function renderChargesPdf(
 
     const columns = [
       { label: "Nome", width: 170, get: (r: ChargeRow) => r.member?.fullName ?? "-" },
-      { label: "Plano", width: 120, get: (r: ChargeRow) => r.plan?.name ?? "-" },
+      { label: "Modalidades", width: 120, get: (r: ChargeRow) => modalitiesLabel(r, "-") },
       { label: "Período", width: 60, get: (r: ChargeRow) => r.period },
       { label: "Vencimento", width: 70, get: (r: ChargeRow) => formatDatePt(r.dueDate) },
       { label: "Valor", width: 60, get: (r: ChargeRow) => `${formatEurosCsv(r.amountCents)} €` },
@@ -161,7 +170,7 @@ export function renderChargesPdf(
     doc
       .fontSize(10)
       .fillColor("#000000")
-      .text(`${rows.length} cobrança(s) · Total em dívida: ${formatEurosCsv(totalDue)} €`, doc.page.margins.left);
+      .text(`${plural(rows.length, "cobrança", "cobranças")} · Total em dívida: ${formatEurosCsv(totalDue)} €`, doc.page.margins.left);
     doc.end();
   });
 }

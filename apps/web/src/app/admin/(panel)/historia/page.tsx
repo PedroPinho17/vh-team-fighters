@@ -424,6 +424,7 @@ export default function AdminHistoriaPage() {
           required
         />
         <KrajeeFileInput
+          key={editingId ?? "new"}
           label="Imagem (opcional)"
           folder="history"
           value={form.imageKey}

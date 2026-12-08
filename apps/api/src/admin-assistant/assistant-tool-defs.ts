@@ -15,6 +15,7 @@ export const FINANCIAL_TOOL_NAMES = [
   "listModalityPrices",
   "getRegistrationSummary",
   "listAthletesByRegistrationStatus",
+  "listRecentNotifications",
 ] as const;
 
 /** Content tools an EDITOR may call. No money, no member names, no contracts. */
@@ -224,6 +225,25 @@ export function buildAssistantTools(
               enum: ["all", "paid", "unpaid"],
               description: "all, paid (pagaram) ou unpaid (em falta / parcial).",
             },
+          },
+          additionalProperties: false,
+        },
+      },
+    });
+  }
+
+  if (kinds.length > 0) {
+    // Read-only history. The assistant never sends notifications.
+    tools.push({
+      type: "function",
+      function: {
+        name: "listRecentNotifications",
+        description:
+          "Últimas notificações enviadas (email, WhatsApp, grupo): data, canal, público, modelo e totais. Só consulta: o assistente nunca envia mensagens.",
+        parameters: {
+          type: "object",
+          properties: {
+            limit: { type: "integer", minimum: 1, maximum: 20, description: "Quantas (1–20, por omissão 10)." },
           },
           additionalProperties: false,
         },

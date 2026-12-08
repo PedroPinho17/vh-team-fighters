@@ -46,8 +46,11 @@ export enum HeroImageMode {
 }
 
 /**
- * TRAINING plans are deprecated for athletes: the monthly fee comes from modalities.
- * They remain only as the public price list (Plan.isPublic) and for historical data.
+ * TRAINING plans are optional, behind the «plans» module (default off). With it on, an
+ * athlete may have one and its price wins over the modality price groups (a fee typed by
+ * hand still wins over both); public TRAINING plans are the public price list. With it
+ * off, the fee comes from the modalities and the public list from the price groups; the
+ * stored plans and assignments are kept.
  */
 export enum PlanKind {
   TRAINING = "TRAINING",
@@ -138,6 +141,7 @@ export type PageContentKey = (typeof PAGE_CONTENT_KEYS)[number];
 export const MODULE_FLAG_KEYS = [
   "payments",
   "membership",
+  "plans",
   "email_reminders",
   "public_chat",
   "admin_assistant",
@@ -161,6 +165,8 @@ export type ModuleFlagKey = (typeof MODULE_FLAG_KEYS)[number];
 export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   payments: false,
   membership: false,
+  /** Optional training plans for athletes (price precedence: manual > plan > modalities). */
+  plans: false,
   email_reminders: false,
   public_chat: false,
   admin_assistant: false,
@@ -173,3 +179,42 @@ export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   sponsors: false,
   history: true,
 };
+
+/** How a notification is delivered (one choice per notification). */
+export enum NotificationChannel {
+  EMAIL = "EMAIL",
+  WHATSAPP = "WHATSAPP",
+  EMAIL_AND_WHATSAPP = "EMAIL_AND_WHATSAPP",
+  /** One message for the club's WhatsApp group: no per-athlete data, no recipients. */
+  WHATSAPP_GROUP = "WHATSAPP_GROUP",
+}
+
+/** Who a notification goes to; the parameters (ids, period) live in Notification.audienceParams. */
+export enum NotificationAudience {
+  MEMBERS = "MEMBERS",
+  UNPAID = "UNPAID",
+  OVERDUE = "OVERDUE",
+  ACTIVE_ATHLETES = "ACTIVE_ATHLETES",
+  MODALITIES = "MODALITIES",
+  WHATSAPP_GROUP = "WHATSAPP_GROUP",
+}
+
+/** Delivery channel of one recipient row (a person can have one of each). */
+export enum NotificationRecipientChannel {
+  EMAIL = "EMAIL",
+  WHATSAPP = "WHATSAPP",
+}
+
+/**
+ * EMAIL: QUEUED → SENT | FAILED (a retried FAILED can still become SENT).
+ * WHATSAPP (sent by hand through wa.me): QUEUED → OPENED → MARKED_SENT (and back, to undo).
+ * SKIPPED: no email / no valid phone; terminal.
+ */
+export enum NotificationRecipientStatus {
+  QUEUED = "QUEUED",
+  SENT = "SENT",
+  FAILED = "FAILED",
+  OPENED = "OPENED",
+  MARKED_SENT = "MARKED_SENT",
+  SKIPPED = "SKIPPED",
+}

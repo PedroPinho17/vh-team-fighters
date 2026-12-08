@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import {
@@ -18,12 +18,21 @@ import { EuroInput } from "@/components/ui/euro-input";
 import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { focusFirstInvalidField } from "@/lib/form-ux";
+import { publishSite } from "@/hooks/use-admin-save";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+
+/** The public price list shows the price groups while «plans» is off: refresh it. */
+function refreshPublicPrices() {
+  void publishSite(ADMIN_AREA_TAGS.plans);
+}
 
 type BillingSettings = {
   id: string;
   registrationFeeCents: number;
   chargeRegistrationOnReactivate: boolean;
   prorateFirstMonth: boolean;
+  /** Name of the club WhatsApp group, shown when sending a group notice. */
+  whatsappGroupName?: string | null;
   updatedAt: string;
 };
 
@@ -107,6 +116,7 @@ export default function AdminDefinicoesPagamentosPage() {
   const [registrationEuros, setRegistrationEuros] = useState("");
   const [chargeOnReactivate, setChargeOnReactivate] = useState(false);
   const [prorateFirstMonth, setProrateFirstMonth] = useState(false);
+  const [groupName, setGroupName] = useState("");
 
   const [groups, setGroups] = useState<PriceGroup[]>([]);
   const [modalities, setModalities] = useState<AdminModality[]>([]);
@@ -144,6 +154,7 @@ export default function AdminDefinicoesPagamentosPage() {
     setRegistrationEuros(formatCentsAsEuros(billing.registrationFeeCents));
     setChargeOnReactivate(billing.chargeRegistrationOnReactivate);
     setProrateFirstMonth(billing.prorateFirstMonth);
+    setGroupName(billing.whatsappGroupName ?? "");
     setGroups(priceGroups.items ?? []);
     setModalities(mods ?? []);
   }, []);
@@ -152,6 +163,32 @@ export default function AdminDefinicoesPagamentosPage() {
     if (!access.ready || !access.roleOk) return;
     load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
   }, [access.ready, access.roleOk, load]);
+
+  /** Saves only the group name; the other settings go back as they were saved. */
+  async function saveGroupName(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!settings) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          registrationFeeCents: settings.registrationFeeCents,
+          chargeRegistrationOnReactivate: settings.chargeRegistrationOnReactivate,
+          prorateFirstMonth: settings.prorateFirstMonth,
+          whatsappGroupName: groupName.trim(),
+        }),
+      });
+      setSettings(saved);
+      setGroupName(saved.whatsappGroupName ?? "");
+      setMsg("Nome do grupo do WhatsApp guardado.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Não foi possível guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveSettings(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -231,6 +268,7 @@ export default function AdminDefinicoesPagamentosPage() {
         });
         setMsg("Grupo de preços atualizado.");
       }
+      refreshPublicPrices();
       await load();
       closeGroupEditor();
     } catch (err) {
@@ -253,6 +291,7 @@ export default function AdminDefinicoesPagamentosPage() {
     try {
       await adminFetch(`/api/admin/price-groups/${g.id}`, { method: "DELETE" });
       setMsg("Grupo eliminado.");
+      refreshPublicPrices();
       await load();
       if (editingGroupId === g.id) closeGroupEditor();
     } catch (err) {
@@ -276,6 +315,7 @@ export default function AdminDefinicoesPagamentosPage() {
       setModalities((prev) =>
         prev.map((m) => (m.id === modalityId ? { ...m, priceGroupId } : m)),
       );
+      refreshPublicPrices();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao associar o grupo.");
     } finally {
@@ -300,7 +340,7 @@ export default function AdminDefinicoesPagamentosPage() {
         { method: "POST", body: JSON.stringify({}) },
       );
       setEnsureResult(
-        `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s).`,
+        `Período ${result.period}: ${plural(result.created, "criada", "criadas")}, ${plural(result.skipped, "ignorada", "ignoradas")}.`,
       );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro na verificação.");
@@ -365,6 +405,28 @@ export default function AdminDefinicoesPagamentosPage() {
           </label>
           <Button type="submit" disabled={busy || !settings}>
             {busy ? "A guardar…" : "Guardar inscrição"}
+          </Button>
+        </form>
+
+        <form onSubmit={saveGroupName} className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Notificações</h2>
+          <div className="space-y-1">
+            <FieldLabel htmlFor="whatsapp-group-name">Nome do grupo do WhatsApp</FieldLabel>
+            <Input
+              id="whatsapp-group-name"
+              value={groupName}
+              maxLength={120}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder="Ex.: Atletas do clube"
+              aria-describedby="whatsapp-group-name-hint"
+              className="max-w-md border-line-strong bg-ink text-cream"
+            />
+            <FieldHint id="whatsapp-group-name-hint">
+              Opcional. Aparece ao enviar um aviso geral para o grupo, para saberes qual escolher no WhatsApp.
+            </FieldHint>
+          </div>
+          <Button type="submit" variant="secondary" disabled={busy || !settings}>
+            Guardar nome do grupo
           </Button>
         </form>
 
@@ -443,6 +505,7 @@ export default function AdminDefinicoesPagamentosPage() {
           <AdminModal
             title={editingGroupId === "new" ? "Novo grupo" : "Editar grupo"}
             onClose={closeGroupEditor}
+            size="lg"
           >
               <form onSubmit={saveGroup} className="space-y-3">
                 <div>

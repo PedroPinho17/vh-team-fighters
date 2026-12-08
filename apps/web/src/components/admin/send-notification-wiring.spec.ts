@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/** Where «Enviar notificação» lives: guards the wiring of the screens that are not rendered in tests. */
+const root = join(__dirname, "..", "..");
+const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+describe("Enviar notificação wiring", () => {
+  it("Pagamentos: button, modal and history", () => {
+    const src = read("app/admin/(panel)/pagamentos/page.tsx");
+    expect(src).toContain("Enviar notificação");
+    expect(src).toMatch(/<SendNotificationModal[\s\S]*emailAvailable=\{access\.emailReminders\}/);
+    expect(src).toContain("<NotificationHistory refreshKey={historyKey} />");
+  });
+
+  it("Atletas: list button and athlete drawer with the athlete preselected", () => {
+    const grid = read("components/admin/members-grid.tsx");
+    expect(grid).toContain('const canNotify = mode === "athlete" && paymentsEnabled;');
+    expect(grid).toContain("setNotify({ preselected: [{ id: detail.id, fullName: detail.fullName }] })");
+    expect(grid).toContain("preselected={notify.preselected}");
+    // The drawer stops trapping focus while the dialog is open.
+    expect(grid).toContain("!genOpen && !notify}");
+    expect(read("app/admin/(panel)/atletas/page.tsx")).toContain(
+      "emailRemindersEnabled={access.emailReminders}",
+    );
+  });
+
+  it("Definições de pagamentos: optional WhatsApp group name", () => {
+    const src = read("app/admin/(panel)/definicoes/pagamentos/page.tsx");
+    expect(src).toContain("Nome do grupo do WhatsApp");
+    expect(src).toContain("whatsappGroupName: groupName.trim()");
+  });
+});

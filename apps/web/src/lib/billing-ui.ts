@@ -1,4 +1,4 @@
-import { formatCentsAsEuros } from "@vh/shared";
+import { formatCentsAsEuros, plural } from "@vh/shared";
 import { eurosInputToCents, type PaymentMethod } from "./billing";
 
 /** Lump-sum payment against a member's open charges (oldest first). */
@@ -290,4 +290,67 @@ export function planSelectOptions(
     options.unshift({ id: current.id, label: `${current.name} (inativo)`, disabled: true });
   }
   return options;
+}
+
+export type ReminderPreviewCounts = {
+  beforeDue: number;
+  overdue: number;
+  skippedAlreadySent: number;
+  skippedNoEmail: number;
+};
+
+/**
+ * Copy of the «Enviar lembretes por email» confirmation: what goes out and what is left
+ * out, with proper pt-PT plurals («1 email», «0 emails»).
+ */
+export function reminderPreviewCopy(preview: ReminderPreviewCounts): {
+  headline: string;
+  details: string[];
+  skipped: string | null;
+} {
+  const total = reminderQueueCount(preview);
+  const details: string[] = [];
+  if (preview.beforeDue > 0) {
+    details.push(`${plural(preview.beforeDue, "lembrete", "lembretes")} de vencimento próximo`);
+  }
+  if (preview.overdue > 0) {
+    details.push(`${plural(preview.overdue, "aviso", "avisos")} de pagamento em atraso`);
+  }
+  const skippedParts: string[] = [];
+  if (preview.skippedAlreadySent > 0) {
+    skippedParts.push(
+      `${plural(preview.skippedAlreadySent, "cobrança já foi lembrada", "cobranças já foram lembradas")} antes`,
+    );
+  }
+  if (preview.skippedNoEmail > 0) {
+    skippedParts.push(
+      `${plural(preview.skippedNoEmail, "cobrança não tem", "cobranças não têm")} email do atleta nem do encarregado`,
+    );
+  }
+  return {
+    headline:
+      total === 0
+        ? "Não há lembretes por enviar neste momento."
+        : total === 1
+          ? "Vai ser enviado 1 email:"
+          : `Vão ser enviados ${plural(total, "email", "emails")}:`,
+    details,
+    skipped: skippedParts.length ? `Ficam de fora: ${skippedParts.join("; ")}.` : null,
+  };
+}
+
+/** Result line after the reminders were queued. */
+export function reminderResultMessage(result: {
+  enqueued: number;
+  skippedAlreadySent: number;
+  skippedNoEmail: number;
+}): string {
+  const parts = [`${plural(result.enqueued, "email posto", "emails postos")} na fila de envio`];
+  if (result.skippedAlreadySent > 0) {
+    parts.push(`${plural(result.skippedAlreadySent, "já lembrado", "já lembrados")} antes`);
+  }
+  if (result.skippedNoEmail > 0) {
+    parts.push(`${plural(result.skippedNoEmail, "sem email", "sem email")}`);
+  }
+  return `Lembretes: ${parts.join(" · ")}.`;
 }

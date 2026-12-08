@@ -15,6 +15,9 @@ import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualL
 import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
 import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
 import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-RegistrationWaiverAndMonthlyFee";
+import { Notifications1766700000000 } from "./1766700000000-Notifications";
+import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
+import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -853,5 +856,94 @@ describe("RegistrationWaiverAndMonthlyFee1766600000000", () => {
       'ALTER TABLE "Charge" DROP COLUMN IF EXISTS "waiverReason"',
       'DROP TYPE IF EXISTS "ChargeWaiverReason"',
     ]);
+  });
+});
+
+describe("Notifications1766700000000", () => {
+  const migration = new Notifications1766700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("Notifications1766700000000");
+  });
+
+  it("up creates the enums, both tables, the unique key and the settings column without touching data", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    // Statements that remove or rewrite data ("ON UPDATE CASCADE" inside a FK is fine).
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE)\b/.test(s))).toBe(false);
+    for (const type of [
+      "NotificationChannel",
+      "NotificationAudience",
+      "NotificationRecipientChannel",
+      "NotificationRecipientStatus",
+    ]) {
+      expect(joined).toContain(`CREATE TYPE "${type}" AS ENUM`);
+    }
+    const notification = find(sql, 'CREATE TABLE "Notification"');
+    const recipient = find(sql, 'CREATE TABLE "NotificationRecipient"');
+    expect(notification).toBeGreaterThan(-1);
+    expect(recipient).toBeGreaterThan(notification);
+    expect(sql[recipient]).toContain('REFERENCES "Notification"("id") ON DELETE CASCADE');
+    expect(sql[recipient]).toContain('REFERENCES "Member"("id") ON DELETE CASCADE');
+    expect(sql[notification]).toContain('REFERENCES "user"("id") ON DELETE SET NULL');
+    expect(joined).toContain(
+      'CREATE UNIQUE INDEX "NotificationRecipient_notification_member_channel_key" ON "NotificationRecipient" ("notificationId", "memberId", "channel")',
+    );
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "whatsappGroupName" VARCHAR(120)');
+  });
+
+  it("down reverses up: column, child table, parent table, then the types", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      'ALTER TABLE "BillingSettings" DROP COLUMN IF EXISTS "whatsappGroupName"',
+      'DROP TABLE IF EXISTS "NotificationRecipient"',
+      'DROP TABLE IF EXISTS "Notification"',
+      'DROP TYPE IF EXISTS "NotificationRecipientStatus"',
+      'DROP TYPE IF EXISTS "NotificationRecipientChannel"',
+      'DROP TYPE IF EXISTS "NotificationAudience"',
+      'DROP TYPE IF EXISTS "NotificationChannel"',
+    ]);
+  });
+});
+
+describe("SlugRedirects1766800000000", () => {
+  const migration = new SlugRedirects1766800000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("SlugRedirects1766800000000");
+  });
+
+  it("up creates the table with one target per row and per-target unique old slugs, no data changes", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+    const table = sql[find(sql, 'CREATE TABLE "SlugRedirect"')];
+    expect(table).toContain('CHECK (num_nonnulls("modalityId", "postId") = 1)');
+    expect(table).toContain('REFERENCES "Modality"("id") ON DELETE CASCADE');
+    expect(table).toContain('REFERENCES "Post"("id") ON DELETE CASCADE');
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "SlugRedirect_modality_oldSlug_key" ON "SlugRedirect" ("oldSlug") WHERE "modalityId" IS NOT NULL',
+    );
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "SlugRedirect_post_oldSlug_key" ON "SlugRedirect" ("oldSlug") WHERE "postId" IS NOT NULL',
+    );
+  });
+
+  it("down drops only the table", async () => {
+    expect(await run(migration, "down")).toEqual(['DROP TABLE IF EXISTS "SlugRedirect"']);
+  });
+});
+
+describe("PlansModuleFlag1766900000000", () => {
+  const migration = new PlansModuleFlag1766900000000();
+
+  it("up only seeds the «plans» flag (off) and keeps an existing toggle", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toEqual([
+      `INSERT INTO "ModuleFlag" ("key", "enabled", "updatedAt") VALUES ('plans', false, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO NOTHING`,
+    ]);
+  });
+
+  it("down removes only that flag row (plans and assignments stay)", async () => {
+    expect(await run(migration, "down")).toEqual([`DELETE FROM "ModuleFlag" WHERE "key" = 'plans'`]);
   });
 });

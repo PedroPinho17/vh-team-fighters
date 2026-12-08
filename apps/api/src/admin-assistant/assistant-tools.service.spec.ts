@@ -109,6 +109,7 @@ describe("AssistantToolsService", () => {
   const sponsors = repo();
   const registrations = { list: vi.fn() };
   const automation = { getSettings: vi.fn() };
+  const notificationsRepo = repo();
 
   let service: AssistantToolsService;
 
@@ -134,7 +135,44 @@ describe("AssistantToolsService", () => {
       modules as never,
       registrations as never,
       automation as never,
+      notificationsRepo as never,
     );
+  });
+
+  describe("listRecentNotifications", () => {
+    it("is read-only, offered only to admins with a billing module, and carries no names or contacts", async () => {
+      notificationsRepo.find.mockResolvedValue([
+        {
+          id: "n1",
+          createdAt: new Date("2026-12-08T10:30:00Z"),
+          channel: "EMAIL_AND_WHATSAPP",
+          audienceType: "UNPAID",
+          audienceParams: { period: "2026-12" },
+          templateKey: "payment_reminder",
+          subject: "Lembrete",
+          bodyTemplate: "Olá {nome}",
+          emailCount: 4,
+          whatsappCount: 3,
+          skippedCount: 1,
+        },
+      ]);
+      const out = await service.execute("listRecentNotifications", { limit: 50 }, "ADMIN");
+      expect(notificationsRepo.find).toHaveBeenCalledWith(expect.objectContaining({ take: 20 }));
+      expect(out.forLlm).toMatchObject({
+        count: 1,
+        items: [{ channel: "Email e WhatsApp", audience: "Pagamento em falta", period: "2026-12", template: "Lembrete de pagamento", emails: 4, whatsapp: 3, skipped: 1 }],
+      });
+      expect(JSON.stringify(out)).not.toContain("Olá");
+      await expect(service.execute("listRecentNotifications", {}, "EDITOR")).rejects.toThrow();
+      const names = buildAssistantTools({ payments: false, membership: false, enrollments: true, sponsors: false }, "ADMIN").map((t) => t.function.name);
+      expect(names).not.toContain("listRecentNotifications");
+    });
+
+    it("no tool can send anything", () => {
+      const names = buildAssistantTools({ payments: true, membership: true, enrollments: true, sponsors: true }, "SUPER_ADMIN").map((t) => t.function.name);
+      expect(names).toContain("listRecentNotifications");
+      expect(names.filter((n) => /send|enviar|notify|create|remind/i.test(n))).toEqual([]);
+    });
   });
 
   const kindsParam = (qb: Record<string, unknown>) =>

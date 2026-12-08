@@ -69,8 +69,8 @@ export class MembersController {
   @Get("api/admin/members/pricing")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  pricing(@Query("modalityIds") modalityIds?: string) {
-    return this.members.pricing(modalityIds);
+  pricing(@Query("modalityIds") modalityIds?: string, @Query("planId") planId?: string) {
+    return this.members.pricing(modalityIds, planId);
   }
 
   @Get("api/admin/members/:id")
