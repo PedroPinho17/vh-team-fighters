@@ -28,4 +28,5 @@ export { RegistrationWaiverAndMonthlyFee1766600000000 } from "./migrations/17666
 export { Notifications1766700000000 } from "./migrations/1766700000000-Notifications";
 export { SlugRedirects1766800000000 } from "./migrations/1766800000000-SlugRedirects";
 export { PlansModuleFlag1766900000000 } from "./migrations/1766900000000-PlansModuleFlag";
+export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";

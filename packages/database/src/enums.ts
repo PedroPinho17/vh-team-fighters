@@ -218,3 +218,27 @@ export enum NotificationRecipientStatus {
   MARKED_SENT = "MARKED_SENT",
   SKIPPED = "SKIPPED",
 }
+
+/**
+ * Editable emails («Emails» in the backoffice). Mirrors EMAIL_TEMPLATE_KEYS in @vh/shared,
+ * which holds each email's variables and default content.
+ */
+export enum EmailTemplateKey {
+  PAYMENT_RECEIPT = "payment_receipt",
+  PAYMENT_RECEIPT_GROUPED = "payment_receipt_grouped",
+  PAYMENT_BEFORE_DUE = "payment_before_due",
+  PAYMENT_OVERDUE = "payment_overdue",
+  ENROLLMENT_RECEIVED = "enrollment_received",
+  PASSWORD_RESET = "password_reset",
+  ACCOUNT_CREATED = "account_created",
+  ACCOUNT_PASSWORD_RESET = "account_password_reset",
+  NOTIFICATION = "notification",
+}
+
+/** Emails that can be switched off (the others are needed for accounts or the club inbox). */
+export const OPTIONAL_EMAIL_TEMPLATE_KEYS: readonly EmailTemplateKey[] = [
+  EmailTemplateKey.PAYMENT_RECEIPT,
+  EmailTemplateKey.PAYMENT_RECEIPT_GROUPED,
+  EmailTemplateKey.PAYMENT_BEFORE_DUE,
+  EmailTemplateKey.PAYMENT_OVERDUE,
+];

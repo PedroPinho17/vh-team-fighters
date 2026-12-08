@@ -354,6 +354,14 @@ Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `mem
 
 Endereço antigo de uma modalidade ou notícia, guardado quando o slug muda: `oldSlug`, FK `modalityId` → `Modality` CASCADE ou FK `postId` → `Post` CASCADE (CHECK `num_nonnulls(modalityId, postId) = 1`: exatamente um alvo). UK parciais (`oldSlug`) por tipo de alvo. Cada linha aponta para a entidade (não para outro slug), por isso cadeias a → b → c resolvem sempre para o slug atual. `/modalidades/<antigo>` responde 301 e `/noticias/<antigo>` redireciona de forma permanente (308).
 
+### EmailLayout (`EmailLayout`)
+
+Aparência comum a todos os emails (página «Emails» › Aparência). Uma só linha: PK `id` VARCHAR(20) com CHECK `id = 'club'`. `logoKey` (nulo = logótipo do site, `SiteHome.logoKey`), `headerImageKey`, `primaryColor` (CHECK `^#[0-9a-f]{6}$`; a API exige contraste mínimo 4,5:1 com texto branco), `footerText`, `instagramUrl` / `facebookUrl` / `websiteUrl` (só https), `whatsappNumber`, `legalNote`, FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Sem linha, os valores por omissão vêm do código (cor do clube, morada, Instagram e WhatsApp de `SiteSettings`).
+
+### EmailTemplate (`EmailTemplate`)
+
+Email editado. PK `key` (`EmailTemplateKey`); `subject`, `preheader`, `blocks` JSONB (CHECK array; blocos validados: título, parágrafo, imagem, botão, separador, caixa de destaque — nunca HTML), `signature`, `enabled` (CHECK: só os emails de pagamentos podem ficar desligados), FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Os modelos originais vivem no código (`@vh/shared` `EMAIL_TEMPLATE_DEFINITIONS`): a linha só existe depois de editar e «Repor original» apaga-a.
+
 ### ContentTranslation (`ContentTranslation`)
 
 UK (entityType, entityId, field, locale); CHECK `locale` IN (`'en'`,`'es'`,`'fr'`) e `source` IN (`'deepl'`,`'manual'`) (migração `1765600000000-ContentTranslations.ts`); `sourceHash` derivado do texto PT fonte; FK `updatedBy` → `user` SET NULL (`1765700000000-ContentTranslationUpdatedByFk.ts`).
@@ -447,9 +455,10 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766700000000-Notifications.ts` | 1766700000000 | Notification + NotificationRecipient (envio de notificações por email e fila do WhatsApp); BillingSettings.whatsappGroupName |
 | `1766800000000-SlugRedirects.ts` | 1766800000000 | SlugRedirect (slugs antigos de modalidades e notícias → redirecionamento permanente); só esquema, sem alterar conteúdos |
 | `1766900000000-PlansModuleFlag.ts` | 1766900000000 | ModuleFlag `plans` (desligado): planos de treino opcionais; planos e `Member.trainingPlanId` ficam como estão |
+| `1767000000000-EmailTemplates.ts` | 1767000000000 | Enum `EmailTemplateKey`, EmailLayout (uma linha) e EmailTemplate (emails editados); sem linhas: os modelos originais ficam no código |
 
 ---
 
 ## 10. Enums PostgreSQL / TypeScript
 
-UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
+UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus, EmailTemplateKey — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.

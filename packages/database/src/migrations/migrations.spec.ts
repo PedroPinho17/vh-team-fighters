@@ -18,6 +18,7 @@ import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-Re
 import { Notifications1766700000000 } from "./1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
+import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -945,5 +946,35 @@ describe("PlansModuleFlag1766900000000", () => {
 
   it("down removes only that flag row (plans and assignments stay)", async () => {
     expect(await run(migration, "down")).toEqual([`DELETE FROM "ModuleFlag" WHERE "key" = 'plans'`]);
+  });
+});
+
+describe("EmailTemplates1767000000000", () => {
+  const migration = new EmailTemplates1767000000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("EmailTemplates1767000000000");
+  });
+
+  it("up creates the enum and both tables, with no rows (defaults stay in code)", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+    expect(sql[0]).toContain(`CREATE TYPE "EmailTemplateKey" AS ENUM ('payment_receipt'`);
+    const layout = sql[find(sql, 'CREATE TABLE "EmailLayout"')];
+    expect(layout).toContain(`CHECK ("id" = 'club')`);
+    expect(layout).toContain(`CHECK ("primaryColor" ~ '^#[0-9a-f]{6}$')`);
+    expect(layout).toContain('REFERENCES "user"("id") ON DELETE SET NULL');
+    const template = sql[find(sql, 'CREATE TABLE "EmailTemplate"')];
+    expect(template).toContain('PRIMARY KEY ("key")');
+    expect(template).toContain(`CHECK (jsonb_typeof("blocks") = 'array')`);
+    expect(template).toContain(`"enabled" OR "key" IN ('payment_receipt', 'payment_receipt_grouped', 'payment_before_due', 'payment_overdue')`);
+  });
+
+  it("down drops the tables and the enum", async () => {
+    expect(await run(migration, "down")).toEqual([
+      'DROP TABLE IF EXISTS "EmailTemplate"',
+      'DROP TABLE IF EXISTS "EmailLayout"',
+      'DROP TYPE IF EXISTS "EmailTemplateKey"',
+    ]);
   });
 });
