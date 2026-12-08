@@ -16,6 +16,7 @@ describe("BillingSettingsService", () => {
     save: vi.fn(async (x) => ({ id: "pg1", ...x })),
     create: vi.fn((x) => x),
     delete: vi.fn(async () => ({ affected: 1 })),
+    createQueryBuilder: vi.fn(),
   };
   const modalities = { findOneBy: vi.fn(), count: vi.fn(), save: vi.fn(async (x) => x) };
   const automation = {
@@ -42,6 +43,9 @@ describe("BillingSettingsService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     modules.isEnabled.mockResolvedValue(true);
+    priceGroups.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     automation.getSettings.mockResolvedValue({
       id: "default",
       registrationFeeCents: 2500,

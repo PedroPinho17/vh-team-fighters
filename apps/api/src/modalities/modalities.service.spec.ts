@@ -24,6 +24,7 @@ describe("ModalitiesService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const siteContent = { invalidatePublic: vi.fn() };
   const memberModalities = { count: vi.fn() };
@@ -37,6 +38,9 @@ describe("ModalitiesService", () => {
     memberModalities.count.mockResolvedValue(0);
     slots.update.mockResolvedValue({ affected: 0 });
     redis.del.mockResolvedValue(undefined);
+    repo.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     service = new ModalitiesService(
       repo as never,
       siteContent as never,

@@ -52,6 +52,7 @@ describe("associacao HTTP", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const settings = {
     find: vi.fn(),
@@ -92,6 +93,9 @@ describe("associacao HTTP", () => {
     vi.clearAllMocks();
     modules.isEnabled.mockResolvedValue(true);
     redis.getJson.mockResolvedValue(null);
+    posts.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     posts.find.mockResolvedValue([
       {
         id: "p1",

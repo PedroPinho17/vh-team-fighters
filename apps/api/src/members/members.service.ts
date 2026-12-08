@@ -909,19 +909,21 @@ export class MembersService {
       this.overdueCounts(ids, scoped.debtKinds),
       this.periodSnapshots(ids, scoped.period, scoped.kinds),
       this.activeModalities(ids),
-      scoped.payments ? this.registrationDebtIds(ids) : Promise.resolve(new Set<string>()),
+      scoped.payments ? this.registrationDebtMap(ids) : Promise.resolve(new Map<string, number>()),
     ]);
     return rows.map((m) => {
       const snap = periodMap.get(m.id);
       const status: PeriodPaymentStatus = snap?.status ?? "NONE";
       const modalities = modalityMap.get(m.id) ?? [];
+      const registrationDebtCents = registrationDebt.get(m.id);
       return {
         ...this.toListItem(m, planMap, overdueMap.get(m.id) ?? 0),
         period: scoped.period,
         periodPaymentStatus: status,
         periodAmountCents: snap?.amountCents ?? 0,
         periodPaidAt: snap?.paidAt ?? null,
-        registrationDebt: registrationDebt.has(m.id),
+        registrationDebt: registrationDebtCents !== undefined,
+        registrationDebtCents,
         modalityIds: modalities.map((mod) => mod.id),
         modalities,
       };
@@ -946,21 +948,26 @@ export class MembersService {
     return Math.max(0, Number(raw?.sum ?? 0));
   }
 
-  /** Member ids with an open REGISTRATION charge (any period). */
-  private async registrationDebtIds(memberIds: string[]): Promise<Set<string>> {
-    const set = new Set<string>();
-    if (!memberIds.length) return set;
+  /** Open REGISTRATION remaining cents by member id (any period). */
+  private async registrationDebtMap(memberIds: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (!memberIds.length) return map;
     const raw = await this.charges
       .createQueryBuilder("c")
-      .select("DISTINCT c.memberId", "memberId")
+      .select("c.memberId", "memberId")
+      .addSelect(
+        `COALESCE(SUM(GREATEST(0, c."amountCents" - COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c.id), 0))), 0)`,
+        "remaining",
+      )
       .where("c.memberId IN (:...memberIds)", { memberIds })
       .andWhere("c.kind = :kind", { kind: ChargeKind.REGISTRATION })
       .andWhere("c.status IN (:...statuses)", {
         statuses: [ChargeStatus.PENDING, ChargeStatus.PARTIAL],
       })
-      .getRawMany<{ memberId: string }>();
-    for (const r of raw) set.add(r.memberId);
-    return set;
+      .groupBy("c.memberId")
+      .getRawMany<{ memberId: string; remaining: string }>();
+    for (const r of raw) map.set(r.memberId, Math.max(0, Number(r.remaining ?? 0)));
+    return map;
   }
 
   private async periodSnapshots(memberIds: string[], period: string, kinds: ChargeKind[]) {

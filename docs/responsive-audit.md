@@ -102,7 +102,7 @@ Aplicado em: Atletas, Sócios, Pagamentos, Planos, Utilizadores, Inscrições, T
 ## Por fazer / limitações
 
 - Erros de hidratação intermitentes em páginas públicas em `next dev` (aparecem também antes destas alterações; não estão ligados ao layout). Ficam por investigar à parte.
-- O diálogo de instalação (`@khmyznikov/pwa-install`) usa Shadow DOM próprio. No telemóvel abre como folha inferior recolhida (nome + «Instalar» visíveis; o resto aparece ao puxar para cima), o que é o comportamento da biblioteca e não corta a ação principal. Os textos em português dessa biblioteca são pt-BR («Abra o menu do seu navegador», «Adicionar à Tela de Início») e não são controláveis por nós; as variáveis `--pi-*` passadas em `THEME_STYLES` não existem no pacote 0.7.0, por isso as cores do diálogo também não mudam. Fica para uma tarefa própria (trocar de biblioteca ou fazer o diálogo).
+- O diálogo de instalação passou a ser próprio (pt-PT, foco preso, Escape). O botão flutuante e o auto-open foram removidos; a entrada fica no rodapé, no menu móvel e no rodapé do backoffice, só quando a instalação é possível.
 - Não há testes e2e (o projeto não tem ferramenta para isso); as verificações por largura foram feitas com a ferramenta local descrita acima.
 
 ## Resultados da medição

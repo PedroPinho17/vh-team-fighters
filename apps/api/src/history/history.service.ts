@@ -148,7 +148,7 @@ export class HistoryService {
       .createQueryBuilder("m")
       .select("MAX(m.sortOrder)", "max")
       .getRawOne<{ max: string | null }>();
-    const sortOrder = dto.sortOrder ?? (Number(max?.max ?? -1) + 1);
+    const sortOrder = dto.sortOrder ?? (Number(max?.max ?? 0) + 1);
     const saved = await this.milestones.save(
       this.milestones.create({ ...stripUndefined(dto), sortOrder }),
     );

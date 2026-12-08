@@ -25,18 +25,21 @@ import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { Modality } from "@/lib/site-content";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
 const SLUG_INPUT_PATTERN = SLUG_PATTERN.source.replace(/^\^/, "").replace(/\$$/, "");
 
-const empty = {
-  name: "",
-  slug: "",
-  shortDescription: "",
-  description: "",
-  order: "0",
-  published: true,
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    name: "",
+    slug: "",
+    shortDescription: "",
+    description: "",
+    order: String(nextOrder),
+    published: true,
+  };
+}
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
@@ -44,7 +47,7 @@ export default function AdminModalidadesPage() {
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
@@ -58,21 +61,29 @@ export default function AdminModalidadesPage() {
   });
 
   async function load() {
-    setItems(await adminFetch<Modality[]>("/api/admin/modalities"));
+    const data = await adminFetch<Modality[]>("/api/admin/modalities");
+    setItems(data);
+    return data;
   }
 
   useEffect(() => {
     if (session) {
-      runLoad(() => load()).catch(console.error);
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, runLoad]);
 
-  function resetForm() {
+  function resetForm(list?: Modality[]) {
+    const source = Array.isArray(list) ? list : items;
+    const next = emptyForm(nextListOrder(source.map((i) => i.order)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setImageUrl(null);
     setFieldErrors({});
-    markClean({ form: empty, imageUrl: null });
+    markClean({ form: next, imageUrl: null });
   }
 
   function goToCreate() {
@@ -145,8 +156,10 @@ export default function AdminModalidadesPage() {
       { tags: ADMIN_AREA_TAGS.modalities },
     );
     if (ok) {
-      resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -158,8 +171,10 @@ export default function AdminModalidadesPage() {
       message: "Modalidade apagada e retirada do site.",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -168,7 +183,7 @@ export default function AdminModalidadesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Modalidades</h1>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Nova modalidade
           </Button>
         )}
@@ -267,9 +282,14 @@ export default function AdminModalidadesPage() {
             setForm((f) => ({ ...f, order: e.target.value }));
           }}
           aria-invalid={fieldErrors.order ? true : undefined}
-          aria-describedby={fieldErrors.order ? "modality-order-err" : undefined}
+          aria-describedby={
+            [fieldErrors.order ? "modality-order-err" : null, "modality-order-hint"]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         />
         <FieldError id="modality-order-err">{fieldErrors.order}</FieldError>
+        <FieldHint id="modality-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -283,7 +303,7 @@ export default function AdminModalidadesPage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -314,7 +334,9 @@ export default function AdminModalidadesPage() {
         skeletonCols={4}
       >
         <ul className="space-y-2">
-          {items.map((item) => (
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
             <li
               key={item.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"

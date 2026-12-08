@@ -14,7 +14,8 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldError, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { dayLabels } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { Modality } from "@/lib/site-content";
@@ -35,16 +36,18 @@ type Slot = {
   published?: boolean;
 };
 
-const empty = {
-  day: "MONDAY",
-  startTime: "19:00",
-  endTime: "20:30",
-  modality: "",
-  modalityId: "",
-  level: "",
-  sortOrder: "0",
-  published: true,
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    day: "MONDAY",
+    startTime: "19:00",
+    endTime: "20:30",
+    modality: "",
+    modalityId: "",
+    level: "",
+    sortOrder: String(nextOrder),
+    published: true,
+  };
+}
 
 export default function AdminSchedulePage() {
   const { data: session } = authClient.useSession();
@@ -52,7 +55,7 @@ export default function AdminSchedulePage() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
@@ -70,19 +73,26 @@ export default function AdminSchedulePage() {
     ]);
     setSlots(nextSlots);
     setModalities(nextModalities);
+    return nextSlots;
   }
 
   useEffect(() => {
     if (session) {
-      runLoad(() => load()).catch(console.error);
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, runLoad]);
 
-  function resetForm() {
+  function resetForm(list?: Slot[]) {
+    const source = Array.isArray(list) ? list : slots;
+    const next = emptyForm(nextListOrder(source.map((s) => s.sortOrder)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setFieldErrors({});
-    markClean(empty);
+    markClean(next);
   }
 
   function goToCreate() {
@@ -142,8 +152,10 @@ export default function AdminSchedulePage() {
       { tags: ADMIN_AREA_TAGS.schedule },
     );
     if (ok) {
-      resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -154,8 +166,10 @@ export default function AdminSchedulePage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -164,7 +178,7 @@ export default function AdminSchedulePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Horários</h1>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Novo horário
           </Button>
         )}
@@ -267,9 +281,14 @@ export default function AdminSchedulePage() {
         <Input
           id="schedule-order"
           type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
           value={form.sortOrder}
           onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
+          aria-describedby="schedule-order-hint"
         />
+        <FieldHint id="schedule-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -283,7 +302,7 @@ export default function AdminSchedulePage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -300,7 +319,9 @@ export default function AdminSchedulePage() {
         skeletonCols={3}
       >
         <ul className="space-y-2">
-          {slots.map((s) => (
+          {[...slots]
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map((s) => (
             <li
               key={s.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"

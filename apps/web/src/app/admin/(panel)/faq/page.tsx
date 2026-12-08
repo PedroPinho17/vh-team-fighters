@@ -19,20 +19,23 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldError, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Textarea } from "@/components/ui/textarea";
 import { parseNonNegativeInt } from "@vh/shared";
 import { getPublicModules } from "@/lib/modules";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { FaqItem } from "@/lib/site-content";
 
-const empty = {
-  question: "",
-  answer: "",
-  category: "",
-  order: "0",
-  published: true,
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    question: "",
+    answer: "",
+    category: "",
+    order: String(nextOrder),
+    published: true,
+  };
+}
 
 export default function AdminFaqPage() {
   const router = useRouter();
@@ -41,7 +44,7 @@ export default function AdminFaqPage() {
   const { loading, runLoad } = useListLoading(false);
   const [items, setItems] = useState<FaqItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
@@ -61,20 +64,28 @@ export default function AdminFaqPage() {
   }, []);
 
   async function load() {
-    setItems(await adminFetch<FaqItem[]>("/api/admin/faq"));
+    const data = await adminFetch<FaqItem[]>("/api/admin/faq");
+    setItems(data);
+    return data;
   }
 
   useEffect(() => {
     if (session && enabled) {
-      runLoad(() => load()).catch(console.error);
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session, enabled, runLoad]);
 
-  function resetForm() {
+  function resetForm(list?: FaqItem[]) {
+    const source = Array.isArray(list) ? list : items;
+    const next = emptyForm(nextListOrder(source.map((i) => i.order)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setFieldErrors({});
-    markClean(empty);
+    markClean(next);
   }
 
   function goToCreate() {
@@ -134,8 +145,10 @@ export default function AdminFaqPage() {
       { tags: ADMIN_AREA_TAGS.faq },
     );
     if (ok) {
-      resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -146,8 +159,10 @@ export default function AdminFaqPage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await runLoad(() => load()).catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -175,7 +190,7 @@ export default function AdminFaqPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Perguntas frequentes</h1>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Nova pergunta
           </Button>
         )}
@@ -237,9 +252,14 @@ export default function AdminFaqPage() {
             setForm((f) => ({ ...f, order: e.target.value }));
           }}
           aria-invalid={fieldErrors.order ? true : undefined}
-          aria-describedby={fieldErrors.order ? "faq-order-err" : undefined}
+          aria-describedby={
+            [fieldErrors.order ? "faq-order-err" : null, "faq-order-hint"]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         />
         <FieldError id="faq-order-err">{fieldErrors.order}</FieldError>
+        <FieldHint id="faq-order-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -253,7 +273,7 @@ export default function AdminFaqPage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -284,7 +304,9 @@ export default function AdminFaqPage() {
         skeletonCols={3}
       >
         <ul className="space-y-2">
-          {items.map((item) => (
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
             <li
               key={item.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"

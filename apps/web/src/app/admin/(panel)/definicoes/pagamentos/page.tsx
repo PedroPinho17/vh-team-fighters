@@ -15,7 +15,8 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 
 type BillingSettings = {
@@ -52,11 +53,11 @@ type PriceGroupForm = {
   amountPendingConfirmation: boolean;
 };
 
-const emptyGroupForm = (): PriceGroupForm => ({
+const emptyGroupForm = (nextOrder = 1): PriceGroupForm => ({
   name: "",
   monthlyEuros: "",
   addOnEuros: "",
-  sortOrder: "0",
+  sortOrder: String(nextOrder),
   active: true,
   amountPendingConfirmation: false,
 });
@@ -112,15 +113,20 @@ export default function AdminDefinicoesPagamentosPage() {
   const [modalityBusy, setModalityBusy] = useState<string | null>(null);
 
   const [editingGroupId, setEditingGroupId] = useState<string | "new" | null>(null);
-  const [groupForm, setGroupForm] = useState<PriceGroupForm>(emptyGroupForm);
+  const [groupForm, setGroupForm] = useState<PriceGroupForm>(() => emptyGroupForm());
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [ensureResult, setEnsureResult] = useState("");
 
-  const activeGroups = useMemo(
-    () => groups.filter((g) => g.active).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+  const sortedGroups = useMemo(
+    () => [...groups].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     [groups],
+  );
+
+  const activeGroups = useMemo(
+    () => sortedGroups.filter((g) => g.active),
+    [sortedGroups],
   );
 
   const modalitiesWithoutGroup = useMemo(
@@ -183,7 +189,7 @@ export default function AdminDefinicoesPagamentosPage() {
 
   function openNewGroup() {
     setEditingGroupId("new");
-    setGroupForm(emptyGroupForm());
+    setGroupForm(emptyGroupForm(nextListOrder(groups.map((g) => g.sortOrder))));
   }
 
   function openEditGroup(g: PriceGroup) {
@@ -193,7 +199,7 @@ export default function AdminDefinicoesPagamentosPage() {
 
   function closeGroupEditor() {
     setEditingGroupId(null);
-    setGroupForm(emptyGroupForm());
+    setGroupForm(emptyGroupForm(nextListOrder(groups.map((g) => g.sortOrder))));
   }
 
   async function saveGroup(e: FormEvent<HTMLFormElement>) {
@@ -225,8 +231,8 @@ export default function AdminDefinicoesPagamentosPage() {
         });
         setMsg("Grupo de preços atualizado.");
       }
-      closeGroupEditor();
       await load();
+      closeGroupEditor();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao guardar o grupo.");
     } finally {
@@ -246,9 +252,9 @@ export default function AdminDefinicoesPagamentosPage() {
     setMsg("");
     try {
       await adminFetch(`/api/admin/price-groups/${g.id}`, { method: "DELETE" });
-      if (editingGroupId === g.id) closeGroupEditor();
       setMsg("Grupo eliminado.");
       await load();
+      if (editingGroupId === g.id) closeGroupEditor();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao eliminar.");
     } finally {
@@ -392,7 +398,7 @@ export default function AdminDefinicoesPagamentosPage() {
           <ResponsiveTable
             label="Grupos de preços"
             variant="plain"
-            rows={groups}
+            rows={sortedGroups}
             rowKey={(g) => g.id}
             minTableWidth={640}
             columns={[
@@ -484,9 +490,15 @@ export default function AdminDefinicoesPagamentosPage() {
                   <FieldLabel htmlFor="pg-sort">Ordem</FieldLabel>
                   <Input
                     id="pg-sort"
+                    type="number"
+                    min={0}
+                    step={1}
+                    inputMode="numeric"
                     value={groupForm.sortOrder}
                     onChange={(e) => setGroupForm((f) => ({ ...f, sortOrder: e.target.value }))}
+                    aria-describedby="pg-sort-hint"
                   />
+                  <FieldHint id="pg-sort-hint">{ORDER_FIELD_HINT}</FieldHint>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                   <input

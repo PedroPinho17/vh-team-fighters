@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 import { Person, PersonRole } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertPersonDto } from "./people.dto";
 
@@ -45,7 +46,8 @@ export class PeopleService {
   }
 
   async create(dto: UpsertPersonDto) {
-    const person = await this.people.save(this.people.create(dto));
+    const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.people, "sortOrder"));
+    const person = await this.people.save(this.people.create({ ...dto, sortOrder }));
     await this.invalidate();
     return person;
   }

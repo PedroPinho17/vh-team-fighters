@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Modality, TrainingSlot } from "@vh/database";
 import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertSlotDto } from "./schedule.dto";
 
@@ -41,7 +42,8 @@ export class ScheduleService {
 
   async create(dto: UpsertSlotDto) {
     const data = await this.withSyncedModality(dto);
-    const slot = await this.slots.save(this.slots.create(data));
+    const sortOrder = data.sortOrder ?? (await nextSortOrder(this.slots, "sortOrder"));
+    const slot = await this.slots.save(this.slots.create({ ...data, sortOrder }));
     await this.redis.del(CACHE_KEY);
     return this.present(slot);
   }

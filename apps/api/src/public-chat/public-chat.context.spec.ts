@@ -86,7 +86,7 @@ describe("PublicChatContextService", () => {
     find: vi.fn().mockResolvedValue([
       {
         name: "Acme",
-        tier: "GOLD",
+        tier: "OURO",
         websiteUrl: "https://acme.example",
         amountCents: 99999,
         counterpartNotes: "SECRET",
@@ -128,7 +128,7 @@ describe("PublicChatContextService", () => {
       expect.objectContaining({ name: "Mensal", priceEuros: "45,00" }),
     ]);
     expect(ctx.sponsors).toEqual([
-      { name: "Acme", tier: "GOLD", websiteUrl: "https://acme.example" },
+      { name: "Acme", tier: "OURO", websiteUrl: "https://acme.example" },
     ]);
     const blob = JSON.stringify(ctx);
     expect(blob).not.toMatch(/amountCents|counterpartNotes|startsAt|endsAt|99999|SECRET/);

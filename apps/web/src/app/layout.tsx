@@ -15,6 +15,7 @@ import {
 } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { BEFORE_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/before-install-capture";
+import { PwaInstallLoader } from "@/components/pwa/pwa-install-loader";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PWA_THEME_COLOR } from "./manifest";
 import "./globals.css";
@@ -99,6 +100,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           {t(locale).common.skipToContent}
         </a>
         {children}
+        <PwaInstallLoader />
         <ServiceWorkerRegister />
       </body>
     </html>

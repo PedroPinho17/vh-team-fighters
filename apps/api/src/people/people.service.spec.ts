@@ -11,6 +11,7 @@ describe("PeopleService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
@@ -18,6 +19,9 @@ describe("PeopleService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    people.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     service = new PeopleService(people as never, redis as never, translations as never);
   });
 

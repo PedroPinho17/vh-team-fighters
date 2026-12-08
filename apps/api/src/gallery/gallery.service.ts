@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 import { GalleryItem } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
 
@@ -40,7 +41,8 @@ export class GalleryService {
   }
 
   async create(dto: UpsertGalleryDto) {
-    const item = await this.items.save(this.items.create(dto));
+    const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.items, "sortOrder"));
+    const item = await this.items.save(this.items.create({ ...dto, sortOrder }));
     await this.redis.del(CACHE_KEY);
     return item;
   }

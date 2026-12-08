@@ -18,6 +18,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 
 type Enrollment = {
   id: string;
@@ -428,7 +429,9 @@ export default function AdminEnrollmentsPage() {
                 <>
                   {i.name}
                   {canConvert && i.convertedMemberId && (
-                    <span className="ml-2 text-xs font-normal text-muted">(convertida)</span>
+                    <span className="ml-2 inline-block rounded-sm border border-line bg-white/5 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/80">
+                      Convertida em atleta
+                    </span>
                   )}
                 </>
               ),
@@ -518,7 +521,7 @@ export default function AdminEnrollmentsPage() {
 
       {createOpen && (
         <AdminModal title="Nova inscrição" error={createError} onClose={() => setCreateOpen(false)} size="lg">
-            <form onSubmit={submitCreate} className="space-y-3 text-cream">
+            <form onSubmit={submitCreate} className="space-y-3 text-cream" {...ANTI_AUTOFILL_FORM}>
               <FieldLabel htmlFor="enr-create-name" required>
                 Nome
               </FieldLabel>
@@ -529,6 +532,7 @@ export default function AdminEnrollmentsPage() {
                 required
                 minLength={2}
                 maxLength={120}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-create-email" required>
                 Email
@@ -540,6 +544,7 @@ export default function AdminEnrollmentsPage() {
                 onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
                 required
                 maxLength={254}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-create-phone">Telefone (opcional)</FieldLabel>
               <Input
@@ -547,6 +552,7 @@ export default function AdminEnrollmentsPage() {
                 value={createForm.phone}
                 onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
                 maxLength={40}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-create-message">Mensagem / notas (opcional)</FieldLabel>
               <Textarea
@@ -585,7 +591,7 @@ export default function AdminEnrollmentsPage() {
 
       {editOpen && selected && (
         <AdminModal title="Editar contacto" error={editError} onClose={() => setEditOpen(false)} size="lg">
-            <form onSubmit={submitEdit} className="space-y-3 text-cream">
+            <form onSubmit={submitEdit} className="space-y-3 text-cream" {...ANTI_AUTOFILL_FORM}>
               <FieldLabel htmlFor="enr-edit-name" required>
                 Nome
               </FieldLabel>
@@ -596,6 +602,7 @@ export default function AdminEnrollmentsPage() {
                 required
                 minLength={2}
                 maxLength={120}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-edit-email" required>
                 Email
@@ -607,6 +614,7 @@ export default function AdminEnrollmentsPage() {
                 onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                 required
                 maxLength={254}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-edit-phone">Telefone</FieldLabel>
               <Input
@@ -614,6 +622,7 @@ export default function AdminEnrollmentsPage() {
                 value={editForm.phone}
                 onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
                 maxLength={40}
+                {...ANTI_AUTOFILL_INPUT}
               />
               <FieldLabel htmlFor="enr-edit-message">Mensagem / notas</FieldLabel>
               <Textarea

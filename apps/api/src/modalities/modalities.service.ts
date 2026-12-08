@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { MemberModality, Modality, TrainingSlot } from "@vh/database";
+import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { isForeignKeyViolation, isUniqueViolation } from "../common/db-errors";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -46,7 +47,8 @@ export class ModalitiesService {
 
   async create(dto: UpsertModalityDto) {
     try {
-      const saved = await this.modalities.save(this.modalities.create(dto));
+      const order = dto.order ?? (await nextSortOrder(this.modalities, "order"));
+      const saved = await this.modalities.save(this.modalities.create({ ...dto, order }));
       await this.siteContent.invalidatePublic();
       return saved;
     } catch (error) {

@@ -7,7 +7,8 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldError, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -23,6 +24,7 @@ import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 
 type Person = {
   id: string;
@@ -36,15 +38,17 @@ type Person = {
   sortOrder?: number;
 };
 
-const empty = {
-  role: "FIGHTER" as "FIGHTER" | "COACH",
-  name: "",
-  bio: "",
-  weightKg: "",
-  titles: "",
-  sortOrder: "0",
-  published: true,
-};
+function emptyForm(nextOrder = 1) {
+  return {
+    role: "FIGHTER" as "FIGHTER" | "COACH",
+    name: "",
+    bio: "",
+    weightKg: "",
+    titles: "",
+    sortOrder: String(nextOrder),
+    published: true,
+  };
+}
 
 const SELECT_CLASS =
   "h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -53,7 +57,7 @@ export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
   const [people, setPeople] = useState<Person[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => emptyForm());
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run } = useAdminSave();
@@ -68,22 +72,29 @@ export default function AdminPeoplePage() {
   });
 
   async function load() {
-    await runLoad(async () => {
-      setPeople(await adminFetch<Person[]>("/api/admin/people"));
-    });
+    const data = await adminFetch<Person[]>("/api/admin/people");
+    setPeople(data);
+    return data;
   }
 
   useEffect(() => {
-    if (session) load().catch(console.error);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (session) {
+      runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [session]);
 
-  function resetForm() {
+  function resetForm(list?: Person[]) {
+    const source = Array.isArray(list) ? list : people;
+    const next = emptyForm(nextListOrder(source.map((p) => p.sortOrder)));
     setEditingId(null);
-    setForm(empty);
+    setForm(next);
     setPhotoKey(null);
     setFieldErrors({});
-    markClean({ form: empty, photoKey: null });
+    markClean({ form: next, photoKey: null });
   }
 
   async function startEdit(p: Person) {
@@ -141,8 +152,10 @@ export default function AdminPeoplePage() {
       { tags: ADMIN_AREA_TAGS.people },
     );
     if (ok) {
-      resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -153,8 +166,10 @@ export default function AdminPeoplePage() {
       kind: "delete",
     });
     if (ok) {
-      if (editingId === id) resetForm();
-      await load().catch(console.error);
+      await runLoad(async () => {
+        const data = await load();
+        if (editingId === id) resetForm(data);
+      }).catch(console.error);
     }
   }
 
@@ -163,7 +178,7 @@ export default function AdminPeoplePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Lutadores / Treinadores</h1>
         {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
+          <Button type="button" variant="secondary" onClick={() => resetForm()}>
             Novo registo
           </Button>
         )}
@@ -173,6 +188,7 @@ export default function AdminPeoplePage() {
         onSubmit={onSubmit}
         noValidate
         className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5"
+        {...ANTI_AUTOFILL_FORM}
       >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar novo"}
@@ -197,6 +213,7 @@ export default function AdminPeoplePage() {
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
+          {...ANTI_AUTOFILL_INPUT}
           aria-invalid={fieldErrors.name ? true : undefined}
           aria-describedby={fieldErrors.name ? "people-name-err" : undefined}
         />
@@ -238,7 +255,9 @@ export default function AdminPeoplePage() {
           inputMode="numeric"
           value={form.sortOrder}
           onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
+          aria-describedby="people-sort-hint"
         />
+        <FieldHint id="people-sort-hint">{ORDER_FIELD_HINT}</FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -252,7 +271,7 @@ export default function AdminPeoplePage() {
             {button.label}
           </Button>
           {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
             </Button>
           )}
@@ -290,7 +309,9 @@ export default function AdminPeoplePage() {
         skeletonCols={3}
       >
         <div className="space-y-3">
-          {people.map((p) => (
+          {[...people]
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map((p) => (
             <div
               key={p.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
