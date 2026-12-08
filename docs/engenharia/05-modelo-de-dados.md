@@ -324,7 +324,7 @@ PK uuid; UK (`memberId`,`modalityId`); `startedAt`/`endedAt`; M:N Member–Modal
 
 ### BillingSettings (`BillingSettings`)
 
-PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate` (**obsoleto**: quem regressa nunca paga nova inscrição); `prorateFirstMonth`.
+PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate` (**obsoleto**: quem regressa nunca paga nova inscrição); `prorateFirstMonth`; `whatsappGroupName` (só para mostrar o nome do grupo do clube no envio de notificações).
 
 ### Charge (`Charge`)
 
@@ -341,6 +341,14 @@ Polimórfico (`entityType`, `entityId`); índices por entidade/ação/ator; `act
 ### ReminderLog (`ReminderLog`)
 
 `ReminderType`, `ReminderSendStatus`; `recipientEmail` snapshot; unique parciais SENT.
+
+### Notification (`Notification`)
+
+Uma ação «Enviar notificação»: `NotificationChannel` (EMAIL, WHATSAPP, EMAIL_AND_WHATSAPP, WHATSAPP_GROUP), `NotificationAudience` + `audienceParams` JSONB (`memberIds`, `modalityIds`, `period`), `templateKey`, `subject`, `bodyTemplate`; FK `createdByUserId` → `user` SET NULL; contagens `emailCount` / `whatsappCount` / `skippedCount` (*snapshot* no momento da criação); índice por `createdAt`.
+
+### NotificationRecipient (`NotificationRecipient`)
+
+Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `memberId` → `Member` CASCADE, `NotificationRecipientChannel` (EMAIL, WHATSAPP), `NotificationRecipientStatus` (QUEUED, SENT, FAILED, OPENED, MARKED_SENT, SKIPPED), `destination` (*snapshot* do email ou telefone E.164), `renderedSubject` / `renderedBody` (mensagem personalizada), `error`, `sentAt`, `openedAt`. UK (`notificationId`,`memberId`,`channel`); índice (`memberId`,`createdAt`) para o aviso de duplicados nas últimas 24 h.
 
 ### ContentTranslation (`ContentTranslation`)
 
@@ -397,6 +405,8 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `Charge.suggestedAmountCents` | Charge | Preserva sugestão quando há override | Dois números a manter coerentes |
 | `ReminderLog.chargeId` | ReminderLog | Contexto da cobrança; redundante quando `paymentId` está preenchido | Duplicação aceitável para consultas por cobrança |
 | `ReminderLog.recipientEmail` | ReminderLog | *Snapshot* no envio | Email desatualizado se membro mudar |
+| `NotificationRecipient.destination` / `renderedBody` | NotificationRecipient | *Snapshot* do contacto e da mensagem tal como foram enviados (histórico e fila do WhatsApp) | Contacto desatualizado se o membro mudar |
+| `Notification.emailCount` / `whatsappCount` / `skippedCount` | Notification | Totais da lista do histórico sem contar destinatários | Não acompanham mudanças de estado posteriores |
 | `AuditLog.actorRole` | AuditLog | *Snapshot* do papel no momento da ação | Papel do utilizador pode mudar depois |
 | `AuditLog` polimórfico | AuditLog | Sem FK por entidade | Sem integridade referencial |
 | `ContentTranslation.sourceHash` | ContentTranslation | Invalida linhas DeepL quando o PT fonte muda | Recalcular em cada gravação PT |
@@ -430,9 +440,10 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766400000000-SmartBilling.ts` | 1766400000000 | PriceGroup, BillingSettings, ChargeKind, smart billing |
 | `1766500000000-HeroImageMode.ts` | 1766500000000 | HeroImageMode + SiteHome.heroImageMode |
 | `1766600000000-RegistrationWaiverAndMonthlyFee.ts` | 1766600000000 | ChargeWaiverReason + Charge.waiverReason; Member.monthlyFeeCents |
+| `1766700000000-Notifications.ts` | 1766700000000 | Notification + NotificationRecipient (envio de notificações por email e fila do WhatsApp); BillingSettings.whatsappGroupName |
 
 ---
 
 ## 10. Enums PostgreSQL / TypeScript
 
-UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
+UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.

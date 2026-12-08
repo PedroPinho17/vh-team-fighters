@@ -25,6 +25,10 @@ export class BillingSettings {
   @Column({ type: "boolean", default: false })
   prorateFirstMonth!: boolean;
 
+  /** «Nome do grupo do WhatsApp» — display only (the admin picks the group inside WhatsApp). */
+  @Column({ type: "varchar", length: 120, nullable: true })
+  whatsappGroupName!: string | null;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

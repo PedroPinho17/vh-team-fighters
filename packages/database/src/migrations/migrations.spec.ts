@@ -15,6 +15,7 @@ import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualL
 import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
 import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
 import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-RegistrationWaiverAndMonthlyFee";
+import { Notifications1766700000000 } from "./1766700000000-Notifications";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -852,6 +853,53 @@ describe("RegistrationWaiverAndMonthlyFee1766600000000", () => {
       'ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_waiverReason_check"',
       'ALTER TABLE "Charge" DROP COLUMN IF EXISTS "waiverReason"',
       'DROP TYPE IF EXISTS "ChargeWaiverReason"',
+    ]);
+  });
+});
+
+describe("Notifications1766700000000", () => {
+  const migration = new Notifications1766700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("Notifications1766700000000");
+  });
+
+  it("up creates the enums, both tables, the unique key and the settings column without touching data", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    // Statements that remove or rewrite data ("ON UPDATE CASCADE" inside a FK is fine).
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE)\b/.test(s))).toBe(false);
+    for (const type of [
+      "NotificationChannel",
+      "NotificationAudience",
+      "NotificationRecipientChannel",
+      "NotificationRecipientStatus",
+    ]) {
+      expect(joined).toContain(`CREATE TYPE "${type}" AS ENUM`);
+    }
+    const notification = find(sql, 'CREATE TABLE "Notification"');
+    const recipient = find(sql, 'CREATE TABLE "NotificationRecipient"');
+    expect(notification).toBeGreaterThan(-1);
+    expect(recipient).toBeGreaterThan(notification);
+    expect(sql[recipient]).toContain('REFERENCES "Notification"("id") ON DELETE CASCADE');
+    expect(sql[recipient]).toContain('REFERENCES "Member"("id") ON DELETE CASCADE');
+    expect(sql[notification]).toContain('REFERENCES "user"("id") ON DELETE SET NULL');
+    expect(joined).toContain(
+      'CREATE UNIQUE INDEX "NotificationRecipient_notification_member_channel_key" ON "NotificationRecipient" ("notificationId", "memberId", "channel")',
+    );
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "whatsappGroupName" VARCHAR(120)');
+  });
+
+  it("down reverses up: column, child table, parent table, then the types", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      'ALTER TABLE "BillingSettings" DROP COLUMN IF EXISTS "whatsappGroupName"',
+      'DROP TABLE IF EXISTS "NotificationRecipient"',
+      'DROP TABLE IF EXISTS "Notification"',
+      'DROP TYPE IF EXISTS "NotificationRecipientStatus"',
+      'DROP TYPE IF EXISTS "NotificationRecipientChannel"',
+      'DROP TYPE IF EXISTS "NotificationAudience"',
+      'DROP TYPE IF EXISTS "NotificationChannel"',
     ]);
   });
 });

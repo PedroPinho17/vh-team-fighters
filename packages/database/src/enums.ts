@@ -173,3 +173,42 @@ export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   sponsors: false,
   history: true,
 };
+
+/** How a notification is delivered (one choice per notification). */
+export enum NotificationChannel {
+  EMAIL = "EMAIL",
+  WHATSAPP = "WHATSAPP",
+  EMAIL_AND_WHATSAPP = "EMAIL_AND_WHATSAPP",
+  /** One message for the club's WhatsApp group: no per-athlete data, no recipients. */
+  WHATSAPP_GROUP = "WHATSAPP_GROUP",
+}
+
+/** Who a notification goes to; the parameters (ids, period) live in Notification.audienceParams. */
+export enum NotificationAudience {
+  MEMBERS = "MEMBERS",
+  UNPAID = "UNPAID",
+  OVERDUE = "OVERDUE",
+  ACTIVE_ATHLETES = "ACTIVE_ATHLETES",
+  MODALITIES = "MODALITIES",
+  WHATSAPP_GROUP = "WHATSAPP_GROUP",
+}
+
+/** Delivery channel of one recipient row (a person can have one of each). */
+export enum NotificationRecipientChannel {
+  EMAIL = "EMAIL",
+  WHATSAPP = "WHATSAPP",
+}
+
+/**
+ * EMAIL: QUEUED → SENT | FAILED (a retried FAILED can still become SENT).
+ * WHATSAPP (sent by hand through wa.me): QUEUED → OPENED → MARKED_SENT (and back, to undo).
+ * SKIPPED: no email / no valid phone; terminal.
+ */
+export enum NotificationRecipientStatus {
+  QUEUED = "QUEUED",
+  SENT = "SENT",
+  FAILED = "FAILED",
+  OPENED = "OPENED",
+  MARKED_SENT = "MARKED_SENT",
+  SKIPPED = "SKIPPED",
+}
