@@ -165,3 +165,120 @@ export function renderChargesPdf(
     doc.end();
   });
 }
+
+/** Column of `renderTablePdf`: header, width in points and the cell text of a row. */
+export type PdfTableColumn<T> = {
+  label: string;
+  width: number;
+  align?: "left" | "right";
+  get: (row: T) => string;
+};
+
+/**
+ * Plain table report with the same PDF library as the charges export: title, subtitle
+ * lines, a repeated header row, light zebra rows, a totals line and «Página i de n» on every
+ * page. Black on white with grey rules, so it prints well in black and white.
+ */
+export function renderTablePdf<T>(
+  rows: T[],
+  meta: {
+    title: string;
+    lines?: string[];
+    columns: Array<PdfTableColumn<T>>;
+    totals?: string;
+    layout?: "portrait" | "landscape";
+    emptyText?: string;
+  },
+): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      margin: 40,
+      layout: meta.layout ?? "portrait",
+      bufferPages: true,
+      info: { Title: meta.title },
+    });
+    const chunks: Buffer[] = [];
+    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    const left = doc.page.margins.left;
+    const right = doc.page.width - doc.page.margins.right;
+    doc.font("Helvetica-Bold").fontSize(16).fillColor("#000000").text(meta.title, left);
+    doc.font("Helvetica").fontSize(9).fillColor("#333333");
+    for (const line of meta.lines ?? []) doc.text(line, left);
+    doc.moveDown(0.8);
+
+    const drawHeader = () => {
+      let x = left;
+      const y = doc.y;
+      doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#000000");
+      for (const col of meta.columns) {
+        doc.text(col.label, x + 2, y, { width: col.width - 4, lineBreak: false, align: col.align ?? "left" });
+        x += col.width;
+      }
+      doc.y = y + 13;
+      doc.moveTo(left, doc.y).lineTo(right, doc.y).lineWidth(0.8).stroke("#000000");
+      doc.y += 3;
+    };
+
+    drawHeader();
+    const rowHeight = 14;
+    // Room for the footer (page number) at the bottom of every page.
+    const bottom = doc.page.height - doc.page.margins.bottom - 24;
+    rows.forEach((row, index) => {
+      if (doc.y + rowHeight > bottom) {
+        doc.addPage();
+        drawHeader();
+      }
+      const y = doc.y;
+      if (index % 2 === 1) {
+        doc.rect(left, y - 2, right - left, rowHeight).fill("#eeeeee");
+      }
+      let x = left;
+      doc.font("Helvetica").fontSize(8).fillColor("#000000");
+      for (const col of meta.columns) {
+        doc.text(col.get(row), x + 2, y + 1, {
+          width: col.width - 4,
+          height: rowHeight - 3,
+          ellipsis: true,
+          lineBreak: false,
+          align: col.align ?? "left",
+        });
+        x += col.width;
+      }
+      doc.y = y + rowHeight;
+    });
+    if (!rows.length) {
+      doc.font("Helvetica").fontSize(9).fillColor("#333333").text(meta.emptyText ?? "Sem registos.", left);
+    }
+
+    doc.moveTo(left, doc.y + 2).lineTo(right, doc.y + 2).lineWidth(0.8).stroke("#000000");
+    doc.y += 8;
+    if (meta.totals) {
+      if (doc.y + 14 > bottom) doc.addPage();
+      doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#000000").text(meta.totals, left);
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      // Writing inside the bottom margin must not open a new page.
+      const margin = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      const footerY = doc.page.height - margin + 12;
+      doc
+        .font("Helvetica")
+        .fontSize(8)
+        .fillColor("#333333")
+        .text(`Página ${i - range.start + 1} de ${range.count}`, left, footerY, {
+          width: right - left,
+          align: "right",
+          lineBreak: false,
+        });
+      doc.page.margins.bottom = margin;
+    }
+    doc.end();
+  });
+}

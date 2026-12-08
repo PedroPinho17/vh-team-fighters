@@ -24,6 +24,7 @@ import { BillingModule } from "./billing/billing.module";
 import { PlansModule } from "./plans/plans.module";
 import { MembersModule } from "./members/members.module";
 import { ChargesModule } from "./charges/charges.module";
+import { RegistrationsModule } from "./registrations/registrations.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { RemindersModule } from "./reminders/reminders.module";
 import { AuditModule } from "./audit/audit.module";
@@ -67,6 +68,7 @@ import { NavModule } from "./nav/nav.module";
     PlansModule,
     MembersModule,
     ChargesModule,
+    RegistrationsModule,
     PaymentsModule,
     RemindersModule,
     AuditModule,
