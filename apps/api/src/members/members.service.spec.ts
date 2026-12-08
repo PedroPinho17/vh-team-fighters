@@ -1154,7 +1154,7 @@ describe("MembersService", () => {
           daysInMonth: 31,
         });
       day(20);
-      billingAutomation.suggestedMonthlyForModalities.mockResolvedValueOnce({ suggestedAmountCents: 0, missingPriceGroup: true });
+      billingAutomation.suggestedMonthlyForModalities.mockResolvedValueOnce({ suggestedAmountCents: 0, primaryGroupId: "", groupIds: [], missingPriceGroup: true });
       billingAutomation.getSettings.mockResolvedValueOnce({ registrationFeeCents: 2500, prorateFirstMonth: true });
       expect(await service.pricing("mod-boxe")).toMatchObject({ priced: false, firstMonthCents: 0, prorationRatio: "12/31" });
       vi.restoreAllMocks();
