@@ -48,6 +48,7 @@ export {
   type HeroImageMode,
 } from "./hero-image-mode";
 export { escapeHtml, markdownToHtml } from "./markdown";
+export { plural, pluralWord } from "./plural";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {
   PRIVACY_POLICY_INTRO,

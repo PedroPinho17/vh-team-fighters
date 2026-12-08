@@ -5,33 +5,50 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 
+export type AdminModalSize = "sm" | "md" | "lg" | "xl";
+
 type AdminModalProps = {
   title: string;
+  /** Short line under the title, announced as the dialog description (aria-describedby). */
+  description?: ReactNode;
   error?: string;
   onClose: () => void;
   children: ReactNode;
-  /** Wider dialogs (billing forms). Default max-w-md. */
-  size?: "md" | "lg" | "xl";
+  /**
+   * Width from sm up: sm ~420px (short notices), md ~560px (confirmations, 1–2 fields),
+   * lg ~720px (forms), xl ~920px (multi-step flows such as «Enviar notificação»).
+   */
+  size?: AdminModalSize;
 };
 
-const SIZE_CLASS = {
-  md: "sm:max-w-md",
-  lg: "sm:max-w-lg",
-  xl: "sm:max-w-2xl",
-} as const;
+/** Max width per size (from the sm breakpoint; phones are always full screen). */
+export const MODAL_SIZE_CLASS: Record<AdminModalSize, string> = {
+  sm: "sm:max-w-[420px]",
+  md: "sm:max-w-[560px]",
+  lg: "sm:max-w-[720px]",
+  xl: "sm:max-w-[920px]",
+};
 
 /**
  * Admin dialog: mounts only while open. Escape closes; Tab stays inside; initial
- * focus is the first field (not Fechar). onClose is read from a ref so parent
- * re-renders (e.g. typing) do not re-run focus.
+ * focus is the first field (not Fechar); focus returns to the opener on close.
  *
- * Phones: full-screen sheet, header (title + Fechar) fixed at the top, body scrolls;
- * put the form buttons in <ModalActions> so they stay pinned at the bottom.
- * From sm up: centred box (max-w-md/lg/2xl), at most 90% of the screen height.
+ * Phones (< 640px): full-screen sheet with safe-area padding; header fixed at the top,
+ * body scrolls, <ModalActions> pinned at the bottom.
+ * From sm up: centred box of the chosen size, at most 85% of the screen height. The body
+ * scrolls inside (never a fixed height) and long words wrap instead of being clipped.
  */
-export function AdminModal({ title, error, onClose, children, size = "md" }: AdminModalProps) {
+export function AdminModal({
+  title,
+  description,
+  error,
+  onClose,
+  children,
+  size = "md",
+}: AdminModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
   const onCloseRef = useDialogFocus(dialogRef, onClose);
 
   return (
@@ -48,16 +65,25 @@ export function AdminModal({ title, error, onClose, children, size = "md" }: Adm
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        data-size={size}
         className={cn(
-          "relative z-10 flex h-dvh w-full flex-col bg-panel text-cream shadow-xl",
-          "sm:h-auto sm:max-h-[90dvh] sm:rounded-md sm:border sm:border-line",
-          SIZE_CLASS[size],
+          "relative z-10 flex h-dvh w-full min-w-0 flex-col bg-panel text-cream shadow-xl",
+          "sm:h-auto sm:max-h-[85dvh] sm:rounded-md sm:border sm:border-line",
+          MODAL_SIZE_CLASS[size],
         )}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line pb-2 pl-safe pr-safe-tight pt-safe sm:border-b-0 sm:px-5 sm:pb-0 sm:pt-4">
-          <h2 id={titleId} className="min-w-0 break-words font-display text-2xl leading-tight sm:text-3xl">
-            {title}
-          </h2>
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line pb-2 pl-safe pr-safe-tight pt-safe sm:border-b-0 sm:px-5 sm:pb-0 sm:pt-4">
+          <div className="min-w-0 pt-1">
+            <h2 id={titleId} className="break-words font-display text-2xl leading-tight sm:text-3xl">
+              {title}
+            </h2>
+            {description ? (
+              <p id={descriptionId} className="mt-1 break-words text-sm text-muted">
+                {description}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             aria-label="Fechar"
@@ -70,7 +96,7 @@ export function AdminModal({ title, error, onClose, children, size = "md" }: Adm
         </div>
         <div
           data-modal-body
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-safe pb-safe pt-4 sm:px-5 sm:pb-5"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-safe pb-safe pt-4 [overflow-wrap:anywhere] sm:px-5 sm:pb-5"
         >
           {error ? (
             <p

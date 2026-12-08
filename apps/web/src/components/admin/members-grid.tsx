@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
@@ -829,7 +829,7 @@ export function MembersGrid({
         body: JSON.stringify({ period: genPeriod.trim(), kind: planKind }),
       });
       setGenResult(
-        `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s) (já existentes ou sem plano compatível).`,
+        `Período ${result.period}: ${plural(result.created, "criada", "criadas")}, ${plural(result.skipped, "ignorada", "ignoradas")} (já existentes ou sem plano compatível).`,
       );
       await loadMembers();
       if (detailId) await reloadDrawer(detailId);
@@ -1131,7 +1131,7 @@ export function MembersGrid({
         <AdminModal
           title={editingId ? "Editar registo" : "Novo registo"}
           onClose={() => setFormOpen(false)}
-          size="xl"
+          size="lg"
         >
             <form
               onSubmit={submitForm}
@@ -1692,6 +1692,7 @@ export function MembersGrid({
           title="Editar valor"
           error={drawerError || undefined}
           onClose={() => setOverrideCharge(null)}
+          size="md"
         >
             <form onSubmit={submitOverride} className="space-y-3 text-cream">
               <p className="text-sm text-muted">
@@ -1730,7 +1731,7 @@ export function MembersGrid({
       )}
 
       {genOpen && mode === "member" && (
-        <AdminModal title={genLabel} onClose={() => setGenOpen(false)}>
+        <AdminModal title={genLabel} onClose={() => setGenOpen(false)} size="md">
             <form onSubmit={runGenerate} className="space-y-3 text-cream">
               <p className="text-sm text-muted">{genHint}</p>
               <FieldLabel htmlFor="member-gen-period" required>

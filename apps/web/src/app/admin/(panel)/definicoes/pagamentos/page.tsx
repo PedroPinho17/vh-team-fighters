@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
+import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import {
@@ -300,7 +300,7 @@ export default function AdminDefinicoesPagamentosPage() {
         { method: "POST", body: JSON.stringify({}) },
       );
       setEnsureResult(
-        `Período ${result.period}: ${result.created} criada(s), ${result.skipped} ignorada(s).`,
+        `Período ${result.period}: ${plural(result.created, "criada", "criadas")}, ${plural(result.skipped, "ignorada", "ignoradas")}.`,
       );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro na verificação.");
@@ -443,6 +443,7 @@ export default function AdminDefinicoesPagamentosPage() {
           <AdminModal
             title={editingGroupId === "new" ? "Novo grupo" : "Editar grupo"}
             onClose={closeGroupEditor}
+            size="lg"
           >
               <form onSubmit={saveGroup} className="space-y-3">
                 <div>

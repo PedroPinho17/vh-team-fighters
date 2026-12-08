@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { plural } from "@vh/shared";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 import { PERIOD_PAYMENT_LABEL, type PeriodPaymentStatus } from "./period-payment";
 
@@ -116,7 +117,7 @@ export function renderMembersPdf(
       .fontSize(10)
       .fillColor("#000000")
       .text(
-        `${rows.length} registo(s) · Total do período: ${formatEurosCsv(total)} €`,
+        `${plural(rows.length, "registo", "registos")} · Total do período: ${formatEurosCsv(total)} €`,
         doc.page.margins.left,
       );
     doc.end();

@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { plural } from "@vh/shared";
 import { ChargeKind, ChargeStatus } from "@vh/database";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 
@@ -161,7 +162,7 @@ export function renderChargesPdf(
     doc
       .fontSize(10)
       .fillColor("#000000")
-      .text(`${rows.length} cobrança(s) · Total em dívida: ${formatEurosCsv(totalDue)} €`, doc.page.margins.left);
+      .text(`${plural(rows.length, "cobrança", "cobranças")} · Total em dívida: ${formatEurosCsv(totalDue)} €`, doc.page.margins.left);
     doc.end();
   });
 }

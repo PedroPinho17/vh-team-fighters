@@ -192,7 +192,7 @@ export function NewAthleteModal({
 
   if (!paymentsEnabled) {
     return (
-      <AdminModal title={title} onClose={onClose}>
+      <AdminModal title={title} onClose={onClose} size="md">
         <p role="alert" className="text-sm text-cream/85">
           {PAYMENTS_OFF_MESSAGE}
         </p>
@@ -208,7 +208,7 @@ export function NewAthleteModal({
   const fid = (name: string) => `${ids}-${name}`;
 
   return (
-    <AdminModal title={title} onClose={onClose} size="xl">
+    <AdminModal title={title} onClose={onClose} size="lg">
       <form onSubmit={onSubmit} className="space-y-4 text-cream" noValidate {...ANTI_AUTOFILL_FORM}>
         <div>
           <FieldLabel htmlFor={fid("name")} required>
