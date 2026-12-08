@@ -117,6 +117,19 @@ describe("RemindersService.run", () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "REMINDERS_RUN" }));
   });
 
+  it("filters charges by ChargeKind (never PlanKind) and only unpaid statuses, so WAIVED is never reminded", async () => {
+    const qb = mockQb({ getMany: [] });
+    charges.createQueryBuilder.mockReturnValue(qb);
+    await service.run({});
+    const params = Object.assign(
+      {},
+      ...(qb.andWhere as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[1] ?? {}),
+      ...(qb.where as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[1] ?? {}),
+    ) as { kinds: string[]; statuses: string[] };
+    expect(params.kinds).toEqual([ChargeKind.REGISTRATION, ChargeKind.MONTHLY, ChargeKind.MEMBERSHIP]);
+    expect(params.statuses).toEqual(["PENDING", "PARTIAL"]);
+  });
+
   it("dryRun counts without enqueueing or auditing", async () => {
     charges.createQueryBuilder.mockReturnValue(
       mockQb({ getMany: [{ id: "c1", dueDate: dueIn(1), member: member("a@x.pt") }] }),
