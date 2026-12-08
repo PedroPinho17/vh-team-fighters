@@ -6,6 +6,7 @@ import { validate } from "class-validator";
 import { QueryFailedError } from "typeorm";
 import { MODALITY_IN_USE, ModalitiesService } from "./modalities.service";
 import { UpsertModalityDto } from "./modalities.dto";
+import { fakeSlugRedirects } from "../testing/fake-slug-redirects";
 
 function uniqueViolation() {
   return new QueryFailedError(
@@ -32,9 +33,11 @@ describe("ModalitiesService", () => {
   const redis = { del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: ModalitiesService;
+  let slugRedirects: ReturnType<typeof fakeSlugRedirects>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    slugRedirects = fakeSlugRedirects();
     memberModalities.count.mockResolvedValue(0);
     slots.update.mockResolvedValue({ affected: 0 });
     redis.del.mockResolvedValue(undefined);
@@ -48,7 +51,43 @@ describe("ModalitiesService", () => {
       slots as never,
       redis as never,
       translations as never,
+      slugRedirects as never,
     );
+  });
+
+  it("a slug change keeps the old address resolving to the new slug", async () => {
+    repo.findOneBy.mockResolvedValueOnce({ id: "m1", slug: "muay-tay", name: "Muay tay", published: true });
+    repo.save.mockImplementation(async (x) => x);
+    await service.update("m1", { slug: "muay-thai", name: "Muay Thai" } as never);
+    expect(slugRedirects.rows).toEqual([expect.objectContaining({ oldSlug: "muay-tay", modalityId: "m1", postId: null })]);
+
+    repo.findOneBy.mockImplementation(async (where: { slug?: string; id?: string }) =>
+      where.id === "m1" || where.slug === "muay-thai" ? { id: "m1", slug: "muay-thai", published: true } : null,
+    );
+    await expect(service.resolvePublicSlug("muay-tay")).resolves.toEqual({ slug: "muay-thai" });
+    await expect(service.resolvePublicSlug("muay-thai")).resolves.toEqual({ slug: "muay-thai" });
+    await expect(service.resolvePublicSlug("karate")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("resolve hides unpublished modalities, also behind an old slug", async () => {
+    await slugRedirects.save({ oldSlug: "old", modalityId: "m1", postId: null });
+    repo.findOneBy.mockResolvedValue(null);
+    await expect(service.resolvePublicSlug("old")).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.findOneBy).toHaveBeenCalledWith({ id: "m1", published: true });
+  });
+
+  it("an update that keeps the slug stores no redirect", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe" });
+    repo.save.mockImplementation(async (x) => x);
+    await service.update("m1", { slug: "boxe", name: "Boxe" } as never);
+    expect(slugRedirects.rows).toHaveLength(0);
+  });
+
+  it("a failed slug change (duplicate) stores no redirect", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe" });
+    repo.save.mockRejectedValue(uniqueViolation());
+    await service.update("m1", { slug: "kickboxing", name: "Boxe" } as never).catch(() => undefined);
+    expect(slugRedirects.rows).toHaveLength(0);
   });
 
   it("remove refuses with 409 when members are (or were) enrolled", async () => {

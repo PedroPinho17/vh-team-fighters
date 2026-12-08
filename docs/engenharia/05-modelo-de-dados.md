@@ -350,6 +350,10 @@ Uma ação «Enviar notificação»: `NotificationChannel` (EMAIL, WHATSAPP, EMA
 
 Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `memberId` → `Member` CASCADE, `NotificationRecipientChannel` (EMAIL, WHATSAPP), `NotificationRecipientStatus` (QUEUED, SENT, FAILED, OPENED, MARKED_SENT, SKIPPED), `destination` (*snapshot* do email ou telefone E.164), `renderedSubject` / `renderedBody` (mensagem personalizada), `error`, `sentAt`, `openedAt`. UK (`notificationId`,`memberId`,`channel`); índice (`memberId`,`createdAt`) para o aviso de duplicados nas últimas 24 h.
 
+### SlugRedirect (`SlugRedirect`)
+
+Endereço antigo de uma modalidade ou notícia, guardado quando o slug muda: `oldSlug`, FK `modalityId` → `Modality` CASCADE ou FK `postId` → `Post` CASCADE (CHECK `num_nonnulls(modalityId, postId) = 1`: exatamente um alvo). UK parciais (`oldSlug`) por tipo de alvo. Cada linha aponta para a entidade (não para outro slug), por isso cadeias a → b → c resolvem sempre para o slug atual. `/modalidades/<antigo>` responde 301 e `/noticias/<antigo>` redireciona de forma permanente (308).
+
 ### ContentTranslation (`ContentTranslation`)
 
 UK (entityType, entityId, field, locale); CHECK `locale` IN (`'en'`,`'es'`,`'fr'`) e `source` IN (`'deepl'`,`'manual'`) (migração `1765600000000-ContentTranslations.ts`); `sourceHash` derivado do texto PT fonte; FK `updatedBy` → `user` SET NULL (`1765700000000-ContentTranslationUpdatedByFk.ts`).
@@ -441,6 +445,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766500000000-HeroImageMode.ts` | 1766500000000 | HeroImageMode + SiteHome.heroImageMode |
 | `1766600000000-RegistrationWaiverAndMonthlyFee.ts` | 1766600000000 | ChargeWaiverReason + Charge.waiverReason; Member.monthlyFeeCents |
 | `1766700000000-Notifications.ts` | 1766700000000 | Notification + NotificationRecipient (envio de notificações por email e fila do WhatsApp); BillingSettings.whatsappGroupName |
+| `1766800000000-SlugRedirects.ts` | 1766800000000 | SlugRedirect (slugs antigos de modalidades e notícias → redirecionamento permanente); só esquema, sem alterar conteúdos |
 
 ---
 

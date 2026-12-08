@@ -1,7 +1,8 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { Post } from "@vh/database";
+import { Post, SlugRedirect } from "@vh/database";
+import { findSlugRedirect, rememberSlugChange } from "../common/slug-redirects";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { isUniqueViolation } from "../common/db-errors";
 import { stripUndefined } from "../common/strip-undefined";
@@ -17,6 +18,8 @@ export class PostsService {
     private readonly posts: Repository<Post>,
     private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @InjectRepository(SlugRedirect)
+    private readonly slugRedirects: Repository<SlugRedirect>,
   ) {}
 
   async listPublic() {
@@ -30,10 +33,17 @@ export class PostsService {
     return posts;
   }
 
+  /**
+   * Published post by slug. An old slug (changed by an admin) returns the post under its
+   * new slug, and the site answers with a permanent redirect to it.
+   */
   async getBySlug(slug: string) {
     const post = await this.posts.findOneBy({ slug, published: true });
-    if (!post) throw new NotFoundException();
-    return post;
+    if (post) return post;
+    const id = await findSlugRedirect(this.slugRedirects, "post", slug);
+    const moved = id ? await this.posts.findOneBy({ id, published: true }) : null;
+    if (!moved) throw new NotFoundException();
+    return moved;
   }
 
   async listAdmin() {
@@ -58,12 +68,14 @@ export class PostsService {
   async update(id: string, dto: UpsertPostDto) {
     const existing = await this.posts.findOneBy({ id });
     if (!existing) throw new NotFoundException();
+    const previousSlug = existing.slug;
     const post = await this.saveOrConflict(
       Object.assign(
         existing,
         stripUndefined({ ...dto, publishedAt: this.publishedAtFor(dto) }),
       ),
     );
+    await rememberSlugChange(this.slugRedirects, "post", post.id, previousSlug, post.slug);
     await this.redis.del(CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("post", post.id);
     return post;

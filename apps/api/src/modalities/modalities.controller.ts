@@ -20,6 +20,12 @@ import { ModalitiesService } from "./modalities.service";
 export class ModalitiesController {
   constructor(@Inject(ModalitiesService) private readonly modalities: ModalitiesService) {}
 
+  /** Public: current slug of a modality address (old slugs resolve to the new one). */
+  @Get("api/public/modalities/resolve/:slug")
+  resolve(@Param("slug") slug: string) {
+    return this.modalities.resolvePublicSlug(slug);
+  }
+
   @Get("api/admin/modalities")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)

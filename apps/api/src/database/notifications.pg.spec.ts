@@ -133,7 +133,14 @@ describe("Notifications migration against Postgres", () => {
 
   it("down removes the tables and the settings column; up brings them back", async () => {
     if (!available) return;
-    await ds.undoLastMigration({ transaction: "each" });
+    // Later migrations are undone first, until the Notifications one is reverted.
+    for (let i = 0; i < 10; i += 1) {
+      const reverted = await ds.query(
+        `SELECT table_name FROM information_schema.tables WHERE table_name = 'Notification'`,
+      );
+      if (!reverted.length) break;
+      await ds.undoLastMigration({ transaction: "each" });
+    }
     const tables = await ds.query(
       `SELECT table_name FROM information_schema.tables WHERE table_name IN ('Notification','NotificationRecipient')`,
     );
@@ -144,7 +151,7 @@ describe("Notifications migration against Postgres", () => {
     expect(cols).toHaveLength(0);
 
     const applied = await ds.runMigrations({ transaction: "each" });
-    expect(applied.map((m) => m.name)).toEqual([expect.stringMatching(/^Notifications/)]);
+    expect(applied[0]?.name).toMatch(/^Notifications/);
     const back = await ds.query(
       `SELECT table_name FROM information_schema.tables WHERE table_name IN ('Notification','NotificationRecipient')`,
     );

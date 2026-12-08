@@ -16,6 +16,7 @@ import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
 import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
 import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-RegistrationWaiverAndMonthlyFee";
 import { Notifications1766700000000 } from "./1766700000000-Notifications";
+import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -901,5 +902,32 @@ describe("Notifications1766700000000", () => {
       'DROP TYPE IF EXISTS "NotificationAudience"',
       'DROP TYPE IF EXISTS "NotificationChannel"',
     ]);
+  });
+});
+
+describe("SlugRedirects1766800000000", () => {
+  const migration = new SlugRedirects1766800000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("SlugRedirects1766800000000");
+  });
+
+  it("up creates the table with one target per row and per-target unique old slugs, no data changes", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+    const table = sql[find(sql, 'CREATE TABLE "SlugRedirect"')];
+    expect(table).toContain('CHECK (num_nonnulls("modalityId", "postId") = 1)');
+    expect(table).toContain('REFERENCES "Modality"("id") ON DELETE CASCADE');
+    expect(table).toContain('REFERENCES "Post"("id") ON DELETE CASCADE');
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "SlugRedirect_modality_oldSlug_key" ON "SlugRedirect" ("oldSlug") WHERE "modalityId" IS NOT NULL',
+    );
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "SlugRedirect_post_oldSlug_key" ON "SlugRedirect" ("oldSlug") WHERE "postId" IS NOT NULL',
+    );
+  });
+
+  it("down drops only the table", async () => {
+    expect(await run(migration, "down")).toEqual(['DROP TABLE IF EXISTS "SlugRedirect"']);
   });
 });
