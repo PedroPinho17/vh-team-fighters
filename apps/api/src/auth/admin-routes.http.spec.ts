@@ -170,7 +170,7 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "post", path: "/api/admin/members" },
     { method: "patch", path: "/api/admin/members/x" },
     { method: "delete", path: "/api/admin/members/x" },
-    { method: "post", path: "/api/admin/enrollments/x/convert-to-athlete" },
+    { method: "get", path: "/api/admin/members/pricing" },
     { method: "post", path: "/api/admin/charges/generate" },
     { method: "post", path: "/api/admin/charges/ensure-monthly" },
     { method: "post", path: "/api/admin/charges/pay-member" },
@@ -331,7 +331,6 @@ describe("admin routes HTTP guards", () => {
             create: stub,
             patch: stub,
             remove: stub,
-            convertEnrollment: stub,
           },
         },
         {

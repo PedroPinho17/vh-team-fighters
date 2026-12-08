@@ -84,8 +84,8 @@ export class CreateOneOffChargeDto {
   memberId!: string;
 
   /**
-   * `Charge.planId` is NOT NULL. When omitted the service falls back to the member's
-   * current plan (see `kind`); without either it answers 400.
+   * Optional plan. Without it, an athlete's one-off is a plan-less MONTHLY charge (athletes
+   * have no plan; the training plan is deprecated) and a sócio's uses their membership plan.
    */
   @IsOptional()
   @IsString()
@@ -93,7 +93,7 @@ export class CreateOneOffChargeDto {
   @MaxLength(64)
   planId?: string;
 
-  /** Only used with the fallback above, to choose which member plan applies. */
+  /** Only used with the fallback above: TRAINING = athlete one-off, MEMBERSHIP = quota plan. */
   @IsOptional()
   @IsEnum(PlanKind)
   kind?: PlanKind;

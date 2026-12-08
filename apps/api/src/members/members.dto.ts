@@ -1,5 +1,5 @@
 import { applyDecorators } from "@nestjs/common";
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -7,10 +7,15 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
+  ValidateNested,
 } from "class-validator";
 import { MemberStatus } from "@vh/database";
 
@@ -28,7 +33,48 @@ export const MEMBER_LIMITS = {
   address: 500,
   citizenCardNumber: 32,
   photoKey: 300,
+  waiverNote: 200,
+  /** 1 000,00 EUR: same ceiling as a charge override. */
+  amountCents: 100_000,
 } as const;
+
+export const REGISTRATION_MODES = ["CHARGE", "LEGACY", "EXEMPT"] as const;
+export type RegistrationMode = (typeof REGISTRATION_MODES)[number];
+
+/**
+ * «Taxa de inscrição» of a new athlete: charge it (settings fee or the typed amount),
+ * «Anterior à app» (not charged), or «Isenta» (with a required short reason).
+ */
+export class RegistrationChoiceDto {
+  @IsIn(REGISTRATION_MODES as unknown as string[], {
+    message: "Opção de inscrição inválida (CHARGE, LEGACY ou EXEMPT).",
+  })
+  mode!: RegistrationMode;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsInt({ message: "O valor da inscrição tem de ser um número inteiro de cêntimos." })
+  @Min(1, { message: "O valor da inscrição tem de ser positivo. Para não cobrar, escolhe «Isenta»." })
+  @Max(MEMBER_LIMITS.amountCents, { message: "O valor da inscrição é demasiado alto." })
+  amountCents?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(MEMBER_LIMITS.waiverNote)
+  reason?: string | null;
+}
+
+/** Optional per-athlete monthly amount (null = price from the modalities). */
+function OptionalMonthlyFee() {
+  return applyDecorators(
+    IsOptional(),
+    ValidateIf((_, v) => v != null),
+    IsInt({ message: "A mensalidade tem de ser um número inteiro de cêntimos." }),
+    Min(0),
+    Max(MEMBER_LIMITS.amountCents, { message: "A mensalidade é demasiado alta." }),
+  );
+}
 
 const trim = Transform(({ value }) => (typeof value === "string" ? value.trim() : value));
 
@@ -95,9 +141,6 @@ export class UpsertMemberDto {
   status?: MemberStatus;
 
   @OptionalString(MEMBER_LIMITS.id)
-  trainingPlanId?: string | null;
-
-  @OptionalString(MEMBER_LIMITS.id)
   membershipPlanId?: string | null;
 
   @OptionalString(MEMBER_LIMITS.id)
@@ -126,24 +169,24 @@ export class UpsertMemberDto {
 
   @OptionalString(MEMBER_LIMITS.date)
   joinedAt?: string | null;
-}
 
-export class ConvertEnrollmentDto {
-  @OptionalString(MEMBER_LIMITS.id)
-  trainingPlanId?: string | null;
+  @OptionalMonthlyFee()
+  monthlyFeeCents?: number | null;
 
+  /** Athletes only. Omitted = charge the settings fee. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RegistrationChoiceDto)
+  registration?: RegistrationChoiceDto;
+
+  /** Create even when a member with the same email / phone exists (after confirmation). */
   @IsOptional()
   @IsBoolean()
-  isMember?: boolean;
+  force?: boolean;
 
+  /** Public request («Pedido de inscrição») this athlete is created from. */
   @OptionalString(MEMBER_LIMITS.id)
-  membershipPlanId?: string | null;
-
-  @OptionalString(MEMBER_LIMITS.memberNumber)
-  memberNumber?: string | null;
-
-  @OptionalString(MEMBER_LIMITS.notes)
-  notes?: string | null;
+  enrollmentId?: string | null;
 }
 
 /** PATCH body: every field optional. */
@@ -190,9 +233,6 @@ export class PatchMemberDto {
   status?: MemberStatus;
 
   @OptionalString(MEMBER_LIMITS.id)
-  trainingPlanId?: string | null;
-
-  @OptionalString(MEMBER_LIMITS.id)
   membershipPlanId?: string | null;
 
   @OptionalString(MEMBER_LIMITS.id)
@@ -220,4 +260,11 @@ export class PatchMemberDto {
 
   @OptionalString(MEMBER_LIMITS.date)
   joinedAt?: string | null;
+
+  @OptionalMonthlyFee()
+  monthlyFeeCents?: number | null;
+
+  /** Links a public request to this member when it is reactivated from it. */
+  @OptionalString(MEMBER_LIMITS.id)
+  enrollmentId?: string | null;
 }

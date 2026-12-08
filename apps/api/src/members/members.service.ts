@@ -24,11 +24,20 @@ import {
   Person,
   Plan,
   PlanKind,
+  REGISTRATION_PERIOD,
   ReminderLog,
 } from "@vh/database";
 import { type AuditInput, AuditService } from "../billing/audit.service";
-import { todayLisbonDateString } from "../billing/billing.utils";
-import { BillingAutomationService } from "../billing/billing-automation.service";
+import {
+  applyProrationRatio,
+  lisbonDate,
+  prorationRatioFor,
+  todayLisbonDateString,
+} from "../billing/billing.utils";
+import {
+  BillingAutomationService,
+  type RegistrationOption,
+} from "../billing/billing-automation.service";
 import {
   assertAthleteMemberFlags,
   assertBillingEnabled,
@@ -46,7 +55,16 @@ import {
   buildMemberHistory,
   parseHistoryLimit,
 } from "./member-history";
-import { ConvertEnrollmentDto, PatchMemberDto, UpsertMemberDto } from "./members.dto";
+import {
+  DUPLICATE_MEMBER_CODE,
+  type DuplicateMatch,
+  PHONE_KEY_SQL,
+  duplicateMessage,
+  normalizeEmailKey,
+  normalizePhoneKey,
+} from "./duplicates";
+import { PatchMemberDto, type RegistrationChoiceDto, UpsertMemberDto } from "./members.dto";
+import { deriveRegistrationStatus, type RegistrationStatus } from "../registrations/registration-status";
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
 import {
   derivePeriodPaymentStatus,
@@ -97,6 +115,13 @@ const NULLABLE_STRING_FIELDS = [
 ] as const;
 
 const DUPLICATE_MEMBER_NUMBER = "Já existe um sócio com este número.";
+const ALREADY_CONVERTED = "Este pedido de inscrição já foi convertido em atleta.";
+const NO_MODALITY = "Escolhe pelo menos uma modalidade.";
+const NO_PRICE =
+  "As modalidades escolhidas não têm preço definido. Indica a mensalidade deste atleta.";
+
+/** At most this many existing members are returned with a duplicate 409. */
+const DUPLICATE_MATCH_CAP = 5;
 
 function planSummary(plan: Plan | undefined | null) {
   if (!plan) return null;
@@ -279,14 +304,18 @@ export class MembersService {
       debtKinds,
       payments: flags.payments,
     });
-    const [recentCharges, openDebtCents, recentPayments, [item]] = await Promise.all([
+    const registrationP =
+      member.isAthlete && flags.payments ? this.registrationInfo(id) : Promise.resolve(null);
+    const [recentCharges, openDebtCents, recentPayments, [item], registration] = await Promise.all([
       recentChargesP,
       openDebtCentsP,
       recentPaymentsP,
       enrichP,
+      registrationP,
     ]);
     return {
       ...item,
+      registration,
       // Detail-only fields (stripped from list rows by toListItem).
       address: member.address ?? null,
       citizenCardNumber: member.citizenCardNumber ?? null,
@@ -374,22 +403,122 @@ export class MembersService {
     };
   }
 
+  /**
+   * Monthly price of a set of modalities and the first payment of a new athlete
+   * (registration fee + this month, prorated when the setting is on).
+   */
+  async pricing(rawModalityIds: string | undefined) {
+    await assertAthleteMemberFlags(this.modules, { isAthlete: true });
+    const ids = (rawModalityIds ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+    const unique = await this.assertModalities(ids);
+    const [fee, settings] = await Promise.all([
+      this.billingAutomation.suggestedMonthlyForModalities(unique),
+      this.billingAutomation.getSettings(),
+    ]);
+    const today = lisbonDate();
+    const monthlyCents = fee.suggestedAmountCents;
+    const ratio = settings.prorateFirstMonth ? prorationRatioFor(today) : null;
+    const firstMonthCents = ratio ? applyProrationRatio(monthlyCents, ratio) : monthlyCents;
+    return {
+      period: today.yearMonth,
+      monthlyCents,
+      firstMonthCents,
+      prorationRatio: ratio && firstMonthCents !== monthlyCents ? ratio : null,
+      priced: monthlyCents > 0,
+      missingPriceGroup: fee.missingPriceGroup,
+      registrationFeeCents: settings.registrationFeeCents,
+    };
+  }
+
+  /**
+   * Members (any status, athletes and sócios) with the same normalised email or phone.
+   * `excludeId` leaves the member being edited out.
+   */
+  async findDuplicates(
+    input: { email?: string | null; phone?: string | null },
+    excludeId?: string,
+  ): Promise<DuplicateMatch[]> {
+    const email = normalizeEmailKey(input.email);
+    const phone = normalizePhoneKey(input.phone);
+    if (!email && !phone) return [];
+    const clauses: string[] = [];
+    const params: Record<string, string> = {};
+    if (email) {
+      clauses.push("LOWER(TRIM(m.email)) = :dupEmail");
+      params.dupEmail = email;
+    }
+    if (phone) {
+      clauses.push(`${PHONE_KEY_SQL("m.phone")} = :dupPhone`);
+      params.dupPhone = phone;
+    }
+    const qb = this.members
+      .createQueryBuilder("m")
+      .where(`(${clauses.join(" OR ")})`, params)
+      .orderBy("m.fullName", "ASC")
+      .addOrderBy("m.id", "ASC")
+      .take(DUPLICATE_MATCH_CAP);
+    if (excludeId) qb.andWhere("m.id <> :excludeId", { excludeId });
+    const rows = await qb.getMany();
+    return rows.map((m) => ({
+      id: m.id,
+      fullName: m.fullName,
+      status: m.status,
+      isAthlete: m.isAthlete,
+      isMember: m.isMember,
+      matchedBy: [
+        ...(email && normalizeEmailKey(m.email) === email ? (["email"] as const) : []),
+        ...(phone && normalizePhoneKey(m.phone) === phone ? (["phone"] as const) : []),
+      ],
+    }));
+  }
+
+  /**
+   * «Novo atleta» (and «Novo sócio»): in one transaction the member, their modalities, the
+   * public request link and, for an ACTIVE athlete with payments on, the registration (as
+   * chosen) and this month's monthly charge. A member with the same email / phone is a 409
+   * carrying the matches, unless `force` is set.
+   */
   async create(dto: UpsertMemberDto, actor: MemberActor = {}) {
     const data = this.normalize(dto);
     const modalityIds = data.modalityIds;
     const isAthlete = Boolean(data.isAthlete);
     const isMember = Boolean(data.isMember);
     this.assertProfile(isAthlete, isMember);
+    const flags = await assertBillingEnabled(this.modules);
     await assertAthleteMemberFlags(this.modules, { isAthlete, isMember });
-    if (modalityIds) await this.assertModalities(modalityIds);
+    const uniqueModalities = modalityIds ? await this.assertModalities(modalityIds) : [];
+    if (isAthlete && uniqueModalities.length === 0) throw new BadRequestException(NO_MODALITY);
+    const registration = isAthlete ? this.registrationOption(data.registration) : null;
+    const monthlyFeeCents = isAthlete ? (data.monthlyFeeCents ?? null) : null;
+    if (isAthlete && flags.payments && monthlyFeeCents == null) {
+      const fee = await this.billingAutomation.suggestedMonthlyForModalities(uniqueModalities);
+      if (fee.suggestedAmountCents <= 0) throw new BadRequestException(NO_PRICE);
+    }
 
     const resolved = await this.resolvePlans({
       isAthlete,
       isMember,
-      trainingPlanId: data.trainingPlanId ?? null,
       membershipPlanId: data.membershipPlanId ?? null,
     });
     if (data.personId) await this.assertPersonExists(data.personId);
+    const enrollment = data.enrollmentId ? await this.requireConvertibleEnrollment(data.enrollmentId) : null;
+
+    if (!data.force) {
+      const matches = await this.findDuplicates({ email: data.email, phone: data.phone });
+      if (matches.length) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: "Conflict",
+          code: DUPLICATE_MEMBER_CODE,
+          message: duplicateMessage(matches),
+          matches,
+        });
+      }
+    }
 
     const entity = this.members.create({
       fullName: data.fullName as string,
@@ -404,25 +533,60 @@ export class MembersService {
       isMember,
       memberNumber: isMember ? (data.memberNumber ?? null) : null,
       status: data.status ?? MemberStatus.ACTIVE,
-      trainingPlanId: resolved.trainingPlanId,
+      trainingPlanId: null,
       membershipPlanId: resolved.membershipPlanId,
+      monthlyFeeCents,
       personId: data.personId ?? null,
       notes: data.notes ?? null,
       photoKey: data.photoKey ?? null,
       address: data.address ?? null,
       citizenCardNumber: data.citizenCardNumber ?? null,
       joinedAt: data.joinedAt ?? todayLisbonDateString(),
-      enrollmentId: null,
+      enrollmentId: enrollment?.id ?? null,
     });
-    // Member row and modality enrolments commit together, or not at all.
-    return this.dataSource.transaction(async (manager) => {
-      const saved = await this.saveMember(entity, manager);
-      if (modalityIds) await this.syncModalities(saved.id, modalityIds, manager);
-      if (saved.isAthlete && (await this.modules.isEnabled("payments"))) {
-        await this.billingAutomation.ensureAthleteOnCreate(saved.id, manager, actor);
+    // Member, modalities, request link and first charges commit together, or not at all.
+    const { saved, billing } = await this.dataSource.transaction(async (manager) => {
+      const row = await this.saveMember(entity, manager);
+      if (uniqueModalities.length) await this.syncModalities(row.id, uniqueModalities, manager);
+      if (enrollment) {
+        await manager.update(Enrollment, { id: enrollment.id }, { status: EnrollmentStatus.HANDLED });
       }
-      return saved;
+      const charges =
+        row.isAthlete && registration
+          ? await this.billingAutomation.ensureAthleteOnCreate(row.id, manager, actor, registration)
+          : null;
+      return { saved: row, billing: charges };
     });
+
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: MEMBER_AUDIT_ACTIONS.CREATED,
+      entityType: "Member",
+      entityId: saved.id,
+      metadata: {
+        isAthlete,
+        isMember,
+        registration: registration?.mode ?? null,
+        monthlyFeeOverride: monthlyFeeCents != null,
+        forcedDuplicate: Boolean(data.force),
+        enrollmentId: enrollment?.id ?? null,
+      },
+    });
+    if (enrollment) {
+      await this.safeAudit({
+        actorUserId: actor.id ?? null,
+        actorRole: actor.role ?? null,
+        action: "ENROLLMENT_CONVERTED",
+        entityType: "Member",
+        entityId: saved.id,
+        metadata: { enrollmentId: enrollment.id },
+      });
+    }
+    return {
+      ...saved,
+      billing: { paymentsEnabled: flags.payments, ...(billing ?? { registration: null, monthly: null }) },
+    };
   }
 
   async patch(id: string, dto: PatchMemberDto, actor: MemberActor = {}) {
@@ -440,7 +604,7 @@ export class MembersService {
       value !== undefined && value !== existing[key];
     if (
       !flags.payments &&
-      (changes("isAthlete", data.isAthlete) || changes("trainingPlanId", data.trainingPlanId))
+      (changes("isAthlete", data.isAthlete) || changes("monthlyFeeCents", data.monthlyFeeCents))
     ) {
       throw new ForbiddenException("O módulo «payments» está desativado.");
     }
@@ -457,17 +621,26 @@ export class MembersService {
     const isAthlete = data.isAthlete ?? existing.isAthlete;
     const isMember = data.isMember ?? existing.isMember;
     this.assertProfile(isAthlete, isMember);
+    if (isAthlete && modalityIds && (await this.assertModalities(modalityIds)).length === 0) {
+      throw new BadRequestException(NO_MODALITY);
+    }
+    const enrollmentId = data.enrollmentId;
+    delete data.enrollmentId;
+    const enrollment =
+      enrollmentId && enrollmentId !== existing.enrollmentId
+        ? await this.requireConvertibleEnrollment(enrollmentId)
+        : null;
+    if (enrollment && existing.enrollmentId) {
+      throw new ConflictException("Este atleta já está ligado a outro pedido de inscrição.");
+    }
 
     const resolved = await this.resolvePlans({
       isAthlete,
       isMember,
-      trainingPlanId:
-        data.trainingPlanId !== undefined ? data.trainingPlanId : existing.trainingPlanId,
       membershipPlanId:
         data.membershipPlanId !== undefined ? data.membershipPlanId : existing.membershipPlanId,
       // Only validate plan ids that are being changed in this request (resending the
       // stored id is not a change, and must not trip the module / inactive-plan checks).
-      validateTraining: changes("trainingPlanId", data.trainingPlanId),
       validateMembership: changes("membershipPlanId", data.membershipPlanId),
     });
 
@@ -475,29 +648,33 @@ export class MembersService {
     Object.assign(existing, data, {
       isAthlete,
       isMember,
-      trainingPlanId: resolved.trainingPlanId,
       membershipPlanId: resolved.membershipPlanId,
     });
     if (!isMember) existing.memberNumber = null;
+    if (!isAthlete) existing.monthlyFeeCents = null;
+    if (enrollment) existing.enrollmentId = enrollment.id;
     // Drop relation objects that could override the foreign keys on save.
     delete existing.trainingPlan;
     delete existing.membershipPlan;
     const statusToActive =
       before.status !== MemberStatus.ACTIVE && existing.status === MemberStatus.ACTIVE;
     const becameAthlete = !before.isAthlete && isAthlete;
+    // Coming back (PAUSED / LEFT → ACTIVE) as an athlete: only this month's fee.
+    const reactivating = statusToActive && before.isAthlete;
 
     const { saved, modalitiesChanged } = await this.dataSource.transaction(async (manager) => {
       const row = await this.saveMember(existing, manager);
+      // A modality change applies from the next monthly charge (no mid-month recompute).
       const changed = modalityIds
         ? await this.syncModalities(id, modalityIds, manager)
         : false;
-      if (changed) {
-        await this.billingAutomation.recomputeCurrentMonthly(id, manager, actor);
+      if (enrollment) {
+        await manager.update(Enrollment, { id: enrollment.id }, { status: EnrollmentStatus.HANDLED });
       }
       if ((becameAthlete || statusToActive) && row.isAthlete && row.status === MemberStatus.ACTIVE) {
         await this.billingAutomation.ensureBillingForActiveAthlete(
           id,
-          { reactivating: statusToActive },
+          { reactivating },
           manager,
           actor,
         );
@@ -505,6 +682,16 @@ export class MembersService {
       return { saved: row, modalitiesChanged: changed };
     });
     await this.recordMemberUpdate(id, before, existing, actor, modalitiesChanged);
+    if (enrollment) {
+      await this.safeAudit({
+        actorUserId: actor.id ?? null,
+        actorRole: actor.role ?? null,
+        action: "ENROLLMENT_CONVERTED",
+        entityType: "Member",
+        entityId: id,
+        metadata: { enrollmentId: enrollment.id, reactivated: statusToActive },
+      });
+    }
     return saved;
   }
 
@@ -551,88 +738,65 @@ export class MembersService {
     });
   }
 
-  async convertEnrollment(
-    enrollmentId: string,
-    dto: ConvertEnrollmentDto,
-    actor: { id?: string | null; role?: string | null } = {},
-  ) {
-    const isMember = Boolean(dto.isMember);
-    await assertAthleteMemberFlags(this.modules, { isAthlete: true, isMember });
+  // ── helpers ──────────────────────────────────────────────────────────────
 
-    const enrollment = await this.enrollments.findOneBy({ id: enrollmentId });
-    if (!enrollment || enrollment.erasedAt) {
-      throw new NotFoundException("Inscrição não encontrada");
+  /** Registration choice of a new athlete; EXEMPT needs a short reason. */
+  private registrationOption(choice: RegistrationChoiceDto | undefined): RegistrationOption {
+    if (!choice || choice.mode === "CHARGE") {
+      return { mode: "CHARGE", amountCents: choice?.amountCents ?? null };
     }
-    const already = await this.members.findOneBy({ enrollmentId });
-    if (already) {
-      throw new ConflictException("Esta inscrição já foi convertida em atleta.");
-    }
-
-    const normalized = normalizeStrings({
-      trainingPlanId: dto.trainingPlanId ?? null,
-      membershipPlanId: dto.membershipPlanId ?? null,
-      memberNumber: dto.memberNumber ?? null,
-      notes: dto.notes ?? null,
-    });
-    const resolved = await this.resolvePlans({
-      isAthlete: true,
-      isMember,
-      trainingPlanId: normalized.trainingPlanId,
-      membershipPlanId: normalized.membershipPlanId,
-    });
-
-    let saved: Member;
-    try {
-      saved = await this.dataSource.transaction(async (manager) => {
-        const member = await manager.save(
-          manager.create(Member, {
-            fullName: enrollment.name.trim(),
-            email: enrollment.email ?? null,
-            phone: enrollment.phone ?? null,
-            nif: null,
-            birthDate: null,
-            guardianName: null,
-            guardianPhone: null,
-            guardianEmail: null,
-            isAthlete: true,
-            isMember,
-            memberNumber: isMember ? normalized.memberNumber : null,
-            status: MemberStatus.ACTIVE,
-            trainingPlanId: resolved.trainingPlanId,
-            membershipPlanId: resolved.membershipPlanId,
-            personId: null,
-            notes: normalized.notes,
-            joinedAt: todayLisbonDateString(),
-            enrollmentId: enrollment.id,
-          }),
-        );
-        await manager.update(Enrollment, { id: enrollment.id }, {
-          status: EnrollmentStatus.HANDLED,
-        });
-        if (await this.modules.isEnabled("payments")) {
-          await this.billingAutomation.ensureAthleteOnCreate(member.id, manager, actor);
-        }
-        return member;
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new ConflictException(this.conflictMessage(error, "Esta inscrição já foi convertida em atleta."));
-      }
-      throw error;
-    }
-
-    await this.audit.record({
-      actorUserId: actor.id ?? null,
-      actorRole: actor.role ?? null,
-      action: "ENROLLMENT_CONVERTED",
-      entityType: "Member",
-      entityId: saved.id,
-      metadata: { enrollmentId },
-    });
-    return saved;
+    if (choice.mode === "LEGACY") return { mode: "LEGACY" };
+    const reason = choice.reason?.trim();
+    if (!reason) throw new BadRequestException("Indica o motivo da isenção da inscrição.");
+    return { mode: "EXEMPT", reason };
   }
 
-  // ── helpers ──────────────────────────────────────────────────────────────
+  /** A public request that can still become an athlete: exists, not erased, not converted. */
+  private async requireConvertibleEnrollment(enrollmentId: string): Promise<Enrollment> {
+    const enrollment = await this.enrollments.findOneBy({ id: enrollmentId });
+    if (!enrollment || enrollment.erasedAt) {
+      throw new NotFoundException("Pedido de inscrição não encontrado.");
+    }
+    const already = await this.members.findOneBy({ enrollmentId });
+    if (already) throw new ConflictException(ALREADY_CONVERTED);
+    return enrollment;
+  }
+
+  /** The athlete's registration (REGISTRATION / INSCRICAO) and its derived status. */
+  private async registrationInfo(memberId: string): Promise<{
+    status: RegistrationStatus;
+    chargeId: string | null;
+    amountCents: number;
+    owedCents: number;
+    paidAt: string | null;
+    waiverReason: string | null;
+    waiverNote: string | null;
+  }> {
+    const charge = await this.charges.findOne({
+      where: { memberId, kind: ChargeKind.REGISTRATION, period: REGISTRATION_PERIOD },
+    });
+    const status = deriveRegistrationStatus(charge);
+    if (!charge) {
+      return { status, chargeId: null, amountCents: 0, owedCents: 0, paidAt: null, waiverReason: null, waiverNote: null };
+    }
+    const raw = await this.payments
+      .createQueryBuilder("p")
+      .select("COALESCE(SUM(p.amountCents), 0)", "sum")
+      .addSelect(`MAX(p."paidAt")`, "paidAt")
+      .where("p.chargeId = :id", { id: charge.id })
+      .getRawOne<{ sum: string; paidAt: Date | string | null }>();
+    const paid = Number(raw?.sum ?? 0);
+    const paidAt = raw?.paidAt instanceof Date ? raw.paidAt.toISOString() : raw?.paidAt ? String(raw.paidAt) : null;
+    return {
+      status,
+      chargeId: charge.id,
+      amountCents: charge.amountCents,
+      owedCents: status === "OWED" ? Math.max(0, charge.amountCents - paid) : 0,
+      paidAt: status === "PAID" ? paidAt : null,
+      waiverReason: charge.waiverReason ?? null,
+      waiverNote: charge.waivedReason ?? null,
+    };
+  }
 
   /**
    * Audit rows about this member: its own record, its charges (waives), and voided
@@ -725,10 +889,10 @@ export class MembersService {
     const joinedAt = normalizeDate(data.joinedAt, "Data de adesão");
     if (birthDate !== undefined) data.birthDate = birthDate;
     if (joinedAt !== undefined) data.joinedAt = joinedAt;
-    for (const key of ["trainingPlanId", "membershipPlanId"] as const) {
-      const value = data[key];
-      if (typeof value === "string" && value.trim() === "") data[key] = null;
+    if (typeof data.membershipPlanId === "string" && data.membershipPlanId.trim() === "") {
+      data.membershipPlanId = null;
     }
+    if (typeof data.enrollmentId === "string") data.enrollmentId = data.enrollmentId.trim() || null;
     if (data.fullName !== undefined && data.fullName === "") {
       throw new BadRequestException("O nome não pode ficar vazio.");
     }
@@ -756,26 +920,21 @@ export class MembersService {
    * Validate plan kinds and clear plan ids that do not apply to the member's
    * profile (athlete → training plan, member → membership plan).
    */
+  /**
+   * Validate the membership plan and clear it when the member is not a sócio. Athletes have
+   * no plan: their monthly fee comes from their modalities.
+   */
   private async resolvePlans(input: {
     isAthlete: boolean;
     isMember: boolean;
-    trainingPlanId: string | null;
     membershipPlanId: string | null;
-    validateTraining?: boolean;
     validateMembership?: boolean;
-  }): Promise<{ trainingPlanId: string | null; membershipPlanId: string | null }> {
-    let trainingPlanId = input.isAthlete ? input.trainingPlanId : null;
-    let membershipPlanId = input.isMember ? input.membershipPlanId : null;
-
-    if (trainingPlanId && input.validateTraining !== false) {
-      await this.assertPlanKind(trainingPlanId, PlanKind.TRAINING);
-    }
+  }): Promise<{ membershipPlanId: string | null }> {
+    const membershipPlanId = input.isMember ? input.membershipPlanId : null;
     if (membershipPlanId && input.validateMembership !== false) {
       await this.assertPlanKind(membershipPlanId, PlanKind.MEMBERSHIP);
     }
-    trainingPlanId = trainingPlanId ?? null;
-    membershipPlanId = membershipPlanId ?? null;
-    return { trainingPlanId, membershipPlanId };
+    return { membershipPlanId: membershipPlanId ?? null };
   }
 
   private async assertPlanKind(planId: string, kind: PlanKind) {
@@ -786,11 +945,7 @@ export class MembersService {
       throw new BadRequestException(`O plano «${plan.name}» está inativo e não pode ser atribuído.`);
     }
     if (plan.kind !== kind) {
-      throw new BadRequestException(
-        kind === PlanKind.TRAINING
-          ? "O plano de treino tem de ser do tipo TRAINING."
-          : "O plano de sócio tem de ser do tipo MEMBERSHIP.",
-      );
+      throw new BadRequestException("O plano de sócio tem de ser do tipo MEMBERSHIP.");
     }
     await assertKindModule(this.modules, kind);
   }
@@ -812,7 +967,7 @@ export class MembersService {
       (error as { driverError?: { constraint?: string; detail?: string } })?.driverError
         ?.constraint ?? "",
     );
-    if (detail.includes("enrollmentId")) return "Esta inscrição já foi convertida em atleta.";
+    if (detail.includes("enrollmentId")) return ALREADY_CONVERTED;
     if (detail.includes("memberNumber")) return DUPLICATE_MEMBER_NUMBER;
     return fallback;
   }
@@ -873,9 +1028,7 @@ export class MembersService {
     }
     if (filters.status) qb.andWhere("m.status = :status", { status: filters.status });
     if (filters.planId) {
-      qb.andWhere("(m.trainingPlanId = :planId OR m.membershipPlanId = :planId)", {
-        planId: filters.planId,
-      });
+      qb.andWhere("m.membershipPlanId = :planId", { planId: filters.planId });
     }
     const search = filters.search?.trim();
     if (search) {
@@ -1119,7 +1272,6 @@ export class MembersService {
       memberNumber?: string | null;
       fullName?: string | null;
       modalities?: Array<{ name: string }>;
-      trainingPlan?: { name: string } | null;
       membershipPlan?: { name: string } | null;
       periodPaymentStatus: PeriodPaymentStatus;
       periodAmountCents: number;
@@ -1129,15 +1281,11 @@ export class MembersService {
     },
     period: string,
   ): MemberExportRow {
-    const plans = [
-      item.isAthlete ? item.trainingPlan?.name : null,
-      item.isMember ? item.membershipPlan?.name : null,
-    ].filter((name): name is string => !!name);
     return {
       memberNumber: item.memberNumber ?? null,
       fullName: item.fullName ?? "",
       modalities: (item.modalities ?? []).map((m) => m.name).join(", "),
-      plan: plans.join(" · "),
+      plan: item.isMember ? (item.membershipPlan?.name ?? "") : "",
       period,
       paymentStatus: item.periodPaymentStatus,
       amountCents: item.periodAmountCents,
@@ -1148,7 +1296,7 @@ export class MembersService {
   private async loadPlanMap(rows: Member[]): Promise<Map<string, Plan>> {
     const ids = [
       ...new Set(
-        rows.flatMap((m) => [m.trainingPlanId, m.membershipPlanId]).filter((v): v is string => !!v),
+        rows.map((m) => m.membershipPlanId).filter((v): v is string => !!v),
       ),
     ];
     if (ids.length === 0) return new Map();
@@ -1182,13 +1330,14 @@ export class MembersService {
    */
   private toListItem(member: Member, planMap: Map<string, Plan>, overdueCount: number) {
     const rest: Partial<Member> = { ...member };
+    // Deprecated training plan: never sent to the admin UI.
     delete rest.trainingPlan;
+    delete rest.trainingPlanId;
     delete rest.membershipPlan;
     delete rest.citizenCardNumber;
     delete rest.address;
     return {
       ...rest,
-      trainingPlan: planSummary(member.trainingPlanId ? planMap.get(member.trainingPlanId) : null),
       membershipPlan: planSummary(
         member.membershipPlanId ? planMap.get(member.membershipPlanId) : null,
       ),

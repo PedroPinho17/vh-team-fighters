@@ -11,12 +11,15 @@ import {
   Enrollment,
   EnrollmentStatus,
   Charge,
+  ChargeStatus,
+  ChargeWaiverReason,
   Member,
   MemberStatus,
   Payment,
   ChargeKind,
   PlanKind,
 } from "@vh/database";
+import * as billingUtils from "../billing/billing.utils";
 import { MembersService } from "./members.service";
 import { mockQb } from "../testing/query-builder.mock";
 
@@ -50,7 +53,7 @@ describe("MembersService", () => {
     createQueryBuilder: vi.fn(),
   };
   const plans = { findOneBy: vi.fn(), find: vi.fn() };
-  const charges = { count: vi.fn(), find: vi.fn(), createQueryBuilder: vi.fn() };
+  const charges = { count: vi.fn(), find: vi.fn(), findOne: vi.fn(), createQueryBuilder: vi.fn() };
   const payments = { count: vi.fn(), find: vi.fn(), createQueryBuilder: vi.fn() };
   const enrollments = { findOneBy: vi.fn() };
   const people = { exists: vi.fn() };
@@ -64,10 +67,16 @@ describe("MembersService", () => {
   };
   const modalitiesRepo = { find: vi.fn().mockResolvedValue([]) };
   const billingAutomation = {
-    ensureAthleteOnCreate: vi.fn(async () => undefined),
+    ensureAthleteOnCreate: vi.fn(async () => ({ registration: "created", monthly: "created" })),
     recomputeCurrentMonthly: vi.fn(async () => 0),
-    ensureRegistrationIfReactivate: vi.fn(async () => undefined),
     ensureBillingForActiveAthlete: vi.fn(async () => undefined),
+    suggestedMonthlyForModalities: vi.fn(async () => ({
+      suggestedAmountCents: 3000,
+      primaryGroupId: "pg",
+      groupIds: ["pg"],
+      missingPriceGroup: false,
+    })),
+    getSettings: vi.fn(async () => ({ registrationFeeCents: 2500, prorateFirstMonth: false })),
   };
   // Transactional repositories used by remove().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
@@ -105,7 +114,12 @@ describe("MembersService", () => {
     people.exists.mockResolvedValue(true);
     memberModalities.find.mockResolvedValue([]);
     memberModalities.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
-    modalitiesRepo.find.mockResolvedValue([]);
+    modalitiesRepo.find.mockImplementation(async ({ where }: { where: { id: { _value: string[] } } }) =>
+      (where?.id?._value ?? []).filter((id) => id.startsWith("mod-")).map((id) => ({ id })),
+    );
+    // No existing member with the same email / phone unless a test says otherwise.
+    members.createQueryBuilder.mockReturnValue(mockQb({ getMany: [] }));
+    charges.findOne.mockResolvedValue(null);
     members.create.mockImplementation((x) => x);
     members.save.mockImplementation(async (x) => ({ id: "m-new", ...x }));
     plans.findOneBy.mockImplementation(async ({ id }: { id: string }) =>
@@ -138,10 +152,14 @@ describe("MembersService", () => {
       expect(members.save).not.toHaveBeenCalled();
     });
 
-    it("trainingPlanId must be a TRAINING plan", async () => {
+    it("an athlete needs at least one modality", async () => {
+      await expect(service.create({ fullName: "Ana", isAthlete: true })).rejects.toThrow(
+        "Escolhe pelo menos uma modalidade.",
+      );
       await expect(
-        service.create({ fullName: "Ana", isAthlete: true, trainingPlanId: "plan-m" }),
-      ).rejects.toThrow(/TRAINING/);
+        service.create({ fullName: "Ana", isAthlete: true, modalityIds: [] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(members.save).not.toHaveBeenCalled();
     });
 
     it("membershipPlanId must be a MEMBERSHIP plan", async () => {
@@ -152,7 +170,7 @@ describe("MembersService", () => {
 
     it("unknown plan → 400", async () => {
       await expect(
-        service.create({ fullName: "Ana", isAthlete: true, trainingPlanId: "ghost" }),
+        service.create({ fullName: "Ana", isMember: true, membershipPlanId: "ghost" }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -162,14 +180,15 @@ describe("MembersService", () => {
         isAthlete: true,
         isMember: false,
         memberNumber: "42",
-        trainingPlanId: "plan-t",
         membershipPlanId: "plan-m",
+        modalityIds: ["mod-boxe"],
       });
       expect(saved).toMatchObject({
         fullName: "Ana",
         memberNumber: null,
         membershipPlanId: null,
-        trainingPlanId: "plan-t",
+        // Athletes never get a (deprecated) training plan.
+        trainingPlanId: null,
         status: MemberStatus.ACTIVE,
       });
     });
@@ -298,7 +317,7 @@ describe("MembersService", () => {
 
     it("PAUSED then ACTIVE routes billing as a reactivation, not both registration paths", async () => {
       await service.create(
-        { fullName: "Ana", isAthlete: true, status: MemberStatus.PAUSED },
+        { fullName: "Ana", isAthlete: true, status: MemberStatus.PAUSED, modalityIds: ["mod-boxe"] },
         { id: "u1" },
       );
       expect(billingAutomation.ensureAthleteOnCreate).toHaveBeenCalled();
@@ -320,11 +339,10 @@ describe("MembersService", () => {
         txManager,
         { id: "u1", role: "ADMIN" },
       );
-      expect(billingAutomation.ensureRegistrationIfReactivate).not.toHaveBeenCalled();
       expect(billingAutomation.ensureAthleteOnCreate).toHaveBeenCalledTimes(1);
     });
 
-    it("isAthlete and ACTIVE in the same edit uses a single billing path", async () => {
+    it("a sócio who becomes an athlete (and ACTIVE) in one edit is not a return: registration path", async () => {
       members.findOneBy.mockResolvedValue({
         id: "m1",
         fullName: "Ana",
@@ -340,14 +358,65 @@ describe("MembersService", () => {
         { isAthlete: true, status: MemberStatus.ACTIVE },
         { id: "u1", role: "ADMIN" },
       );
+      expect(billingAutomation.ensureBillingForActiveAthlete).toHaveBeenCalledTimes(1);
+      expect(billingAutomation.ensureBillingForActiveAthlete).toHaveBeenCalledWith(
+        "m1",
+        { reactivating: false },
+        txManager,
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
+    });
+
+    it("changing modalities mid-month does not recompute this month's charge", async () => {
+      members.findOneBy.mockResolvedValue(existing());
+      await service.patch("m1", { modalityIds: ["mod-boxe", "mod-bjj"] });
+      expect(memberModalities.save).toHaveBeenCalled();
+      expect(billingAutomation.recomputeCurrentMonthly).not.toHaveBeenCalled();
+      expect(billingAutomation.ensureBillingForActiveAthlete).not.toHaveBeenCalled();
+    });
+
+    it("an athlete cannot be left without modalities", async () => {
+      members.findOneBy.mockResolvedValue(existing());
+      await expect(service.patch("m1", { modalityIds: [] })).rejects.toThrow(
+        "Escolhe pelo menos uma modalidade.",
+      );
+    });
+
+    it.each([MemberStatus.PAUSED, MemberStatus.LEFT])(
+      "pausing or leaving (→ %s) creates no charge",
+      async (status) => {
+        members.findOneBy.mockResolvedValue(existing());
+        await service.patch("m1", { status });
+        expect(billingAutomation.ensureBillingForActiveAthlete).not.toHaveBeenCalled();
+        expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
+      },
+    );
+
+    it("reactivating from a public request links it and marks it HANDLED", async () => {
+      members.findOneBy.mockImplementation(async (where: { id?: string; enrollmentId?: string }) =>
+        where.id === "m1" ? { ...existing(), status: MemberStatus.LEFT, enrollmentId: null } : null,
+      );
+      enrollments.findOneBy.mockResolvedValue({ id: "e1", erasedAt: null });
+      const saved = await service.patch(
+        "m1",
+        { status: MemberStatus.ACTIVE, enrollmentId: "e1" },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(saved).toMatchObject({ enrollmentId: "e1", status: MemberStatus.ACTIVE });
+      expect(txManager.update).toHaveBeenCalledWith(Enrollment, { id: "e1" }, { status: EnrollmentStatus.HANDLED });
       expect(billingAutomation.ensureBillingForActiveAthlete).toHaveBeenCalledWith(
         "m1",
         { reactivating: true },
         txManager,
         { id: "u1", role: "ADMIN" },
       );
-      expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
-      expect(billingAutomation.ensureRegistrationIfReactivate).not.toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "ENROLLMENT_CONVERTED",
+          metadata: { enrollmentId: "e1", reactivated: true },
+        }),
+      );
     });
 
     it("a failed audit write does not fail the saved change", async () => {
@@ -424,6 +493,7 @@ describe("MembersService", () => {
       isMember: false,
       memberNumber: null,
       trainingPlanId: "plan-t",
+      monthlyFeeCents: null,
       membershipPlanId: null,
       personId: null,
       status: MemberStatus.ACTIVE,
@@ -531,7 +601,7 @@ describe("MembersService", () => {
     });
 
     it.each([
-      ["trainingPlanId", { trainingPlanId: null }],
+      ["monthlyFeeCents", { monthlyFeeCents: 4000 }],
       ["isAthlete", { isAthlete: false }],
     ])("patch: 403 changing athlete field %s while «payments» is off", async (_f, body) => {
       flags(false, true);
@@ -555,7 +625,7 @@ describe("MembersService", () => {
       flags(false, true);
       members.findOneBy.mockResolvedValue(both());
       await expect(
-        service.patch("m1", { isAthlete: true, trainingPlanId: "plan-t", notes: "ok" }),
+        service.patch("m1", { isAthlete: true, monthlyFeeCents: null, notes: "ok" }),
       ).resolves.toMatchObject({ notes: "ok" });
     });
 
@@ -570,9 +640,9 @@ describe("MembersService", () => {
 
   describe("M5 — plan and person validation", () => {
     it("400 when assigning an inactive plan", async () => {
-      plans.findOneBy.mockResolvedValue({ ...trainingPlan, active: false });
+      plans.findOneBy.mockResolvedValue({ ...membershipPlan, active: false });
       await expect(
-        service.create({ fullName: "Ana", isAthlete: true, trainingPlanId: "plan-t" }),
+        service.create({ fullName: "Ana", isMember: true, membershipPlanId: "plan-m" }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(members.save).not.toHaveBeenCalled();
     });
@@ -625,12 +695,10 @@ describe("MembersService", () => {
 
       const res = await service.list({ type: "athlete", status: "ACTIVE", search: "an", page: "1", limit: "20" });
       expect(res).toMatchObject({ total: 1, page: 1, limit: 20 });
-      expect(res.items[0]).toMatchObject({
-        id: "m1",
-        overdueCount: 2,
-        trainingPlan: { id: "plan-t", name: "Mensalidade", kind: PlanKind.TRAINING },
-        membershipPlan: null,
-      });
+      expect(res.items[0]).toMatchObject({ id: "m1", overdueCount: 2, membershipPlan: null });
+      // The deprecated training plan never reaches the admin UI.
+      expect(res.items[0]).not.toHaveProperty("trainingPlan");
+      expect(res.items[0]).not.toHaveProperty("trainingPlanId");
       const clauses = qb.andWhere.mock.calls.map((c) => c[0]);
       expect(clauses).toContain("m.isAthlete = true");
       expect(clauses).toContain("m.status = :status");
@@ -751,7 +819,7 @@ describe("MembersService", () => {
       modalitiesRepo.find.mockResolvedValue([{ id: "mod-b" }]);
       memberModalities.save.mockRejectedValueOnce(new Error("insert failed"));
       await expect(
-        service.create({ fullName: "Ana", isAthlete: true, trainingPlanId: "plan-t", modalityIds: ["mod-b"] }),
+        service.create({ fullName: "Ana", isAthlete: true, modalityIds: ["mod-b"] }),
       ).rejects.toThrow("insert failed");
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
       expect(txManager.withRepository).toHaveBeenCalledWith(members);
@@ -779,7 +847,6 @@ describe("MembersService", () => {
       const saved = await service.create({
         fullName: "Ana",
         isAthlete: true,
-        trainingPlanId: "plan-t",
         address: "Rua A",
         citizenCardNumber: "12345678",
         photoKey: "members/photo.jpg",
@@ -874,74 +941,242 @@ describe("MembersService", () => {
     });
   });
 
-  describe("convertEnrollment", () => {
-    const enrollment = {
-      id: "e1",
-      name: "João Costa",
-      email: "joao@example.com",
-      phone: "912345678",
-      erasedAt: null,
-    };
+  describe("«Novo atleta» (create with registration, duplicates and requests)", () => {
+    const athlete = { fullName: "João Costa", isAthlete: true, modalityIds: ["mod-boxe"] };
 
-    it("creates an athlete linked to the enrollment and marks it HANDLED", async () => {
-      enrollments.findOneBy.mockResolvedValue(enrollment);
-      members.findOneBy.mockResolvedValue(null);
-      const res = await service.convertEnrollment(
-        "e1",
-        { trainingPlanId: "plan-t" },
+    it.each([
+      [undefined, { mode: "CHARGE", amountCents: null }],
+      [{ mode: "CHARGE" as const, amountCents: 2000 }, { mode: "CHARGE", amountCents: 2000 }],
+      [{ mode: "LEGACY" as const }, { mode: "LEGACY" }],
+      [{ mode: "EXEMPT" as const, reason: "  Filho de treinador " }, { mode: "EXEMPT", reason: "Filho de treinador" }],
+    ])("registration %j → billing option %j, inside the same transaction", async (registration, option) => {
+      const res = await service.create({ ...athlete, registration }, { id: "u1", role: "ADMIN" });
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(billingAutomation.ensureAthleteOnCreate).toHaveBeenCalledWith(
+        "m-new",
+        txManager,
         { id: "u1", role: "ADMIN" },
+        option,
       );
-      expect(res).toMatchObject({
+      expect(res.billing).toEqual({ paymentsEnabled: true, registration: "created", monthly: "created" });
+    });
+
+    it("«Isenta» needs a reason", async () => {
+      await expect(
+        service.create({ ...athlete, registration: { mode: "EXEMPT", reason: "  " } }),
+      ).rejects.toThrow("Indica o motivo da isenção da inscrição.");
+      expect(members.save).not.toHaveBeenCalled();
+    });
+
+    it("a sócio-only record never opens athlete charges", async () => {
+      await service.create({ fullName: "Rui", isMember: true, memberNumber: "9" });
+      expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
+    });
+
+    it("modalities without a price need the monthly amount typed by the admin", async () => {
+      billingAutomation.suggestedMonthlyForModalities.mockResolvedValueOnce({
+        suggestedAmountCents: 0,
+        primaryGroupId: null as unknown as string,
+        groupIds: [],
+        missingPriceGroup: true,
+      });
+      await expect(service.create(athlete)).rejects.toThrow(/não têm preço definido/);
+
+      const saved = await service.create({ ...athlete, monthlyFeeCents: 2700 });
+      expect(saved).toMatchObject({ monthlyFeeCents: 2700 });
+    });
+
+    it("a sócio never keeps a monthly amount", async () => {
+      const saved = await service.create({
+        fullName: "Rui",
+        isMember: true,
+        memberNumber: "9",
+        monthlyFeeCents: 2700,
+      });
+      expect(saved).toMatchObject({ monthlyFeeCents: null });
+    });
+
+    describe("duplicates", () => {
+      const existingMember = {
+        id: "m-old",
         fullName: "João Costa",
+        email: "Joao@Example.com ",
+        phone: "+351 912 345 678",
+        status: MemberStatus.LEFT,
         isAthlete: true,
         isMember: false,
-        enrollmentId: "e1",
-        trainingPlanId: "plan-t",
-        status: MemberStatus.ACTIVE,
+      };
+
+      it("409 with the match (name, status, how it matched) when email or phone exists", async () => {
+        const qb = mockQb({ getMany: [existingMember] });
+        members.createQueryBuilder.mockReturnValue(qb);
+        const err = await service
+          .create({ ...athlete, email: "joao@example.com", phone: "912345678" })
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ConflictException);
+        const body = (err as ConflictException).getResponse();
+        expect(body).toMatchObject({
+          statusCode: 409,
+          code: "DUPLICATE_MEMBER",
+          message: "Já existe um atleta com este email/telefone.",
+          matches: [
+            {
+              id: "m-old",
+              fullName: "João Costa",
+              status: MemberStatus.LEFT,
+              matchedBy: ["email", "phone"],
+            },
+          ],
+        });
+        expect(qb.where).toHaveBeenCalledWith(expect.stringContaining("LOWER(TRIM(m.email))"), {
+          dupEmail: "joao@example.com",
+          dupPhone: "912345678",
+        });
+        expect(members.save).not.toHaveBeenCalled();
+        expect(billingAutomation.ensureAthleteOnCreate).not.toHaveBeenCalled();
       });
-      expect(txManager.create).toHaveBeenCalledWith(Member, expect.objectContaining({ enrollmentId: "e1" }));
-      expect(txManager.update).toHaveBeenCalledWith(
-        Enrollment,
-        { id: "e1" },
-        { status: EnrollmentStatus.HANDLED },
-      );
-      expect(audit.record).toHaveBeenCalledWith(
-        expect.objectContaining({ action: "ENROLLMENT_CONVERTED", entityId: "m-conv" }),
-      );
+
+      it("force: true creates anyway and records that it was forced", async () => {
+        members.createQueryBuilder.mockReturnValue(mockQb({ getMany: [existingMember] }));
+        await service.create(
+          { ...athlete, email: "joao@example.com", force: true },
+          { id: "u1", role: "ADMIN" },
+        );
+        expect(members.save).toHaveBeenCalled();
+        expect(audit.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: "MEMBER_CREATED",
+            metadata: expect.objectContaining({ forcedDuplicate: true }),
+          }),
+        );
+      });
+
+      it("no email and no phone: no lookup at all", async () => {
+        await service.create(athlete);
+        expect(members.createQueryBuilder).not.toHaveBeenCalled();
+      });
+
+      it("only an email match says «email»", async () => {
+        members.createQueryBuilder.mockReturnValue(
+          mockQb({ getMany: [{ ...existingMember, phone: "966000000" }] }),
+        );
+        await expect(
+          service.create({ ...athlete, email: "JOAO@example.com", phone: "912345678" }),
+        ).rejects.toThrow("Já existe um atleta com este email.");
+      });
     });
 
-    it("409 when the enrollment was already converted", async () => {
-      enrollments.findOneBy.mockResolvedValue(enrollment);
-      members.findOneBy.mockResolvedValue({ id: "m-old", enrollmentId: "e1" });
-      await expect(service.convertEnrollment("e1", {})).rejects.toBeInstanceOf(ConflictException);
-      expect(txManager.save).not.toHaveBeenCalled();
+    describe("from a public request («Converter em atleta»)", () => {
+      const enrollment = { id: "e1", name: "João Costa", email: "joao@example.com", erasedAt: null };
+
+      it("links the request, marks it HANDLED and audits the conversion", async () => {
+        enrollments.findOneBy.mockResolvedValue(enrollment);
+        members.findOneBy.mockResolvedValue(null);
+        const res = await service.create(
+          { ...athlete, enrollmentId: "e1", registration: { mode: "CHARGE" } },
+          { id: "u1", role: "ADMIN" },
+        );
+        expect(res).toMatchObject({ enrollmentId: "e1", isAthlete: true });
+        expect(txManager.update).toHaveBeenCalledWith(Enrollment, { id: "e1" }, { status: EnrollmentStatus.HANDLED });
+        expect(audit.record).toHaveBeenCalledWith(
+          expect.objectContaining({ action: "ENROLLMENT_CONVERTED", entityId: "m-new", metadata: { enrollmentId: "e1" } }),
+        );
+      });
+
+      it("409 when the request was already converted", async () => {
+        enrollments.findOneBy.mockResolvedValue(enrollment);
+        members.findOneBy.mockResolvedValue({ id: "m-old", enrollmentId: "e1" });
+        await expect(service.create({ ...athlete, enrollmentId: "e1" })).rejects.toThrow(
+          "Este pedido de inscrição já foi convertido em atleta.",
+        );
+        expect(members.save).not.toHaveBeenCalled();
+      });
+
+      it("a concurrent conversion hitting the unique index is a 409 in pt-PT", async () => {
+        enrollments.findOneBy.mockResolvedValue(enrollment);
+        members.findOneBy.mockResolvedValue(null);
+        members.save.mockRejectedValueOnce(uniqueViolation("Member_enrollmentId_key"));
+        await expect(service.create({ ...athlete, enrollmentId: "e1" })).rejects.toThrow(
+          /já foi convertido/,
+        );
+      });
+
+      it("404 for a missing or erased request", async () => {
+        enrollments.findOneBy.mockResolvedValue(null);
+        await expect(service.create({ ...athlete, enrollmentId: "e1" })).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+        enrollments.findOneBy.mockResolvedValue({ ...enrollment, erasedAt: new Date() });
+        await expect(service.create({ ...athlete, enrollmentId: "e1" })).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+      });
+    });
+  });
+
+  describe("pricing (live summary)", () => {
+    it("monthly price of the chosen modalities, registration fee and first payment", async () => {
+      const res = await service.pricing("mod-boxe, mod-bjj");
+      expect(billingAutomation.suggestedMonthlyForModalities).toHaveBeenCalledWith(["mod-boxe", "mod-bjj"]);
+      expect(res).toMatchObject({
+        monthlyCents: 3000,
+        firstMonthCents: 3000,
+        prorationRatio: null,
+        priced: true,
+        registrationFeeCents: 2500,
+      });
+      expect(res.period).toMatch(/^\d{4}-\d{2}$/);
     });
 
-    it("409 when a concurrent conversion hits the unique enrollmentId index", async () => {
-      enrollments.findOneBy.mockResolvedValue(enrollment);
-      members.findOneBy.mockResolvedValue(null);
-      dataSource.transaction.mockRejectedValueOnce(uniqueViolation("Member_enrollmentId_key"));
-      await expect(service.convertEnrollment("e1", {})).rejects.toThrow(/já foi convertida/);
+    it("prorates the first month when the setting is on", async () => {
+      vi.spyOn(billingUtils, "lisbonDate").mockReturnValue({
+        year: 2026,
+        month: 12,
+        day: 20,
+        ymd: "2026-12-20",
+        yearMonth: "2026-12",
+        daysInMonth: 31,
+      });
+      billingAutomation.getSettings.mockResolvedValueOnce({ registrationFeeCents: 2500, prorateFirstMonth: true });
+      const res = await service.pricing("mod-boxe");
+      expect(res).toMatchObject({ period: "2026-12", monthlyCents: 3000, firstMonthCents: 1161, prorationRatio: "12/31" });
+      vi.restoreAllMocks();
     });
 
-    it("404 for a missing or erased enrollment", async () => {
-      enrollments.findOneBy.mockResolvedValue(null);
-      await expect(service.convertEnrollment("e1", {})).rejects.toBeInstanceOf(NotFoundException);
-      enrollments.findOneBy.mockResolvedValue({ ...enrollment, erasedAt: new Date() });
-      await expect(service.convertEnrollment("e1", {})).rejects.toBeInstanceOf(NotFoundException);
-    });
-
-    it("403 when the payments module is disabled", async () => {
+    it("400 for an unknown modality; 403 when payments is off", async () => {
+      await expect(service.pricing("ghost")).rejects.toBeInstanceOf(BadRequestException);
       modules.isEnabled.mockImplementation(async (key: string) => key !== "payments");
-      await expect(service.convertEnrollment("e1", {})).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.pricing("mod-boxe")).rejects.toBeInstanceOf(ForbiddenException);
     });
+  });
 
-    it("validates the training plan kind", async () => {
-      enrollments.findOneBy.mockResolvedValue(enrollment);
-      members.findOneBy.mockResolvedValue(null);
-      await expect(
-        service.convertEnrollment("e1", { trainingPlanId: "plan-m" }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+  describe("registration on the athlete detail", () => {
+    function stubDetail() {
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        isAthlete: true,
+        isMember: false,
+        status: MemberStatus.ACTIVE,
+        membershipPlanId: null,
+      });
+      plans.find.mockResolvedValue([]);
+      charges.find.mockResolvedValue([]);
+      charges.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+    }
+
+    it.each([
+      [{ status: ChargeStatus.PAID, waiverReason: null }, { sum: "2500" }, "PAID", 0],
+      [{ status: ChargeStatus.PARTIAL, waiverReason: null }, { sum: "1000" }, "OWED", 1500],
+      [{ status: ChargeStatus.WAIVED, waiverReason: ChargeWaiverReason.LEGACY }, { sum: "0" }, "LEGACY", 0],
+      [{ status: ChargeStatus.WAIVED, waiverReason: ChargeWaiverReason.OTHER }, { sum: "0" }, "EXEMPT", 0],
+      [null, null, "NONE", 0],
+    ])("charge %j → %s", async (charge, paid, status, owed) => {
+      stubDetail();
+      charges.findOne.mockResolvedValue(charge ? { id: "c-reg", amountCents: 2500, ...charge } : null);
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getMany: [], getRawOne: paid ?? { sum: "0" } }));
+      const detail = await service.get("m1");
+      expect(detail.registration).toMatchObject({ status, owedCents: owed });
     });
   });
 });

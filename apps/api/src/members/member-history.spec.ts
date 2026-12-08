@@ -228,6 +228,44 @@ describe("buildMemberHistory", () => {
     expect(items.filter((i) => i.type === "CONVERTED")).toHaveLength(1);
   });
 
+  it("describes «anterior à app» and its undo in plain words", () => {
+    const items = buildMemberHistory(
+      sources({
+        audits: [
+          {
+            id: "a7",
+            action: "CHARGE_WAIVED",
+            entityType: "Charge",
+            entityId: "c9",
+            actorRole: "ADMIN",
+            metadata: { waiverReason: "LEGACY", legacyMarked: true },
+            createdAt: d("2026-03-01T09:00:00Z"),
+          },
+          {
+            id: "a8",
+            action: "REGISTRATION_LEGACY_UNDONE",
+            entityType: "Charge",
+            entityId: "c9",
+            actorRole: "ADMIN",
+            metadata: { after: { status: "PENDING", amountCents: 2500 } },
+            createdAt: d("2026-03-02T09:00:00Z"),
+          },
+        ],
+      }),
+      100,
+    );
+    expect(items.find((i) => i.id === "audit:a7")).toMatchObject({
+      type: "WAIVED",
+      title: "Inscrição marcada como anterior à app",
+      detail: "Não é cobrada nem conta como receita.",
+    });
+    expect(items.find((i) => i.id === "audit:a8")).toMatchObject({
+      type: "CHARGE",
+      title: "Inscrição deixou de ser anterior à app",
+      amountCents: 2500,
+    });
+  });
+
   it("synthesises the conversion when it predates audit logging", () => {
     const items = buildMemberHistory(
       sources({ member: { ...sources().member, enrollmentId: "e1" } }),

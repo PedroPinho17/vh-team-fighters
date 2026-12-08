@@ -17,7 +17,7 @@ import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { ConvertEnrollmentDto, PatchMemberDto, UpsertMemberDto } from "./members.dto";
+import { PatchMemberDto, UpsertMemberDto } from "./members.dto";
 import { MembersService } from "./members.service";
 
 @Controller()
@@ -65,6 +65,14 @@ export class MembersController {
     return new StreamableFile(file.buffer);
   }
 
+  /** Monthly price of the chosen modalities and the first payment («Novo atleta» summary). */
+  @Get("api/admin/members/pricing")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  pricing(@Query("modalityIds") modalityIds?: string) {
+    return this.members.pricing(modalityIds);
+  }
+
   @Get("api/admin/members/:id")
   @UseGuards(AdminGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
@@ -102,16 +110,5 @@ export class MembersController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     return this.members.remove(id, { id: user.id, role: user.role });
-  }
-
-  @Post("api/admin/enrollments/:id/convert-to-athlete")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  convert(
-    @Param("id") id: string,
-    @Body() dto: ConvertEnrollmentDto,
-    @CurrentUser() user: SessionUser,
-  ) {
-    return this.members.convertEnrollment(id, dto, { id: user.id, role: user.role });
   }
 }

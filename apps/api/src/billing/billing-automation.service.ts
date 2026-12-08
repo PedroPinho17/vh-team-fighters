@@ -11,14 +11,20 @@ import {
   Charge,
   ChargeKind,
   ChargeStatus,
+  ChargeWaiverReason,
   Member,
   MemberModality,
   MemberStatus,
+  Modality,
   Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
-import { calculateMonthlyFeeCents, type MonthlyFeeResult } from "@vh/shared";
-import { DataSource, EntityManager, Repository } from "typeorm";
+import {
+  calculateMonthlyFeeCents,
+  type MonthlyFeeResult,
+  type PriceGroupInput,
+} from "@vh/shared";
+import { DataSource, EntityManager, In, Repository } from "typeorm";
 import { AuditService } from "./audit.service";
 import type { Actor } from "../charges/charges.service";
 import { ModulesService } from "../modules/modules.service";
@@ -32,9 +38,50 @@ import {
 
 export const DEFAULT_MONTHLY_DUE_DAY = 8;
 
-/** Reactivation registration period: `INSC-YYYY-MM` (Lisbon). */
-export function reactivationRegistrationPeriod(now = new Date()): string {
-  return `INSC-${lisbonDate(now).yearMonth}`;
+/**
+ * How the one-off registration (inscrição) of a new athlete is handled:
+ * - CHARGE: PENDING with the settings fee, or the amount the admin typed;
+ * - LEGACY: athlete from before the app, WAIVED + LEGACY, nothing owed;
+ * - EXEMPT: WAIVED + OTHER, with a short reason.
+ */
+export type RegistrationOption =
+  | { mode: "CHARGE"; amountCents?: number | null }
+  | { mode: "LEGACY" }
+  | { mode: "EXEMPT"; reason: string };
+
+export type RegistrationInsertResult = "created" | "waived" | "skipped";
+
+/** Effective monthly fee of an athlete: the per-member amount, or the modalities' price. */
+export type EffectiveMonthlyFee = {
+  amountCents: number;
+  source: "override" | "modalities";
+  /** Some active modality has no price group (only meaningful for source "modalities"). */
+  missingPriceGroup: boolean;
+};
+
+type ModalityPriceRow = { priceGroup?: PriceGroupInput | null } | null | undefined;
+
+/** Price-group inputs (and how many modalities lack one) from modality rows. */
+function priceGroupInputs(modalities: ModalityPriceRow[]): {
+  groups: PriceGroupInput[];
+  modalitiesWithoutGroup: number;
+} {
+  let modalitiesWithoutGroup = 0;
+  const groups: PriceGroupInput[] = [];
+  for (const mod of modalities) {
+    const pg = mod?.priceGroup;
+    if (!pg) {
+      modalitiesWithoutGroup += 1;
+      continue;
+    }
+    groups.push({
+      id: pg.id,
+      monthlyPriceCents: pg.monthlyPriceCents,
+      addOnPriceCents: pg.addOnPriceCents,
+      active: pg.active,
+    });
+  }
+  return { groups, modalitiesWithoutGroup };
 }
 
 @Injectable()
@@ -66,6 +113,40 @@ export class BillingAutomationService {
     return row;
   }
 
+  /** Monthly price for a set of modalities (the «Novo atleta» live summary). */
+  async suggestedMonthlyForModalities(
+    modalityIds: string[],
+    manager?: EntityManager,
+  ): Promise<MonthlyFeeResult> {
+    const ids = [...new Set(modalityIds.map((id) => id.trim()).filter(Boolean))];
+    if (!ids.length) return calculateMonthlyFeeCents([]);
+    const repo = manager
+      ? manager.getRepository(Modality)
+      : this.dataSource.getRepository(Modality);
+    const rows = await repo.find({ where: { id: In(ids) }, relations: { priceGroup: true } });
+    const { groups, modalitiesWithoutGroup } = priceGroupInputs(rows as ModalityPriceRow[]);
+    return calculateMonthlyFeeCents(groups, { modalitiesWithoutGroup });
+  }
+
+  /**
+   * The monthly fee billing uses: `Member.monthlyFeeCents` when set, otherwise the price of
+   * the active modalities. Training plans are never read.
+   */
+  async effectiveMonthlyFee(
+    member: Pick<Member, "id"> & { monthlyFeeCents?: number | null },
+    manager?: EntityManager,
+  ): Promise<EffectiveMonthlyFee> {
+    if (member.monthlyFeeCents != null) {
+      return { amountCents: member.monthlyFeeCents, source: "override", missingPriceGroup: false };
+    }
+    const suggested = await this.suggestedMonthlyForMember(member.id, manager);
+    return {
+      amountCents: suggested.suggestedAmountCents,
+      source: "modalities",
+      missingPriceGroup: suggested.missingPriceGroup,
+    };
+  }
+
   async suggestedMonthlyForMember(
     memberId: string,
     manager?: EntityManager,
@@ -81,21 +162,9 @@ export class BillingAutomationService {
       .andWhere("mm.endedAt IS NULL")
       .getMany();
 
-    let modalitiesWithoutGroup = 0;
-    const groups = [];
-    for (const mm of rows) {
-      const pg = mm.modality?.priceGroup;
-      if (!pg) {
-        modalitiesWithoutGroup += 1;
-        continue;
-      }
-      groups.push({
-        id: pg.id,
-        monthlyPriceCents: pg.monthlyPriceCents,
-        addOnPriceCents: pg.addOnPriceCents,
-        active: pg.active,
-      });
-    }
+    const { groups, modalitiesWithoutGroup } = priceGroupInputs(
+      rows.map((mm) => mm.modality as ModalityPriceRow),
+    );
     return calculateMonthlyFeeCents(groups, { modalitiesWithoutGroup });
   }
 
@@ -115,24 +184,43 @@ export class BillingAutomationService {
     return eighth >= today ? eighth : today;
   }
 
+  /** PENDING registration with the settings fee, for an ACTIVE athlete without one. */
   async ensureRegistrationCharge(
     memberId: string,
     manager: EntityManager,
     actor: Actor = {},
   ): Promise<"created" | "skipped"> {
-    const chargeRepo = manager.getRepository(Charge);
-    const existing = await chargeRepo.findOne({
-      where: { memberId, kind: ChargeKind.REGISTRATION, period: REGISTRATION_PERIOD },
-    });
-    if (existing) return "skipped";
-
     const member = await manager.getRepository(Member).findOneBy({ id: memberId });
     if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) {
       return "skipped";
     }
+    const result = await this.insertRegistrationCharge(memberId, { mode: "CHARGE" }, manager, actor);
+    return result === "skipped" ? "skipped" : "created";
+  }
+
+  /**
+   * The member's single registration charge (REGISTRATION / INSCRICAO), insert-or-ignore.
+   * LEGACY and EXEMPT are stored WAIVED with nothing owed (`amountCents` 0) and the settings
+   * fee kept as the suggestion; they never take a payment or a reminder.
+   */
+  async insertRegistrationCharge(
+    memberId: string,
+    option: RegistrationOption,
+    manager: EntityManager,
+    actor: Actor = {},
+    extraAudit: Record<string, unknown> = {},
+  ): Promise<RegistrationInsertResult> {
+    const existing = await manager.getRepository(Charge).findOne({
+      where: { memberId, kind: ChargeKind.REGISTRATION, period: REGISTRATION_PERIOD },
+    });
+    if (existing) return "skipped";
 
     const settings = await this.getSettings(manager);
-    const amount = settings.registrationFeeCents;
+    const fee = settings.registrationFeeCents;
+    const waived = option.mode !== "CHARGE";
+    const typed = option.mode === "CHARGE" ? option.amountCents : null;
+    const amount = waived ? 0 : (typed ?? fee);
+    const overridden = !waived && typed != null && typed !== fee;
     const id = newChargeId();
     const insertResult = await manager
       .createQueryBuilder()
@@ -144,15 +232,21 @@ export class BillingAutomationService {
         planId: null,
         kind: ChargeKind.REGISTRATION,
         period: REGISTRATION_PERIOD,
-        suggestedAmountCents: amount,
+        suggestedAmountCents: fee,
         amountCents: amount,
-        amountOverridden: false,
-        overrideReason: null,
-        overriddenByUserId: null,
+        amountOverridden: overridden,
+        overrideReason: overridden ? "Valor definido na criação do atleta." : null,
+        overriddenByUserId: overridden ? (actor.id ?? null) : null,
         prorationRatio: null,
         dueDate: todayLisbonDateString(),
-        status: ChargeStatus.PENDING,
-        waivedReason: null,
+        status: waived ? ChargeStatus.WAIVED : ChargeStatus.PENDING,
+        waiverReason:
+          option.mode === "LEGACY"
+            ? ChargeWaiverReason.LEGACY
+            : option.mode === "EXEMPT"
+              ? ChargeWaiverReason.OTHER
+              : null,
+        waivedReason: option.mode === "EXEMPT" ? option.reason : null,
       })
       .orIgnore()
       .returning("id")
@@ -165,14 +259,24 @@ export class BillingAutomationService {
       {
         actorUserId: actor.id ?? null,
         actorRole: actor.role ?? null,
-        action: "CHARGE_CREATED",
+        action: waived ? "CHARGE_WAIVED" : "CHARGE_CREATED",
         entityType: "Charge",
         entityId: id,
-        metadata: { auto: true, kind: ChargeKind.REGISTRATION, memberId, period: REGISTRATION_PERIOD },
+        metadata: {
+          auto: true,
+          kind: ChargeKind.REGISTRATION,
+          memberId,
+          period: REGISTRATION_PERIOD,
+          amountCents: amount,
+          ...(waived
+            ? { waiverReason: option.mode === "LEGACY" ? ChargeWaiverReason.LEGACY : ChargeWaiverReason.OTHER }
+            : {}),
+          ...extraAudit,
+        },
       },
       manager,
     );
-    return "created";
+    return waived ? "waived" : "created";
   }
 
   async ensureMonthlyCharge(
@@ -193,8 +297,8 @@ export class BillingAutomationService {
     });
     if (existing) return "skipped";
 
-    const suggested = await this.suggestedMonthlyForMember(memberId, manager);
-    let amount = suggested.suggestedAmountCents;
+    const fee = await this.effectiveMonthlyFee(member, manager);
+    let amount = fee.amountCents;
     let prorationRatio: string | null = null;
     const settings = await this.getSettings(manager);
     const today = lisbonDate();
@@ -257,6 +361,7 @@ export class BillingAutomationService {
           period,
           memberId,
           suggestedAmountCents: amount,
+          feeSource: fee.source,
           prorated: prorationRatio != null,
           prorationRatio,
         },
@@ -266,20 +371,28 @@ export class BillingAutomationService {
     return "created";
   }
 
+  /**
+   * First charges of a new ACTIVE athlete, in the caller's transaction: the registration as
+   * chosen (charged, LEGACY or exempt) and the current month's MONTHLY charge. With the
+   * payments module off nothing is created.
+   */
   async ensureAthleteOnCreate(
     memberId: string,
     manager: EntityManager,
     actor: Actor = {},
-  ): Promise<void> {
-    if (!(await this.modules.isEnabled("payments"))) return;
+    registration: RegistrationOption = { mode: "CHARGE" },
+  ): Promise<{ registration: RegistrationInsertResult; monthly: "created" | "skipped" } | null> {
+    if (!(await this.modules.isEnabled("payments"))) return null;
     const member = await manager.getRepository(Member).findOneBy({ id: memberId });
-    if (!member?.isAthlete || member.status !== MemberStatus.ACTIVE) return;
-    await this.ensureRegistrationCharge(memberId, manager, actor);
-    await this.ensureMonthlyCharge(memberId, lisbonDate().yearMonth, manager, actor);
+    if (!member?.isAthlete || member.status !== MemberStatus.ACTIVE) return null;
+    const reg = await this.insertRegistrationCharge(memberId, registration, manager, actor);
+    const monthly = await this.ensureMonthlyCharge(memberId, lisbonDate().yearMonth, manager, actor);
+    return { registration: reg, monthly };
   }
 
   /**
-   * Daily / manual generation: per athlete, insert-or-ignore. One failure never aborts the rest.
+   * Daily / manual generation: per ACTIVE athlete, insert-or-ignore. PAUSED and LEFT athletes
+   * are never charged. One failure never aborts the rest.
    */
   async ensureAllMonthlyCharges(
     period?: string,
@@ -334,8 +447,9 @@ export class BillingAutomationService {
   }
 
   /**
-   * On modality / price change: lock PENDING current-month monthly charges with zero payments
-   * that are not overridden; update only amount columns; audit before/after.
+   * On a price-group price change: lock PENDING current-month monthly charges with zero
+   * payments that are not overridden; update only amount columns; audit before/after.
+   * (A change of an athlete's modalities or monthly amount applies from the next month only.)
    */
   async recomputeCurrentMonthly(
     memberId: string,
@@ -357,7 +471,10 @@ export class BillingAutomationService {
         .getMany();
       if (!charges.length) return 0;
 
-      const suggested = await this.suggestedMonthlyForMember(memberId, em);
+      // A per-member amount does not follow price-group prices.
+      const member = await em.getRepository(Member).findOneBy({ id: memberId });
+      if (member?.monthlyFeeCents != null) return 0;
+      const suggested = await this.effectiveMonthlyFee({ id: memberId, monthlyFeeCents: null }, em);
       let updated = 0;
       for (const charge of charges) {
         const paid = await paymentRepo
@@ -374,7 +491,7 @@ export class BillingAutomationService {
           status: charge.status,
           prorationRatio: charge.prorationRatio,
         };
-        const full = suggested.suggestedAmountCents;
+        const full = suggested.amountCents;
         const nextAmount = applyProrationRatio(full, charge.prorationRatio);
         const nextStatus = chargeStatusFromPaid(nextAmount, paidCents);
 
@@ -447,10 +564,12 @@ export class BillingAutomationService {
   }
 
   /**
-   * Active athlete who just became active or just became an athlete.
-   * No REGISTRATION charge at all → INSCRICAO only.
-   * Otherwise, and only when reactivating, the INSC-YYYY-MM path (toggle inside).
-   * Never both. Also ensures the current Lisbon month when missing.
+   * Billing when an athlete becomes ACTIVE:
+   * - returning (PAUSED or LEFT → ACTIVE): only the current month's MONTHLY charge, if it does
+   *   not exist yet. Never a registration: they paid it (or were LEGACY / exempt) before;
+   * - becoming an athlete for the first time: the registration (settings fee) when there is
+   *   none, plus the current month.
+   * Pending charges from before a pause stay as they are.
    */
   async ensureBillingForActiveAthlete(
     memberId: string,
@@ -462,89 +581,9 @@ export class BillingAutomationService {
     const member = await manager.getRepository(Member).findOneBy({ id: memberId });
     if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) return;
 
-    const anyRegistration = await manager.getRepository(Charge).findOne({
-      where: { memberId, kind: ChargeKind.REGISTRATION },
-    });
-    if (!anyRegistration) {
+    if (!options.reactivating) {
       await this.ensureRegistrationCharge(memberId, manager, actor);
-    } else if (options.reactivating) {
-      await this.ensureRegistrationIfReactivate(memberId, manager, actor);
     }
     await this.ensureMonthlyCharge(memberId, lisbonDate().yearMonth, manager, actor);
-  }
-
-  /**
-   * LEFT/PAUSED → ACTIVE with toggle on: create REGISTRATION with period INSC-YYYY-MM.
-   * Toggle off: nothing. Never reuses INSCRICAO.
-   */
-  async ensureRegistrationIfReactivate(
-    memberId: string,
-    manager: EntityManager,
-    actor: Actor = {},
-  ): Promise<"created" | "skipped"> {
-    if (!(await this.modules.isEnabled("payments"))) return "skipped";
-    const settings = await this.getSettings(manager);
-    if (!settings.chargeRegistrationOnReactivate) return "skipped";
-
-    const member = await manager.getRepository(Member).findOneBy({ id: memberId });
-    if (!member || member.status !== MemberStatus.ACTIVE || !member.isAthlete) {
-      return "skipped";
-    }
-
-    const period = reactivationRegistrationPeriod();
-    const chargeRepo = manager.getRepository(Charge);
-    const existing = await chargeRepo.findOne({
-      where: { memberId, kind: ChargeKind.REGISTRATION, period },
-    });
-    if (existing) return "skipped";
-
-    const amount = settings.registrationFeeCents;
-    const id = newChargeId();
-    const insertResult = await manager
-      .createQueryBuilder()
-      .insert()
-      .into(Charge)
-      .values({
-        id,
-        memberId,
-        planId: null,
-        kind: ChargeKind.REGISTRATION,
-        period,
-        suggestedAmountCents: amount,
-        amountCents: amount,
-        amountOverridden: false,
-        overrideReason: null,
-        overriddenByUserId: null,
-        prorationRatio: null,
-        dueDate: todayLisbonDateString(),
-        status: ChargeStatus.PENDING,
-        waivedReason: null,
-      })
-      .orIgnore()
-      .returning("id")
-      .execute();
-
-    const inserted =
-      Array.isArray(insertResult.raw) && insertResult.raw.length > 0;
-    if (!inserted) return "skipped";
-
-    await this.audit.record(
-      {
-        actorUserId: actor.id ?? null,
-        actorRole: actor.role ?? null,
-        action: "CHARGE_CREATED",
-        entityType: "Charge",
-        entityId: id,
-        metadata: {
-          auto: true,
-          kind: ChargeKind.REGISTRATION,
-          memberId,
-          period,
-          reactivation: true,
-        },
-      },
-      manager,
-    );
-    return "created";
   }
 }
