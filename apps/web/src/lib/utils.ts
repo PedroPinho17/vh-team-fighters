@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { isDevMediaPath, mediaPublicBase, toDevMediaUrl } from "./media-dev-proxy";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -21,17 +22,13 @@ export function mediaVersion(value?: string | number | Date | null): string | nu
   return /^[\w.-]{1,64}$/.test(value) ? value : null;
 }
 
-const DEFAULT_MEDIA_BASE = "http://vh-media.web.garage.localhost:3902";
-
-function mediaPublicBase(): string {
-  return (process.env.NEXT_PUBLIC_S3_PUBLIC_URL ?? DEFAULT_MEDIA_BASE).replace(/\/$/, "");
-}
-
 /**
  * True when `url` is absolute and shares the origin of the configured media host
- * (NEXT_PUBLIC_S3_PUBLIC_URL or its local fallback). Relative keys are not configured URLs.
+ * (NEXT_PUBLIC_S3_PUBLIC_URL or its local fallback), or is the local `/media/...` proxy
+ * path used in development. Relative keys are not configured URLs.
  */
 export function isConfiguredMediaUrl(url: string | null | undefined): boolean {
+  if (url && isDevMediaPath(url)) return true;
   if (!url || !/^https?:\/\//i.test(url)) return false;
   try {
     const configured = new URL(mediaPublicBase());
@@ -55,6 +52,8 @@ export function mediaUrl(key?: string | null, version?: string | number | Date |
       url = `${base}/${key}`;
     }
   }
+  // Development with local Garage: same-site path, so Node's image optimizer can fetch it.
+  url = toDevMediaUrl(url);
   const bust = mediaVersion(version);
   if (!bust) return url;
   const sep = url.includes("?") ? "&" : "?";

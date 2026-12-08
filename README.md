@@ -162,6 +162,8 @@ pnpm dev
 
 > **Nota:** não existem credenciais por omissão no repositório. O utilizador admin é criado pelo seed com os valores de `ADMIN_EMAIL` e `ADMIN_PASSWORD` definidos no teu `.env`.
 
+> **Imagens em desenvolvimento:** não é preciso editar o ficheiro `hosts`. Com `pnpm dev`, o site serve as imagens do Garage local a partir de `/media/...` (o Next encaminha para `127.0.0.1:3902`). Se as imagens não aparecerem, ver «Imagens não aparecem em dev» no [RUNBOOK](docs/RUNBOOK.md).
+
 ### Endereços locais
 
 | Serviço | URL |
