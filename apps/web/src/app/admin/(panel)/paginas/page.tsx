@@ -124,7 +124,7 @@ export default function AdminPaginasPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <h1 className="font-display text-5xl">Páginas</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Páginas</h1>
         <p className="mt-2 text-sm text-muted">
           Textos editoriais e para motores de pesquisa das páginas públicas.
         </p>
@@ -136,7 +136,7 @@ export default function AdminPaginasPage() {
             key={p.key}
             type="button"
             onClick={() => selectPage(p.key)}
-            className={`rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
+            className={`min-h-11 rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
               selectedKey === p.key
                 ? "border-accent bg-accent text-white"
                 : "border-line-strong text-cream/70 hover:border-accent hover:text-cream"

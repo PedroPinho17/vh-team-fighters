@@ -165,8 +165,8 @@ export default function AdminEventsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Eventos</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Eventos</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Novo evento
@@ -176,7 +176,7 @@ export default function AdminEventsPage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
         noValidate
       >
         <p className="text-sm font-semibold text-muted">
@@ -286,21 +286,21 @@ export default function AdminEventsPage() {
           {events.map((e) => (
             <li
               key={e.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(e.imageKey) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 object-cover" />
+                  <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
                 ) : null}
-                <span>
+                <span className="min-w-0 break-words">
                   {e.title} · {new Date(e.date).toLocaleString("pt-PT")}
                   {e.published === false && (
                     <span className="ml-2 text-xs text-muted">rascunho</span>
                   )}
                 </span>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
                   Editar
                 </Button>

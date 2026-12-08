@@ -74,7 +74,7 @@ function ResetPasswordForm() {
 
   if (done) {
     return (
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center shadow-2xl">
+      <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 sm:p-7 text-center shadow-2xl">
         <h1 className="font-display text-3xl text-cream">Palavra-passe atualizada</h1>
         <p className="text-sm text-muted">Já podes iniciar sessão com a nova palavra-passe.</p>
         <Button
@@ -94,7 +94,7 @@ function ResetPasswordForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl"
+      className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 shadow-2xl sm:p-7"
       noValidate
     >
       <h1 className="font-display text-3xl tracking-wide text-cream">Nova palavra-passe</h1>
@@ -186,7 +186,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <main id="conteudo" className="flex min-h-screen items-center justify-center bg-ink px-4">
+    <main id="conteudo" className="flex min-h-dvh items-center justify-center bg-ink px-4 py-8">
       <AdminDocumentTitle />
       <Suspense fallback={<p className="text-muted">A carregar...</p>}>
         <ResetPasswordForm />

@@ -161,8 +161,8 @@ export default function AdminSchedulePage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Horários</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Horários</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Novo horário
@@ -172,7 +172,7 @@ export default function AdminSchedulePage() {
 
       <form
         onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
         noValidate
       >
         <p className="text-sm font-semibold text-muted">
@@ -303,14 +303,14 @@ export default function AdminSchedulePage() {
           {slots.map((s) => (
             <li
               key={s.id}
-              className="flex items-center justify-between gap-4 border border-line bg-panel p-4 text-cream"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <span>
+              <span className="min-w-0 break-words">
                 {dayLabels[s.day] ?? s.day} · {s.startTime}-{s.endTime} · {s.modality}
                 {s.level ? ` · ${s.level}` : ""}
                 {s.published === false && <span className="ml-2 text-xs text-muted">rascunho</span>}
               </span>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(s)}>
                   Editar
                 </Button>

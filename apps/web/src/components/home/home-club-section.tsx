@@ -23,7 +23,7 @@ export function HomeClubSection({ locale, intro, showHistoryLink }: Props) {
           {showHistoryLink && (
             <Link
               href="/historia"
-              className="mt-6 inline-flex text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
+              className="mt-6 inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
             >
               {copy.home.clubLink}
             </Link>

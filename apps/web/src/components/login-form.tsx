@@ -138,7 +138,7 @@ export function LoginForm() {
     return (
       <div
         role="alert"
-        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 text-center shadow-2xl"
+        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 sm:p-7 text-center shadow-2xl"
       >
         <h1 className="font-display text-3xl tracking-wide text-cream">Sem acesso ao backoffice.</h1>
         <p className="text-sm text-muted">
@@ -159,7 +159,7 @@ export function LoginForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-7 shadow-2xl"
+      className="w-full max-w-md space-y-4 rounded-xl border border-line bg-panel p-5 shadow-2xl sm:p-7"
       noValidate
     >
       <div className="mb-2 flex items-center gap-3">
@@ -189,7 +189,7 @@ export function LoginForm() {
       </div>
       <div className="space-y-2">
         <FieldLabel htmlFor="password" className="text-cream/70" required>
-          Password
+          Palavra-passe
         </FieldLabel>
         <PasswordInput
           id="password"

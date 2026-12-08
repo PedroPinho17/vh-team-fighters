@@ -90,6 +90,19 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Foco de teclado visível; Escape fecha modais; foco regressa ao trigger | OK (`AdminModal` + SweetAlert2) |
 | `<title>` por página admin (`Atletas \| VH Admin`) | OK (`AdminDocumentTitle`) |
 
+### Responsivo (320 px a desktop)
+
+| Critério | Estado |
+| --- | --- |
+| Sem deslocamento horizontal da página em 320–1920 e telemóvel deitado | OK (`responsive-audit.md`) |
+| Tabelas admin: `ResponsiveTable` (cartões abaixo de `md`, tabela a partir de `md`) | OK |
+| Diálogos: folha de ecrã inteiro no telemóvel, botões em `ModalActions` sempre visíveis | OK |
+| Gaveta de detalhe: `AdminDrawer` (foco preso, rodapé fixo) | OK |
+| Menu do backoffice em gaveta abaixo de `lg` (`AdminMobileNav`) | OK |
+| Filtros dobráveis no telemóvel (`AdminFilters`) | OK |
+| Áreas de toque ≥ 44 px abaixo de 768 px; campos ≥ 16 px (sem zoom no iOS) | OK |
+| Margens de segurança (`env(safe-area-inset-*)`) em barras fixas e botões flutuantes | OK |
+
 ---
 
 ## 4. Helpers partilhados
@@ -101,7 +114,9 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | `EuroInput` | `apps/web/src/components/ui/euro-input.tsx` |
 | `password-ux` / `form-ux` | `apps/web/src/lib/` |
 | `AdminEmptyState` / `TableSkeleton` / `AdminDocumentTitle` | `apps/web/src/components/admin/` |
-| `AdminModal` / `AdminListBody` | `apps/web/src/components/admin/` |
+| `AdminModal` / `ModalActions` / `AdminListBody` | `apps/web/src/components/admin/` |
+| `ResponsiveTable` / `AdminFilters` / `AdminDrawer` / `AdminMobileNav` | `apps/web/src/components/admin/` |
+| `useDialogFocus` (foco e scroll dos diálogos) | `apps/web/src/hooks/use-dialog-focus.ts` |
 | `useDebouncedValue` / `useListLoading` | `apps/web/src/hooks/` |
 | Reset email (Better Auth) | `apps/api/src/auth/send-reset-password-email.ts` |
 
@@ -124,6 +139,8 @@ Evitar em labels, ajudas, placeholders, empty states, botões e erros: Hero, CTA
 - Mensagem genérica de reset + token expirado
 - Foco no primeiro campo inválido / double-submit (`beginSubmit`)
 - `AdminModal` (Escape + focus return)
+- `ResponsiveTable` (cartões / tabela, ações, vazio, seleção, ordenação)
+- `AdminMobileNav`, `AdminDrawer`, `AdminFilters` e menu móvel do site
 - `AdminListBody` (skeleton / empty / children)
 - `EuroInput`
 - Padrões por tipo de formulário (`admin-form-patterns.spec.ts`)

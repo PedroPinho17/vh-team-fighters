@@ -340,7 +340,7 @@ export default function AdminProfilePage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="font-display text-5xl">Perfil</h1>
+        <h1 className="font-display text-4xl sm:text-5xl">Perfil</h1>
         <p className="mt-2 text-muted">Gere a tua identidade, palavra-passe e chaves de acesso.</p>
       </div>
 
@@ -404,7 +404,7 @@ export default function AdminProfilePage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="perfil-email">Email</Label>
             <Input id="perfil-email" value={profile.email} readOnly disabled />

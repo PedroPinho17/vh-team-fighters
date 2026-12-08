@@ -160,8 +160,8 @@ export default function AdminPeoplePage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="font-display text-5xl">Lutadores / Treinadores</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Lutadores / Treinadores</h1>
         {editingId && (
           <Button type="button" variant="secondary" onClick={resetForm}>
             Novo registo
@@ -293,14 +293,14 @@ export default function AdminPeoplePage() {
           {people.map((p) => (
             <div
               key={p.id}
-              className="flex items-start justify-between gap-4 border border-line bg-panel text-cream p-4"
+              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
             >
-              <div className="flex gap-4">
+              <div className="flex min-w-0 gap-4">
                 {mediaUrl(p.photoKey) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(p.photoKey)!} alt={p.name} className="h-16 w-16 object-cover" />
+                  <img src={mediaUrl(p.photoKey)!} alt={p.name} className="h-16 w-16 shrink-0 object-cover" />
                 ) : null}
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-semibold">
                     {p.name} · {p.role === "COACH" ? "Treinador" : "Lutador"}
                     {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
@@ -308,7 +308,7 @@ export default function AdminPeoplePage() {
                   <p className="text-sm text-cream/85">{p.bio}</p>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
                   Editar
                 </Button>

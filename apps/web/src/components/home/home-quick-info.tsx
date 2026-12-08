@@ -50,7 +50,7 @@ export function HomeQuickInfo({ locale, today, nextSlot, address, phone, waDigit
               href={mapsSearchUrl(address)}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-block text-accent-bright hover:text-cream"
+              className="inline-flex min-h-11 items-center text-accent-bright hover:text-cream"
             >
               {copy.howToGet}
             </a>
@@ -66,7 +66,7 @@ export function HomeQuickInfo({ locale, today, nextSlot, address, phone, waDigit
                   href={`https://wa.me/${waDigits}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-accent-bright"
+                  className="inline-flex min-h-11 items-center text-accent-bright"
                 >
                   {copy.home.whatsapp}
                 </a>

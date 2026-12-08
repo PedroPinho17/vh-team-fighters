@@ -60,7 +60,7 @@ export default async function NoticiaDetailPage({
   return (
     <div className="bg-ink pt-10 text-cream md:pt-14">
       <article className="mx-auto max-w-3xl px-5 pb-20">
-        <Link href="/noticias" className="text-sm uppercase tracking-widest text-accent-bright">
+        <Link href="/noticias" className="inline-flex min-h-11 items-center gap-1.5 text-sm uppercase tracking-widest text-accent-bright">
           <span aria-hidden>←</span> {copy.back}
         </Link>
         {cover && (

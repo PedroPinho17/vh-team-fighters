@@ -67,7 +67,7 @@ export function HomeSchedulePreview({
           <h2 className="font-display text-5xl tracking-wide">{title}</h2>
           <Link
             href="/horarios"
-            className="text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
+            className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
           >
             {fullLink}
           </Link>
@@ -79,7 +79,7 @@ export function HomeSchedulePreview({
               type="button"
               aria-pressed={filter === null}
               onClick={() => setFilter(null)}
-              className={`border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
+              className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
                 filter === null
                   ? "border-accent bg-accent/20 text-cream"
                   : "border-line text-muted hover:border-cream/40 hover:text-cream"
@@ -93,7 +93,7 @@ export function HomeSchedulePreview({
                 type="button"
                 aria-pressed={filter === m}
                 onClick={() => setFilter(m)}
-                className={`border px-3 py-1.5 text-xs uppercase tracking-widest transition ${
+                className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
                   filter === m
                     ? "border-accent bg-accent/20 text-cream"
                     : "border-line text-muted hover:border-cream/40 hover:text-cream"

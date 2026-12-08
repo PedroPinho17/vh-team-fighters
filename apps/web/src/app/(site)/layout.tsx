@@ -44,7 +44,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         email={contact?.email}
         enrollmentsOpen={modules.enrollments}
       />
-      <main id="conteudo" tabIndex={-1} className="min-h-screen focus:outline-none">
+      <main id="conteudo" tabIndex={-1} className="min-h-dvh focus:outline-none">
         {children}
       </main>
       <SiteFooter

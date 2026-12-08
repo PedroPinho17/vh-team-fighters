@@ -107,7 +107,7 @@ export default async function ContactosPage() {
                       href={contact.instagramUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-accent-bright underline"
+                      className="inline-flex min-h-11 items-center text-accent-bright underline"
                     >
                       Instagram
                     </a>
@@ -117,7 +117,7 @@ export default async function ContactosPage() {
                       href={contact.facebookUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-accent-bright underline"
+                      className="inline-flex min-h-11 items-center text-accent-bright underline"
                     >
                       Facebook
                     </a>
@@ -127,7 +127,7 @@ export default async function ContactosPage() {
                       href={contact.youtubeUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-accent-bright underline"
+                      className="inline-flex min-h-11 items-center text-accent-bright underline"
                     >
                       YouTube
                     </a>

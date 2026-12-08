@@ -81,13 +81,13 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col items-end gap-3 sm:inset-x-auto sm:bottom-6 sm:right-6">
+    <div className="pointer-events-none fixed bottom-safe left-safe right-safe z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:left-auto sm:right-6">
       {open ? (
         <section
           id={panelId}
           role="dialog"
           aria-label={title}
-          className="pointer-events-auto flex max-h-[calc(100dvh-6rem)] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl shadow-black/40 sm:w-[22rem]"
+          className="pointer-events-auto flex max-h-[calc(100dvh-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl shadow-black/40 sm:w-[22rem]"
         >
           <header className="flex items-start justify-between gap-3 border-b border-line bg-ink px-4 py-3">
             <div className="min-w-0">
@@ -111,7 +111,7 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
                 type="button"
                 disabled={loading}
                 onClick={() => void send(q)}
-                className="min-h-9 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50"
+                className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:pointer-fine:min-h-9"
               >
                 {q}
               </button>

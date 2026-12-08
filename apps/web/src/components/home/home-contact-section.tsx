@@ -16,7 +16,7 @@ type Props = {
 
 function SocialLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-accent-bright underline">
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-accent-bright underline">
       {label}
     </a>
   );
@@ -46,7 +46,7 @@ export function HomeContactSection({ locale, contact, address, phone, email }: P
                     href={mapsSearchUrl(address)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-1 block text-sm text-accent-bright hover:text-cream"
+                    className="inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
                   >
                     {copy.howToGet}
                   </a>

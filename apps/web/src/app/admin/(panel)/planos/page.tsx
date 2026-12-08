@@ -16,6 +16,7 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
@@ -252,7 +253,7 @@ export default function AdminPlanosPage() {
       <div className="space-y-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-5xl">Planos</h1>
+            <h1 className="font-display text-4xl sm:text-5xl">Planos</h1>
             <p className="mt-2 text-sm text-muted">
               Planos de mensalidade (atletas) e de quota (sócios).
             </p>
@@ -280,7 +281,7 @@ export default function AdminPlanosPage() {
 
         <form
           onSubmit={onSubmit}
-          className="grid max-w-xl gap-3 border border-line bg-panel p-5 text-cream"
+          className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
         >
           <p className="text-sm font-semibold text-muted">
             {editingId ? "A editar plano" : "Criar plano"}
@@ -422,61 +423,63 @@ export default function AdminPlanosPage() {
           skeletonRows={5}
           skeletonCols={6}
         >
-        <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-3 py-2">Nome</th>
-                <th className="px-3 py-2">Tipo</th>
-                <th className="px-3 py-2">Preço</th>
-                <th className="px-3 py-2">Venc.</th>
-                <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2 text-right">Acções</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleItems.map((plan) => (
-                <tr key={plan.id} className="border-t border-line transition-colors hover:bg-row-hover">
-                  <td className="px-3 py-3">
-                    <p className="font-medium">{plan.name}</p>
-                    <p className="text-xs text-muted">
-                      {billingCycleLabel(plan.billingCycle)}
-                      {plan.isPublic ? " · público" : ""}
-                      {plan.sortOrder ? ` · ordem ${plan.sortOrder}` : ""}
-                    </p>
-                  </td>
-                  <td className="px-3 py-3">{PLAN_KIND_LABEL[plan.kind]}</td>
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    {formatPlanPrice(plan.amountCents, plan.billingCycle)}
-                  </td>
-                  <td className="px-3 py-3">dia {plan.dueDay}</td>
-                  <td className="px-3 py-3">
-                    {plan.active ? (
-                      <span className="text-emerald-300">Ativo</span>
-                    ) : (
-                      <span className="text-muted">Inativo</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Button size="sm" variant="outline" onClick={() => startEdit(plan)}>
-                        Editar
-                      </Button>
-                      {plan.active && (
-                        <Button size="sm" variant="secondary" onClick={() => deactivate(plan)}>
-                          Desativar
-                        </Button>
-                      )}
-                      <Button size="sm" variant="destructive" onClick={() => remove(plan)}>
-                        Remover
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResponsiveTable
+          label="Planos"
+          rows={visibleItems}
+          rowKey={(plan) => plan.id}
+          minTableWidth={640}
+          columns={[
+            {
+              key: "name",
+              header: "Nome",
+              card: "title",
+              cell: (plan) => (
+                <>
+                  <p className="font-medium">{plan.name}</p>
+                  <p className="text-xs font-normal text-muted">
+                    {billingCycleLabel(plan.billingCycle)}
+                    {plan.isPublic ? " · público" : ""}
+                    {plan.sortOrder ? ` · ordem ${plan.sortOrder}` : ""}
+                  </p>
+                </>
+              ),
+            },
+            { key: "kind", header: "Tipo", cell: (plan) => PLAN_KIND_LABEL[plan.kind] },
+            {
+              key: "price",
+              header: "Preço",
+              className: "whitespace-nowrap",
+              cell: (plan) => formatPlanPrice(plan.amountCents, plan.billingCycle),
+            },
+            { key: "due", header: "Venc.", cardLabel: "Vencimento", cell: (plan) => `dia ${plan.dueDay}` },
+            {
+              key: "state",
+              header: "Estado",
+              card: "badge",
+              cell: (plan) =>
+                plan.active ? (
+                  <span className="text-emerald-300">Ativo</span>
+                ) : (
+                  <span className="text-muted">Inativo</span>
+                ),
+            },
+          ]}
+          actions={(plan) => (
+            <>
+              <Button size="sm" variant="outline" onClick={() => startEdit(plan)}>
+                Editar
+              </Button>
+              {plan.active && (
+                <Button size="sm" variant="secondary" onClick={() => deactivate(plan)}>
+                  Desativar
+                </Button>
+              )}
+              <Button size="sm" variant="destructive" onClick={() => remove(plan)}>
+                Remover
+              </Button>
+            </>
+          )}
+        />
         </AdminListBody>
         <AdminToast toast={toast} onDismiss={dismiss} />
       </div>

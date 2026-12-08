@@ -6,6 +6,8 @@ import { PUBLIC_LOCALES_NON_PT } from "@vh/shared";
 import { authClient } from "@/lib/auth-client";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
+import { AdminFilters } from "@/components/admin/admin-filters";
+import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import {
@@ -68,7 +70,7 @@ export default function AdminTranslationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-5xl text-cream">Traduções</h1>
+        <h1 className="font-display text-4xl sm:text-5xl text-cream">Traduções</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
           Todos os textos públicos em inglês, espanhol e francês. O português é o original; edita
           cada tradução no ecrã de cada conteúdo (separadores PT, EN, ES, FR).
@@ -102,7 +104,10 @@ export default function AdminTranslationsPage() {
         })}
       </ul>
 
-      <div className="grid gap-3 rounded-md border border-line bg-panel p-4 text-cream sm:grid-cols-3">
+      <AdminFilters
+        className="text-cream md:grid-cols-3"
+        activeCount={(area ? 1 : 0) + (locale ? 1 : 0) + (status ? 1 : 0)}
+      >
         <div className="space-y-1">
           <FieldLabel htmlFor="filter-area" className="text-cream/70">
             Área
@@ -157,7 +162,7 @@ export default function AdminTranslationsPage() {
             ))}
           </select>
         </div>
-      </div>
+      </AdminFilters>
 
       {error ? (
         <p role="alert" className="text-sm text-red-200">
@@ -173,50 +178,39 @@ export default function AdminTranslationsPage() {
           description="Altera a área, o idioma ou o estado para ver outras traduções."
         />
       ) : (
-        <div className="overflow-x-auto rounded-md border border-line bg-panel text-cream">
-          <table className="w-full min-w-[820px] text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-3 py-2">Área</th>
-                <th className="px-3 py-2">Entidade</th>
-                <th className="px-3 py-2">Campo</th>
-                <th className="px-3 py-2">Idioma</th>
-                <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview?.items.map((item) => {
+        <ResponsiveTable
+          label="Traduções"
+          rows={overview?.items ?? []}
+          rowKey={(item) => `${item.entityType}:${item.entityId}:${item.field}:${item.locale}`}
+          minTableWidth={820}
+          columns={[
+            { key: "area", header: "Área", cell: (item) => areaLabel(item.area) },
+            { key: "entity", header: "Entidade", card: "title", className: "font-medium", cell: (item) => item.label },
+            { key: "field", header: "Campo", cell: (item) => fieldLabel(item.field) },
+            { key: "locale", header: "Idioma", cell: (item) => LOCALE_NAMES_PT[item.locale] },
+            {
+              key: "status",
+              header: "Estado",
+              card: "badge",
+              cell: (item) => {
                 const badge = statusBadge(item.status);
-                const href = editHrefForEntity(item.entityType);
-                return (
-                  <tr
-                    key={`${item.entityType}:${item.entityId}:${item.field}:${item.locale}`}
-                    className="border-t border-line align-top transition-colors hover:bg-row-hover"
-                  >
-                    <td className="px-3 py-3">{areaLabel(item.area)}</td>
-                    <td className="px-3 py-3 font-medium">{item.label}</td>
-                    <td className="px-3 py-3">{fieldLabel(item.field)}</td>
-                    <td className="px-3 py-3">{LOCALE_NAMES_PT[item.locale]}</td>
-                    <td className="px-3 py-3">
-                      <span className={badge.className}>{badge.label}</span>
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {href ? (
-                        <Link
-                          href={href}
-                          className="text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                        >
-                          Editar
-                        </Link>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                return <span className={badge.className}>{badge.label}</span>;
+              },
+            },
+          ]}
+          actionsHeader="Ação"
+          actions={(item) => {
+            const href = editHrefForEntity(item.entityType);
+            return href ? (
+              <Link
+                href={href}
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong px-3 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:pointer-fine:min-h-0 md:border-0 md:px-0"
+              >
+                Editar
+              </Link>
+            ) : null;
+          }}
+        />
       )}
       {pageInfo && pageInfo.total > 0 ? (
         <nav

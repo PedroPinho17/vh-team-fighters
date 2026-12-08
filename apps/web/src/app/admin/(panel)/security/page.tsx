@@ -29,7 +29,7 @@ export default function AdminSecurityPage() {
 
   return (
     <div className="max-w-xl space-y-6">
-      <h1 className="font-display text-5xl">Segurança</h1>
+      <h1 className="font-display text-4xl sm:text-5xl">Segurança</h1>
       <div className="space-y-3 border border-line bg-panel p-5 text-cream">
         <p className="text-muted">
           As chaves de acesso (Windows Hello, Touch ID, Face ID ou chave de segurança) são geridas no teu

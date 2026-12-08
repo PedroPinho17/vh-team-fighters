@@ -25,6 +25,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Android Chrome shrinks the layout when the keyboard opens, so sticky form buttons stay visible.
+  interactiveWidget: "resizes-content",
 };
 
 /** Pathname from the middleware, and the page language (the back office is always Portuguese). */

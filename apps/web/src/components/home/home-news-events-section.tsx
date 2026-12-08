@@ -34,7 +34,7 @@ export function HomeNewsEventsSection({
               <h2 className="font-display text-4xl tracking-wide md:text-5xl">
                 {eventsPage?.title ?? copy.home.events}
               </h2>
-              <Link href="/eventos" className="text-sm uppercase tracking-widest text-accent-bright">
+              <Link href="/eventos" className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright">
                 {copy.footer.seeAll}
               </Link>
             </div>
@@ -64,7 +64,7 @@ export function HomeNewsEventsSection({
           <div>
             <div className="mb-6 flex items-end justify-between gap-4">
               <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.home.news}</h2>
-              <Link href="/noticias" className="text-sm uppercase tracking-widest text-accent-bright">
+              <Link href="/noticias" className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright">
                 {copy.footer.seeAll}
               </Link>
             </div>

@@ -8,14 +8,16 @@ import {
   useMemo,
   useState,
 } from "react";
-import { X } from "lucide-react";
 import { formatCentsAsEuros, parseEurosToCents } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
-import { AdminModal } from "@/components/admin/admin-modal";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { AdminDrawer } from "@/components/admin/admin-drawer";
+import { AdminFilters } from "@/components/admin/admin-filters";
+import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
 import { useListLoading } from "@/hooks/use-admin-list-load";
@@ -479,15 +481,6 @@ export function MembersGrid({
     setHistoryError("");
   }
 
-  useEffect(() => {
-    if (!detailId || formOpen || overrideCharge || genOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closeDetail();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [detailId, formOpen, overrideCharge, genOpen]);
-
   /** Errors go inside the drawer while it is open, otherwise to the page message. */
   function showError(message: string) {
     if (detailId) setDrawerError(message);
@@ -787,6 +780,59 @@ export function MembersGrid({
     NONE: "Sem cobrança",
   };
 
+  const listColumns: ResponsiveColumn<MemberListItem>[] = [
+    ...(mode === "member"
+      ? [
+          {
+            key: "number",
+            header: "N.º Sócio",
+            className: "font-mono text-xs",
+            cell: (m: MemberListItem) => m.memberNumber ?? "—",
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "Nome",
+      card: "title",
+      className: "font-medium",
+      cell: (m) => (
+        <>
+          {m.fullName}
+          {m.registrationDebt && (
+            <span className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100">
+              Inscrição em dívida
+            </span>
+          )}
+          {pinned?.created && pinned.row.id === m.id && (
+            <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
+              Novo
+            </span>
+          )}
+          {!!m.modalities?.length && (
+            <p className="mt-0.5 text-xs font-normal text-muted">
+              {m.modalities.map((mod) => mod.name).join(", ")}
+            </p>
+          )}
+        </>
+      ),
+    },
+    { key: "status", header: "Estado", card: "badge", cell: (m) => <MemberStatusBadge status={m.status} /> },
+    {
+      key: "plan",
+      header: mode === "athlete" ? "Plano de treino" : "Plano de quota",
+      cell: (m) => (mode === "athlete" ? (m.trainingPlan?.name ?? "—") : (m.membershipPlan?.name ?? "—")),
+    },
+    {
+      key: "payment",
+      header: "Pagamento",
+      className: "text-xs",
+      cell: (m) => (m.periodPaymentStatus ? paymentLabel[m.periodPaymentStatus] : "—"),
+    },
+    { key: "overdue", header: "Em atraso", cell: (m) => <OverdueBadge count={m.overdueCount} /> },
+    { key: "contact", header: "Contacto", cell: (m) => contactCell(m) },
+  ];
+
   const genLabel = "Gerar quotas do período";
   const genHint = "YYYY-MM para planos mensais ou YYYY para anuais";
 
@@ -794,10 +840,10 @@ export function MembersGrid({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-5xl">{title}</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">{title}</h1>
           <p className="mt-2 text-sm text-muted">{subtitle}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
           {mode === "member" && (
             <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
               {genLabel}
@@ -831,7 +877,7 @@ export function MembersGrid({
       )}
 
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-panel p-4">
-        <div>
+        <div className="w-full sm:w-auto">
           <FieldLabel className="text-cream/70">Pagamento</FieldLabel>
           <div
             role="group"
@@ -843,7 +889,7 @@ export function MembersGrid({
                 key={filter.id}
                 type="button"
                 aria-pressed={paymentFilter === filter.id}
-                className={`rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                className={`min-h-11 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:pointer-fine:min-h-0 sm:flex-none ${
                   paymentFilter === filter.id
                     ? "bg-accent text-white"
                     : "text-muted hover:bg-white/5 hover:text-cream"
@@ -855,19 +901,19 @@ export function MembersGrid({
             ))}
           </div>
         </div>
-        <div>
+        <div className="w-full sm:w-auto">
           <FieldLabel className="text-cream/70" htmlFor="member-period">
             Período
           </FieldLabel>
           <Input
             id="member-period"
             type="month"
-            className="mt-1 w-44 border-line-strong bg-ink text-cream"
+            className="mt-1 w-full border-line-strong bg-ink text-cream sm:w-44"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
           />
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
             Exportar CSV
           </Button>
@@ -877,19 +923,31 @@ export function MembersGrid({
         </div>
       </div>
 
-      <div className="grid gap-3 rounded-md border border-line bg-panel p-4 md:grid-cols-2 lg:grid-cols-4">
+      <AdminFilters
+        className="md:grid-cols-2 lg:grid-cols-4"
+        activeCount={(statusFilter ? 1 : 0) + (planFilter ? 1 : 0)}
+        primary={
+          <div>
+            <FieldLabel className="text-cream/70" htmlFor="member-search">
+              Pesquisar
+            </FieldLabel>
+            <Input
+              id="member-search"
+              type="search"
+              className="mt-1 border-line-strong bg-ink text-cream"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nome, email, telefone…"
+            />
+          </div>
+        }
+      >
         <div>
-          <FieldLabel className="text-cream/70">Pesquisar</FieldLabel>
-          <Input
-            className="mt-1 border-line-strong bg-ink text-cream"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nome, email, telefone…"
-          />
-        </div>
-        <div>
-          <FieldLabel className="text-cream/70">Estado</FieldLabel>
+          <FieldLabel className="text-cream/70" htmlFor="member-status-filter">
+            Estado
+          </FieldLabel>
           <select
+            id="member-status-filter"
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | MemberStatus)}
@@ -903,8 +961,11 @@ export function MembersGrid({
           </select>
         </div>
         <div>
-          <FieldLabel className="text-cream/70">Plano</FieldLabel>
+          <FieldLabel className="text-cream/70" htmlFor="member-plan-filter">
+            Plano
+          </FieldLabel>
           <select
+            id="member-plan-filter"
             className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             value={planFilter}
             onChange={(e) => setPlanFilter(e.target.value)}
@@ -922,7 +983,7 @@ export function MembersGrid({
             Atualizar lista
           </Button>
         </div>
-      </div>
+      </AdminFilters>
 
       <AdminListBody
         loading={listLoading}
@@ -931,85 +992,29 @@ export function MembersGrid({
         skeletonRows={8}
         skeletonCols={mode === "member" ? 8 : 7}
       >
-      <div className="overflow-x-auto rounded-lg border border-line bg-panel text-cream">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-            <tr>
-              {mode === "member" && <th className="px-3 py-2">N.º Sócio</th>}
-              <th className="px-3 py-2">Nome</th>
-              <th className="px-3 py-2">Estado</th>
-              <th className="px-3 py-2">
-                {mode === "athlete" ? "Plano de treino" : "Plano de quota"}
-              </th>
-              <th className="px-3 py-2">Pagamento</th>
-              <th className="px-3 py-2">Em atraso</th>
-              <th className="px-3 py-2">Contacto</th>
-              <th className="px-3 py-2 text-right">Acções</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((m) => (
-              <tr
-                key={m.id}
-                data-highlighted={flashId === m.id || undefined}
-                className={`border-t border-line transition-colors duration-700 hover:bg-row-hover ${
-                  flashId === m.id ? "bg-amber-400/15" : ""
-                }`}
-              >
-                {mode === "member" && (
-                  <td className="px-3 py-3 font-mono text-xs">{m.memberNumber ?? "—"}</td>
-                )}
-                <td className="px-3 py-3 font-medium">
-                  {m.fullName}
-                  {m.registrationDebt && (
-                    <span className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
-                      Inscrição em dívida
-                    </span>
-                  )}
-                  {!!m.modalities?.length && (
-                    <p className="mt-0.5 text-xs font-normal text-muted">
-                      {m.modalities.map((mod) => mod.name).join(", ")}
-                    </p>
-                  )}
-                  {pinned?.created && pinned.row.id === m.id && (
-                    <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-cream/85">
-                      Novo
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  <MemberStatusBadge status={m.status} />
-                </td>
-                <td className="px-3 py-3">
-                  {mode === "athlete"
-                    ? (m.trainingPlan?.name ?? "—")
-                    : (m.membershipPlan?.name ?? "—")}
-                </td>
-                <td className="px-3 py-3 text-xs">
-                  {m.periodPaymentStatus ? paymentLabel[m.periodPaymentStatus] : "—"}
-                </td>
-                <td className="px-3 py-3">
-                  <OverdueBadge count={m.overdueCount} />
-                </td>
-                <td className="px-3 py-3">{contactCell(m)}</td>
-                <td className="px-3 py-3">
-                  <div className="flex flex-wrap justify-end gap-1">
-                    <Button size="sm" variant="outline" onClick={() => openDetail(m.id)}>
-                      Detalhe
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => openEdit(m)}>
-                      Editar
-                    </Button>
-                    <Button size="sm" variant="destructive" onClick={() => archiveMember(m)}>
-                      Arquivar
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ResponsiveTable
+        label={title}
+        rows={rows}
+        rowKey={(m) => m.id}
+        columns={listColumns}
+        minTableWidth={720}
+        rowProps={(m) => ({ "data-highlighted": flashId === m.id || undefined })}
+        // duration-700 on every row (as before) so the highlight also fades out slowly.
+        rowClassName={(m) => (flashId === m.id ? "bg-amber-400/15 duration-700" : "duration-700")}
+        actions={(m) => (
+          <>
+            <Button size="sm" variant="outline" onClick={() => openDetail(m.id)}>
+              Detalhe
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => openEdit(m)}>
+              Editar
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => archiveMember(m)}>
+              Arquivar
+            </Button>
+          </>
+        )}
+      />
       </AdminListBody>
 
       <Pager
@@ -1041,7 +1046,7 @@ export function MembersGrid({
                 autoComplete="name"
                 required
               />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor="member-email">Email</FieldLabel>
                   <Input
@@ -1065,7 +1070,7 @@ export function MembersGrid({
                   />
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor="member-nif">NIF</FieldLabel>
                   <Input
@@ -1086,7 +1091,7 @@ export function MembersGrid({
                   />
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor="member-status">Estado</FieldLabel>
                   <select
@@ -1341,32 +1346,32 @@ export function MembersGrid({
                 )}
               </div>
 
-              <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => setFormOpen(false)} />
               {msg && formOpen && (
                 <p role="alert" className="text-sm text-cream/85">
                   {msg}
                 </p>
               )}
+              <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => setFormOpen(false)} />
             </form>
         </AdminModal>
       )}
 
       {detailId && detail && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/50">
-          <aside className="flex h-full w-full max-w-md flex-col border-l border-line bg-panel text-cream shadow-xl">
-            <div className="flex items-center justify-between border-b border-line p-4">
-              <h2 className="font-display text-2xl">{detail.fullName}</h2>
-              <button
-                type="button"
-                aria-label="Fechar"
-                title="Fechar"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-white/5 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                onClick={closeDetail}
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+        <AdminDrawer
+          title={detail.fullName}
+          onClose={closeDetail}
+          active={!formOpen && !overrideCharge && !genOpen}
+          footer={
+            <>
+              <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
+                Editar
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => archiveMember(detail)}>
+                Arquivar
+              </Button>
+            </>
+          }
+        >
               {drawerError && (
                 <p
                   role="alert"
@@ -1391,7 +1396,7 @@ export function MembersGrid({
                     type="button"
                     role="tab"
                     aria-selected={drawerTab === tab}
-                    className={`flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                    className={`min-h-11 flex-1 rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition sm:pointer-fine:min-h-0 ${
                       drawerTab === tab
                         ? "bg-accent text-white"
                         : "text-muted hover:bg-white/5 hover:text-cream"
@@ -1431,7 +1436,7 @@ export function MembersGrid({
                         <span className="font-medium">{chargeRowLabel(c.kind, c.period)}</span>
                         <div className="flex flex-wrap items-center gap-2">
                           {c.amountOverridden && (
-                            <span className="rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-100">
+                            <span className="rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100">
                               Valor ajustado
                             </span>
                           )}
@@ -1529,7 +1534,7 @@ export function MembersGrid({
                   <div>
                     <FieldLabel>Método</FieldLabel>
                     <select
-                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+                      className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:pointer-fine:h-9"
                       value={payMethod}
                       onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
                     >
@@ -1565,17 +1570,7 @@ export function MembersGrid({
               <MemberDetailRecentPayments recentPayments={detail.recentPayments} />
               </>
               )}
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => archiveMember(detail)}>
-                  Arquivar
-                </Button>
-              </div>
-            </div>
-          </aside>
-        </div>
+        </AdminDrawer>
       )}
 
       {overrideCharge && (
@@ -1608,14 +1603,14 @@ export function MembersGrid({
                 rows={3}
                 required
               />
-              <div className="flex gap-2">
-                <Button type="submit" disabled={busy}>
-                  Guardar
-                </Button>
+              <ModalActions>
                 <Button type="button" variant="outline" onClick={() => setOverrideCharge(null)}>
                   Cancelar
                 </Button>
-              </div>
+                <Button type="submit" disabled={busy}>
+                  Guardar
+                </Button>
+              </ModalActions>
             </form>
         </AdminModal>
       )}
@@ -1634,15 +1629,15 @@ export function MembersGrid({
                 required
                 placeholder="2026 ou 2026-03"
               />
-              <div className="flex gap-2">
-                <Button type="submit" disabled={busy}>
-                  {busy ? "A gerar..." : "Gerar"}
-                </Button>
+              {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
+              <ModalActions>
                 <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>
                   Cancelar
                 </Button>
-              </div>
-              {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
+                <Button type="submit" disabled={busy}>
+                  {busy ? "A gerar..." : "Gerar"}
+                </Button>
+              </ModalActions>
             </form>
         </AdminModal>
       )}
@@ -1660,14 +1655,14 @@ function FormFooter({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex gap-2 pt-2">
-      <Button type="submit" disabled={busy}>
-        {busy ? "A guardar..." : editing ? "Guardar" : "Criar"}
-      </Button>
+    <ModalActions>
       <Button type="button" variant="outline" onClick={onCancel}>
         Cancelar
       </Button>
-    </div>
+      <Button type="submit" disabled={busy}>
+        {busy ? "A guardar..." : editing ? "Guardar" : "Criar"}
+      </Button>
+    </ModalActions>
   );
 }
 

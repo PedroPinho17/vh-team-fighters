@@ -56,13 +56,13 @@ export function LazyMap({
           referrerPolicy="strict-origin-when-cross-origin"
         />
       ) : (
-        <div className="flex h-64 flex-col items-center justify-center gap-4 bg-panel-2 px-5 text-center md:h-72">
+        <div className="flex min-h-64 flex-col items-center justify-center gap-4 bg-panel-2 px-5 py-6 text-center md:min-h-72">
           <p className="max-w-sm text-sm text-muted">{privacyHint}</p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => setAccepted(true)}
-              className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white transition hover:bg-accent-strong"
+              className="inline-flex h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white transition hover:bg-accent-strong"
             >
               {loadLabel}
             </button>
@@ -70,7 +70,7 @@ export function LazyMap({
               href={fallbackHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 items-center rounded-md border border-cream/30 px-4 text-sm font-semibold text-cream transition hover:border-accent"
+              className="inline-flex h-11 items-center rounded-md border border-cream/30 px-4 text-sm font-semibold text-cream transition hover:border-accent"
             >
               {fallbackLabel}
             </a>

@@ -17,8 +17,8 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-5 py-2",
-        // 44px tall on touch screens, compact from sm up (dense admin tables).
-        sm: "h-11 rounded-md px-3 text-sm sm:h-9",
+        // 44px on touch screens (also tablets and landscape phones); compact with a mouse from sm up.
+        sm: "h-11 rounded-md px-3 text-sm sm:pointer-fine:h-9",
         lg: "h-12 rounded-md px-8 text-base",
       },
     },
