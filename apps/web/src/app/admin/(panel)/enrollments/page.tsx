@@ -7,8 +7,11 @@ import { adminFetch, ApiError } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { getPublicModules, PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
-import { type AdminPlan } from "@/lib/billing";
-import { ALREADY_CONVERTED_MESSAGE, isAlreadyConvertedConflict } from "@/lib/billing-ui";
+import {
+  NewAthleteModal,
+  type NewAthleteModality,
+  type NewAthleteOutcome,
+} from "@/components/admin/new-athlete-modal";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { ResponsiveTable } from "@/components/admin/responsive-table";
@@ -29,11 +32,10 @@ type Enrollment = {
   status: string;
   createdAt: string;
   erasedAt?: string | null;
-  /** Member created from this enrollment by convert-to-athlete, or null. */
+  /** Athlete created from (or reopened for) this request, or null. */
   convertedMemberId?: string | null;
 };
 
-const EMPTY_CREATE = { name: "", email: "", phone: "", message: "", privacyConsent: false };
 
 const statusLabel: Record<string, string> = {
   NEW: "Nova",
@@ -62,18 +64,7 @@ export default function AdminEnrollmentsPage() {
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
 
   const [convertOpen, setConvertOpen] = useState(false);
-  const [convertError, setConvertError] = useState("");
-  const [trainingPlans, setTrainingPlans] = useState<AdminPlan[]>([]);
-  const [membershipPlans, setMembershipPlans] = useState<AdminPlan[]>([]);
-  const [convertPlanId, setConvertPlanId] = useState("");
-  const [convertNotes, setConvertNotes] = useState("");
-  const [convertIsMember, setConvertIsMember] = useState(false);
-  const [convertMemberNumber, setConvertMemberNumber] = useState("");
-  const [convertMembershipPlanId, setConvertMembershipPlanId] = useState("");
-
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  const [modalities, setModalities] = useState<NewAthleteModality[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editError, setEditError] = useState("");
@@ -158,7 +149,7 @@ export default function AdminEnrollmentsPage() {
   async function eraseGdpr(id: string) {
     if (
       !(await confirmDanger({
-        text: "Apagar dados pessoais desta inscrição (RGPD)? Nome/email/telefone/mensagem serão anonimizados. Irreversível.",
+        text: "Apagar dados pessoais deste pedido (RGPD)? Nome/email/telefone/mensagem serão anonimizados. Irreversível.",
       }))
     ) {
       return;
@@ -175,49 +166,6 @@ export default function AdminEnrollmentsPage() {
       setMsg("Dados pessoais apagados (RGPD).");
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function openCreate() {
-    setCreateForm(EMPTY_CREATE);
-    setCreateError("");
-    setCreateOpen(true);
-  }
-
-  async function submitCreate(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    if (!createForm.privacyConsent) {
-      setCreateError("É necessário confirmar o consentimento de privacidade.");
-      return;
-    }
-    setBusy(true);
-    setMsg("");
-    setCreateError("");
-    try {
-      const created = await adminFetch<Enrollment>("/api/admin/enrollments", {
-        method: "POST",
-        body: JSON.stringify({
-          name: normalizeTextInput(createForm.name),
-          email: normalizeTextInput(createForm.email, "email"),
-          phone: createForm.phone.trim() || undefined,
-          message: createForm.message.trim() || undefined,
-          privacyConsent: true,
-        }),
-      });
-      setCreateOpen(false);
-      await load().catch(console.error);
-      setSelected(created);
-      setMsg("Inscrição criada.");
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : "Erro ao criar inscrição.");
     } finally {
       setBusy(false);
     }
@@ -260,7 +208,7 @@ export default function AdminEnrollmentsPage() {
       setEditOpen(false);
       setItems((prev) => prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)));
       setSelected((s) => (s?.id === updated.id ? { ...s, ...updated } : s));
-      setMsg("Inscrição atualizada.");
+      setMsg("Pedido atualizado.");
     } catch (err) {
       setEditError(err instanceof Error ? err.message : "Erro ao guardar.");
     } finally {
@@ -271,7 +219,7 @@ export default function AdminEnrollmentsPage() {
   async function deleteEnrollment(target: Enrollment) {
     if (
       !(await confirmDanger({
-        text: `Eliminar definitivamente a inscrição de ${target.name}? Esta ação não pode ser desfeita.`,
+        text: `Eliminar definitivamente o pedido de ${target.name}? Esta ação não pode ser desfeita.`,
       }))
     ) {
       return;
@@ -282,7 +230,7 @@ export default function AdminEnrollmentsPage() {
       await adminFetch(`/api/admin/enrollments/${target.id}`, { method: "DELETE" });
       setSelected((s) => (s?.id === target.id ? null : s));
       await load().catch(console.error);
-      setMsg("Inscrição eliminada.");
+      setMsg("Pedido eliminado.");
     } catch (err) {
       // 409 (already converted): show the API message verbatim.
       setMsg(err instanceof Error ? err.message : "Erro ao eliminar.");
@@ -296,102 +244,40 @@ export default function AdminEnrollmentsPage() {
 
   async function openConvert() {
     if (!selected) return;
-    setConvertOpen(true);
-    setConvertError("");
-    setConvertPlanId("");
-    setConvertNotes("");
-    setConvertIsMember(false);
-    setConvertMemberNumber("");
-    setConvertMembershipPlanId("");
+    setMsg("");
     try {
-      const plans = await adminFetch<AdminPlan[]>(
-        "/api/admin/plans?kind=TRAINING&active=true",
-      );
-      setTrainingPlans(plans);
-      if (modules.membership) {
-        const mPlans = await adminFetch<AdminPlan[]>(
-          "/api/admin/plans?kind=MEMBERSHIP&active=true",
-        );
-        setMembershipPlans(mPlans);
-      }
+      setModalities(await adminFetch<NewAthleteModality[]>("/api/admin/modalities"));
+      setConvertOpen(true);
     } catch (err) {
-      setConvertError(err instanceof Error ? err.message : "Erro ao carregar planos.");
+      setMsg(err instanceof Error ? err.message : "Não foi possível carregar as modalidades.");
     }
   }
 
-  async function submitConvert(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!selected) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    setBusy(true);
-    setMsg("");
-    setConvertError("");
-    try {
-      await adminFetch(`/api/admin/enrollments/${selected.id}/convert-to-athlete`, {
-        method: "POST",
-        body: JSON.stringify({
-          trainingPlanId: convertPlanId || null,
-          notes: convertNotes.trim() || null,
-          isMember: convertIsMember || undefined,
-          memberNumber: convertIsMember ? convertMemberNumber.trim() || null : null,
-          membershipPlanId:
-            convertIsMember && convertMembershipPlanId ? convertMembershipPlanId : null,
-        }),
-      });
-      setConvertOpen(false);
-      setMsg("__convert_ok__");
-      await load().catch(console.error);
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        isAlreadyConvertedConflict(err.status, err.message)
-      ) {
-        // Someone else converted it meanwhile: close and refresh so the panel shows it.
-        setConvertOpen(false);
-        setMsg(ALREADY_CONVERTED_MESSAGE);
-        await load().catch(console.error);
-      } else {
-        // Any other error (incl. a duplicate member number 409): keep the modal open so
-        // the admin can fix the form and retry.
-        setConvertError(err instanceof Error ? err.message : "Erro ao converter.");
-      }
-    } finally {
-      setBusy(false);
-    }
+  async function onConverted(outcome: NewAthleteOutcome) {
+    setConvertOpen(false);
+    setMsg(
+      outcome.kind === "reactivated"
+        ? `${outcome.fullName} voltou a estar ativo e o pedido ficou ligado ao atleta. Foi cobrada apenas a mensalidade deste mês.`
+        : `Atleta ${outcome.fullName} criado a partir do pedido.`,
+    );
+    await load().catch(console.error);
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-4xl sm:text-5xl">Inscrições</h1>
+          <h1 className="font-display text-4xl sm:text-5xl">Pedidos de inscrição</h1>
           <p className="mt-2 text-sm text-muted">
-            Pedidos recebidos pelo formulário público. Marca como tratada quando contactares a pessoa.
+            Pedidos recebidos pelo formulário do site. Contacta a pessoa e, quando começar a treinar,
+            converte o pedido em atleta. Para registar um atleta sem pedido, usa «Novo» em Atletas.
           </p>
         </div>
-        <Button disabled={busy} onClick={openCreate}>
-          Nova inscrição
-        </Button>
       </div>
 
       {msg && (
-        <p className="text-sm text-cream/70">
-          {msg === "__convert_ok__" ? (
-            <>
-              Atleta criado com sucesso.{" "}
-              <Link href="/admin/atletas" className="text-accent-bright underline">
-                Ver atletas
-              </Link>
-              .
-            </>
-          ) : (
-            msg
-          )}
+        <p role="status" className="text-sm text-cream/70">
+          {msg}
         </p>
       )}
 
@@ -399,20 +285,18 @@ export default function AdminEnrollmentsPage() {
         <AdminListBody
           loading={listLoading}
           empty={!listLoading && !items.length}
-          emptyTitle="Sem inscrições de momento."
-          actionLabel="Nova inscrição"
-          onAction={openCreate}
+          emptyTitle="Sem pedidos de inscrição de momento."
           skeletonRows={6}
           skeletonCols={4}
         >
         <ResponsiveTable
-          label="Inscrições"
+          label="Pedidos de inscrição"
           rows={items}
           rowKey={(i) => i.id}
           breakpoint="lg"
           onSelect={selectEnrollment}
           isSelected={(i) => selected?.id === i.id}
-          selectLabel="Ver inscrição"
+          selectLabel="Ver pedido"
           columns={[
             {
               key: "date",
@@ -476,8 +360,16 @@ export default function AdminEnrollmentsPage() {
                     Converter em atleta
                   </Button>
                 )}
-                {selectedConverted && (
-                  <p className="text-xs text-muted">Esta inscrição já foi convertida em atleta.</p>
+                {selectedConverted && selected.convertedMemberId && (
+                  <p className="text-xs text-muted">
+                    Convertido em atleta.{" "}
+                    <Link
+                      href={`/admin/atletas?registo=${encodeURIComponent(selected.convertedMemberId)}`}
+                      className="text-accent-bright underline"
+                    >
+                      Ver atleta
+                    </Link>
+                  </p>
                 )}
                 {selected.status !== "HANDLED" && (
                   <Button disabled={busy} onClick={() => setStatus(selected.id, "HANDLED")}>
@@ -509,85 +401,15 @@ export default function AdminEnrollmentsPage() {
                   disabled={busy}
                   onClick={() => deleteEnrollment(selected)}
                 >
-                  Eliminar inscrição
+                  Eliminar pedido
                 </Button>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-muted">Seleciona uma inscrição para ver detalhes.</p>
+            <p className="text-sm text-muted">Seleciona um pedido para ver os detalhes.</p>
           )}
         </aside>
       </div>
-
-      {createOpen && (
-        <AdminModal title="Nova inscrição" error={createError} onClose={() => setCreateOpen(false)} size="lg">
-            <form onSubmit={submitCreate} className="space-y-3 text-cream" {...ANTI_AUTOFILL_FORM}>
-              <FieldLabel htmlFor="enr-create-name" required>
-                Nome
-              </FieldLabel>
-              <Input
-                id="enr-create-name"
-                value={createForm.name}
-                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                required
-                minLength={2}
-                maxLength={120}
-                {...ANTI_AUTOFILL_INPUT}
-              />
-              <FieldLabel htmlFor="enr-create-email" required>
-                Email
-              </FieldLabel>
-              <Input
-                id="enr-create-email"
-                type="email"
-                value={createForm.email}
-                onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                required
-                maxLength={254}
-                {...ANTI_AUTOFILL_INPUT}
-              />
-              <FieldLabel htmlFor="enr-create-phone">Telefone (opcional)</FieldLabel>
-              <Input
-                id="enr-create-phone"
-                value={createForm.phone}
-                onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                maxLength={40}
-                {...ANTI_AUTOFILL_INPUT}
-              />
-              <FieldLabel htmlFor="enr-create-message">Mensagem / notas (opcional)</FieldLabel>
-              <Textarea
-                id="enr-create-message"
-                value={createForm.message}
-                onChange={(e) => setCreateForm({ ...createForm, message: e.target.value })}
-                rows={4}
-                maxLength={2000}
-              />
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={createForm.privacyConsent}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, privacyConsent: e.target.checked })
-                  }
-                  required
-                />
-                <span>
-                  Confirmo que a pessoa deu consentimento para o tratamento dos seus dados
-                  (política de privacidade).
-                </span>
-              </label>
-              <ModalActions>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "A criar..." : "Criar inscrição"}
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Cancelar
-                </Button>
-              </ModalActions>
-            </form>
-        </AdminModal>
-      )}
 
       {editOpen && selected && (
         <AdminModal title="Editar contacto" error={editError} onClose={() => setEditOpen(false)} size="lg">
@@ -645,79 +467,23 @@ export default function AdminEnrollmentsPage() {
       )}
 
       {convertOpen && selected && (
-        <AdminModal title="Converter em atleta" error={convertError} onClose={() => setConvertOpen(false)} size="lg">
-            <form onSubmit={submitConvert} className="space-y-3 text-cream">
-              <p className="text-sm text-muted">{selected.name}</p>
-              <FieldLabel htmlFor="enr-convert-plan">Plano de treino</FieldLabel>
-              <select
-                id="enr-convert-plan"
-                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                value={convertPlanId}
-                onChange={(e) => setConvertPlanId(e.target.value)}
-              >
-                <option value="">Nenhum (definir mais tarde)</option>
-                {trainingPlans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <FieldLabel htmlFor="enr-convert-notes">Notas (opcional)</FieldLabel>
-              <Textarea
-                id="enr-convert-notes"
-                value={convertNotes}
-                onChange={(e) => setConvertNotes(e.target.value)}
-                rows={3}
-              />
-              {modules.membership && (
-                <div className="space-y-2 rounded-md border border-line p-3">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={convertIsMember}
-                      onChange={(e) => setConvertIsMember(e.target.checked)}
-                    />
-                    Também é sócio do clube
-                  </label>
-                  {convertIsMember && (
-                    <>
-                      <FieldLabel htmlFor="enr-convert-member-num" required>
-                        Número de sócio
-                      </FieldLabel>
-                      <Input
-                        id="enr-convert-member-num"
-                        value={convertMemberNumber}
-                        onChange={(e) => setConvertMemberNumber(e.target.value)}
-                        required
-                      />
-                      <FieldLabel htmlFor="enr-convert-membership-plan">Plano de quota</FieldLabel>
-                      <select
-                        id="enr-convert-membership-plan"
-                        className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                        value={convertMembershipPlanId}
-                        onChange={(e) => setConvertMembershipPlanId(e.target.value)}
-                      >
-                        <option value="">Selecionar</option>
-                        {membershipPlans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-                </div>
-              )}
-              <ModalActions>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "A converter..." : "Converter"}
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setConvertOpen(false)}>
-                  Cancelar
-                </Button>
-              </ModalActions>
-            </form>
-        </AdminModal>
+        <NewAthleteModal
+          title="Converter em atleta"
+          prefill={{
+            fullName: selected.name,
+            email: selected.email,
+            phone: selected.phone ?? "",
+            notes: selected.message ?? "",
+            enrollmentId: selected.id,
+          }}
+          modalities={modalities}
+          paymentsEnabled={modules.payments}
+          onClose={() => {
+            setConvertOpen(false);
+            void load().catch(console.error);
+          }}
+          onDone={onConverted}
+        />
       )}
     </div>
   );

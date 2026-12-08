@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ForbiddenException } from "@nestjs/common";
-import { PlanKind, UserRole } from "@vh/database";
+import { ChargeKind, PlanKind, UserRole } from "@vh/database";
 import { AssistantToolsService, SPONSORS_MODULE_OFF } from "./assistant-tools.service";
 import { buildAssistantTools, EDITOR_TOOL_NAMES, FINANCIAL_TOOL_NAMES } from "./assistant-tool-defs";
 import { collectForbiddenPiiKeys } from "./pii";
@@ -107,6 +107,8 @@ describe("AssistantToolsService", () => {
   const faq = repo();
   const slots = repo();
   const sponsors = repo();
+  const registrations = { list: vi.fn() };
+  const automation = { getSettings: vi.fn() };
 
   let service: AssistantToolsService;
 
@@ -130,7 +132,114 @@ describe("AssistantToolsService", () => {
       slots as never,
       sponsors as never,
       modules as never,
+      registrations as never,
+      automation as never,
     );
+  });
+
+  const kindsParam = (qb: Record<string, unknown>) =>
+    [...(qb.where as ReturnType<typeof vi.fn>).mock.calls, ...(qb.andWhere as ReturnType<typeof vi.fn>).mock.calls]
+      .map((c) => (c[1] as { kinds?: string[] } | undefined)?.kinds)
+      .find(Boolean);
+
+  it("queries charges by ChargeKind: TRAINING means registration + monthly, never the PlanKind", async () => {
+    const qb = mockQb({});
+    charges.createQueryBuilder.mockReturnValue(qb);
+    await service.execute("getPaymentSummary", { kind: "TRAINING" });
+    expect(kindsParam(qb)).toEqual([ChargeKind.REGISTRATION, ChargeKind.MONTHLY]);
+    const all = mockQb({});
+    charges.createQueryBuilder.mockReturnValue(all);
+    await service.execute("getPaymentSummary", {});
+    expect(kindsParam(all)).toEqual([ChargeKind.REGISTRATION, ChargeKind.MONTHLY, ChargeKind.MEMBERSHIP]);
+
+    const revenue = mockQb([]);
+    payments.createQueryBuilder.mockReturnValue(revenue);
+    await service.execute("getRevenueByMonth", { from: "2026-01", to: "2026-03", kind: "MEMBERSHIP" });
+    expect(kindsParam(revenue)).toEqual([ChargeKind.MEMBERSHIP]);
+  });
+
+  it("labels unpaid charges by kind and shows no training plan", async () => {
+    charges.createQueryBuilder.mockReturnValue(
+      mockQb([
+        { id: "c1", kind: ChargeKind.REGISTRATION, period: "INSCRICAO", amountCents: "2500", dueDate: "2026-03-01", status: "PENDING", fullName: "Ana", memberNumber: null, planName: null },
+        { id: "c2", kind: ChargeKind.MONTHLY, period: "2026-03", amountCents: "3000", dueDate: "2026-03-08", status: "PENDING", fullName: "Ana", memberNumber: null, planName: "Adultos" },
+      ]),
+    );
+    payments.createQueryBuilder.mockReturnValue(mockQb([]));
+    const result = await service.execute("listUnpaidMembers", {});
+    expect(result.table?.rows.map((r) => r.Tipo)).toEqual(["Inscrição", "Mensalidade"]);
+    expect(result.table?.rows[1]["Plano de quota"]).toBeNull();
+    expect(JSON.stringify(result)).not.toMatch(/Plano de treino|Plano treino|trainingPlan/);
+  });
+
+  it("lists modality prices with the fee rule and the registration fee", async () => {
+    modalities.find.mockResolvedValue([
+      { name: "Boxe", published: true, priceGroup: { name: "Striking", monthlyPriceCents: 3500, addOnPriceCents: 1000 } },
+      { name: "Yoga", published: false, priceGroup: null },
+    ]);
+    automation.getSettings.mockResolvedValue({ registrationFeeCents: 2500 });
+    const result = await service.execute("listModalityPrices", {}, UserRole.ADMIN);
+    expect(result.forLlm).toMatchObject({
+      registrationFeeEuros: "25,00",
+      items: [
+        { modality: "Boxe", priceGroup: "Striking", monthlyEuros: "35,00", addOnEuros: "10,00" },
+        { modality: "Yoga", priceGroup: null, monthlyEuros: null },
+      ],
+    });
+    expect(String((result.forLlm as { rule: string }).rule)).toMatch(/mês seguinte/);
+    expect(result.table?.rows[1]["Grupo de preço"]).toBe("Sem grupo de preço");
+  });
+
+  it("answers «quantos atletas têm a inscrição por pagar?» from the registration summary", async () => {
+    registrations.list.mockResolvedValue({
+      items: [],
+      total: 9,
+      summary: { total: 9, paid: 3, owed: 2, owedCents: 4000, legacy: 3, exempt: 1, none: 0 },
+    });
+    const result = await service.execute("getRegistrationSummary", {}, UserRole.ADMIN);
+    expect(registrations.list).toHaveBeenCalledWith({ status: "all", limit: 1 });
+    expect(result.forLlm).toMatchObject({ owed: 2, owedEuros: "40,00", legacyBeforeApp: 3, exempt: 1 });
+    expect(result.table?.rows.find((r) => r.Estado === "Por pagar")).toMatchObject({ Atletas: 2, "Em falta (€)": "40,00" });
+  });
+
+  it("answers «quem é anterior à app?» with names, modalities and no contacts", async () => {
+    registrations.list.mockResolvedValue({
+      total: 1,
+      summary: {},
+      items: [
+        {
+          memberId: "m1",
+          fullName: "Duarte Antigo",
+          memberStatus: "ACTIVE",
+          modalities: [{ id: "x", name: "Boxe" }],
+          registrationStatus: "LEGACY",
+          owedCents: 0,
+          waiverNote: "nota interna",
+        },
+      ],
+    });
+    const result = await service.execute("listAthletesByRegistrationStatus", { status: "legacy" }, UserRole.ADMIN);
+    expect(registrations.list).toHaveBeenCalledWith({ status: "legacy", limit: TOOL_ROW_CAP });
+    expect(result.forLlm).toMatchObject({
+      status: "legacy",
+      total: 1,
+      items: [{ name: "Duarte Antigo", modalities: ["Boxe"], registration: "Anterior à app", owedEuros: "0,00" }],
+    });
+    expect(result.table?.title).toBe("Inscrições: anterior à app (1)");
+    expect(JSON.stringify(result)).not.toMatch(/nota interna|memberId|email|phone/);
+    await expect(
+      service.execute("listAthletesByRegistrationStatus", { status: "todas" }, UserRole.ADMIN),
+    ).rejects.toThrow();
+  });
+
+  it("refuses registration tools when payments is off and hides them from the tool list", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key === "membership");
+    await expect(service.execute("getRegistrationSummary", {}, UserRole.ADMIN)).rejects.toThrow(/payments/);
+    await expect(service.execute("listAthletesByRegistrationStatus", {}, UserRole.ADMIN)).rejects.toThrow(/payments/);
+    const names = (await service.listToolDefinitions(UserRole.ADMIN)).map((t) => t.function.name);
+    expect(names).not.toContain("getRegistrationSummary");
+    expect(names).toContain("listModalityPrices");
+    expect(registrations.list).not.toHaveBeenCalled();
   });
 
   it("refuses sponsor tools when the sponsors module is off, even if the model asks", async () => {
@@ -203,18 +312,26 @@ describe("AssistantToolsService", () => {
           status: "ACTIVE",
           isAthlete: true,
           isMember: true,
-          trainingPlanId: "p1",
           membershipPlanId: "p2",
         },
       ]),
     );
-    plans.find.mockResolvedValue([{ id: "p1", name: "Adultos" }]);
+    memberModalities.find.mockResolvedValue([{ memberId: "m1", modality: { name: "Boxe" } }]);
+    charges.find.mockResolvedValue([{ id: "r1", memberId: "m1", status: "WAIVED", waiverReason: "LEGACY" }]);
     charges.createQueryBuilder.mockReturnValue(mockQb([]));
     payments.createQueryBuilder.mockReturnValue(mockQb([]));
 
     const result = await service.execute("getMemberStatus", { name: "Ana" });
     const match = (result.forLlm as { matches: Record<string, unknown>[] }).matches[0];
-    expect(match).toMatchObject({ name: "Ana Silva", isAthlete: true, trainingPlan: "Adultos" });
+    expect(match).toMatchObject({
+      name: "Ana Silva",
+      isAthlete: true,
+      modalities: ["Boxe"],
+      registration: "Anterior à app",
+    });
+    expect(match).not.toHaveProperty("trainingPlan");
+    expect(result.table?.columns).not.toContain("Plano treino");
+    expect(plans.find).not.toHaveBeenCalled();
     expect(match).not.toHaveProperty("isMember");
     expect(match).not.toHaveProperty("memberNumber");
     expect(match).not.toHaveProperty("membershipPlan");

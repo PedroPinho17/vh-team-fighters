@@ -10,6 +10,7 @@ import {
   Charge,
   ChargeKind,
   ChargeStatus,
+  ChargeWaiverReason,
   Member,
   Payment,
   PaymentMethod,
@@ -622,7 +623,11 @@ describe("ChargesService", () => {
       const qb = lockForWaive(makeCharge(), 0);
       const res = await service.waive("c1", { waivedReason: "Bolsa" }, { id: "u1" });
       expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
-      expect(res).toMatchObject({ status: ChargeStatus.WAIVED, waivedReason: "Bolsa" });
+      expect(res).toMatchObject({
+        status: ChargeStatus.WAIVED,
+        waivedReason: "Bolsa",
+        waiverReason: ChargeWaiverReason.OTHER,
+      });
       expect(txCharges.save).toHaveBeenCalledWith(expect.objectContaining({ status: ChargeStatus.WAIVED }));
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: "CHARGE_WAIVED" }),
@@ -661,8 +666,10 @@ describe("ChargesService", () => {
     const dto = { memberId: "m1", amountCents: 2500, dueDate: "2026-06-15", description: "Kimono" };
 
     beforeEach(() => {
+      // The deprecated training plan is still on the row; it must never be read.
       txMembers.findOneBy.mockResolvedValue({
         id: "m1",
+        isAthlete: true,
         trainingPlanId: "plan-t",
         membershipPlanId: "plan-m",
       });
@@ -677,9 +684,10 @@ describe("ChargesService", () => {
 
     it("creates a PENDING charge with a synthetic period and audits it in the transaction", async () => {
       const res = await service.createOneOff(dto, { id: "u1", role: "ADMIN" });
+      // An athlete's one-off has no plan (never the deprecated training plan).
       expect(res).toMatchObject({
         memberId: "m1",
-        planId: "plan-t",
+        planId: null,
         kind: ChargeKind.MONTHLY,
         amountCents: 2500,
         dueDate: "2026-06-15",
@@ -719,14 +727,26 @@ describe("ChargesService", () => {
       expect(res).toMatchObject({ planId: "plan-m", kind: PlanKind.MEMBERSHIP });
     });
 
-    it("falls back to the membership plan when the member has no training plan", async () => {
-      txMembers.findOneBy.mockResolvedValue({ id: "m1", trainingPlanId: null, membershipPlanId: "plan-m" });
+    it("a sócio who is not an athlete falls back to the membership plan", async () => {
+      txMembers.findOneBy.mockResolvedValue({
+        id: "m1",
+        isAthlete: false,
+        trainingPlanId: "plan-t",
+        membershipPlanId: "plan-m",
+      });
       const res = await service.createOneOff(dto);
       expect(res.planId).toBe("plan-m");
     });
 
-    it("400 when no plan can be resolved (Charge.planId is NOT NULL)", async () => {
-      txMembers.findOneBy.mockResolvedValue({ id: "m1", trainingPlanId: null, membershipPlanId: null });
+    it("kind=TRAINING for a non-athlete without a plan → 400", async () => {
+      txMembers.findOneBy.mockResolvedValue({ id: "m1", isAthlete: false, membershipPlanId: "plan-m" });
+      await expect(service.createOneOff({ ...dto, kind: PlanKind.TRAINING })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it("400 when a sócio has no plan to resolve", async () => {
+      txMembers.findOneBy.mockResolvedValue({ id: "m1", isAthlete: false, membershipPlanId: null });
       await expect(service.createOneOff(dto)).rejects.toBeInstanceOf(BadRequestException);
       expect(txCharges.save).not.toHaveBeenCalled();
       expect(audit.record).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from "typeorm";
-import { ChargeKind, ChargeStatus } from "../enums";
+import { ChargeKind, ChargeStatus, ChargeWaiverReason } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Member } from "./member.entity";
 import { Plan } from "./plan.entity";
@@ -27,6 +27,7 @@ import { User } from "./user.entity";
 @Index("Charge_memberId_idx", ["memberId"])
 @Check("Charge_amountCents_check", `"amountCents" >= 0`)
 @Check("Charge_suggestedAmountCents_check", `"suggestedAmountCents" >= 0`)
+@Check("Charge_waiverReason_check", `"waiverReason" IS NULL OR "status" = 'WAIVED'`)
 export class Charge extends BaseIdEntity {
   @Column({ type: "text" })
   memberId!: string;
@@ -90,8 +91,21 @@ export class Charge extends BaseIdEntity {
   @Column({ type: "varchar", length: 16, nullable: true })
   prorationRatio!: string | null;
 
+  /** Free-text note for a WAIVED charge (the waiver note). */
   @Column({ type: "text", nullable: true })
   waivedReason!: string | null;
+
+  /**
+   * Set only when WAIVED (CHECK). A WAIVED charge never takes a payment, never counts as
+   * revenue, never triggers reminders, and billing never reopens or recreates it.
+   */
+  @Column({
+    type: "enum",
+    enum: ChargeWaiverReason,
+    enumName: "ChargeWaiverReason",
+    nullable: true,
+  })
+  waiverReason!: ChargeWaiverReason | null;
 
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;

@@ -93,7 +93,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
     transaction: vi.fn(),
     query: vi.fn().mockResolvedValue([]),
   };
-  const stubService = { list: vi.fn(), get: vi.fn(), history: vi.fn(), create: vi.fn(), patch: vi.fn(), remove: vi.fn(), convertEnrollment: vi.fn(), voidPayment: vi.fn(), run: vi.fn() };
+  const stubService = { list: vi.fn(), get: vi.fn(), history: vi.fn(), create: vi.fn(), patch: vi.fn(), remove: vi.fn(), voidPayment: vi.fn(), run: vi.fn() };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -165,7 +165,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
     ["post", "/api/admin/members"],
     ["patch", "/api/admin/members/m1"],
     ["delete", "/api/admin/members/m1"],
-    ["post", "/api/admin/enrollments/e1/convert-to-athlete"],
+    ["get", "/api/admin/members/pricing?modalityIds=mod-1"],
     ["get", "/api/admin/payments"],
     ["patch", "/api/admin/payments/pay1"],
     ["delete", "/api/admin/payments/pay1"],

@@ -1,4 +1,5 @@
 import { isAdminOrAbove } from "../auth/role-hierarchy";
+import { REGISTRATION_FILTERS } from "../registrations/registration-status";
 import type { LlmToolDefinition } from "../llm/llm.types";
 
 export const FINANCIAL_TOOL_NAMES = [
@@ -11,6 +12,9 @@ export const FINANCIAL_TOOL_NAMES = [
   "listRecentEnrollments",
   "listAthletesByPaymentStatus",
   "listSponsorsSummary",
+  "listModalityPrices",
+  "getRegistrationSummary",
+  "listAthletesByRegistrationStatus",
 ] as const;
 
 /** Content tools an EDITOR may call. No money, no member names, no contracts. */
@@ -113,7 +117,7 @@ export function buildAssistantTools(
         function: {
           name: "listUnpaidMembers",
           description:
-            "Lista até 50 cobranças por pagar (PENDING/PARTIAL) com nome, plano, período e valores.",
+            "Lista até 50 cobranças por pagar (PENDING/PARTIAL) com nome, tipo (inscrição, mensalidade ou quota), período e valores.",
           parameters: {
             type: "object",
             properties: {
@@ -142,7 +146,7 @@ export function buildAssistantTools(
         function: {
           name: "getMemberStatus",
           description:
-            "Procura membros pelo nome (correspondência aproximada). Devolve estado, planos e cobranças recentes (máx. 10 nomes).",
+            "Procura membros pelo nome (correspondência aproximada). Devolve estado, modalidades, estado da inscrição, plano de quota e cobranças recentes (máx. 10 nomes).",
           parameters: {
             type: "object",
             properties: {
@@ -225,6 +229,50 @@ export function buildAssistantTools(
         },
       },
     });
+  }
+
+  tools.push({
+    type: "function",
+    function: {
+      name: "listModalityPrices",
+      description:
+        "Preços: cada modalidade com o grupo de preço, a mensalidade, o valor como modalidade adicional e a taxa de inscrição. Explica como se calcula a mensalidade de um atleta.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  });
+
+  if (flags.payments) {
+    tools.push(
+      {
+        type: "function",
+        function: {
+          name: "getRegistrationSummary",
+          description:
+            "Inscrições dos atletas por estado: pagas, por pagar (com o total em falta), anteriores à app, isentas e sem registo. Usa para «quantos atletas têm a inscrição por pagar?».",
+          parameters: { type: "object", properties: {}, additionalProperties: false },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "listAthletesByRegistrationStatus",
+          description:
+            "Lista até 50 atletas por estado da inscrição (nome, estado do atleta, modalidades, valor em falta). Usa para «quem é anterior à app?» (legacy) ou «quem tem a inscrição por pagar?» (owed).",
+          parameters: {
+            type: "object",
+            properties: {
+              status: {
+                type: "string",
+                enum: [...REGISTRATION_FILTERS],
+                description:
+                  "paid = paga; owed = por pagar; legacy = anterior à app; exempt = isenta; none = sem registo; all = todas. Predefinição owed.",
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+    );
   }
 
   tools.push(...editorTools(flags).filter((tool) => tool.function.name !== "listPublicSponsors"));

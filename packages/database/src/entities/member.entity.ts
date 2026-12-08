@@ -19,6 +19,7 @@ import { Plan } from "./plan.entity";
 @Index("Member_status_idx", ["status"])
 @Index("Member_isAthlete_status_idx", ["isAthlete", "status"])
 @Index("Member_isMember_status_idx", ["isMember", "status"])
+@Check("Member_monthlyFeeCents_check", `"monthlyFeeCents" IS NULL OR "monthlyFeeCents" >= 0`)
 export class Member extends BaseIdEntity {
   @Column({ type: "varchar", length: 200 })
   fullName!: string;
@@ -62,12 +63,25 @@ export class Member extends BaseIdEntity {
   })
   status!: MemberStatus;
 
+  /**
+   * @deprecated Athletes have no training plan: the monthly fee comes from their active
+   * modalities (or `monthlyFeeCents`). Billing no longer reads this column; it keeps its
+   * data until a later migration drops it.
+   */
   @Column({ type: "text", nullable: true })
   trainingPlanId!: string | null;
 
+  /** @deprecated See `trainingPlanId`. */
   @ManyToOne(() => Plan, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "trainingPlanId" })
   trainingPlan?: Plan | null;
+
+  /**
+   * Monthly fee typed by the admin when the modality combination has no defined price.
+   * Null = the fee comes from the active modalities' price groups.
+   */
+  @Column({ type: "int", nullable: true })
+  monthlyFeeCents!: number | null;
 
   @Column({ type: "text", nullable: true })
   membershipPlanId!: string | null;

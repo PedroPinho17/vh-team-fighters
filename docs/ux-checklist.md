@@ -50,11 +50,13 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Utilizadores — criar / editar / repor / eliminar | Parcial | `AdminModal`; empty/skeleton; debounce; confirma com nome. Sem `aria-invalid` por campo |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |
 | Chat público | OK | Escape fecha o painel; submit disabled enquanto envia |
-| Atletas / Sócios (`members-grid`) | Parcial | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer. Sem `aria-invalid` por campo |
+| Atletas / Sócios (`members-grid`) | Parcial | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer. Sem plano de treino: a mensalidade vem das modalidades (texto de ajuda: alterações a partir do próximo mês). Confirmação ao pausar / reativar. Inscrição com etiqueta (`aria-label` + `title`) e ações no detalhe. Sem `aria-invalid` por campo |
+| Novo atleta (`NewAthleteModal`) | Parcial | Formulário único (também em «Converter em atleta»); `ANTI_AUTOFILL_*`; modalidades em `fieldset`/`legend` (pelo menos uma); «Taxa de inscrição» em radio com descrição (`aria-describedby`); resumo do primeiro pagamento em `aria-live`; duplicado com «Reativar este atleta» / «Criar mesmo assim» (confirmação); alvos de 44 px (`sm:pointer-fine` mais pequenos). Sem `aria-invalid` por campo |
+| Inscritos (`/admin/inscritos`) | OK | Cartões de resumo como botões (`aria-pressed`); separadores `role="tab"`; filtros com `FieldLabel`; tabela em cartões em ecrãs pequenos; caixas de seleção com `aria-label` por atleta; ação em lote com confirmação e resultado (alterados / ignorados com motivo); exportação PDF / CSV com os filtros atuais |
 | Pagamentos / cobranças | Parcial | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton. Alteração de valor pede motivo; `aria-invalid` só nesse campo |
 | Definições de pagamentos | Parcial | `EuroInput`; FieldLabel; empty groups. Sem `aria-invalid` por campo |
 | Planos | Parcial | `EuroInput` + FieldLabel; empty/skeleton. Sem `aria-invalid` por campo |
-| Enrollments | Parcial | `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
+| Pedidos de inscrição (`/admin/enrollments`) | Parcial | Sem «Nova inscrição»: «Converter em atleta» abre o formulário «Novo atleta» preenchido; `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
 | Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome |
 | Eventos | OK | Idem CMS list |
 | Notícias / posts | OK | Idem |

@@ -165,6 +165,7 @@ erDiagram
     varchar period
     int amountCents
     varchar prorationRatio
+    enum waiverReason
   }
   Payment {
     text id PK
@@ -307,7 +308,7 @@ Pedido público; `EnrollmentStatus`; `privacyConsent`, `consentAt`, `erasedAt`.
 
 ### Member (`Member`)
 
-Ficha; `isAthlete`/`isMember` (check: pelo menos um); `memberNumber` UK; `MemberStatus`; FKs Plan, Enrollment, Person; campos ficha (photoKey, address, citizenCardNumber).
+Ficha; `isAthlete`/`isMember` (check: pelo menos um); `memberNumber` UK; `MemberStatus`; FKs Plan, Enrollment, Person; campos ficha (photoKey, address, citizenCardNumber). `monthlyFeeCents` (nulo = mensalidade calculada pelas modalidades; preenchido quando a combinação não tem preço). `trainingPlanId` está **obsoleto**: a faturação já não o lê; a coluna é removida numa migração posterior.
 
 ### MemberModality (`MemberModality`)
 
@@ -323,11 +324,11 @@ PK uuid; UK (`memberId`,`modalityId`); `startedAt`/`endedAt`; M:N Member–Modal
 
 ### BillingSettings (`BillingSettings`)
 
-PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate`; `prorateFirstMonth`.
+PK default `'default'`; `registrationFeeCents`; `chargeRegistrationOnReactivate` (**obsoleto**: quem regressa nunca paga nova inscrição); `prorateFirstMonth`.
 
 ### Charge (`Charge`)
 
-UK (`memberId`,`kind`,`period`); `ChargeKind` REGISTRATION|MONTHLY|MEMBERSHIP; `suggestedAmountCents` / `amountCents`; override fields + FK `overriddenByUserId` → `User` SET NULL; `prorationRatio`; `ChargeStatus`; UK auxiliar (`id`,`memberId`) para FK composta do Payment.
+UK (`memberId`,`kind`,`period`); `ChargeKind` REGISTRATION|MONTHLY|MEMBERSHIP; `suggestedAmountCents` / `amountCents`; override fields + FK `overriddenByUserId` → `User` SET NULL; `prorationRatio`; `ChargeStatus`; `waiverReason` (`ChargeWaiverReason` LEGACY|OTHER, só quando WAIVED — check) com a nota em `waivedReason`; UK auxiliar (`id`,`memberId`) para FK composta do Payment. O estado da inscrição de um atleta é **derivado** da cobrança REGISTRATION/`INSCRICAO` (Paga, Por pagar, Anterior à app, Isenta, Sem registo); não há tabela nem booleano próprios.
 
 ### Payment (`Payment`)
 
@@ -428,6 +429,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766300000000-NavItemManualLabels.ts` | 1766300000000 | Traduções manuais labels nav |
 | `1766400000000-SmartBilling.ts` | 1766400000000 | PriceGroup, BillingSettings, ChargeKind, smart billing |
 | `1766500000000-HeroImageMode.ts` | 1766500000000 | HeroImageMode + SiteHome.heroImageMode |
+| `1766600000000-RegistrationWaiverAndMonthlyFee.ts` | 1766600000000 | ChargeWaiverReason + Charge.waiverReason; Member.monthlyFeeCents |
 
 ---
 

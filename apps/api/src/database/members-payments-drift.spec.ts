@@ -4,6 +4,7 @@ import { DataSource, type EntityMetadata } from "typeorm";
 import {
   createTypeOrmOptions,
   MembersPaymentsCharges1765100000000,
+  RegistrationWaiverAndMonthlyFee1766600000000,
   SmartBilling1766400000000,
 } from "@vh/database";
 
@@ -33,6 +34,7 @@ describe("Phase 2A entities vs MembersPaymentsCharges + SmartBilling migrations 
     } as never;
     await new MembersPaymentsCharges1765100000000().up(runner);
     await new SmartBilling1766400000000().up(runner);
+    await new RegistrationWaiverAndMonthlyFee1766600000000().up(runner);
     ds = new DataSource(createTypeOrmOptions());
     await (ds as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
     metas = ds.entityMetadatas.filter((m) => PHASE_2A_TABLES.includes(m.tableName));
@@ -72,6 +74,8 @@ describe("Phase 2A entities vs MembersPaymentsCharges + SmartBilling migrations 
     }
     expect(Object.fromEntries(entity)).toEqual(Object.fromEntries(migration));
     expect(migration.has("Charge_suggestedAmountCents_check")).toBe(true);
+    expect(migration.has("Charge_waiverReason_check")).toBe(true);
+    expect(migration.has("Member_monthlyFeeCents_check")).toBe(true);
   });
 
   it("unique constraints and primary keys match", () => {

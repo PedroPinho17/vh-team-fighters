@@ -4,17 +4,16 @@ import {
   Charge,
   ChargeKind,
   ChargeStatus,
+  ChargeWaiverReason,
   Member,
   MemberModality,
   MemberStatus,
+  Modality,
   Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
 import * as billingUtils from "./billing.utils";
-import {
-  BillingAutomationService,
-  reactivationRegistrationPeriod,
-} from "./billing-automation.service";
+import { BillingAutomationService } from "./billing-automation.service";
 
 describe("BillingAutomationService", () => {
   const billingSettings = {
@@ -167,68 +166,6 @@ describe("BillingAutomationService", () => {
     });
     await expect(
       service.ensureRegistrationCharge("m1", manager as never),
-    ).resolves.toBe("skipped");
-  });
-
-  it("ensureRegistrationIfReactivate creates INSC-YYYY-MM when toggle on", async () => {
-    billingSettings.findOne.mockResolvedValue({
-      id: "default",
-      registrationFeeCents: 2500,
-      chargeRegistrationOnReactivate: true,
-      prorateFirstMonth: false,
-    });
-    const period = reactivationRegistrationPeriod();
-    const values = vi.fn().mockReturnThis();
-    const execute = vi.fn().mockResolvedValue({ raw: [{ id: "new" }] });
-    manager.createQueryBuilder.mockReturnValue({
-      insert: vi.fn().mockReturnThis(),
-      into: vi.fn().mockReturnThis(),
-      values,
-      orIgnore: vi.fn().mockReturnThis(),
-      returning: vi.fn().mockReturnThis(),
-      execute,
-    });
-    manager.getRepository.mockImplementation((entity: unknown) => {
-      if (entity === Charge) return { findOne: vi.fn().mockResolvedValue(null) };
-      if (entity === BillingSettings) return billingSettings;
-      if (entity === Member)
-        return {
-          findOneBy: vi.fn().mockResolvedValue({
-            id: "m1",
-            status: MemberStatus.ACTIVE,
-            isAthlete: true,
-          }),
-        };
-      return undefined;
-    });
-
-    const result = await service.ensureRegistrationIfReactivate("m1", manager as never, {
-      id: "u1",
-    });
-    expect(result).toBe("created");
-    expect(values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: ChargeKind.REGISTRATION,
-        period,
-      }),
-    );
-    expect(period.startsWith("INSC-")).toBe(true);
-    expect(period).not.toBe(REGISTRATION_PERIOD);
-  });
-
-  it("ensureRegistrationIfReactivate does nothing when toggle off", async () => {
-    billingSettings.findOne.mockResolvedValue({
-      id: "default",
-      registrationFeeCents: 2500,
-      chargeRegistrationOnReactivate: false,
-      prorateFirstMonth: false,
-    });
-    manager.getRepository.mockImplementation((entity: unknown) => {
-      if (entity === BillingSettings) return billingSettings;
-      return undefined;
-    });
-    await expect(
-      service.ensureRegistrationIfReactivate("m1", manager as never),
     ).resolves.toBe("skipped");
   });
 
@@ -491,6 +428,7 @@ describe("BillingAutomationService", () => {
       prorationRatio: "12/31",
     };
     manager.getRepository.mockImplementation((entity: unknown) => {
+      if (entity === Member) return { findOneBy: vi.fn().mockResolvedValue(null) };
       if (entity === Charge)
         return {
           createQueryBuilder: vi.fn(() => ({
@@ -581,6 +519,7 @@ describe("BillingAutomationService", () => {
       status: ChargeStatus.PENDING,
     };
     manager.getRepository.mockImplementation((entity: unknown) => {
+      if (entity === Member) return { findOneBy: vi.fn().mockResolvedValue(null) };
       if (entity === Charge)
         return {
           createQueryBuilder: vi.fn(() => ({
@@ -633,95 +572,43 @@ describe("BillingAutomationService", () => {
     );
   });
 
-  it.each([true, false])(
-    "active athlete with no registration gets only INSCRICAO (toggle %s)",
-    async (toggle) => {
+  /** Insert builder whose `values` mock records every row; `charges` answers findOne. */
+  function wire(options: {
+    member: Record<string, unknown> | null;
+    existing?: (where: { kind?: ChargeKind; period?: string }) => unknown;
+    groups?: Array<{ id: string; monthlyPriceCents: number; addOnPriceCents: number | null }>;
+    settings?: Partial<BillingSettings>;
+  }) {
+    if (options.settings) {
       billingSettings.findOne.mockResolvedValue({
         id: "default",
         registrationFeeCents: 2500,
-        chargeRegistrationOnReactivate: toggle,
+        chargeRegistrationOnReactivate: false,
         prorateFirstMonth: false,
+        ...options.settings,
       });
-      const values = vi.fn().mockReturnThis();
-      manager.createQueryBuilder.mockReturnValue({
-        insert: vi.fn().mockReturnThis(),
-        into: vi.fn().mockReturnThis(),
-        values,
-        orIgnore: vi.fn().mockReturnThis(),
-        returning: vi.fn().mockReturnThis(),
-        execute: vi.fn().mockResolvedValue({ raw: [{ id: "new" }] }),
-      });
-      manager.getRepository.mockImplementation((entity: unknown) => {
-        if (entity === Charge)
-          return { findOne: vi.fn().mockResolvedValue(null), count: vi.fn().mockResolvedValue(1) };
-        if (entity === BillingSettings) return billingSettings;
-        if (entity === Member)
-          return {
-            findOneBy: vi.fn().mockResolvedValue({
-              id: "m1",
-              status: MemberStatus.ACTIVE,
-              isAthlete: true,
-            }),
-          };
-        if (entity === MemberModality)
-          return {
-            createQueryBuilder: vi.fn(() => ({
-              innerJoinAndSelect: vi.fn().mockReturnThis(),
-              leftJoinAndSelect: vi.fn().mockReturnThis(),
-              where: vi.fn().mockReturnThis(),
-              andWhere: vi.fn().mockReturnThis(),
-              getMany: vi.fn().mockResolvedValue([]),
-            })),
-          };
-        return undefined;
-      });
-      await service.ensureBillingForActiveAthlete(
-        "m1",
-        { reactivating: true },
-        manager as never,
-        { id: "u1" },
-      );
-      const periods = values.mock.calls.map(
-        (call) => (call[0] as { period?: string }).period,
-      );
-      expect(periods).toContain(REGISTRATION_PERIOD);
-      expect(periods.some((period) => period?.startsWith("INSC-"))).toBe(false);
-    },
-  );
-
-  it("reactivation with an existing registration uses INSC-YYYY-MM only when the toggle is on", async () => {
-    billingSettings.findOne.mockResolvedValue({
-      id: "default",
-      registrationFeeCents: 2500,
-      chargeRegistrationOnReactivate: true,
-      prorateFirstMonth: false,
-    });
+    }
     const values = vi.fn().mockReturnThis();
+    const execute = vi.fn().mockResolvedValue({ raw: [{ id: "new" }] });
     manager.createQueryBuilder.mockReturnValue({
       insert: vi.fn().mockReturnThis(),
       into: vi.fn().mockReturnThis(),
       values,
       orIgnore: vi.fn().mockReturnThis(),
       returning: vi.fn().mockReturnThis(),
-      execute: vi.fn().mockResolvedValue({ raw: [{ id: "new" }] }),
+      execute,
     });
+    const groups = options.groups ?? [{ id: "pg_a", monthlyPriceCents: 3000, addOnPriceCents: null }];
     manager.getRepository.mockImplementation((entity: unknown) => {
       if (entity === Charge)
         return {
-          findOne: vi.fn(async (query: { where?: { period?: string } }) =>
-            query.where?.period ? null : { id: "existing-inscricao" },
+          findOne: vi.fn(async (q: { where: { kind?: ChargeKind; period?: string } }) =>
+            options.existing ? options.existing(q.where) : null,
           ),
           count: vi.fn().mockResolvedValue(1),
         };
       if (entity === BillingSettings) return billingSettings;
-      if (entity === Member)
-        return {
-          findOneBy: vi.fn().mockResolvedValue({
-            id: "m1",
-            status: MemberStatus.ACTIVE,
-            isAthlete: true,
-          }),
-        };
+      if (entity === Member) return { findOneBy: vi.fn().mockResolvedValue(options.member) };
       if (entity === MemberModality)
         return {
           createQueryBuilder: vi.fn(() => ({
@@ -729,36 +616,224 @@ describe("BillingAutomationService", () => {
             leftJoinAndSelect: vi.fn().mockReturnThis(),
             where: vi.fn().mockReturnThis(),
             andWhere: vi.fn().mockReturnThis(),
-            getMany: vi.fn().mockResolvedValue([]),
+            getMany: vi.fn().mockResolvedValue(
+              groups.map((g) => ({ modality: { priceGroup: { ...g, active: true } } })),
+            ),
           })),
         };
       return undefined;
     });
-    await service.ensureBillingForActiveAthlete(
-      "m1",
-      { reactivating: true },
-      manager as never,
-      { id: "u1" },
-    );
-    const periods = values.mock.calls.map((call) => (call[0] as { period?: string }).period);
-    expect(periods).not.toContain(REGISTRATION_PERIOD);
-    expect(periods.some((period) => period?.startsWith("INSC-"))).toBe(true);
+    const rows = () => values.mock.calls.map((call) => call[0] as Record<string, unknown>);
+    return { values, execute, rows };
+  }
 
-    values.mockClear();
-    billingSettings.findOne.mockResolvedValue({
-      id: "default",
-      registrationFeeCents: 2500,
-      chargeRegistrationOnReactivate: false,
-      prorateFirstMonth: false,
+  const activeAthlete = { id: "m1", status: MemberStatus.ACTIVE, isAthlete: true, monthlyFeeCents: null };
+
+  it.each([true, false])(
+    "a returning athlete pays only this month's monthly fee, never a registration (deprecated toggle %s)",
+    async (toggle) => {
+      const { rows } = wire({ member: activeAthlete, settings: { chargeRegistrationOnReactivate: toggle } });
+      await service.ensureBillingForActiveAthlete("m1", { reactivating: true }, manager as never, {
+        id: "u1",
+      });
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toMatchObject({
+        kind: ChargeKind.MONTHLY,
+        period: billingUtils.lisbonDate().yearMonth,
+        amountCents: 3000,
+      });
+      expect(rows().some((r) => r.kind === ChargeKind.REGISTRATION)).toBe(false);
+    },
+  );
+
+  it("a returning athlete whose month is already charged gets nothing new", async () => {
+    const { execute } = wire({
+      member: activeAthlete,
+      existing: (where) => (where.kind === ChargeKind.MONTHLY ? { id: "c-month" } : null),
     });
-    await service.ensureBillingForActiveAthlete(
-      "m1",
-      { reactivating: true },
-      manager as never,
+    await service.ensureBillingForActiveAthlete("m1", { reactivating: true }, manager as never);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("someone who becomes an athlete gets the registration (settings fee) and the month", async () => {
+    const { rows } = wire({ member: activeAthlete });
+    await service.ensureBillingForActiveAthlete("m1", { reactivating: false }, manager as never);
+    expect(rows().map((r) => [r.kind, r.period])).toEqual([
+      [ChargeKind.REGISTRATION, REGISTRATION_PERIOD],
+      [ChargeKind.MONTHLY, billingUtils.lisbonDate().yearMonth],
+    ]);
+  });
+
+  it("the per-member monthly amount wins over the modality price", async () => {
+    const { rows } = wire({ member: { ...activeAthlete, monthlyFeeCents: 4200 } });
+    await expect(
+      service.ensureMonthlyCharge("m1", "2099-09", manager as never),
+    ).resolves.toBe("created");
+    expect(rows()[0]).toMatchObject({ amountCents: 4200, suggestedAmountCents: 4200 });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ feeSource: "override" }) }),
+      manager,
     );
-    const after = values.mock.calls.map((call) => (call[0] as { period?: string }).period);
-    expect(after.some((period) => period === REGISTRATION_PERIOD || period?.startsWith("INSC-"))).toBe(
-      false,
+  });
+
+  it("without an override the monthly fee comes from the modalities (primary + add-on)", async () => {
+    const { rows } = wire({
+      member: activeAthlete,
+      groups: [
+        { id: "pg_striking", monthlyPriceCents: 3500, addOnPriceCents: null },
+        { id: "pg_bjj", monthlyPriceCents: 1500, addOnPriceCents: 1000 },
+      ],
+    });
+    await service.ensureMonthlyCharge("m1", "2099-09", manager as never);
+    expect(rows()[0]).toMatchObject({ amountCents: 4500, prorationRatio: null });
+  });
+
+  it.each([MemberStatus.PAUSED, MemberStatus.LEFT])(
+    "a %s athlete is never charged a monthly fee",
+    async (status) => {
+      const { execute } = wire({ member: { ...activeAthlete, status } });
+      await expect(service.ensureMonthlyCharge("m1", "2099-09", manager as never)).resolves.toBe(
+        "skipped",
+      );
+      await service.ensureBillingForActiveAthlete("m1", { reactivating: true }, manager as never);
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("the daily run only looks at ACTIVE athletes", async () => {
+    members.find.mockResolvedValue([]);
+    await service.ensureAllMonthlyCharges("2099-09");
+    expect(members.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { status: MemberStatus.ACTIVE, isAthlete: true } }),
     );
+  });
+
+  describe("insertRegistrationCharge", () => {
+    it("CHARGE without an amount: PENDING with the settings fee", async () => {
+      const { rows } = wire({ member: activeAthlete });
+      await expect(
+        service.insertRegistrationCharge("m1", { mode: "CHARGE" }, manager as never),
+      ).resolves.toBe("created");
+      expect(rows()[0]).toMatchObject({
+        kind: ChargeKind.REGISTRATION,
+        period: REGISTRATION_PERIOD,
+        status: ChargeStatus.PENDING,
+        amountCents: 2500,
+        suggestedAmountCents: 2500,
+        amountOverridden: false,
+        waiverReason: null,
+      });
+    });
+
+    it("CHARGE with a typed amount: PENDING with that amount, marked as adjusted", async () => {
+      const { rows } = wire({ member: activeAthlete });
+      await service.insertRegistrationCharge(
+        "m1",
+        { mode: "CHARGE", amountCents: 2000 },
+        manager as never,
+        { id: "admin-1" },
+      );
+      expect(rows()[0]).toMatchObject({
+        status: ChargeStatus.PENDING,
+        amountCents: 2000,
+        suggestedAmountCents: 2500,
+        amountOverridden: true,
+        overriddenByUserId: "admin-1",
+      });
+    });
+
+    it("LEGACY: WAIVED + LEGACY, nothing owed", async () => {
+      const { rows } = wire({ member: activeAthlete });
+      await expect(
+        service.insertRegistrationCharge("m1", { mode: "LEGACY" }, manager as never),
+      ).resolves.toBe("waived");
+      expect(rows()[0]).toMatchObject({
+        status: ChargeStatus.WAIVED,
+        waiverReason: ChargeWaiverReason.LEGACY,
+        amountCents: 0,
+        waivedReason: null,
+      });
+    });
+
+    it("EXEMPT: WAIVED + OTHER with the reason as note", async () => {
+      const { rows } = wire({ member: activeAthlete });
+      await service.insertRegistrationCharge(
+        "m1",
+        { mode: "EXEMPT", reason: "Filho de treinador" },
+        manager as never,
+      );
+      expect(rows()[0]).toMatchObject({
+        status: ChargeStatus.WAIVED,
+        waiverReason: ChargeWaiverReason.OTHER,
+        waivedReason: "Filho de treinador",
+        amountCents: 0,
+      });
+    });
+
+    it("never reopens or recreates an existing (e.g. WAIVED) registration", async () => {
+      const { execute } = wire({
+        member: activeAthlete,
+        existing: (where) =>
+          where.kind === ChargeKind.REGISTRATION
+            ? { id: "c-reg", status: ChargeStatus.WAIVED, waiverReason: ChargeWaiverReason.LEGACY }
+            : null,
+      });
+      await expect(
+        service.insertRegistrationCharge("m1", { mode: "CHARGE" }, manager as never),
+      ).resolves.toBe("skipped");
+      await expect(service.ensureRegistrationCharge("m1", manager as never)).resolves.toBe("skipped");
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("ensureAthleteOnCreate creates the chosen registration and the month, or nothing when payments is off", async () => {
+    const { rows } = wire({ member: activeAthlete });
+    await expect(
+      service.ensureAthleteOnCreate("m1", manager as never, {}, { mode: "LEGACY" }),
+    ).resolves.toEqual({ registration: "waived", monthly: "created" });
+    expect(rows().map((r) => [r.kind, r.status])).toEqual([
+      [ChargeKind.REGISTRATION, ChargeStatus.WAIVED],
+      [ChargeKind.MONTHLY, ChargeStatus.PENDING],
+    ]);
+
+    modules.isEnabled.mockResolvedValue(false);
+    await expect(service.ensureAthleteOnCreate("m1", manager as never)).resolves.toBeNull();
+  });
+
+  it("recompute leaves athletes with a per-member amount alone", async () => {
+    const chargeRepo = {
+      createQueryBuilder: vi.fn(() => ({
+        setLock: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([{ id: "c1", status: ChargeStatus.PENDING }]),
+      })),
+      update: vi.fn(),
+    };
+    manager.getRepository.mockImplementation((entity: unknown) => {
+      if (entity === Charge) return chargeRepo;
+      if (entity === Payment) return {};
+      if (entity === Member)
+        return { findOneBy: vi.fn().mockResolvedValue({ ...activeAthlete, monthlyFeeCents: 2000 }) };
+      return undefined;
+    });
+    await expect(service.recomputeCurrentMonthly("m1", manager as never)).resolves.toBe(0);
+    expect(chargeRepo.update).not.toHaveBeenCalled();
+  });
+
+  it("suggestedMonthlyForModalities prices a selection and flags modalities without a price", async () => {
+    const find = vi.fn().mockResolvedValue([
+      { id: "mod-boxe", priceGroup: { id: "pg_striking", monthlyPriceCents: 3500, addOnPriceCents: null, active: true } },
+      { id: "mod-yoga", priceGroup: null },
+    ]);
+    dataSource.getRepository.mockImplementation((entity: unknown) =>
+      entity === Modality ? { find } : undefined,
+    );
+    const result = await service.suggestedMonthlyForModalities(["mod-boxe", "mod-yoga", "mod-boxe"]);
+    expect(result.suggestedAmountCents).toBe(3500);
+    expect(result.missingPriceGroup).toBe(true);
+    await expect(service.suggestedMonthlyForModalities([])).resolves.toMatchObject({
+      suggestedAmountCents: 0,
+    });
   });
 });

@@ -73,6 +73,7 @@ export type AdminNavIcon =
   | "payments"
   | "plans"
   | "enrollments"
+  | "registrations"
   | "assistant"
   | "home"
   | "pages"
@@ -98,6 +99,14 @@ export type AdminNavIcon =
 export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
   { href: "/admin", label: "Painel", icon: "dashboard", group: "club", exact: true },
   { href: "/admin/atletas", label: "Atletas", icon: "athletes", group: "club", adminOnly: true, moduleKey: "payments" },
+  {
+    href: "/admin/inscritos",
+    label: "Inscritos",
+    icon: "registrations",
+    group: "club",
+    adminOnly: true,
+    moduleKey: "payments",
+  },
   { href: "/admin/socios", label: "Sócios", icon: "members", group: "club", adminOnly: true, moduleKey: "membership" },
   {
     href: "/admin/pagamentos",
@@ -115,7 +124,13 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     adminOnly: true,
     moduleAny: ["payments", "membership"],
   },
-  { href: "/admin/enrollments", label: "Inscrições", icon: "enrollments", group: "club", adminOnly: true },
+  {
+    href: "/admin/enrollments",
+    label: "Pedidos de inscrição",
+    icon: "enrollments",
+    group: "club",
+    adminOnly: true,
+  },
   {
     href: "/admin/assistente",
     label: "Assistente",

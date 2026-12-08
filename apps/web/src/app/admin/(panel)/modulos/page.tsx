@@ -40,8 +40,8 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     description: "Perguntas em português sobre atletas, sócios e pagamentos (só leitura).",
   },
   enrollments: {
-    title: "Inscrições",
-    description: "Formulário público e caixa de entradas no backoffice.",
+    title: "Pedidos de inscrição",
+    description: "Formulário público e caixa de entrada de pedidos no backoffice.",
   },
   events: {
     title: "Eventos",

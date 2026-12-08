@@ -77,8 +77,8 @@ const cards = [
   { href: "/admin/contact", label: "Contactos", desc: "Morada e redes", icon: Contact },
   {
     href: "/admin/enrollments",
-    label: "Inscrições",
-    desc: "Pedidos recebidos",
+    label: "Pedidos de inscrição",
+    desc: "Recebidos pelo site",
     icon: Inbox,
     adminOnly: true,
   },

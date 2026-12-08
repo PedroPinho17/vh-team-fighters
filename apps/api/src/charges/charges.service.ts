@@ -16,6 +16,7 @@ import {
   Charge,
   ChargeKind,
   ChargeStatus,
+  ChargeWaiverReason,
   Member,
   MemberStatus,
   Payment,
@@ -345,6 +346,8 @@ export class ChargesService {
       }
       charge.status = ChargeStatus.WAIVED;
       charge.waivedReason = dto.waivedReason;
+      // A manual waive is an exemption («Isenta»); LEGACY is only set from «Inscritos».
+      charge.waiverReason = ChargeWaiverReason.OTHER;
       const saved = await chargeRepo.save(charge);
       await this.audit.record(
         {
@@ -353,7 +356,7 @@ export class ChargesService {
           action: "CHARGE_WAIVED",
           entityType: "Charge",
           entityId: id,
-          metadata: { waivedReason: dto.waivedReason },
+          metadata: { waivedReason: dto.waivedReason, waiverReason: ChargeWaiverReason.OTHER },
         },
         manager,
       );
@@ -383,33 +386,38 @@ export class ChargesService {
       const member = await manager.getRepository(Member).findOneBy({ id: memberId });
       if (!member) throw new NotFoundException("Sócio não encontrado");
 
+      // Athletes have no plan (deprecated training plan): their one-off is a plan-less
+      // MONTHLY charge. Sócios fall back to their membership plan.
       let planId = dto.planId?.trim() || null;
-      if (!planId) {
-        planId =
-          dto.kind === PlanKind.MEMBERSHIP
-            ? member.membershipPlanId
-            : dto.kind === PlanKind.TRAINING
-              ? member.trainingPlanId
-              : (member.trainingPlanId ?? member.membershipPlanId);
-      }
-      if (!planId) {
+      const athleteOneOff =
+        !planId &&
+        (dto.kind === PlanKind.TRAINING || (!dto.kind && member.isAthlete));
+      if (!planId && !athleteOneOff) planId = member.membershipPlanId;
+      let plan: Plan | null = null;
+      if (planId) {
+        plan = await manager.getRepository(Plan).findOneBy({ id: planId });
+        if (!plan) throw new NotFoundException("Plano não encontrado");
+        if (dto.kind && plan.kind !== dto.kind) {
+          throw new BadRequestException("O plano não corresponde ao tipo indicado.");
+        }
+        await assertKindModule(this.modules, plan.kind);
+      } else if (athleteOneOff) {
+        if (!member.isAthlete) {
+          throw new BadRequestException("Este registo não é atleta: indica um plano de quota.");
+        }
+        await assertKindModule(this.modules, ChargeKind.MONTHLY);
+      } else {
         throw new BadRequestException(
           "Indica um plano: o sócio não tem plano atribuído para esta cobrança.",
         );
       }
-      const plan = await manager.getRepository(Plan).findOneBy({ id: planId });
-      if (!plan) throw new NotFoundException("Plano não encontrado");
-      if (dto.kind && plan.kind !== dto.kind) {
-        throw new BadRequestException("O plano não corresponde ao tipo indicado.");
-      }
-      await assertKindModule(this.modules, plan.kind);
 
       const chargeRepo = manager.getRepository(Charge);
-      const chargeKind = chargeKindFromPlan(plan.kind);
+      const chargeKind = plan ? chargeKindFromPlan(plan.kind) : ChargeKind.MONTHLY;
       const saved = await chargeRepo.save(
         chargeRepo.create({
           memberId: member.id,
-          planId: plan.id,
+          planId: plan?.id ?? null,
           kind: chargeKind,
           period: newOneOffPeriod(),
           suggestedAmountCents: dto.amountCents,

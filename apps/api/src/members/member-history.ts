@@ -43,6 +43,7 @@ export function parseHistoryLimit(raw: unknown): number {
 
 /** Audit actions written for a member's own record (see MembersService.patch / remove). */
 export const MEMBER_AUDIT_ACTIONS = {
+  CREATED: "MEMBER_CREATED",
   UPDATED: "MEMBER_UPDATED",
   ARCHIVED: "MEMBER_ARCHIVED",
 } as const;
@@ -72,6 +73,7 @@ export const MEMBER_FIELD_LABEL: Record<string, string> = {
   photoKey: "Fotografia",
   address: "Morada",
   modalities: "Modalidades",
+  monthlyFeeCents: "Mensalidade definida à mão",
 };
 
 const MEMBER_STATUS_LABEL: Record<string, string> = {
@@ -346,12 +348,30 @@ function auditEntry(
     case "CHARGE_WAIVED": {
       const charge = a.entityId ? chargeById.get(a.entityId) : undefined;
       const reason = str(md.waivedReason);
+      const legacy = str(md.waiverReason) === "LEGACY";
       return {
         ...base,
         type: "WAIVED",
-        title: `Cobrança dispensada: ${chargeLabel(charge, planNames)}`,
-        detail: reason ? `Motivo: ${reason}` : undefined,
+        title: legacy
+          ? "Inscrição marcada como anterior à app"
+          : `Cobrança dispensada: ${chargeLabel(charge, planNames)}`,
+        detail: legacy
+          ? "Não é cobrada nem conta como receita."
+          : reason
+            ? `Motivo: ${reason}`
+            : undefined,
         amountCents: charge?.amountCents,
+        meta: { ...actor, chargeId: a.entityId },
+      };
+    }
+    case "REGISTRATION_LEGACY_UNDONE": {
+      const after = (md.after ?? {}) as Record<string, unknown>;
+      return {
+        ...base,
+        type: "CHARGE",
+        title: "Inscrição deixou de ser anterior à app",
+        detail: "Volta a estar por pagar.",
+        amountCents: num(after.amountCents),
         meta: { ...actor, chargeId: a.entityId },
       };
     }

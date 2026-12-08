@@ -19,6 +19,7 @@ import { NavItem1766200000000 } from "./migrations/1766200000000-NavItem";
 import { NavItemManualLabels1766300000000 } from "./migrations/1766300000000-NavItemManualLabels";
 import { SmartBilling1766400000000 } from "./migrations/1766400000000-SmartBilling";
 import { HeroImageMode1766500000000 } from "./migrations/1766500000000-HeroImageMode";
+import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./migrations/1766600000000-RegistrationWaiverAndMonthlyFee";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -71,6 +72,7 @@ export function createTypeOrmOptions(
       NavItemManualLabels1766300000000,
       SmartBilling1766400000000,
       HeroImageMode1766500000000,
+      RegistrationWaiverAndMonthlyFee1766600000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

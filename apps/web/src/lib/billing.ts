@@ -42,10 +42,8 @@ export type MemberListItem = {
   status: MemberStatus;
   isAthlete: boolean;
   isMember: boolean;
-  trainingPlanId?: string | null;
   membershipPlanId?: string | null;
   enrollmentId?: string | null;
-  trainingPlan?: { id: string; name: string } | null;
   membershipPlan?: { id: string; name: string } | null;
   overdueCount: number;
   period?: string;

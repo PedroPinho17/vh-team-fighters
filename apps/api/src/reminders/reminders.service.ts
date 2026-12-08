@@ -7,13 +7,13 @@ import {
   Charge,
   ChargeStatus,
   MemberStatus,
-  PlanKind,
   ReminderLog,
   ReminderSendStatus,
   ReminderType,
 } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
 import { todayLisbonDateString } from "../billing/billing.utils";
+import { enabledChargeKinds } from "../billing/module-access";
 import { ModulesService } from "../modules/modules.service";
 import {
   EMAIL_REMINDERS_QUEUE,
@@ -54,9 +54,9 @@ export class RemindersService {
       this.modules.isEnabled("payments"),
       this.modules.isEnabled("membership"),
     ]);
-    const kinds: PlanKind[] = [];
-    if (payments) kinds.push(PlanKind.TRAINING);
-    if (membership) kinds.push(PlanKind.MEMBERSHIP);
+    // Charge.kind is a ChargeKind (REGISTRATION / MONTHLY / MEMBERSHIP), never a PlanKind:
+    // filtering by "TRAINING" made Postgres reject the whole query.
+    const kinds = enabledChargeKinds({ payments, membership });
 
     const result = {
       dryRun,

@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { PlanKind } from "@vh/database";
+import { ChargeKind, PlanKind } from "@vh/database";
 import { parsePeriod } from "../billing/billing.utils";
 import { ENROLLMENT_CAP, REVENUE_MONTH_CAP } from "./assistant.types";
 
@@ -96,6 +96,25 @@ export function resolveKinds(
   }
   if (kind) return [kind];
   return enabled;
+}
+
+/**
+ * The assistant speaks in billing modules (TRAINING = athletes, MEMBERSHIP = sócios) but
+ * Charge.kind is a ChargeKind: athletes pay REGISTRATION + MONTHLY, sócios pay MEMBERSHIP.
+ * Passing a PlanKind straight into `c.kind IN (...)` made Postgres reject the query.
+ */
+export function chargeKindsFor(kinds: PlanKind[]): ChargeKind[] {
+  const out: ChargeKind[] = [];
+  if (kinds.includes(PlanKind.TRAINING)) out.push(ChargeKind.REGISTRATION, ChargeKind.MONTHLY);
+  if (kinds.includes(PlanKind.MEMBERSHIP)) out.push(ChargeKind.MEMBERSHIP);
+  return out;
+}
+
+/** pt-PT label of a charge kind for assistant tables. */
+export function chargeKindLabel(kind: string): string {
+  if (kind === ChargeKind.REGISTRATION) return "Inscrição";
+  if (kind === ChargeKind.MONTHLY) return "Mensalidade";
+  return "Quota";
 }
 
 function monthDiff(from: string, to: string): number {

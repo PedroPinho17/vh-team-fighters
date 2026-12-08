@@ -55,6 +55,18 @@ import {
 } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { Pager } from "@/components/admin/pager";
+import { NewAthleteModal, type NewAthleteOutcome } from "@/components/admin/new-athlete-modal";
+import { RegistrationBadge, RegistrationDebtBadge } from "@/components/admin/registration-badge";
+import {
+  MODALITY_CHANGE_HINT,
+  REACTIVATE_CONFIRM_TEXT,
+  monthlyOverrideCents,
+} from "@/lib/new-athlete";
+import {
+  type MemberRegistration,
+  canMarkLegacy,
+  canUndoLegacy,
+} from "@/lib/registrations";
 import {
   type MemberHistoryEntry,
   type MemberHistoryResponse,
@@ -119,9 +131,27 @@ type MemberDetail = MemberListItem & {
   address?: string | null;
   citizenCardNumber?: string | null;
   joinedAt?: string | null;
+  /** Monthly fee typed by hand; null = from the modalities. */
+  monthlyFeeCents?: number | null;
+  /** Registration (inscrição) status, for athletes while payments is on. */
+  registration?: MemberRegistration | null;
   recentCharges?: unknown;
   recentPayments?: unknown;
 };
+
+/** Leaving / pausing stops future fees; coming back charges only this month. */
+export function statusChangeConfirmText(
+  from: MemberStatus,
+  to: MemberStatus,
+  isAthlete: boolean,
+): string | null {
+  if (!isAthlete || from === to) return null;
+  if (to === "ACTIVE") return REACTIVATE_CONFIRM_TEXT;
+  if (from === "ACTIVE") {
+    return "Deixam de ser criadas mensalidades a partir do próximo mês. As cobranças em dívida mantêm-se.";
+  }
+  return null;
+}
 
 type GenerateResult = {
   period: string;
@@ -143,7 +173,8 @@ type MemberForm = {
   address: string;
   citizenCardNumber: string;
   modalityIds: string[];
-  trainingPlanId: string;
+  /** Athletes: monthly fee typed by hand (empty = from the modalities). */
+  monthlyFeeEuros: string;
   membershipPlanId: string;
   memberNumber: string;
   isAthlete: boolean;
@@ -173,7 +204,7 @@ function emptyForm(mode: MembersGridMode): MemberForm {
     address: "",
     citizenCardNumber: "",
     modalityIds: [],
-    trainingPlanId: "",
+    monthlyFeeEuros: "",
     membershipPlanId: "",
     memberNumber: "",
     isAthlete: mode === "athlete",
@@ -199,7 +230,7 @@ function memberToForm(m: MemberDetail): MemberForm {
     address: m.address ?? "",
     citizenCardNumber: m.citizenCardNumber ?? "",
     modalityIds: m.modalityIds ?? m.modalities?.map((mod) => mod.id) ?? [],
-    trainingPlanId: m.trainingPlanId ?? "",
+    monthlyFeeEuros: m.monthlyFeeCents != null ? formatCentsAsEuros(m.monthlyFeeCents) : "",
     membershipPlanId: m.membershipPlanId ?? "",
     memberNumber: m.memberNumber ?? "",
     isAthlete: m.isAthlete,
@@ -243,6 +274,7 @@ export function MembersGrid({
 }) {
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
+  const [newAthleteOpen, setNewAthleteOpen] = useState(false);
 
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [items, setItems] = useState<MemberListItem[]>([]);
@@ -295,18 +327,17 @@ export function MembersGrid({
   );
   const [genResult, setGenResult] = useState<string>("");
 
+  /** Quota plans for the filter (athletes have no plan: their fee comes from modalities). */
   const activePlans = useMemo(
-    () => plans.filter((p) => p.active && p.kind === planKind),
-    [plans, planKind],
+    () => plans.filter((p) => p.active && p.kind === "MEMBERSHIP"),
+    [plans],
   );
 
-  /** Active plans of a kind, plus the edited member's current plan if it is now inactive. */
-  function planOptions(kind: PlanKind) {
-    const current =
-      kind === "TRAINING" ? editingDetail?.trainingPlan : editingDetail?.membershipPlan;
+  /** Active quota plans, plus the edited member's current plan if it is now inactive. */
+  function planOptions() {
     return planSelectOptions(
-      plans.filter((p) => p.kind === kind && p.active),
-      current,
+      plans.filter((p) => p.kind === "MEMBERSHIP" && p.active),
+      editingDetail?.membershipPlan,
     ).map((o) => (
       <option key={o.id} value={o.id} disabled={o.disabled}>
         {o.label}
@@ -315,20 +346,13 @@ export function MembersGrid({
   }
 
   const loadPlans = useCallback(async () => {
-    const primary = await adminFetch<AdminPlan[]>(
-      `/api/admin/plans?kind=${planKind}&active=true`,
-    );
-    const merged = new Map(primary.map((p) => [p.id, p]));
-    if (mode === "athlete" && membershipEnabled) {
-      const extra = await adminFetch<AdminPlan[]>(`/api/admin/plans?kind=MEMBERSHIP&active=true`);
-      for (const p of extra) merged.set(p.id, p);
+    // Only quota plans matter now: an athlete's fee comes from the modalities.
+    if (mode === "athlete" && !membershipEnabled) {
+      setPlans([]);
+      return;
     }
-    if (mode === "member" && paymentsEnabled) {
-      const extra = await adminFetch<AdminPlan[]>(`/api/admin/plans?kind=TRAINING&active=true`);
-      for (const p of extra) merged.set(p.id, p);
-    }
-    setPlans([...merged.values()]);
-  }, [planKind, mode, membershipEnabled, paymentsEnabled]);
+    setPlans(await adminFetch<AdminPlan[]>(`/api/admin/plans?kind=MEMBERSHIP&active=true`));
+  }, [mode, membershipEnabled]);
 
   const loadMembers = useCallback(async () => {
     const query = memberListQuery({
@@ -392,6 +416,14 @@ export function MembersGrid({
   useEffect(() => {
     void runLoad(() => loadMembers().then(() => undefined));
   }, [loadMembers, runLoad]);
+
+  // «Ver atleta» links from other pages: /admin/atletas?registo=<id> opens the detail.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("registo");
+    if (id) openDetail(id);
+    // Only on the first render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function loadDetail(id: string) {
     // Charges come from the charges API so each row has paid / remaining amounts.
@@ -489,6 +521,11 @@ export function MembersGrid({
   }
 
   function openCreate() {
+    if (mode === "athlete") {
+      setMsg("");
+      setNewAthleteOpen(true);
+      return;
+    }
     setEditingId(null);
     setEditingDetail(null);
     setForm(emptyForm(mode));
@@ -530,10 +567,8 @@ export function MembersGrid({
         ? normalizeTextInput(form.guardianEmail, "email") || null
         : null,
     };
-    if (form.isAthlete) {
-      body.trainingPlanId = form.trainingPlanId || null;
-    } else {
-      body.trainingPlanId = null;
+    if (form.isAthlete && paymentsEnabled) {
+      body.monthlyFeeCents = monthlyOverrideCents(form.monthlyFeeEuros);
     }
     if (form.isMember) {
       body.membershipPlanId = form.membershipPlanId || null;
@@ -553,13 +588,26 @@ export function MembersGrid({
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    if (mode === "athlete" && form.isAthlete && !form.trainingPlanId) {
-      setMsg("Selecciona um plano de treino.");
+    if (form.isAthlete && !form.modalityIds.length) {
+      setMsg("Escolhe pelo menos uma modalidade.");
       return;
     }
+    if (form.isAthlete && form.monthlyFeeEuros.trim()) {
+      const cents = monthlyOverrideCents(form.monthlyFeeEuros);
+      if (cents == null || cents < 1) {
+        setMsg("Indica uma mensalidade válida ou deixa o campo vazio.");
+        return;
+      }
+    }
     if (mode === "member" && form.isMember && !form.membershipPlanId) {
-      setMsg("Selecciona um plano de quota.");
+      setMsg("Seleciona um plano de quota.");
       return;
+    }
+    if (editingId && editingDetail) {
+      const warning = statusChangeConfirmText(editingDetail.status, form.status, form.isAthlete);
+      if (warning && !(await confirm({ title: "Alterar o estado?", text: warning, confirmText: "Confirmar" }))) {
+        return;
+      }
     }
     // Only required where the field is shown (the API itself accepts no number).
     const memberNumberShown = mode === "member" || membershipEnabled;
@@ -600,6 +648,50 @@ export function MembersGrid({
       if (detailId) await reloadDrawer(detailId);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onNewAthleteDone(outcome: NewAthleteOutcome) {
+    setNewAthleteOpen(false);
+    setMsg("");
+    if (outcome.kind === "reactivated") {
+      setNotice(`${outcome.fullName} voltou a estar ativo. Foi cobrada apenas a mensalidade deste mês.`);
+      await Promise.all([refreshList(), highlightMember(outcome.memberId, false)]);
+      return;
+    }
+    setNotice(savedMessage(mode, "created", outcome.fullName));
+    await Promise.all([refreshList(1), highlightMember(outcome.memberId, true)]);
+  }
+
+  /** «Marcar como anterior à app» / «Anular» on the registration of the open athlete. */
+  async function changeRegistration(action: "legacy" | "undo") {
+    if (!detail) return;
+    const legacy = action === "legacy";
+    const ok = legacy
+      ? await confirm({
+          title: "Marcar como anterior à app?",
+          text: `A inscrição de ${detail.fullName} passa a não ser cobrada. Não é registado nenhum pagamento.`,
+          confirmText: "Marcar",
+        })
+      : await confirmDanger({
+          title: "Anular «anterior à app»?",
+          text: `A inscrição de ${detail.fullName} volta a ficar por pagar, com o valor definido nas Definições.`,
+          confirmText: "Anular",
+        });
+    if (!ok) return;
+    setBusy(true);
+    setDrawerError("");
+    try {
+      await adminFetch(`/api/admin/registrations/${encodeURIComponent(detail.id)}/legacy`, {
+        method: legacy ? "POST" : "DELETE",
+      });
+      await reloadDrawer(detail.id);
+      await loadMembers();
+      setNotice(legacy ? "Inscrição marcada como anterior à app." : "Inscrição volta a estar por pagar.");
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : "Não foi possível alterar a inscrição.");
     } finally {
       setBusy(false);
     }
@@ -800,23 +892,10 @@ export function MembersGrid({
       cell: (m) => (
         <>
           {m.fullName}
-          {m.registrationDebt && (
-            <span
-              className="ml-2 inline-block rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100"
-              title={
-                typeof m.registrationDebtCents === "number" && m.registrationDebtCents > 0
-                  ? `Taxa de inscrição de ${formatEuroDisplay(m.registrationDebtCents)} ainda não paga`
-                  : "Taxa de inscrição ainda não paga"
-              }
-              aria-label={
-                typeof m.registrationDebtCents === "number" && m.registrationDebtCents > 0
-                  ? `Taxa de inscrição de ${formatEuroDisplay(m.registrationDebtCents)} ainda não paga`
-                  : "Taxa de inscrição ainda não paga"
-              }
-            >
-              Taxa de inscrição por pagar
-            </span>
-          )}
+          <RegistrationDebtBadge
+            registrationDebt={m.registrationDebt}
+            registrationDebtCents={m.registrationDebtCents}
+          />
           {pinned?.created && pinned.row.id === m.id && (
             <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
               Novo
@@ -831,11 +910,15 @@ export function MembersGrid({
       ),
     },
     { key: "status", header: "Estado", card: "badge", cell: (m) => <MemberStatusBadge status={m.status} /> },
-    {
-      key: "plan",
-      header: mode === "athlete" ? "Plano de treino" : "Plano de quota",
-      cell: (m) => (mode === "athlete" ? (m.trainingPlan?.name ?? "—") : (m.membershipPlan?.name ?? "—")),
-    },
+    ...(mode === "member"
+      ? [
+          {
+            key: "plan",
+            header: "Plano de quota",
+            cell: (m: MemberListItem) => m.membershipPlan?.name ?? "—",
+          },
+        ]
+      : []),
     {
       key: "payment",
       header: "Pagamento",
@@ -938,7 +1021,7 @@ export function MembersGrid({
 
       <AdminFilters
         className="md:grid-cols-2 lg:grid-cols-4"
-        activeCount={(statusFilter ? 1 : 0) + (planFilter ? 1 : 0)}
+        activeCount={(statusFilter ? 1 : 0) + (mode === "member" && planFilter ? 1 : 0)}
         primary={
           <div>
             <FieldLabel className="text-cream/70" htmlFor="member-search">
@@ -973,24 +1056,26 @@ export function MembersGrid({
             ))}
           </select>
         </div>
-        <div>
-          <FieldLabel className="text-cream/70" htmlFor="member-plan-filter">
-            Plano
-          </FieldLabel>
-          <select
-            id="member-plan-filter"
-            className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            value={planFilter}
-            onChange={(e) => setPlanFilter(e.target.value)}
-          >
-            <option value="">Todos</option>
-            {activePlans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {mode === "member" && (
+          <div>
+            <FieldLabel className="text-cream/70" htmlFor="member-plan-filter">
+              Plano de quota
+            </FieldLabel>
+            <select
+              id="member-plan-filter"
+              className="mt-1 h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+            >
+              <option value="">Todos</option>
+              {activePlans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex items-end">
           <Button type="button" variant="outline" className="w-full border-line-strong text-cream" onClick={() => loadMembers()}>
             Atualizar lista
@@ -1003,7 +1088,7 @@ export function MembersGrid({
         empty={!listLoading && !rows.length}
         emptyTitle="Sem registos."
         skeletonRows={8}
-        skeletonCols={mode === "member" ? 8 : 7}
+        skeletonCols={mode === "member" ? 8 : 6}
       >
       <ResponsiveTable
         label={title}
@@ -1165,13 +1250,14 @@ export function MembersGrid({
               </div>
               <div>
                 <FieldLabel>Modalidades</FieldLabel>
+                {form.isAthlete && <p className="mt-1 text-xs text-muted">{MODALITY_CHANGE_HINT}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {modalityOptions.map((mod) => {
                     const checked = form.modalityIds.includes(mod.id);
                     return (
                       <label
                         key={mod.id}
-                        className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${
+                        className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs sm:pointer-fine:min-h-0 ${
                           checked
                             ? "border-accent bg-accent/20 text-cream"
                             : "border-line-strong text-cream/75"
@@ -1198,21 +1284,24 @@ export function MembersGrid({
                 </div>
               </div>
 
+              {form.isAthlete && paymentsEnabled && (
+                <div>
+                  <FieldLabel htmlFor="member-monthly-fee">Mensalidade definida à mão</FieldLabel>
+                  <p className="mb-1 text-xs text-muted">
+                    Deixa vazio para usar o preço das modalidades. Um valor aqui substitui esse cálculo a
+                    partir do próximo mês.
+                  </p>
+                  <EuroInput
+                    id="member-monthly-fee"
+                    value={form.monthlyFeeEuros}
+                    onChange={(v) => setForm((f) => ({ ...f, monthlyFeeEuros: v }))}
+                    className="border-line-strong bg-field text-cream sm:max-w-40"
+                  />
+                </div>
+              )}
+
               {mode === "athlete" && (
                 <>
-                  <FieldLabel htmlFor="member-training-plan" required={form.isAthlete}>
-                    Plano de treino
-                  </FieldLabel>
-                  <select
-                    id="member-training-plan"
-                    className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                    value={form.trainingPlanId}
-                    onChange={(e) => setForm((f) => ({ ...f, trainingPlanId: e.target.value }))}
-                    required={form.isAthlete}
-                  >
-                    <option value="">Selecionar</option>
-                    {planOptions("TRAINING")}
-                  </select>
                   {membershipEnabled && (
                     <div className="space-y-2 rounded-md border border-line p-3">
                       <label className="flex items-center gap-2 text-sm">
@@ -1248,7 +1337,7 @@ export function MembersGrid({
                             }
                           >
                             <option value="">Selecionar</option>
-                            {planOptions("MEMBERSHIP")}
+                            {planOptions()}
                           </select>
                         </>
                       )}
@@ -1281,7 +1370,7 @@ export function MembersGrid({
                     required
                   >
                     <option value="">Selecionar</option>
-                    {planOptions("MEMBERSHIP")}
+                    {planOptions()}
                   </select>
                   {paymentsEnabled && (
                     <div className="space-y-2 rounded-md border border-line p-3">
@@ -1296,20 +1385,10 @@ export function MembersGrid({
                         Também é atleta (mensalidades)
                       </label>
                       {form.isAthlete && (
-                        <>
-                          <FieldLabel htmlFor="member-training-as-athlete">Plano de treino</FieldLabel>
-                          <select
-                            id="member-training-as-athlete"
-                            className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                            value={form.trainingPlanId}
-                            onChange={(e) =>
-                              setForm((f) => ({ ...f, trainingPlanId: e.target.value }))
-                            }
-                          >
-                            <option value="">Selecionar</option>
-                            {planOptions("TRAINING")}
-                          </select>
-                        </>
+                        <p className="text-xs text-muted">
+                          Escolhe as modalidades acima: a mensalidade é calculada por elas e a taxa de
+                          inscrição é cobrada.
+                        </p>
                       )}
                     </div>
                   )}
@@ -1440,6 +1519,14 @@ export function MembersGrid({
                 debtCents={detailDebtCents}
                 missingPriceGroup={detailMissingPriceGroup}
               />
+              {detail.isAthlete && detail.registration && (
+                <DetailRegistration
+                  registration={detail.registration}
+                  busy={busy}
+                  onMarkLegacy={() => changeRegistration("legacy")}
+                  onUndo={() => changeRegistration("undo")}
+                />
+              )}
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
                   Cobranças em dívida
@@ -1589,6 +1676,15 @@ export function MembersGrid({
               </>
               )}
         </AdminDrawer>
+      )}
+
+      {newAthleteOpen && (
+        <NewAthleteModal
+          modalities={modalityOptions}
+          paymentsEnabled={paymentsEnabled}
+          onClose={() => setNewAthleteOpen(false)}
+          onDone={onNewAthleteDone}
+        />
       )}
 
       {overrideCharge && (
@@ -1763,11 +1859,14 @@ function DetailMeta({
       {mode === "member" && detail.memberNumber && (
         <p className="text-cream/70">N.º sócio: {detail.memberNumber}</p>
       )}
-      <p className="text-cream/70">
-        {mode === "athlete"
-          ? `Plano: ${detail.trainingPlan?.name ?? "—"}`
-          : `Quota: ${detail.membershipPlan?.name ?? "—"}`}
-      </p>
+      {mode === "athlete" && detail.monthlyFeeCents != null && (
+        <p className="text-cream/70">
+          Mensalidade definida à mão: {formatEuroDisplay(detail.monthlyFeeCents)}
+        </p>
+      )}
+      {detail.isMember && (
+        <p className="text-cream/70">Quota: {detail.membershipPlan?.name ?? "—"}</p>
+      )}
       <OverdueBadge count={detail.overdueCount} />
       {detail.email && (
         <p>
@@ -1794,6 +1893,53 @@ function DetailMeta({
         </p>
       )}
     </DetailBlock>
+  );
+}
+
+/** Registration (inscrição) block of the detail drawer: badge plus its actions. */
+function DetailRegistration({
+  registration,
+  busy,
+  onMarkLegacy,
+  onUndo,
+}: {
+  registration: MemberRegistration;
+  busy: boolean;
+  onMarkLegacy: () => void;
+  onUndo: () => void;
+}) {
+  const markable = canMarkLegacy(registration.status, registration.owedCents, registration.amountCents);
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-ink p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">Inscrição</p>
+        <RegistrationBadge
+          status={registration.status}
+          owedCents={registration.owedCents}
+          note={registration.waiverNote}
+        />
+      </div>
+      {registration.status === "PAID" && registration.paidAt && (
+        <p className="text-xs text-muted">Paga a {formatDatePt(registration.paidAt.slice(0, 10))}.</p>
+      )}
+      {registration.status === "EXEMPT" && registration.waiverNote && (
+        <p className="text-xs text-muted">Motivo: {registration.waiverNote}</p>
+      )}
+      {(markable || canUndoLegacy(registration.status)) && (
+        <div className="flex flex-wrap gap-2">
+          {markable && (
+            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onMarkLegacy}>
+              Marcar como anterior à app
+            </Button>
+          )}
+          {canUndoLegacy(registration.status) && (
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onUndo}>
+              Anular
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
