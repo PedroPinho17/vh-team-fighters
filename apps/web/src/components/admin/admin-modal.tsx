@@ -47,7 +47,6 @@ export function AdminModal({ title, error, onClose, children, size = "md" }: Adm
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
         aria-labelledby={titleId}
         className={cn(
           "relative z-10 flex h-dvh w-full flex-col bg-panel text-cream shadow-xl",

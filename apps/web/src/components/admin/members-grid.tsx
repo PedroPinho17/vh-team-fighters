@@ -999,7 +999,8 @@ export function MembersGrid({
         columns={listColumns}
         minTableWidth={720}
         rowProps={(m) => ({ "data-highlighted": flashId === m.id || undefined })}
-        rowClassName={(m) => (flashId === m.id ? "bg-amber-400/15 duration-700" : undefined)}
+        // duration-700 on every row (as before) so the highlight also fades out slowly.
+        rowClassName={(m) => (flashId === m.id ? "bg-amber-400/15 duration-700" : "duration-700")}
         actions={(m) => (
           <>
             <Button size="sm" variant="outline" onClick={() => openDetail(m.id)}>
