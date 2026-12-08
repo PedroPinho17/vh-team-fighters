@@ -1143,6 +1143,27 @@ describe("MembersService", () => {
       vi.restoreAllMocks();
     });
 
+    it("gives the ratio even without a price (a fee typed by hand is prorated too), none on day 1", async () => {
+      const day = (d: number) =>
+        vi.spyOn(billingUtils, "lisbonDate").mockReturnValue({
+          year: 2026,
+          month: 12,
+          day: d,
+          ymd: `2026-12-${String(d).padStart(2, "0")}`,
+          yearMonth: "2026-12",
+          daysInMonth: 31,
+        });
+      day(20);
+      billingAutomation.suggestedMonthlyForModalities.mockResolvedValueOnce({ suggestedAmountCents: 0, missingPriceGroup: true });
+      billingAutomation.getSettings.mockResolvedValueOnce({ registrationFeeCents: 2500, prorateFirstMonth: true });
+      expect(await service.pricing("mod-boxe")).toMatchObject({ priced: false, firstMonthCents: 0, prorationRatio: "12/31" });
+      vi.restoreAllMocks();
+      day(1);
+      billingAutomation.getSettings.mockResolvedValueOnce({ registrationFeeCents: 2500, prorateFirstMonth: true });
+      expect(await service.pricing("mod-boxe")).toMatchObject({ firstMonthCents: 3000, prorationRatio: null });
+      vi.restoreAllMocks();
+    });
+
     it("400 for an unknown modality; 403 when payments is off", async () => {
       await expect(service.pricing("ghost")).rejects.toBeInstanceOf(BadRequestException);
       modules.isEnabled.mockImplementation(async (key: string) => key !== "payments");

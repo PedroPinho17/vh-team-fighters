@@ -421,13 +421,14 @@ export class MembersService {
     ]);
     const today = lisbonDate();
     const monthlyCents = fee.suggestedAmountCents;
-    const ratio = settings.prorateFirstMonth ? prorationRatioFor(today) : null;
+    // Only a part of the month is left: the ratio also applies to a fee typed by hand.
+    const ratio = settings.prorateFirstMonth && today.day > 1 ? prorationRatioFor(today) : null;
     const firstMonthCents = ratio ? applyProrationRatio(monthlyCents, ratio) : monthlyCents;
     return {
       period: today.yearMonth,
       monthlyCents,
       firstMonthCents,
-      prorationRatio: ratio && firstMonthCents !== monthlyCents ? ratio : null,
+      prorationRatio: ratio,
       priced: monthlyCents > 0,
       missingPriceGroup: fee.missingPriceGroup,
       registrationFeeCents: settings.registrationFeeCents,
