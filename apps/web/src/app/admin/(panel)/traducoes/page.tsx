@@ -204,7 +204,7 @@ export default function AdminTranslationsPage() {
             return href ? (
               <Link
                 href={href}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong px-3 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-0 md:border-0 md:px-0"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong px-3 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:pointer-fine:min-h-0 md:border-0 md:px-0"
               >
                 Editar
               </Link>

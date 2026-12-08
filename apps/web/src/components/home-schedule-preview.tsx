@@ -79,7 +79,7 @@ export function HomeSchedulePreview({
               type="button"
               aria-pressed={filter === null}
               onClick={() => setFilter(null)}
-              className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:min-h-0 ${
+              className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
                 filter === null
                   ? "border-accent bg-accent/20 text-cream"
                   : "border-line text-muted hover:border-cream/40 hover:text-cream"
@@ -93,7 +93,7 @@ export function HomeSchedulePreview({
                 type="button"
                 aria-pressed={filter === m}
                 onClick={() => setFilter(m)}
-                className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:min-h-0 ${
+                className={`min-h-11 border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
                   filter === m
                     ? "border-accent bg-accent/20 text-cream"
                     : "border-line text-muted hover:border-cream/40 hover:text-cream"

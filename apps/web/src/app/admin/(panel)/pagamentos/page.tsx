@@ -778,7 +778,7 @@ export default function AdminPagamentosPage() {
                 <button
                   key={quick.label}
                   type="button"
-                  className="inline-flex min-h-11 items-center rounded px-2 text-xs text-accent-bright hover:text-cream sm:min-h-0 sm:px-0 sm:pr-2 sm:text-[11px]"
+                  className="inline-flex min-h-11 items-center rounded px-2 text-xs text-accent-bright hover:text-cream sm:pointer-fine:min-h-0 sm:px-0 sm:pr-2 sm:text-[11px]"
                   onClick={() => setPeriod(quick.value())}
                 >
                   {quick.label}

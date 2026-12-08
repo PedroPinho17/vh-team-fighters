@@ -222,7 +222,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-9",
+                        "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:pointer-fine:min-h-9",
                         active
                           ? "bg-accent-soft font-semibold text-cream before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
                           : "text-cream/75 hover:bg-white/5 hover:text-cream",
@@ -250,7 +250,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
         <Link
           href={PROFILE_PATH}
           aria-current={pathname === PROFILE_PATH ? "page" : undefined}
-          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:pointer-fine:min-h-9"
         >
           <UserCog className="h-4 w-4 text-muted" aria-hidden />
           Perfil
@@ -258,14 +258,14 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
         <Link
           href="/"
           target="_blank"
-          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
+          className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:pointer-fine:min-h-9"
         >
           <ExternalLink className="h-4 w-4 text-muted" aria-hidden />
           Ver site
         </Link>
         <button
           type="button"
-          className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:min-h-9"
+          className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/75 hover:bg-white/5 hover:text-cream lg:pointer-fine:min-h-9"
           onClick={signOut}
         >
           <LogOut className="h-4 w-4 text-muted" aria-hidden />
