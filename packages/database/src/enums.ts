@@ -45,6 +45,10 @@ export enum HeroImageMode {
   FEATURE = "FEATURE",
 }
 
+/**
+ * TRAINING plans are deprecated for athletes: the monthly fee comes from modalities.
+ * They remain only as the public price list (Plan.isPublic) and for historical data.
+ */
 export enum PlanKind {
   TRAINING = "TRAINING",
   MEMBERSHIP = "MEMBERSHIP",
@@ -74,6 +78,16 @@ export enum MemberStatus {
   ACTIVE = "ACTIVE",
   PAUSED = "PAUSED",
   LEFT = "LEFT",
+}
+
+/**
+ * Why a charge is WAIVED (never set on any other status):
+ * - LEGACY: athlete who joined before the app; the registration was never charged here.
+ * - OTHER: exempt for another reason (the note goes in Charge.waivedReason).
+ */
+export enum ChargeWaiverReason {
+  LEGACY = "LEGACY",
+  OTHER = "OTHER",
 }
 
 export enum ChargeStatus {

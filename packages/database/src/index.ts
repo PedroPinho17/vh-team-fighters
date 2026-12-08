@@ -24,4 +24,5 @@ export { NavItem1766200000000 } from "./migrations/1766200000000-NavItem";
 export { NavItemManualLabels1766300000000 } from "./migrations/1766300000000-NavItemManualLabels";
 export { SmartBilling1766400000000 } from "./migrations/1766400000000-SmartBilling";
 export { HeroImageMode1766500000000 } from "./migrations/1766500000000-HeroImageMode";
+export { RegistrationWaiverAndMonthlyFee1766600000000 } from "./migrations/1766600000000-RegistrationWaiverAndMonthlyFee";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";

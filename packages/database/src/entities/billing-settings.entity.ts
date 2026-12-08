@@ -14,7 +14,10 @@ export class BillingSettings {
   @Column({ type: "int", default: 2500 })
   registrationFeeCents!: number;
 
-  /** Cobrar nova inscrição ao reativar — default off ("a confirmar"). */
+  /**
+   * @deprecated Returning athletes never pay a new registration. Billing no longer reads
+   * this flag; the column is dropped in a later migration.
+   */
   @Column({ type: "boolean", default: false })
   chargeRegistrationOnReactivate!: boolean;
 

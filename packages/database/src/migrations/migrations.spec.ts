@@ -14,6 +14,7 @@ import { NavItem1766200000000 } from "./1766200000000-NavItem";
 import { NavItemManualLabels1766300000000 } from "./1766300000000-NavItemManualLabels";
 import { SmartBilling1766400000000 } from "./1766400000000-SmartBilling";
 import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
+import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-RegistrationWaiverAndMonthlyFee";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -813,5 +814,44 @@ describe("SmartBilling1766400000000", () => {
     expect(find(sql, 'DROP TYPE IF EXISTS "ChargeKind"')).toBeLessThan(
       find(sql, 'DROP TABLE IF EXISTS "PriceGroup"'),
     );
+  });
+});
+
+describe("RegistrationWaiverAndMonthlyFee1766600000000", () => {
+  const migration = new RegistrationWaiverAndMonthlyFee1766600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("RegistrationWaiverAndMonthlyFee1766600000000");
+  });
+
+  it("up creates the enum, adds the columns, backfills WAIVED rows as OTHER, then adds the checks", async () => {
+    const sql = await run(migration, "up");
+    expect(sql[0]).toBe(`CREATE TYPE "ChargeWaiverReason" AS ENUM ('LEGACY', 'OTHER')`);
+    const addReason = find(sql, 'ADD COLUMN IF NOT EXISTS "waiverReason" "ChargeWaiverReason"');
+    const backfill = find(sql, `SET "waiverReason" = 'OTHER' WHERE "status" = 'WAIVED'`);
+    const check = find(sql, `CHECK ("waiverReason" IS NULL OR "status" = 'WAIVED')`);
+    expect(addReason).toBeGreaterThan(0);
+    expect(backfill).toBeGreaterThan(addReason);
+    expect(check).toBeGreaterThan(backfill);
+    const addFee = find(sql, 'ADD COLUMN IF NOT EXISTS "monthlyFeeCents" INTEGER');
+    expect(addFee).toBeGreaterThan(check);
+    expect(find(sql, `CHECK ("monthlyFeeCents" IS NULL OR "monthlyFeeCents" >= 0)`)).toBeGreaterThan(addFee);
+  });
+
+  it("up never drops data (training plans stay for a later migration)", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /DROP|DELETE/.test(s))).toBe(false);
+    expect(sql.join("\n")).not.toContain("trainingPlanId");
+  });
+
+  it("down removes only what up added, checks before columns, type last", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      'ALTER TABLE "Member" DROP CONSTRAINT IF EXISTS "Member_monthlyFeeCents_check"',
+      'ALTER TABLE "Member" DROP COLUMN IF EXISTS "monthlyFeeCents"',
+      'ALTER TABLE "Charge" DROP CONSTRAINT IF EXISTS "Charge_waiverReason_check"',
+      'ALTER TABLE "Charge" DROP COLUMN IF EXISTS "waiverReason"',
+      'DROP TYPE IF EXISTS "ChargeWaiverReason"',
+    ]);
   });
 });
