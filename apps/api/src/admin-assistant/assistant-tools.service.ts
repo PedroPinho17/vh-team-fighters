@@ -1,8 +1,9 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { In, IsNull, Repository } from "typeorm";
 import {
   Charge,
+  ChargeKind,
   ChargeStatus,
   Enrollment,
   Event,
@@ -16,6 +17,7 @@ import {
   Plan,
   PlanKind,
   Post,
+  REGISTRATION_PERIOD,
   Sponsor,
   TrainingSlot,
 } from "@vh/database";
@@ -24,10 +26,20 @@ import {
   remainingCents,
   todayLisbonDateString,
 } from "../billing/billing.utils";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import { enabledKinds } from "../billing/module-access";
 import { escapeLike } from "../billing/pagination";
 import { ModulesService } from "../modules/modules.service";
 import {
+  REGISTRATION_FILTER_STATUS,
+  REGISTRATION_STATUS_LABEL,
+  deriveRegistrationStatus,
+  parseRegistrationFilter,
+} from "../registrations/registration-status";
+import { RegistrationsService } from "../registrations/registrations.service";
+import {
+  chargeKindLabel,
+  chargeKindsFor,
   optionalKind,
   optionalLimit,
   optionalPeriod,
@@ -80,6 +92,8 @@ export class AssistantToolsService {
     @InjectRepository(TrainingSlot) private readonly slots: Repository<TrainingSlot>,
     @InjectRepository(Sponsor) private readonly sponsors: Repository<Sponsor>,
     @Inject(ModulesService) private readonly modules: ModulesService,
+    @Inject(RegistrationsService) private readonly registrations: RegistrationsService,
+    @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
   ) {}
 
   async moduleFlags(): Promise<AssistantModuleFlags> {
@@ -158,6 +172,12 @@ export class AssistantToolsService {
         return this.listPublicSponsors();
       case "listTrainingSchedule":
         return this.listTrainingSchedule();
+      case "listModalityPrices":
+        return this.listModalityPrices(flags);
+      case "getRegistrationSummary":
+        return this.getRegistrationSummary(flags);
+      case "listAthletesByRegistrationStatus":
+        return this.listAthletesByRegistrationStatus(args, flags);
       default: {
         const _exhaustive: never = name;
         throw new BadRequestException(`Ferramenta não implementada: ${_exhaustive}`);
@@ -200,7 +220,7 @@ export class AssistantToolsService {
         `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') THEN 1 ELSE 0 END), 0)`,
         "pendingCount",
       )
-      .where("c.kind IN (:...kinds)", { kinds })
+      .where("c.kind IN (:...kinds)", { kinds: chargeKindsFor(kinds) })
       .andWhere("c.status <> :waived", { waived: ChargeStatus.WAIVED })
       .setParameter("today", today);
     if (period) qb.andWhere("c.period = :period", { period });
@@ -267,7 +287,7 @@ export class AssistantToolsService {
       .addSelect("m.fullName", "fullName")
       .addSelect("m.memberNumber", "memberNumber")
       .addSelect("p.name", "planName")
-      .where("c.kind IN (:...kinds)", { kinds })
+      .where("c.kind IN (:...kinds)", { kinds: chargeKindsFor(kinds) })
       .andWhere("c.status IN (:...statuses)", { statuses: UNPAID });
     if (period) qb.andWhere("c.period = :period", { period });
     if (overdueOnly) qb.andWhere("c.dueDate < :today", { today });
@@ -275,7 +295,7 @@ export class AssistantToolsService {
 
     const rawRows = await qb.getRawMany<{
       id: string;
-      kind: PlanKind;
+      kind: ChargeKind;
       period: string;
       amountCents: string;
       dueDate: string;
@@ -295,7 +315,8 @@ export class AssistantToolsService {
         name: c.fullName ?? "—",
         memberNumber: c.memberNumber,
         kind: c.kind,
-        planName: c.planName ?? "—",
+        // Athletes have no plan any more (fee from modalities): only quotas name one.
+        planName: c.kind === ChargeKind.MEMBERSHIP ? c.planName ?? "—" : null,
         period: c.period,
         amountEuros: eurosFromCents(amountCents),
         remainingEuros: eurosFromCents(remaining),
@@ -313,7 +334,7 @@ export class AssistantToolsService {
           "Nome",
           "N.º Sócio",
           "Tipo",
-          "Plano",
+          "Plano de quota",
           "Período",
           "Valor (€)",
           "Em falta (€)",
@@ -323,8 +344,8 @@ export class AssistantToolsService {
         rows: rows.map((r) => ({
           Nome: r.name,
           "N.º Sócio": r.memberNumber,
-          Tipo: r.kind === PlanKind.TRAINING ? "Mensalidade" : "Quota",
-          Plano: r.planName,
+          Tipo: chargeKindLabel(r.kind),
+          "Plano de quota": r.planName,
           Período: r.period,
           "Valor (€)": r.amountEuros,
           "Em falta (€)": r.remainingEuros,
@@ -360,7 +381,6 @@ export class AssistantToolsService {
       .addSelect("m.isAthlete", "isAthlete")
       .addSelect("m.isMember", "isMember")
       .addSelect("m.memberNumber", "memberNumber")
-      .addSelect("m.trainingPlanId", "trainingPlanId")
       .addSelect("m.membershipPlanId", "membershipPlanId")
       .where("m.fullName ILIKE :q ESCAPE '\\'", { q: `%${escapeLike(name)}%` })
       .andWhere(
@@ -380,20 +400,30 @@ export class AssistantToolsService {
       isAthlete: boolean;
       isMember: boolean;
       memberNumber: string | null;
-      trainingPlanId: string | null;
       membershipPlanId: string | null;
     }>();
 
     const planIds = [
       ...new Set(
         members
-          .flatMap((m) => [
-            flags.payments ? m.trainingPlanId : null,
-            flags.membership ? m.membershipPlanId : null,
-          ])
+          .map((m) => (flags.membership ? m.membershipPlanId : null))
           .filter((v): v is string => !!v),
       ),
     ];
+    const memberIds = members.map((m) => m.id);
+    const [modalityRows, registrationRows] =
+      flags.payments && memberIds.length
+        ? await Promise.all([
+            this.memberModalities.find({
+              where: { memberId: In(memberIds), endedAt: IsNull() },
+              relations: { modality: true },
+            }),
+            this.charges.find({
+              where: { memberId: In(memberIds), kind: ChargeKind.REGISTRATION, period: REGISTRATION_PERIOD },
+              select: ["id", "memberId", "status", "waiverReason"],
+            }),
+          ])
+        : [[], []];
     const planMap = new Map(
       (
         planIds.length
@@ -413,12 +443,12 @@ export class AssistantToolsService {
         .addSelect("c.amountCents", "amountCents")
         .addSelect("c.dueDate", "dueDate")
         .where("c.memberId = :id", { id: m.id })
-        .andWhere("c.kind IN (:...kinds)", { kinds: enabled })
+        .andWhere("c.kind IN (:...kinds)", { kinds: chargeKindsFor(enabled) })
         .orderBy("c.dueDate", "DESC")
         .take(5)
         .getRawMany<{
           id: string;
-          kind: PlanKind;
+          kind: ChargeKind;
           period: string;
           status: ChargeStatus;
           amountCents: string;
@@ -433,7 +463,7 @@ export class AssistantToolsService {
         recentCharges: recentRaw.map((c) => {
           const amountCents = Number(c.amountCents);
           return {
-            kind: c.kind,
+            kind: chargeKindLabel(c.kind),
             period: c.period,
             status: c.status,
             amountEuros: eurosFromCents(amountCents),
@@ -445,7 +475,15 @@ export class AssistantToolsService {
       };
       if (flags.payments) {
         entry.isAthlete = m.isAthlete;
-        entry.trainingPlan = m.trainingPlanId ? planMap.get(m.trainingPlanId) ?? null : null;
+        if (m.isAthlete) {
+          entry.modalities = modalityRows
+            .filter((mm) => mm.memberId === m.id && mm.modality)
+            .map((mm) => mm.modality?.name ?? "");
+          entry.registration =
+            REGISTRATION_STATUS_LABEL[
+              deriveRegistrationStatus(registrationRows.find((r) => r.memberId === m.id) ?? null)
+            ];
+        }
       }
       if (flags.membership) {
         entry.isMember = m.isMember;
@@ -458,7 +496,7 @@ export class AssistantToolsService {
     }
 
     const columns = ["Nome", "Estado"];
-    if (flags.payments) columns.push("Atleta", "Plano treino");
+    if (flags.payments) columns.push("Atleta", "Modalidades", "Inscrição");
     if (flags.membership) columns.push("N.º Sócio", "Sócio", "Plano quota");
 
     return {
@@ -477,7 +515,8 @@ export class AssistantToolsService {
           };
           if (flags.payments) {
             row.Atleta = Boolean(m.isAthlete);
-            row["Plano treino"] = (m.trainingPlan as string | null) ?? null;
+            row.Modalidades = ((m.modalities as string[] | undefined) ?? []).join(", ") || null;
+            row["Inscrição"] = (m.registration as string | undefined) ?? null;
           }
           if (flags.membership) {
             row["N.º Sócio"] = (m.memberNumber as string | null) ?? null;
@@ -558,7 +597,7 @@ export class AssistantToolsService {
       .select(`to_char(p."paidAt", 'YYYY-MM')`, "month")
       .addSelect("COALESCE(SUM(p.amountCents), 0)", "amountCents")
       .addSelect("COUNT(*)", "paymentCount")
-      .where("c.kind IN (:...kinds)", { kinds })
+      .where("c.kind IN (:...kinds)", { kinds: chargeKindsFor(kinds) })
       .andWhere(`to_char(p."paidAt", 'YYYY-MM') BETWEEN :from AND :to`, { from, to })
       .groupBy("month")
       .orderBy("month", "ASC")
@@ -711,7 +750,7 @@ export class AssistantToolsService {
         "amountCents",
       )
       .where("c.period = :period", { period })
-      .andWhere("c.kind IN (:...kinds)", { kinds: enabled })
+      .andWhere("c.kind IN (:...kinds)", { kinds: chargeKindsFor(enabled) })
       .groupBy("m.id")
       .addGroupBy("m.fullName")
       .addGroupBy("m.memberNumber")
@@ -889,6 +928,99 @@ export class AssistantToolsService {
           Fim: s.endTime,
           Modalidade: s.modality,
           Nível: s.level,
+        })),
+      },
+    };
+  }
+
+  /** Modalities with their price group: monthly fee, add-on fee and the registration fee. */
+  private async listModalityPrices(flags: AssistantModuleFlags): Promise<ToolExecution> {
+    const [rows, settings] = await Promise.all([
+      this.modalities.find({ relations: { priceGroup: true }, order: { order: "ASC", name: "ASC" } }),
+      flags.payments ? this.automation.getSettings() : Promise.resolve(null),
+    ]);
+    const items = rows.map((m) => ({
+      modality: m.name,
+      published: m.published,
+      priceGroup: m.priceGroup?.name ?? null,
+      monthlyEuros: m.priceGroup ? eurosFromCents(m.priceGroup.monthlyPriceCents) : null,
+      addOnEuros: m.priceGroup
+        ? eurosFromCents(m.priceGroup.addOnPriceCents ?? m.priceGroup.monthlyPriceCents)
+        : null,
+    }));
+    return {
+      forLlm: {
+        rule:
+          "A mensalidade de um atleta soma as modalidades ativas: o grupo de preço mais caro conta a mensalidade completa e cada grupo adicional conta o valor de modalidade adicional. Um valor definido à mão no atleta substitui este cálculo. Alterações às modalidades contam a partir do mês seguinte.",
+        registrationFeeEuros: settings ? eurosFromCents(settings.registrationFeeCents) : null,
+        items,
+      },
+      table: {
+        title: "Preços por modalidade",
+        columns: ["Modalidade", "Grupo de preço", "Mensalidade (€)", "Modalidade adicional (€)"],
+        rows: items.map((i) => ({
+          Modalidade: i.modality,
+          "Grupo de preço": i.priceGroup ?? "Sem grupo de preço",
+          "Mensalidade (€)": i.monthlyEuros,
+          "Modalidade adicional (€)": i.addOnEuros,
+        })),
+      },
+    };
+  }
+
+  /** «Quantos atletas têm a inscrição por pagar?»: counts per registration status. */
+  private async getRegistrationSummary(flags: AssistantModuleFlags): Promise<ToolExecution> {
+    if (!flags.payments) throw new BadRequestException("O módulo «payments» está desativado.");
+    const { summary } = await this.registrations.list({ status: "all", limit: 1 });
+    const rows = [
+      { Estado: REGISTRATION_STATUS_LABEL.PAID, Atletas: summary.paid, "Em falta (€)": null },
+      { Estado: REGISTRATION_STATUS_LABEL.OWED, Atletas: summary.owed, "Em falta (€)": eurosFromCents(summary.owedCents) },
+      { Estado: REGISTRATION_STATUS_LABEL.LEGACY, Atletas: summary.legacy, "Em falta (€)": null },
+      { Estado: REGISTRATION_STATUS_LABEL.EXEMPT, Atletas: summary.exempt, "Em falta (€)": null },
+      { Estado: REGISTRATION_STATUS_LABEL.NONE, Atletas: summary.none, "Em falta (€)": null },
+    ];
+    return {
+      forLlm: {
+        totalAthletes: summary.total,
+        paid: summary.paid,
+        owed: summary.owed,
+        owedEuros: eurosFromCents(summary.owedCents),
+        legacyBeforeApp: summary.legacy,
+        exempt: summary.exempt,
+        noRecord: summary.none,
+        note: "«Anterior à app» e «Isenta» não são cobradas nem contam como receita.",
+      },
+      table: { title: "Inscrições dos atletas", columns: ["Estado", "Atletas", "Em falta (€)"], rows },
+    };
+  }
+
+  /** «Quem é anterior à app?» / «quem tem a inscrição por pagar?»: names only, no contacts. */
+  private async listAthletesByRegistrationStatus(
+    args: Record<string, unknown>,
+    flags: AssistantModuleFlags,
+  ): Promise<ToolExecution> {
+    if (!flags.payments) throw new BadRequestException("O módulo «payments» está desativado.");
+    const raw = args.status == null || args.status === "" ? "owed" : String(args.status);
+    const status = parseRegistrationFilter(raw);
+    const { items, total } = await this.registrations.list({ status, limit: TOOL_ROW_CAP });
+    const rows = items.map((r) => ({
+      name: r.fullName,
+      athleteStatus: r.memberStatus,
+      modalities: r.modalities.map((m) => m.name),
+      registration: REGISTRATION_STATUS_LABEL[r.registrationStatus],
+      owedEuros: eurosFromCents(r.owedCents),
+    }));
+    return {
+      forLlm: { status, total, cappedAt: TOOL_ROW_CAP, items: rows },
+      table: {
+        title: `Inscrições: ${status === "all" ? "todas" : REGISTRATION_STATUS_LABEL[REGISTRATION_FILTER_STATUS[status]].toLowerCase()} (${total})`,
+        columns: ["Nome", "Estado do atleta", "Modalidades", "Inscrição", "Em falta (€)"],
+        rows: rows.map((r) => ({
+          Nome: r.name,
+          "Estado do atleta": r.athleteStatus,
+          Modalidades: r.modalities.join(", ") || null,
+          Inscrição: r.registration,
+          "Em falta (€)": r.owedEuros,
         })),
       },
     };
