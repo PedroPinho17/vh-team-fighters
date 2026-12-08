@@ -113,7 +113,7 @@ Precedência: manual → DeepL fresco (`sourceHash`) → live DeepL (orçamento 
 
 ## 10. Module flags
 
-Chaves em `MODULE_FLAG_KEYS` ([`enums.ts`](../../packages/database/src/enums.ts)): payments, membership, email_reminders, public_chat, admin_assistant, enrollments, events, news, gallery, faq, association, sponsors, history.
+Chaves em `MODULE_FLAG_KEYS` ([`enums.ts`](../../packages/database/src/enums.ts)): payments, membership, plans, email_reminders, public_chat, admin_assistant, enrollments, events, news, gallery, faq, association, sponsors, history.
 
 ## 11. Erros e logging
 

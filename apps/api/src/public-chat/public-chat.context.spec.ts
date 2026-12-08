@@ -52,10 +52,12 @@ describe("PublicChatContextService", () => {
     ]),
   });
   const pages = repoMock();
+  const priceGroups = { find: vi.fn().mockResolvedValue([]) };
   const modalities = repoMock({
     find: vi.fn().mockResolvedValue([
       { name: "Boxe", shortDescription: "Treino", description: "Desc longa" },
     ]),
+    manager: { getRepository: () => priceGroups },
   });
   const slots = repoMock();
   const plans = repoMock({
@@ -102,7 +104,7 @@ describe("PublicChatContextService", () => {
     vi.clearAllMocks();
     redis.getJson.mockResolvedValue(null);
     modules.isEnabled.mockImplementation(async (key: string) =>
-      ["association", "sponsors", "faq", "payments"].includes(key),
+      ["association", "sponsors", "faq", "payments", "plans"].includes(key),
     );
     service = new PublicChatContextService(
       settings as never,
@@ -137,6 +139,21 @@ describe("PublicChatContextService", () => {
         select: ["name", "tier", "websiteUrl"],
       }),
     );
+  });
+
+  it("with «plans» off the price list comes from the price groups, never from training plans", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== "plans");
+    priceGroups.find.mockResolvedValueOnce([
+      { id: "g1", name: "Striking", monthlyPriceCents: 3500, sortOrder: 1, active: true, amountPendingConfirmation: false },
+    ]);
+    modalities.find.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { name: "Boxe", priceGroupId: "g1", published: true, order: 1 },
+    ]);
+    const ctx = await service.getContext();
+    expect(ctx.plans).toEqual([
+      { name: "Striking", description: "Boxe", billingCycle: "MONTHLY", priceEuros: expect.any(String) },
+    ]);
+    expect(plans.find).not.toHaveBeenCalled();
   });
 
   it("omits association, sponsors, faq and plans when flags are off", async () => {

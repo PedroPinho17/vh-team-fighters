@@ -8,6 +8,7 @@ import {
   Modality,
   PageContent,
   Plan,
+  PriceGroup,
   PlanKind,
   SiteSettings,
   Sponsor,
@@ -16,6 +17,7 @@ import {
 import { publicChatContextCacheKey } from "../common/cache-keys";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
+import { priceGroupsAsPublicList } from "../plans/plans.service";
 
 const CACHE_TTL_SEC = 60;
 
@@ -153,7 +155,22 @@ export class PublicChatContextService {
     }));
 
     let plans: Array<Record<string, unknown>> = [];
-    if (paymentsOn) {
+    // Same price list as the site: training plans only with the «plans» module on, otherwise
+    // the price groups. (Any module toggle clears every cached context, so no extra key.)
+    const plansOn = paymentsOn && (await this.modules.isEnabled("plans"));
+    if (paymentsOn && !plansOn) {
+      const [groups, mods] = await Promise.all([
+        this.modalities.manager.getRepository(PriceGroup).find({ where: { active: true } }),
+        this.modalities.find({ select: ["name", "priceGroupId", "published", "order"] }),
+      ]);
+      plans = priceGroupsAsPublicList(groups, mods).map((p) => ({
+        name: p.name,
+        description: truncate(p.description ?? "", 200),
+        billingCycle: p.billingCycle,
+        priceEuros: eurosFromCents(p.amountCents),
+      }));
+    }
+    if (plansOn) {
       const planRows = await this.plans.find({
         where: { active: true, isPublic: true, kind: PlanKind.TRAINING },
         order: { sortOrder: "ASC" },

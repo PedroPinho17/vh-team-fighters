@@ -10,10 +10,45 @@ import {
   MemberStatus,
   Modality,
   Payment,
+  Plan,
+  PlanKind,
+  BillingCycle,
   REGISTRATION_PERIOD,
 } from "@vh/database";
 import * as billingUtils from "./billing.utils";
-import { BillingAutomationService } from "./billing-automation.service";
+import {
+  BillingAutomationService,
+  isUsableTrainingPlan,
+  resolveMonthlyFee,
+} from "./billing-automation.service";
+
+describe("resolveMonthlyFee (price precedence)", () => {
+  const modalities = { suggestedAmountCents: 3500, missingPriceGroup: false } as never;
+  const unpriced = { suggestedAmountCents: 0, missingPriceGroup: true } as never;
+  it.each([
+    // manual, plan, modalities → amount, source
+    [4200, 3000, modalities, 4200, "override"],
+    [4200, null, modalities, 4200, "override"],
+    [0, 3000, modalities, 0, "override"],
+    [null, 3000, modalities, 3000, "plan"],
+    [null, 3000, unpriced, 3000, "plan"],
+    [null, null, modalities, 3500, "modalities"],
+    [null, null, unpriced, 0, "modalities"],
+  ] as const)("manual %s, plan %s → %s (%s)", (manual, plan, mods, amount, source) => {
+    const fee = resolveMonthlyFee({ manualCents: manual, planCents: plan, modalities: mods });
+    expect(fee.amountCents).toBe(amount);
+    expect(fee.source).toBe(source);
+  });
+
+  it("only an active, monthly TRAINING plan can bill an athlete", () => {
+    const base = { active: true, kind: PlanKind.TRAINING, billingCycle: BillingCycle.MONTHLY };
+    expect(isUsableTrainingPlan(base)).toBe(true);
+    expect(isUsableTrainingPlan({ ...base, active: false })).toBe(false);
+    expect(isUsableTrainingPlan({ ...base, kind: PlanKind.MEMBERSHIP })).toBe(false);
+    expect(isUsableTrainingPlan({ ...base, billingCycle: BillingCycle.ANNUAL })).toBe(false);
+    expect(isUsableTrainingPlan(null)).toBe(false);
+  });
+});
 
 describe("BillingAutomationService", () => {
   const billingSettings = {
@@ -23,7 +58,7 @@ describe("BillingAutomationService", () => {
   };
   const members = { find: vi.fn(), findOneBy: vi.fn() };
   const audit = { record: vi.fn(async () => undefined) };
-  const modules = { isEnabled: vi.fn(async () => true) };
+  const modules = { isEnabled: vi.fn(async (_key: string) => true) };
   const dataSource = {
     transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)),
     getRepository: vi.fn(),
@@ -578,6 +613,7 @@ describe("BillingAutomationService", () => {
     existing?: (where: { kind?: ChargeKind; period?: string }) => unknown;
     groups?: Array<{ id: string; monthlyPriceCents: number; addOnPriceCents: number | null }>;
     settings?: Partial<BillingSettings>;
+    plan?: Record<string, unknown> | null;
   }) {
     if (options.settings) {
       billingSettings.findOne.mockResolvedValue({
@@ -609,6 +645,7 @@ describe("BillingAutomationService", () => {
         };
       if (entity === BillingSettings) return billingSettings;
       if (entity === Member) return { findOneBy: vi.fn().mockResolvedValue(options.member) };
+      if (entity === Plan) return { findOneBy: vi.fn().mockResolvedValue(options.plan ?? null) };
       if (entity === MemberModality)
         return {
           createQueryBuilder: vi.fn(() => ({
@@ -674,6 +711,70 @@ describe("BillingAutomationService", () => {
       expect.objectContaining({ metadata: expect.objectContaining({ feeSource: "override" }) }),
       manager,
     );
+  });
+
+  describe("training plan (module «plans»)", () => {
+    const plan = {
+      id: "plan_m",
+      name: "Mensalidade",
+      kind: PlanKind.TRAINING,
+      billingCycle: BillingCycle.MONTHLY,
+      amountCents: 2800,
+      active: true,
+    };
+    const withPlan = { ...activeAthlete, trainingPlanId: "plan_m" };
+
+    it("module on: the plan price wins over the modalities", async () => {
+      const { rows } = wire({ member: withPlan, plan });
+      await service.ensureMonthlyCharge("m1", "2099-09", manager as never);
+      expect(rows()[0]).toMatchObject({ amountCents: 2800 });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ feeSource: "plan" }) }),
+        manager,
+      );
+    });
+
+    it("module on: a fee typed by hand still wins over the plan", async () => {
+      const { rows } = wire({ member: { ...withPlan, monthlyFeeCents: 4200 }, plan });
+      await service.ensureMonthlyCharge("m1", "2099-09", manager as never);
+      expect(rows()[0]).toMatchObject({ amountCents: 4200 });
+    });
+
+    it("module off: the stored plan is ignored (kept, not cleared) and the modalities price it", async () => {
+      modules.isEnabled.mockImplementation(async (key: string) => key !== "plans");
+      const member = { ...withPlan };
+      const { rows } = wire({ member, plan });
+      await service.ensureMonthlyCharge("m1", "2099-09", manager as never);
+      expect(rows()[0]).toMatchObject({ amountCents: 3000 });
+      expect(member.trainingPlanId).toBe("plan_m");
+    });
+
+    it("an inactive plan falls back to the modalities", async () => {
+      const { rows } = wire({ member: withPlan, plan: { ...plan, active: false } });
+      await service.ensureMonthlyCharge("m1", "2099-09", manager as never);
+      expect(rows()[0]).toMatchObject({ amountCents: 3000 });
+    });
+
+    it("a price-group change does not recompute an athlete billed by plan", async () => {
+      const chargeRepo = {
+        createQueryBuilder: vi.fn(() => ({
+          setLock: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          andWhere: vi.fn().mockReturnThis(),
+          getMany: vi.fn().mockResolvedValue([{ id: "c1", status: ChargeStatus.PENDING }]),
+        })),
+        update: vi.fn(),
+      };
+      manager.getRepository.mockImplementation((entity: unknown) => {
+        if (entity === Charge) return chargeRepo;
+        if (entity === Payment) return {};
+        if (entity === Member) return { findOneBy: vi.fn().mockResolvedValue(withPlan) };
+        if (entity === Plan) return { findOneBy: vi.fn().mockResolvedValue(plan) };
+        return undefined;
+      });
+      await expect(service.recomputeCurrentMonthly("m1", manager as never)).resolves.toBe(0);
+      expect(chargeRepo.update).not.toHaveBeenCalled();
+    });
   });
 
   it("without an override the monthly fee comes from the modalities (primary + add-on)", async () => {

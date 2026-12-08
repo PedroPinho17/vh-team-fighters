@@ -17,6 +17,9 @@ import {
   MemberStatus,
   Modality,
   Payment,
+  Plan,
+  PlanKind,
+  BillingCycle,
   REGISTRATION_PERIOD,
 } from "@vh/database";
 import {
@@ -51,13 +54,43 @@ export type RegistrationOption =
 
 export type RegistrationInsertResult = "created" | "waived" | "skipped";
 
-/** Effective monthly fee of an athlete: the per-member amount, or the modalities' price. */
+/** Effective monthly fee of an athlete and where it came from. */
 export type EffectiveMonthlyFee = {
   amountCents: number;
-  source: "override" | "modalities";
+  source: "override" | "plan" | "modalities";
   /** Some active modality has no price group (only meaningful for source "modalities"). */
   missingPriceGroup: boolean;
 };
+
+/**
+ * The one price-precedence rule (billing, «Primeiro pagamento» and the pricing endpoint):
+ * a fee typed by hand > the athlete's training plan (only passed while the «plans» module
+ * is on and the plan is usable) > the price groups of the active modalities.
+ */
+export function resolveMonthlyFee(input: {
+  manualCents?: number | null;
+  planCents?: number | null;
+  modalities: MonthlyFeeResult;
+}): EffectiveMonthlyFee {
+  if (input.manualCents != null) {
+    return { amountCents: input.manualCents, source: "override", missingPriceGroup: false };
+  }
+  if (input.planCents != null) {
+    return { amountCents: input.planCents, source: "plan", missingPriceGroup: false };
+  }
+  return {
+    amountCents: input.modalities.suggestedAmountCents,
+    source: "modalities",
+    missingPriceGroup: input.modalities.missingPriceGroup,
+  };
+}
+
+/** A plan an athlete can be billed by: active, TRAINING, monthly. */
+export function isUsableTrainingPlan(
+  plan: Pick<Plan, "active" | "kind" | "billingCycle"> | null | undefined,
+): boolean {
+  return Boolean(plan && plan.active && plan.kind === PlanKind.TRAINING && plan.billingCycle === BillingCycle.MONTHLY);
+}
 
 type ModalityPriceRow = { priceGroup?: PriceGroupInput | null } | null | undefined;
 
@@ -129,22 +162,34 @@ export class BillingAutomationService {
   }
 
   /**
-   * The monthly fee billing uses: `Member.monthlyFeeCents` when set, otherwise the price of
-   * the active modalities. Training plans are never read.
+   * The monthly fee billing uses (see resolveMonthlyFee): `Member.monthlyFeeCents` when set,
+   * else the training plan while the «plans» module is on, else the active modalities.
    */
   async effectiveMonthlyFee(
-    member: Pick<Member, "id"> & { monthlyFeeCents?: number | null },
+    member: Pick<Member, "id"> & { monthlyFeeCents?: number | null; trainingPlanId?: string | null },
     manager?: EntityManager,
   ): Promise<EffectiveMonthlyFee> {
     if (member.monthlyFeeCents != null) {
-      return { amountCents: member.monthlyFeeCents, source: "override", missingPriceGroup: false };
+      return resolveMonthlyFee({ manualCents: member.monthlyFeeCents, modalities: calculateMonthlyFeeCents([]) });
     }
-    const suggested = await this.suggestedMonthlyForMember(member.id, manager);
-    return {
-      amountCents: suggested.suggestedAmountCents,
-      source: "modalities",
-      missingPriceGroup: suggested.missingPriceGroup,
-    };
+    const planCents = await this.trainingPlanCents(member.trainingPlanId, manager);
+    if (planCents != null) {
+      return resolveMonthlyFee({ planCents, modalities: calculateMonthlyFeeCents([]) });
+    }
+    return resolveMonthlyFee({ modalities: await this.suggestedMonthlyForMember(member.id, manager) });
+  }
+
+  /** Monthly price of a training plan, or null when the module is off or the plan is not usable. */
+  async trainingPlanCents(planId: string | null | undefined, manager?: EntityManager): Promise<number | null> {
+    if (!planId) return null;
+    const [payments, plans] = await Promise.all([
+      this.modules.isEnabled("payments"),
+      this.modules.isEnabled("plans"),
+    ]);
+    if (!payments || !plans) return null;
+    const repo = manager ? manager.getRepository(Plan) : this.dataSource.getRepository(Plan);
+    const plan = await repo.findOneBy({ id: planId });
+    return isUsableTrainingPlan(plan) ? plan!.amountCents : null;
   }
 
   async suggestedMonthlyForMember(
@@ -473,8 +518,13 @@ export class BillingAutomationService {
 
       // A per-member amount does not follow price-group prices.
       const member = await em.getRepository(Member).findOneBy({ id: memberId });
+      // Neither does a fee typed by hand or a training plan (module «plans»).
       if (member?.monthlyFeeCents != null) return 0;
-      const suggested = await this.effectiveMonthlyFee({ id: memberId, monthlyFeeCents: null }, em);
+      const suggested = await this.effectiveMonthlyFee(
+        { id: memberId, monthlyFeeCents: null, trainingPlanId: member?.trainingPlanId ?? null },
+        em,
+      );
+      if (suggested.source !== "modalities") return 0;
       let updated = 0;
       for (const charge of charges) {
         const paid = await paymentRepo

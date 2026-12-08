@@ -36,6 +36,8 @@ import {
 } from "../billing/billing.utils";
 import {
   BillingAutomationService,
+  isUsableTrainingPlan,
+  resolveMonthlyFee,
   type RegistrationOption,
 } from "../billing/billing-automation.service";
 import {
@@ -43,6 +45,8 @@ import {
   assertBillingEnabled,
   assertKindModule,
   enabledChargeKinds,
+  PLANS_MODULE_OFF,
+  trainingPlansEnabled,
 } from "../billing/module-access";
 import { escapeLike, parsePagination } from "../billing/pagination";
 import { isUniqueViolation } from "../common/db-errors";
@@ -313,9 +317,12 @@ export class MembersService {
       enrichP,
       registrationP,
     ]);
+    const plansOn = member.isAthlete && (await trainingPlansEnabled(this.modules));
     return {
       ...item,
       registration,
+      // Only with the «plans» module on (the stored value is kept, just not shown, when off).
+      ...(plansOn ? { trainingPlanId: member.trainingPlanId ?? null } : {}),
       // Detail-only fields (stripped from list rows by toListItem).
       address: member.address ?? null,
       citizenCardNumber: member.citizenCardNumber ?? null,
@@ -407,8 +414,14 @@ export class MembersService {
    * Monthly price of a set of modalities and the first payment of a new athlete
    * (registration fee + this month, prorated when the setting is on).
    */
-  async pricing(rawModalityIds: string | undefined) {
+  async pricing(rawModalityIds: string | undefined, rawPlanId?: string) {
     await assertAthleteMemberFlags(this.modules, { isAthlete: true });
+    const planId = rawPlanId?.trim() || null;
+    let planCents: number | null = null;
+    if (planId) {
+      if (!(await trainingPlansEnabled(this.modules))) throw new BadRequestException(PLANS_MODULE_OFF);
+      planCents = (await this.assertTrainingPlan(planId)).amountCents;
+    }
     const ids = (rawModalityIds ?? "")
       .split(",")
       .map((id) => id.trim())
@@ -420,7 +433,9 @@ export class MembersService {
       this.billingAutomation.getSettings(),
     ]);
     const today = lisbonDate();
-    const monthlyCents = fee.suggestedAmountCents;
+    // Same precedence as billing (the fee typed by hand is added by the form when unpriced).
+    const effective = resolveMonthlyFee({ planCents, modalities: fee });
+    const monthlyCents = effective.amountCents;
     // Only a part of the month is left: the ratio also applies to a fee typed by hand.
     const ratio = settings.prorateFirstMonth && today.day > 1 ? prorationRatioFor(today) : null;
     const firstMonthCents = ratio ? applyProrationRatio(monthlyCents, ratio) : monthlyCents;
@@ -430,7 +445,8 @@ export class MembersService {
       firstMonthCents,
       prorationRatio: ratio,
       priced: monthlyCents > 0,
-      missingPriceGroup: fee.missingPriceGroup,
+      missingPriceGroup: effective.missingPriceGroup,
+      feeSource: effective.source,
       registrationFeeCents: settings.registrationFeeCents,
     };
   }
@@ -495,7 +511,9 @@ export class MembersService {
     if (isAthlete && uniqueModalities.length === 0) throw new BadRequestException(NO_MODALITY);
     const registration = isAthlete ? this.registrationOption(data.registration) : null;
     const monthlyFeeCents = isAthlete ? (data.monthlyFeeCents ?? null) : null;
-    if (isAthlete && flags.payments && monthlyFeeCents == null) {
+    const trainingPlanId = (await this.resolveTrainingPlan(data.trainingPlanId, isAthlete)) ?? null;
+    // A training plan has its own price: the modalities need none.
+    if (isAthlete && flags.payments && monthlyFeeCents == null && !trainingPlanId) {
       const fee = await this.billingAutomation.suggestedMonthlyForModalities(uniqueModalities);
       if (fee.suggestedAmountCents <= 0) throw new BadRequestException(NO_PRICE);
     }
@@ -534,7 +552,7 @@ export class MembersService {
       isMember,
       memberNumber: isMember ? (data.memberNumber ?? null) : null,
       status: data.status ?? MemberStatus.ACTIVE,
-      trainingPlanId: null,
+      trainingPlanId,
       membershipPlanId: resolved.membershipPlanId,
       monthlyFeeCents,
       personId: data.personId ?? null,
@@ -618,6 +636,14 @@ export class MembersService {
       throw new ForbiddenException("O módulo «membership» está desativado.");
     }
     if (changes("personId", data.personId)) await this.assertPersonExists(data.personId);
+    // Plan fields only exist with the «plans» module on; turning it off keeps stored plans.
+    const plansOn = await trainingPlansEnabled(this.modules);
+    if (data.trainingPlanId !== undefined) {
+      if (!plansOn) throw new BadRequestException(PLANS_MODULE_OFF);
+      if (data.trainingPlanId && changes("trainingPlanId", data.trainingPlanId)) {
+        await this.assertTrainingPlan(data.trainingPlanId);
+      }
+    }
 
     const isAthlete = data.isAthlete ?? existing.isAthlete;
     const isMember = data.isMember ?? existing.isMember;
@@ -653,6 +679,7 @@ export class MembersService {
     });
     if (!isMember) existing.memberNumber = null;
     if (!isAthlete) existing.monthlyFeeCents = null;
+    if (!isAthlete && plansOn) existing.trainingPlanId = null;
     if (enrollment) existing.enrollmentId = enrollment.id;
     // Drop relation objects that could override the foreign keys on save.
     delete existing.trainingPlan;
@@ -893,6 +920,7 @@ export class MembersService {
     if (typeof data.membershipPlanId === "string" && data.membershipPlanId.trim() === "") {
       data.membershipPlanId = null;
     }
+    if (typeof data.trainingPlanId === "string") data.trainingPlanId = data.trainingPlanId.trim() || null;
     if (typeof data.enrollmentId === "string") data.enrollmentId = data.enrollmentId.trim() || null;
     if (data.fullName !== undefined && data.fullName === "") {
       throw new BadRequestException("O nome não pode ficar vazio.");
@@ -936,6 +964,34 @@ export class MembersService {
       await this.assertPlanKind(membershipPlanId, PlanKind.MEMBERSHIP);
     }
     return { membershipPlanId: membershipPlanId ?? null };
+  }
+
+  /**
+   * Training plan of a create: undefined when not sent; a pt-PT 400 while the «plans» module
+   * is off; null for non-athletes; otherwise a usable (active, monthly) training plan id.
+   */
+  private async resolveTrainingPlan(
+    value: string | null | undefined,
+    isAthlete: boolean,
+  ): Promise<string | null | undefined> {
+    if (value === undefined) return undefined;
+    if (!(await trainingPlansEnabled(this.modules))) throw new BadRequestException(PLANS_MODULE_OFF);
+    if (!isAthlete || !value) return null;
+    await this.assertTrainingPlan(value);
+    return value;
+  }
+
+  /** An athlete's plan must be an active, monthly TRAINING plan. */
+  private async assertTrainingPlan(planId: string): Promise<Plan> {
+    const plan = await this.plans.findOneBy({ id: planId });
+    if (!plan) throw new BadRequestException("Plano não encontrado.");
+    if (!plan.active) {
+      throw new BadRequestException(`O plano «${plan.name}» está inativo e não pode ser atribuído.`);
+    }
+    if (!isUsableTrainingPlan(plan)) {
+      throw new BadRequestException("O plano de um atleta tem de ser um plano de treino mensal.");
+    }
+    return plan;
   }
 
   private async assertPlanKind(planId: string, kind: PlanKind) {

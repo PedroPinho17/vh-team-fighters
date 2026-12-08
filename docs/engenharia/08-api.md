@@ -45,11 +45,12 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 | GET | `/api/public/contact` | — | Contactos |
 | GET | `/api/public/schedule` | — | Horários |
 | GET | `/api/public/people` | — | Pessoas (`role`) |
-| GET | `/api/public/plans` | — | Planos públicos |
+| GET | `/api/public/plans` | — | Tabela de preços: planos de treino públicos com o módulo `plans` ligado; senão os grupos de preços (com as modalidades) |
+| GET | `/api/public/modalities/resolve/:slug` | — | Slug atual de uma modalidade (slugs antigos incluídos) para `/modalidades/<slug>` → 301 |
 | GET | `/api/public/events` | events | Lista de eventos |
 | GET | `/api/public/events/:id` | events | Detalhe de evento |
 | GET | `/api/public/posts` | news | Lista de notícias |
-| GET | `/api/public/posts/:slug` | news | Detalhe por *slug* |
+| GET | `/api/public/posts/:slug` | news | Detalhe por *slug* (um slug antigo devolve a notícia com o slug novo; o site redireciona) |
 | GET | `/api/public/gallery` | gallery | Galeria |
 | GET | `/api/public/history` | history | História |
 | GET | `/api/public/associacao` | association | Associação |
@@ -114,6 +115,12 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | POST | `/api/admin/charges/:id/payments` | RecordPaymentDto | Pagamento |
 | GET/PATCH/DELETE | `/api/admin/payments` | UpdatePaymentDto | Lista / editar / anular |
 | POST | `/api/admin/reminders/run` | RunRemindersDto | Lembretes manuais (módulo `email_reminders`) |
+| POST | `/api/admin/notifications/preview` | NotificationPreviewDto | «Enviar notificação»: contagens, quem fica de fora, duplicados (24 h) e exemplo; não envia nada |
+| POST | `/api/admin/notifications` | CreateNotificationDto | Cria a notificação: emails para a fila BullMQ, lista do WhatsApp (wa.me) ou mensagem do grupo; 10 por 10 min |
+| GET | `/api/admin/notifications` | `page`, `limit` | Histórico (com WhatsApp por enviar) |
+| GET | `/api/admin/notifications/:id` | | Detalhe com destinatários e ligações wa.me |
+| PATCH | `/api/admin/notifications/:id/recipients/:recipientId` | UpdateRecipientStatusDto | WhatsApp: Aberto / Enviado / de volta à fila |
+| GET | `/api/admin/members/pricing` | `modalityIds`, `planId` | Resumo «Primeiro pagamento» com a mesma prioridade de preço da faturação (manual > plano > modalidades) |
 | GET | `/api/admin/audit-logs` | | Auditoria (SA/ADMIN) |
 
 ## 8. Rate limits (resumo)

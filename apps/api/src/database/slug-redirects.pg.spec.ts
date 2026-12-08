@@ -103,10 +103,15 @@ describe("SlugRedirects migration against Postgres", () => {
 
   it("down drops the table; up recreates it", async () => {
     if (!available) return;
-    await ds.undoLastMigration({ transaction: "each" });
+    // Later migrations are undone first, until the SlugRedirects one is reverted.
+    for (let i = 0; i < 10; i += 1) {
+      const present = await ds.query(`SELECT table_name FROM information_schema.tables WHERE table_name = 'SlugRedirect'`);
+      if (!present.length) break;
+      await ds.undoLastMigration({ transaction: "each" });
+    }
     const gone = await ds.query(`SELECT table_name FROM information_schema.tables WHERE table_name = 'SlugRedirect'`);
     expect(gone).toHaveLength(0);
     const applied = await ds.runMigrations({ transaction: "each" });
-    expect(applied.map((m) => m.name)).toEqual(["SlugRedirects1766800000000"]);
+    expect(applied[0]?.name).toBe("SlugRedirects1766800000000");
   }, 60_000);
 });

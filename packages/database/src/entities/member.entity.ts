@@ -64,14 +64,14 @@ export class Member extends BaseIdEntity {
   status!: MemberStatus;
 
   /**
-   * @deprecated Athletes have no training plan: the monthly fee comes from their active
-   * modalities (or `monthlyFeeCents`). Billing no longer reads this column; it keeps its
-   * data until a later migration drops it.
+   * Optional training plan of an athlete, gated by the «plans» module. With the module on,
+   * billing uses its price unless `monthlyFeeCents` is set; with it off the column is
+   * ignored (never cleared) and the fee comes from the active modalities.
    */
   @Column({ type: "text", nullable: true })
   trainingPlanId!: string | null;
 
-  /** @deprecated See `trainingPlanId`. */
+  /** See `trainingPlanId` (module «plans»). */
   @ManyToOne(() => Plan, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "trainingPlanId" })
   trainingPlan?: Plan | null;

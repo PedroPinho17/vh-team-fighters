@@ -6,12 +6,51 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { FindOperator, In, Repository } from "typeorm";
-import { Charge, Member, Plan, PlanKind } from "@vh/database";
+import { BillingCycle, Charge, Member, Modality, Plan, PlanKind, PriceGroup } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
-import { assertBillingEnabled, assertKindModule, enabledKinds } from "../billing/module-access";
+import {
+  assertBillingEnabled,
+  assertKindModule,
+  enabledKinds,
+  trainingPlansEnabled,
+} from "../billing/module-access";
+
+/** One entry of the public price list (same shape from plans or from price groups). */
+export type PublicPriceItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  billingCycle: BillingCycle;
+  amountCents: number;
+  sortOrder: number;
+};
+
+/** Price groups as the public price list: active, confirmed, priced, with their modalities. */
+export function priceGroupsAsPublicList(
+  groups: Array<Pick<PriceGroup, "id" | "name" | "monthlyPriceCents" | "sortOrder" | "active" | "amountPendingConfirmation">>,
+  modalities: Array<Pick<Modality, "name" | "priceGroupId" | "published" | "order">>,
+): PublicPriceItem[] {
+  return groups
+    .filter((g) => g.active && !g.amountPendingConfirmation && g.monthlyPriceCents > 0)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "pt"))
+    .map((g) => {
+      const names = modalities
+        .filter((m) => m.priceGroupId === g.id && m.published !== false)
+        .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "pt"))
+        .map((m) => m.name);
+      return {
+        id: g.id,
+        name: g.name,
+        description: names.length ? names.join(", ") : null,
+        billingCycle: BillingCycle.MONTHLY,
+        amountCents: g.monthlyPriceCents,
+        sortOrder: g.sortOrder,
+      };
+    });
+}
 import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
 
 @Injectable()
@@ -22,9 +61,22 @@ export class PlansService {
     @InjectRepository(Member) private readonly members: Repository<Member>,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @InjectRepository(PriceGroup) private readonly priceGroups: Repository<PriceGroup>,
+    @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
   ) {}
 
-  listPublic() {
+  /**
+   * Public price list: the public training plans while the «plans» module is on, otherwise
+   * the modality price groups (what athletes are actually billed).
+   */
+  async listPublic(): Promise<PublicPriceItem[]> {
+    if (!(await trainingPlansEnabled(this.modules))) {
+      const [groups, modalities] = await Promise.all([
+        this.priceGroups.find({ where: { active: true } }),
+        this.modalities.find({ select: ["name", "priceGroupId", "published", "order"] }),
+      ]);
+      return priceGroupsAsPublicList(groups, modalities);
+    }
     return this.plans.find({
       where: { active: true, isPublic: true, kind: PlanKind.TRAINING },
       order: { sortOrder: "ASC", name: "ASC" },
@@ -43,9 +95,13 @@ export class PlansService {
   async listAdmin(filters: { kind?: PlanKind; active?: boolean }) {
     const flags = await assertBillingEnabled(this.modules);
     if (filters.kind) await assertKindModule(this.modules, filters.kind);
+    // Training plans also need the optional «plans» module.
+    const training = await trainingPlansEnabled(this.modules);
+    const kinds = enabledKinds(flags).filter((k) => k !== PlanKind.TRAINING || training);
+    if (!filters.kind && !kinds.length) return [];
     const where: { kind: PlanKind | FindOperator<PlanKind>; active?: boolean } = {
       // Without a kind filter, only plans of kinds whose module is on.
-      kind: filters.kind ?? In(enabledKinds(flags)),
+      kind: filters.kind ?? In(kinds),
     };
     if (filters.active !== undefined) where.active = filters.active;
     return this.plans.find({

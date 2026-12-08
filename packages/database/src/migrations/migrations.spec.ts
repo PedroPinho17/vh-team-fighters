@@ -17,6 +17,7 @@ import { HeroImageMode1766500000000 } from "./1766500000000-HeroImageMode";
 import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-RegistrationWaiverAndMonthlyFee";
 import { Notifications1766700000000 } from "./1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
+import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -929,5 +930,20 @@ describe("SlugRedirects1766800000000", () => {
 
   it("down drops only the table", async () => {
     expect(await run(migration, "down")).toEqual(['DROP TABLE IF EXISTS "SlugRedirect"']);
+  });
+});
+
+describe("PlansModuleFlag1766900000000", () => {
+  const migration = new PlansModuleFlag1766900000000();
+
+  it("up only seeds the «plans» flag (off) and keeps an existing toggle", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toEqual([
+      `INSERT INTO "ModuleFlag" ("key", "enabled", "updatedAt") VALUES ('plans', false, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO NOTHING`,
+    ]);
+  });
+
+  it("down removes only that flag row (plans and assignments stay)", async () => {
+    expect(await run(migration, "down")).toEqual([`DELETE FROM "ModuleFlag" WHERE "key" = 'plans'`]);
   });
 });

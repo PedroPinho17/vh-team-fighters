@@ -4,6 +4,7 @@ import {
   ClubHistory1765400000000,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
+  PlansModuleFlag1766900000000,
   RolesAndModuleFlags1764900000000,
 } from "@vh/database";
 import { allPublicChatContextCacheKeys } from "../common/cache-keys";
@@ -156,6 +157,7 @@ describe("RolesAndModuleFlags migration", () => {
     } as never;
     await new RolesAndModuleFlags1764900000000().up(runner);
     await new ClubHistory1765400000000().up(runner);
+    await new PlansModuleFlag1766900000000().up(runner);
     const inserts = sql.filter((q) => q.includes('INSERT INTO "ModuleFlag"'));
     expect(inserts.length).toBeGreaterThan(0);
     for (const insert of inserts) {

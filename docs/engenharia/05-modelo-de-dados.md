@@ -446,6 +446,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766600000000-RegistrationWaiverAndMonthlyFee.ts` | 1766600000000 | ChargeWaiverReason + Charge.waiverReason; Member.monthlyFeeCents |
 | `1766700000000-Notifications.ts` | 1766700000000 | Notification + NotificationRecipient (envio de notificações por email e fila do WhatsApp); BillingSettings.whatsappGroupName |
 | `1766800000000-SlugRedirects.ts` | 1766800000000 | SlugRedirect (slugs antigos de modalidades e notícias → redirecionamento permanente); só esquema, sem alterar conteúdos |
+| `1766900000000-PlansModuleFlag.ts` | 1766900000000 | ModuleFlag `plans` (desligado): planos de treino opcionais; planos e `Member.trainingPlanId` ficam como estão |
 
 ---
 
