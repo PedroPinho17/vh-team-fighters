@@ -20,7 +20,9 @@ import { buildReminderEmail } from "./reminder-email";
 import { createMailTransport, mailFrom } from "./mail";
 import {
   EMAIL_REMINDERS_QUEUE,
+  EMAIL_TEST_JOB,
   NOTIFICATION_EMAIL_JOB,
+  type EmailTestJobData,
   type NotificationEmailJobData,
   type ReminderJobData,
 } from "./reminders.constants";
@@ -41,7 +43,13 @@ export class EmailRemindersProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<ReminderJobData | NotificationEmailJobData>): Promise<void> {
+  async process(job: Job<ReminderJobData | NotificationEmailJobData | EmailTestJobData>): Promise<void> {
+    // «Enviar teste para mim» (Emails): rendered when queued, to the admin who asked.
+    if (job.name === EMAIL_TEST_JOB) {
+      const { to, subject, html, text } = job.data as EmailTestJobData;
+      await createMailTransport().sendMail({ from: mailFrom(), to, subject, html, text });
+      return;
+    }
     // «Enviar notificação» shares this queue (same SMTP, same retry rules).
     if (job.name === NOTIFICATION_EMAIL_JOB) {
       if (!this.notificationRecipients) return;

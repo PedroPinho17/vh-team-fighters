@@ -16,6 +16,7 @@ export const FINANCIAL_TOOL_NAMES = [
   "getRegistrationSummary",
   "listAthletesByRegistrationStatus",
   "listRecentNotifications",
+  "listEmailTemplates",
 ] as const;
 
 /** Content tools an EDITOR may call. No money, no member names, no contracts. */
@@ -294,6 +295,17 @@ export function buildAssistantTools(
       },
     );
   }
+
+  // Read-only list of the editable emails. The assistant never edits or sends emails.
+  tools.push({
+    type: "function",
+    function: {
+      name: "listEmailTemplates",
+      description:
+        "Emails que a app envia (pagamentos, inscrições, conta, avisos): quando são enviados, se foram personalizados ou estão no original e se estão ativos. Só consulta: o assistente não edita nem envia emails.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  });
 
   tools.push(...editorTools(flags).filter((tool) => tool.function.name !== "listPublicSponsors"));
   if (!flags.sponsors) return tools;

@@ -120,6 +120,14 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | GET | `/api/admin/notifications` | `page`, `limit` | Histórico (com WhatsApp por enviar) |
 | GET | `/api/admin/notifications/:id` | | Detalhe com destinatários e ligações wa.me |
 | PATCH | `/api/admin/notifications/:id/recipients/:recipientId` | UpdateRecipientStatusDto | WhatsApp: Aberto / Enviado / de volta à fila |
+| GET | `/api/admin/emails/templates` | | «Emails»: todos os emails por grupo, Original / Personalizado, ativo, última edição (SUPER_ADMIN, ADMIN) |
+| GET | `/api/admin/emails/templates/:key` | | Conteúdo (editado ou original), original, variáveis e variáveis obrigatórias |
+| PUT | `/api/admin/emails/templates/:key` | `{ subject, preheader, blocks, signature, enabled? }` | Guarda a versão editada; 400 em pt-PT para variáveis desconhecidas, variáveis obrigatórias em falta, links inseguros ou imagens sem texto alternativo; só os emails de pagamentos podem ser desativados |
+| DELETE | `/api/admin/emails/templates/:key` | | «Repor original» (apaga a versão editada) |
+| POST | `/api/admin/emails/templates/:key/preview` | `{ content?, layout? }` | Pré-visualização com dados de exemplo (HTML + texto) e os erros do rascunho; não guarda nem envia |
+| POST | `/api/admin/emails/templates/:key/test` | `{ content?, layout? }` | «Enviar teste para mim»: só para o email da sessão, assunto com «[TESTE]», fila BullMQ, 5 por 10 min |
+| GET / PUT / DELETE | `/api/admin/emails/layout` | EmailLayout | Aparência comum (logótipo, imagem de cabeçalho, cor com contraste mínimo 4,5:1, rodapé, redes sociais, nota legal); DELETE repõe a original |
+| POST | `/api/admin/emails/layout/preview` · `/layout/test` | `{ layout }` | Pré-visualização / teste da aparência com um email de exemplo |
 | GET | `/api/admin/members/pricing` | `modalityIds`, `planId` | Resumo «Primeiro pagamento» com a mesma prioridade de preço da faturação (manual > plano > modalidades) |
 | GET | `/api/admin/audit-logs` | | Auditoria (SA/ADMIN) |
 

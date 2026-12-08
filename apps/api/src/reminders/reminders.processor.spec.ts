@@ -132,3 +132,20 @@ describe("EmailRemindersProcessor", () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 });
+
+describe("EmailRemindersProcessor — «Enviar teste para mim»", () => {
+  it("sends the rendered test email as queued, even with email reminders off", async () => {
+    vi.clearAllMocks();
+    sendMail.mockResolvedValue({});
+    const modules = { isEnabled: vi.fn().mockResolvedValue(false) };
+    const processor = new EmailRemindersProcessor({} as never, {} as never, {} as never, modules as never);
+    await processor.process({
+      name: "email-test",
+      data: { to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" },
+    } as never);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" }),
+    );
+    expect(modules.isEnabled).not.toHaveBeenCalled();
+  });
+});

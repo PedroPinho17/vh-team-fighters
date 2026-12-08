@@ -22,3 +22,8 @@ export const REMINDER_JOB_OPTIONS = {
   removeOnComplete: 100,
   removeOnFail: 200,
 };
+
+/** «Enviar teste para mim» in «Emails»: already rendered, always to the signed-in admin. */
+export const EMAIL_TEST_JOB = "email-test";
+
+export type EmailTestJobData = { to: string; subject: string; html: string; text: string };

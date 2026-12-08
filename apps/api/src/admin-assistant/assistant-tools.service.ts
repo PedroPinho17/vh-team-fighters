@@ -5,6 +5,7 @@ import {
   Charge,
   ChargeKind,
   ChargeStatus,
+  EmailTemplate,
   Enrollment,
   Event,
   FaqItem,
@@ -24,7 +25,7 @@ import {
   Sponsor,
   TrainingSlot,
 } from "@vh/database";
-import { notificationTemplate } from "@vh/shared";
+import { EMAIL_TEMPLATE_DEFINITIONS, EMAIL_TEMPLATE_GROUPS, notificationTemplate } from "@vh/shared";
 import {
   isChargeOverdue,
   remainingCents,
@@ -115,6 +116,7 @@ export class AssistantToolsService {
     @Inject(RegistrationsService) private readonly registrations: RegistrationsService,
     @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
     @InjectRepository(Notification) private readonly notifications?: Repository<Notification>,
+    @InjectRepository(EmailTemplate) private readonly emailTemplates?: Repository<EmailTemplate>,
   ) {}
 
   async moduleFlags(): Promise<AssistantModuleFlags> {
@@ -201,6 +203,8 @@ export class AssistantToolsService {
         return this.listAthletesByRegistrationStatus(args, flags);
       case "listRecentNotifications":
         return this.listRecentNotifications(args, enabled);
+      case "listEmailTemplates":
+        return this.listEmailTemplates();
       default: {
         const _exhaustive: never = name;
         throw new BadRequestException(`Ferramenta não implementada: ${_exhaustive}`);
@@ -736,6 +740,42 @@ export class AssistantToolsService {
           Emails: i.emails,
           WhatsApp: i.whatsapp,
           "Sem contacto": i.skipped,
+        })),
+      },
+    };
+  }
+
+  /** Read-only: which emails exist and whether they were edited. Never edits or sends. */
+  private async listEmailTemplates(): Promise<ToolExecution> {
+    const rows = this.emailTemplates ? await this.emailTemplates.find() : [];
+    const byKey = new Map(rows.map((r) => [r.key as string, r]));
+    const groupLabel = new Map(EMAIL_TEMPLATE_GROUPS.map((g) => [g.key, g.label]));
+    const items = EMAIL_TEMPLATE_DEFINITIONS.map((def) => {
+      const row = byKey.get(def.key);
+      return {
+        group: groupLabel.get(def.group) ?? def.group,
+        template: def.label,
+        when: def.description,
+        state: row ? "Personalizado" : "Original",
+        enabled: row && def.optional ? row.enabled : true,
+        updated: row ? row.updatedAt.toISOString().slice(0, 10) : null,
+      };
+    });
+    return {
+      forLlm: {
+        count: items.length,
+        items,
+        note: "Só leitura: o assistente não edita nem envia emails. Para editar, abre Emails no menu.",
+      },
+      table: {
+        title: "Emails",
+        columns: ["Grupo", "Modelo", "Estado", "Ativo", "Última edição"],
+        rows: items.map((i) => ({
+          Grupo: i.group,
+          Modelo: i.template,
+          Estado: i.state,
+          Ativo: i.enabled ? "Sim" : "Não",
+          "Última edição": i.updated ?? "—",
         })),
       },
     };
