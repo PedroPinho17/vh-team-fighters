@@ -478,6 +478,7 @@ export default function AdminEnrollmentsPage() {
           }}
           modalities={modalities}
           paymentsEnabled={modules.payments}
+          plansEnabled={modules.plans}
           onClose={() => {
             setConvertOpen(false);
             void load().catch(console.error);

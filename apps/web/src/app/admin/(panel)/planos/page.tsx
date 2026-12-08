@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { PLANS_REDIRECT_PATH, trainingPlansOn } from "@/lib/modules";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
@@ -79,12 +81,15 @@ function planToForm(plan: AdminPlan): PlanForm {
 
 export default function AdminPlanosPage() {
   const access = useBillingAccess({ requireEither: true });
+  const router = useRouter();
+  /** Training plans need the optional «plans» module; quota plans come with «membership». */
+  const trainingOn = trainingPlansOn(access.modules);
   const [items, setItems] = useState<AdminPlan[]>([]);
   const { loading: listLoading, runLoad } = useListLoading();
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<PlanForm>(() =>
-    emptyForm(access.payments ? "TRAINING" : "MEMBERSHIP"),
+    emptyForm(trainingOn ? "TRAINING" : "MEMBERSHIP"),
   );
   const { toast, dismiss, showError, saving, run } = useAdminSave();
   const { dirty, markClean } = useDirtyState(form);
@@ -99,10 +104,16 @@ export default function AdminPlanosPage() {
 
   const enabledKinds = useMemo(() => {
     const k: PlanKind[] = [];
-    if (access.payments) k.push("TRAINING");
+    if (trainingOn) k.push("TRAINING");
     if (access.membership) k.push("MEMBERSHIP");
     return k;
-  }, [access.payments, access.membership]);
+  }, [trainingOn, access.membership]);
+
+  // Neither kind of plan is on: nothing to manage here, back to Módulos with a notice.
+  const nothingToManage = access.ready && !trainingOn && !access.membership;
+  useEffect(() => {
+    if (nothingToManage) router.replace(PLANS_REDIRECT_PATH);
+  }, [nothingToManage, router]);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -114,22 +125,22 @@ export default function AdminPlanosPage() {
   }, [kindFilter]);
 
   useEffect(() => {
-    if (access.ready && access.roleOk) {
+    if (access.ready && access.roleOk && !nothingToManage) {
       void runLoad(async () => {
         await load();
       });
     }
-  }, [access.ready, access.roleOk, load, runLoad]);
+  }, [access.ready, access.roleOk, nothingToManage, load, runLoad]);
 
   const visibleItems = useMemo(() => {
     return items
       .filter((p) => {
-        if (p.kind === "TRAINING" && !access.payments) return false;
+        if (p.kind === "TRAINING" && !trainingOn) return false;
         if (p.kind === "MEMBERSHIP" && !access.membership) return false;
         return true;
       })
       .sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [items, access.payments, access.membership]);
+  }, [items, trainingOn, access.membership]);
 
   function resetForm(list?: AdminPlan[]) {
     const source = Array.isArray(list) ? list : items;
@@ -265,7 +276,11 @@ export default function AdminPlanosPage() {
           <div>
             <h1 className="font-display text-4xl sm:text-5xl">Planos</h1>
             <p className="mt-2 text-sm text-muted">
-              Planos de mensalidade (atletas) e de quota (sócios).
+              {trainingOn && access.membership
+                ? "Planos de treino (atletas) e de quota (sócios)."
+                : trainingOn
+                  ? "Planos de treino dos atletas. O preço do plano substitui o das modalidades."
+                  : "Planos de quota dos sócios. Os planos de treino dos atletas estão no módulo «Planos» (desligado)."}
             </p>
           </div>
           {editingId && (

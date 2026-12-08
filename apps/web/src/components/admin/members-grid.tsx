@@ -17,6 +17,7 @@ import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { AdminDrawer } from "@/components/admin/admin-drawer";
 import { MemberAvatar } from "@/components/admin/member-avatar";
+import { TrainingPlanSelect, useTrainingPlans } from "@/components/admin/training-plan-select";
 import { SendNotificationModal } from "@/components/admin/send-notification-modal";
 import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
@@ -135,6 +136,8 @@ type MemberDetail = MemberListItem & {
   joinedAt?: string | null;
   /** Monthly fee typed by hand; null = from the modalities. */
   monthlyFeeCents?: number | null;
+  /** Module «plans» only (absent while the module is off). */
+  trainingPlanId?: string | null;
   /** Registration (inscrição) status, for athletes while payments is on. */
   registration?: MemberRegistration | null;
   recentCharges?: unknown;
@@ -177,6 +180,8 @@ type MemberForm = {
   modalityIds: string[];
   /** Athletes: monthly fee typed by hand (empty = from the modalities). */
   monthlyFeeEuros: string;
+  /** Athletes, module «plans» only: optional training plan ("" = none). */
+  trainingPlanId: string;
   membershipPlanId: string;
   memberNumber: string;
   isAthlete: boolean;
@@ -207,6 +212,7 @@ function emptyForm(mode: MembersGridMode): MemberForm {
     citizenCardNumber: "",
     modalityIds: [],
     monthlyFeeEuros: "",
+    trainingPlanId: "",
     membershipPlanId: "",
     memberNumber: "",
     isAthlete: mode === "athlete",
@@ -233,6 +239,7 @@ function memberToForm(m: MemberDetail): MemberForm {
     citizenCardNumber: m.citizenCardNumber ?? "",
     modalityIds: m.modalityIds ?? m.modalities?.map((mod) => mod.id) ?? [],
     monthlyFeeEuros: m.monthlyFeeCents != null ? formatCentsAsEuros(m.monthlyFeeCents) : "",
+    trainingPlanId: m.trainingPlanId ?? "",
     membershipPlanId: m.membershipPlanId ?? "",
     memberNumber: m.memberNumber ?? "",
     isAthlete: m.isAthlete,
@@ -268,6 +275,7 @@ export function MembersGrid({
   paymentsEnabled,
   membershipEnabled,
   emailRemindersEnabled = false,
+  plansEnabled = false,
 }: {
   mode: MembersGridMode;
   title: string;
@@ -276,6 +284,8 @@ export function MembersGrid({
   membershipEnabled: boolean;
   /** Module «Lembretes por email»: the email channel of «Enviar notificação» needs it. */
   emailRemindersEnabled?: boolean;
+  /** Module «plans»: athletes get an optional training plan. */
+  plansEnabled?: boolean;
 }) {
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
@@ -283,6 +293,9 @@ export function MembersGrid({
   /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
   const [notify, setNotify] = useState<{ preselected?: PersonRef[] } | null>(null);
   const canNotify = mode === "athlete" && paymentsEnabled;
+  /** Training plans exist only with «plans» (and «payments») on. */
+  const withPlans = plansEnabled && paymentsEnabled;
+  const trainingPlans = useTrainingPlans(withPlans && mode === "athlete");
 
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [items, setItems] = useState<MemberListItem[]>([]);
@@ -578,6 +591,8 @@ export function MembersGrid({
     if (form.isAthlete && paymentsEnabled) {
       body.monthlyFeeCents = monthlyOverrideCents(form.monthlyFeeEuros);
     }
+    // Plan fields only with the module on: the API refuses them otherwise (stored plans stay).
+    if (form.isAthlete && withPlans) body.trainingPlanId = form.trainingPlanId || null;
     if (form.isMember) {
       body.membershipPlanId = form.membershipPlanId || null;
       body.memberNumber = form.memberNumber.trim() || null;
@@ -1316,6 +1331,15 @@ export function MembersGrid({
                 </div>
               )}
 
+              {form.isAthlete && withPlans && (
+                <TrainingPlanSelect
+                  id="member-training-plan"
+                  value={form.trainingPlanId}
+                  onChange={(v) => setForm((f) => ({ ...f, trainingPlanId: v }))}
+                  plans={trainingPlans}
+                />
+              )}
+
               {mode === "athlete" && (
                 <>
                   {membershipEnabled && (
@@ -1707,6 +1731,7 @@ export function MembersGrid({
         <NewAthleteModal
           modalities={modalityOptions}
           paymentsEnabled={paymentsEnabled}
+          plansEnabled={withPlans}
           onClose={() => setNewAthleteOpen(false)}
           onDone={onNewAthleteDone}
         />

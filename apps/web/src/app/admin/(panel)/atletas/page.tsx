@@ -18,6 +18,7 @@ export default function AdminAtletasPage() {
         paymentsEnabled={access.payments}
         membershipEnabled={access.membership}
         emailRemindersEnabled={access.emailReminders}
+        plansEnabled={access.modules.plans}
       />
     </BillingAccessGate>
   );

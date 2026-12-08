@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
-import { notifyModulesChanged } from "@/lib/modules";
+import { notifyModulesChanged, PLANS_MODULE_DESCRIPTION, PLANS_REDIRECT_NOTICE } from "@/lib/modules";
 import { isSuperAdmin, normalizeRole } from "@/lib/roles";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { cn } from "@/lib/utils";
@@ -21,11 +21,15 @@ type ModuleFlagRow = {
 const MODULE_COPY: Record<string, { title: string; description: string }> = {
   payments: {
     title: "Pagamentos",
-    description: "Cobranças, planos públicos e histórico de pagamentos.",
+    description: "Atletas, cobranças, mensalidades pelas modalidades e histórico de pagamentos.",
   },
   membership: {
     title: "Mensalidades",
     description: "Gestão de sócios e mensalidades.",
+  },
+  plans: {
+    title: "Planos",
+    description: PLANS_MODULE_DESCRIPTION,
   },
   email_reminders: {
     title: "Lembretes por email",
@@ -83,6 +87,14 @@ export default function AdminModulosPage() {
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  // Read once on the client (no useSearchParams: keeps the page statically renderable).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("aviso") === "planos") {
+      setNotice(PLANS_REDIRECT_NOTICE);
+    }
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -120,7 +132,7 @@ export default function AdminModulosPage() {
       notifyModulesChanged({ key, enabled: updated.enabled });
       // Module flags show/hide whole sections of the public site: refresh every area.
       const published = await publishSite(ADMIN_AREA_TAGS.modules);
-      const state = enabled ? "Módulo activado" : "Módulo desativado";
+      const state = enabled ? "Módulo ativado" : "Módulo desativado";
       setMsg(
         published
           ? `${state} e publicado no site.`
@@ -145,11 +157,16 @@ export default function AdminModulosPage() {
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Módulos</h1>
       <p className="mt-2 max-w-2xl text-muted">
-        Activa ou desativa funcionalidades do site. Apenas Super Admin. Os módulos futuros
+        Ativa ou desativa funcionalidades do site. Apenas Super Admin. Os módulos futuros
         começam desativados por omissão; conteúdo atual (inscrições, eventos, notícias, galeria)
         começa ativo.
       </p>
 
+      {notice ? (
+        <p role="status" className="mt-4 rounded-md border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-4 rounded-md border border-red-500/40 bg-red-950/40 px-3 py-2 text-sm text-red-200">
           {error}
@@ -201,7 +218,7 @@ export default function AdminModulosPage() {
                 type="button"
                 role="switch"
                 aria-checked={on}
-                aria-label={`${on ? "Desativar" : "Activar"} ${copy.title}`}
+                aria-label={`${on ? "Desativar" : "Ativar"} ${copy.title}`}
                 disabled={busyKey === row.key}
                 onClick={() => toggle(row.key, !on)}
                 className={cn(

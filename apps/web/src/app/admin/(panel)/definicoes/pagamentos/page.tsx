@@ -18,6 +18,13 @@ import { EuroInput } from "@/components/ui/euro-input";
 import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { focusFirstInvalidField } from "@/lib/form-ux";
+import { publishSite } from "@/hooks/use-admin-save";
+import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+
+/** The public price list shows the price groups while «plans» is off: refresh it. */
+function refreshPublicPrices() {
+  void publishSite(ADMIN_AREA_TAGS.plans);
+}
 
 type BillingSettings = {
   id: string;
@@ -261,6 +268,7 @@ export default function AdminDefinicoesPagamentosPage() {
         });
         setMsg("Grupo de preços atualizado.");
       }
+      refreshPublicPrices();
       await load();
       closeGroupEditor();
     } catch (err) {
@@ -283,6 +291,7 @@ export default function AdminDefinicoesPagamentosPage() {
     try {
       await adminFetch(`/api/admin/price-groups/${g.id}`, { method: "DELETE" });
       setMsg("Grupo eliminado.");
+      refreshPublicPrices();
       await load();
       if (editingGroupId === g.id) closeGroupEditor();
     } catch (err) {
@@ -306,6 +315,7 @@ export default function AdminDefinicoesPagamentosPage() {
       setModalities((prev) =>
         prev.map((m) => (m.id === modalityId ? { ...m, priceGroupId } : m)),
       );
+      refreshPublicPrices();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro ao associar o grupo.");
     } finally {

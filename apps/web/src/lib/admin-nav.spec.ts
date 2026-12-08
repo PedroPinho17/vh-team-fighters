@@ -24,7 +24,7 @@ const sections: AdminNavSection[] = [
     href: "/admin/planos",
     label: "Planos",
     adminOnly: true,
-    moduleAny: ["payments", "membership"],
+    moduleAny: ["plans", "membership"],
   },
   {
     href: "/admin/assistente",
@@ -57,7 +57,8 @@ describe("filterAdminSections", () => {
     ).map((s) => s.href);
     expect(withPayments).toContain("/admin/atletas");
     expect(withPayments).toContain("/admin/pagamentos");
-    expect(withPayments).toContain("/admin/planos");
+    // Planos depends on the «plans» module (off by default), not on payments.
+    expect(withPayments).not.toContain("/admin/planos");
     expect(withPayments).not.toContain("/admin/socios");
   });
 

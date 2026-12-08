@@ -122,7 +122,8 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     icon: "plans",
     group: "club",
     adminOnly: true,
-    moduleAny: ["payments", "membership"],
+    // Training plans need the optional «plans» module; quota plans come with «membership».
+    moduleAny: ["plans", "membership"],
   },
   {
     href: "/admin/enrollments",
