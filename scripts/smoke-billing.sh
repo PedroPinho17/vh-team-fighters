@@ -56,14 +56,7 @@ expect_status "$code" 200 "sign-in"
 code=$(api PATCH /api/admin/modules/payments '{"enabled":true}')
 expect_status "$code" 200 "enable payments module"
 
-# ── seeded TRAINING plan ───────────────────────────────────────────────────────
-code=$(api GET "/api/admin/plans?kind=TRAINING")
-expect_status "$code" 200 "list TRAINING plans"
-PLAN_ID=$(json 'b.find((p) => p.active && p.billingCycle === "MONTHLY").id')
-PLAN_CENTS=$(json 'b.find((p) => p.active && p.billingCycle === "MONTHLY").amountCents')
-echo "    plan $PLAN_ID ($PLAN_CENTS cents)"
-
-# ── modality with a price group (monthly fee no longer comes from the plan) ──
+# ── modality with a price group (athletes have no plan: the fee comes from it) ──
 code=$(api GET /api/admin/modalities)
 expect_status "$code" 200 "list modalities"
 MODALITY_ID=$(json 'b.find((m) => m.priceGroupId).id')
@@ -77,7 +70,7 @@ FEE_CENTS=$(json "b.items.find((g) => g.id === \"${GROUP_ID}\").monthlyPriceCent
 echo "    modality $MODALITY_ID group $GROUP_ID ($FEE_CENTS cents)"
 
 # ── active athlete enrolled in that modality ──────────────────────────────────
-code=$(api POST /api/admin/members "{\"fullName\":\"CI Smoke Atleta\",\"isAthlete\":true,\"trainingPlanId\":\"$PLAN_ID\",\"email\":\"ci.smoke.atleta@vhteamfighters.pt\",\"modalityIds\":[\"$MODALITY_ID\"]}")
+code=$(api POST /api/admin/members "{\"fullName\":\"CI Smoke Atleta\",\"isAthlete\":true,\"email\":\"ci.smoke.atleta@vhteamfighters.pt\",\"modalityIds\":[\"$MODALITY_ID\"]}")
 expect_status "$code" 201 "create athlete"
 MEMBER_ID=$(json 'b.id')
 [[ ${#MEMBER_ID} -ge 20 ]] || fail "member id '$MEMBER_ID' does not look like a cuid"
