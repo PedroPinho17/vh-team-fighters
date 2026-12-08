@@ -17,6 +17,7 @@ export default function AdminAtletasPage() {
         subtitle="Gestão de atletas, modalidades e mensalidades."
         paymentsEnabled={access.payments}
         membershipEnabled={access.membership}
+        emailRemindersEnabled={access.emailReminders}
       />
     </BillingAccessGate>
   );

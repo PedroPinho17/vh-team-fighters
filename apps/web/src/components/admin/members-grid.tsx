@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { AdminDrawer } from "@/components/admin/admin-drawer";
+import { SendNotificationModal } from "@/components/admin/send-notification-modal";
+import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { EuroInput } from "@/components/ui/euro-input";
@@ -265,16 +267,22 @@ export function MembersGrid({
   subtitle,
   paymentsEnabled,
   membershipEnabled,
+  emailRemindersEnabled = false,
 }: {
   mode: MembersGridMode;
   title: string;
   subtitle: string;
   paymentsEnabled: boolean;
   membershipEnabled: boolean;
+  /** Module «Lembretes por email»: the email channel of «Enviar notificação» needs it. */
+  emailRemindersEnabled?: boolean;
 }) {
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
+  /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
+  const [notify, setNotify] = useState<{ preselected?: PersonRef[] } | null>(null);
+  const canNotify = mode === "athlete" && paymentsEnabled;
 
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [items, setItems] = useState<MemberListItem[]>([]);
@@ -945,6 +953,11 @@ export function MembersGrid({
               {genLabel}
             </Button>
           )}
+          {canNotify && (
+            <Button type="button" variant="secondary" onClick={() => setNotify({})}>
+              Enviar notificação
+            </Button>
+          )}
           <Button type="button" onClick={openCreate}>
             Novo
           </Button>
@@ -1457,9 +1470,18 @@ export function MembersGrid({
         <AdminDrawer
           title={detail.fullName}
           onClose={closeDetail}
-          active={!formOpen && !overrideCharge && !genOpen}
+          active={!formOpen && !overrideCharge && !genOpen && !notify}
           footer={
             <>
+              {canNotify && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setNotify({ preselected: [{ id: detail.id, fullName: detail.fullName }] })}
+                >
+                  Enviar notificação
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
                 Editar
               </Button>
@@ -1728,6 +1750,14 @@ export function MembersGrid({
               </ModalActions>
             </form>
         </AdminModal>
+      )}
+
+      {notify && (
+        <SendNotificationModal
+          emailAvailable={emailRemindersEnabled}
+          preselected={notify.preselected}
+          onClose={() => setNotify(null)}
+        />
       )}
 
       {genOpen && mode === "member" && (

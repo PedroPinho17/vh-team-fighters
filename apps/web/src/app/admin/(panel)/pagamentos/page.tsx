@@ -51,6 +51,8 @@ import {
   reminderResultMessage,
 } from "@/lib/billing-ui";
 import { Pager } from "@/components/admin/pager";
+import { SendNotificationModal } from "@/components/admin/send-notification-modal";
+import { NotificationHistory } from "@/components/admin/notification-history";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 
@@ -92,6 +94,8 @@ const PAGE_SIZE = 50;
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [period, setPeriod] = useState(currentPeriodMonth());
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [historyKey, setHistoryKey] = useState(0);
   const [kind, setKind] = useState<"" | ChargeKindFilter>("");
   const [status, setStatus] = useState<"" | ChargeStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -711,6 +715,9 @@ export default function AdminPagamentosPage() {
                 Enviar lembretes por email
               </Button>
             )}
+            <Button type="button" size="sm" variant="secondary" onClick={() => setNotifyOpen(true)}>
+              Enviar notificação
+            </Button>
           </div>
         </div>
 
@@ -926,7 +933,18 @@ export default function AdminPagamentosPage() {
           busy={busy}
           onPageChange={setPage}
         />
+
+        <NotificationHistory refreshKey={historyKey} />
       </div>
+
+      {notifyOpen && (
+        <SendNotificationModal
+          emailAvailable={access.emailReminders}
+          defaultPeriod={period.trim().length === 7 ? period.trim() : ""}
+          onClose={() => setNotifyOpen(false)}
+          onCreated={() => setHistoryKey((k) => k + 1)}
+        />
+      )}
 
       {genOpen && access.membership && (
         <AdminModal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)} size="md">

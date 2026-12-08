@@ -24,6 +24,8 @@ type BillingSettings = {
   registrationFeeCents: number;
   chargeRegistrationOnReactivate: boolean;
   prorateFirstMonth: boolean;
+  /** Name of the club WhatsApp group, shown when sending a group notice. */
+  whatsappGroupName?: string | null;
   updatedAt: string;
 };
 
@@ -107,6 +109,7 @@ export default function AdminDefinicoesPagamentosPage() {
   const [registrationEuros, setRegistrationEuros] = useState("");
   const [chargeOnReactivate, setChargeOnReactivate] = useState(false);
   const [prorateFirstMonth, setProrateFirstMonth] = useState(false);
+  const [groupName, setGroupName] = useState("");
 
   const [groups, setGroups] = useState<PriceGroup[]>([]);
   const [modalities, setModalities] = useState<AdminModality[]>([]);
@@ -144,6 +147,7 @@ export default function AdminDefinicoesPagamentosPage() {
     setRegistrationEuros(formatCentsAsEuros(billing.registrationFeeCents));
     setChargeOnReactivate(billing.chargeRegistrationOnReactivate);
     setProrateFirstMonth(billing.prorateFirstMonth);
+    setGroupName(billing.whatsappGroupName ?? "");
     setGroups(priceGroups.items ?? []);
     setModalities(mods ?? []);
   }, []);
@@ -152,6 +156,32 @@ export default function AdminDefinicoesPagamentosPage() {
     if (!access.ready || !access.roleOk) return;
     load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
   }, [access.ready, access.roleOk, load]);
+
+  /** Saves only the group name; the other settings go back as they were saved. */
+  async function saveGroupName(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!settings) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          registrationFeeCents: settings.registrationFeeCents,
+          chargeRegistrationOnReactivate: settings.chargeRegistrationOnReactivate,
+          prorateFirstMonth: settings.prorateFirstMonth,
+          whatsappGroupName: groupName.trim(),
+        }),
+      });
+      setSettings(saved);
+      setGroupName(saved.whatsappGroupName ?? "");
+      setMsg("Nome do grupo do WhatsApp guardado.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Não foi possível guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveSettings(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -365,6 +395,28 @@ export default function AdminDefinicoesPagamentosPage() {
           </label>
           <Button type="submit" disabled={busy || !settings}>
             {busy ? "A guardar…" : "Guardar inscrição"}
+          </Button>
+        </form>
+
+        <form onSubmit={saveGroupName} className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Notificações</h2>
+          <div className="space-y-1">
+            <FieldLabel htmlFor="whatsapp-group-name">Nome do grupo do WhatsApp</FieldLabel>
+            <Input
+              id="whatsapp-group-name"
+              value={groupName}
+              maxLength={120}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder="Ex.: Atletas do clube"
+              aria-describedby="whatsapp-group-name-hint"
+              className="max-w-md border-line-strong bg-ink text-cream"
+            />
+            <FieldHint id="whatsapp-group-name-hint">
+              Opcional. Aparece ao enviar um aviso geral para o grupo, para saberes qual escolher no WhatsApp.
+            </FieldHint>
+          </div>
+          <Button type="submit" variant="secondary" disabled={busy || !settings}>
+            Guardar nome do grupo
           </Button>
         </form>
 
