@@ -138,10 +138,11 @@ describe("grouped admin sidebar", () => {
     expect(groups[0].items.map((s) => s.label)).toEqual([
       "Painel",
       "Atletas",
+      "Inscritos",
       "Sócios",
       "Pagamentos",
       "Planos",
-      "Inscrições",
+      "Pedidos de inscrição",
       "Assistente",
     ]);
     expect(groups[2].items.map((s) => s.label)).toEqual([
@@ -168,7 +169,22 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(26);
+    expect(hrefs).toHaveLength(27);
+  });
+
+  it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {
+    const inscritos = ADMIN_SECTIONS.find((s) => s.href === "/admin/inscritos");
+    expect(inscritos).toMatchObject({ group: "club", adminOnly: true, moduleKey: "payments" });
+    const visible = (role: "ADMIN" | "EDITOR" | "NONE", payments: boolean) =>
+      filterAdminSections(ADMIN_SECTIONS, role, { ...allOn, payments }).some(
+        (s) => s.href === "/admin/inscritos",
+      );
+    expect(visible("ADMIN", true)).toBe(true);
+    expect(visible("ADMIN", false)).toBe(false);
+    expect(visible("EDITOR", true)).toBe(false);
+    expect(visible("NONE", true)).toBe(false);
+    expect(ADMIN_SECTIONS.find((s) => s.href === "/admin/enrollments")?.label).toBe("Pedidos de inscrição");
+    expect(ADMIN_SECTIONS.some((s) => s.label === "Inscrições")).toBe(false);
   });
 
   it("an EDITOR sees Traduções (the editor translates content) but not Segurança", () => {
