@@ -1,0 +1,254 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`default templates > account_created: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "Foi criada uma conta para ti no backoffice.",
+  "subject": "A tua conta VH Team Fighters",
+  "text": "Olá Marta Sousa,
+
+Foi criada uma conta para ti no backoffice do VH Team Fighters.
+
+Email: marta@exemplo.pt
+Palavra-passe temporária: Exemplo-Temporaria-42
+
+No primeiro acesso vais ter de escolher uma nova palavra-passe.
+
+Entrar no backoffice: https://vhteamfighters.pt/admin/login
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > account_created: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>A tua conta VH Team Fighters</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Foi criada uma conta para ti no backoffice.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Marta Sousa,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Foi criada uma conta para ti no backoffice do VH Team Fighters.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse"><tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid #b01020;padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Email: marta@exemplo.pt<br>Palavra-passe temporária: Exemplo-Temporaria-42</td></tr></table><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">No primeiro acesso vais ter de escolher uma nova palavra-passe.</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate"><tr><td bgcolor="#b01020" style="background:#b01020;border-radius:6px"><a href="https://vhteamfighters.pt/admin/login" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">Entrar no backoffice</a></td></tr></table><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > account_password_reset: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "A palavra-passe da tua conta foi reposta.",
+  "subject": "Palavra-passe reposta — VH Team Fighters",
+  "text": "Olá Marta Sousa,
+
+A palavra-passe da tua conta no backoffice do VH Team Fighters foi reposta.
+
+Email: marta@exemplo.pt
+Palavra-passe temporária: Exemplo-Temporaria-42
+
+No próximo acesso vais ter de escolher uma nova palavra-passe.
+
+Entrar no backoffice: https://vhteamfighters.pt/admin/login
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > account_password_reset: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Palavra-passe reposta — VH Team Fighters</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">A palavra-passe da tua conta foi reposta.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Marta Sousa,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">A palavra-passe da tua conta no backoffice do VH Team Fighters foi reposta.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse"><tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid #b01020;padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Email: marta@exemplo.pt<br>Palavra-passe temporária: Exemplo-Temporaria-42</td></tr></table><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">No próximo acesso vais ter de escolher uma nova palavra-passe.</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate"><tr><td bgcolor="#b01020" style="background:#b01020;border-radius:6px"><a href="https://vhteamfighters.pt/admin/login" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">Entrar no backoffice</a></td></tr></table><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > enrollment_received: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "Novo pedido de inscrição de Rui Costa.",
+  "subject": "Nova inscrição: Rui Costa",
+  "text": "Recebemos um novo pedido de inscrição no site.
+
+Nome: Rui Costa
+Email: rui@exemplo.pt
+Telefone: 912 345 678
+Mensagem: Gostava de experimentar o boxe.
+Consentimento de privacidade: sim
+
+Ver inscrições: https://vhteamfighters.pt/admin/enrollments
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > enrollment_received: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Nova inscrição: Rui Costa</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Novo pedido de inscrição de Rui Costa.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Recebemos um novo pedido de inscrição no site.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse"><tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid #b01020;padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Nome: Rui Costa<br>Email: rui@exemplo.pt<br>Telefone: 912 345 678<br>Mensagem: Gostava de experimentar o boxe.<br>Consentimento de privacidade: sim</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate"><tr><td bgcolor="#b01020" style="background:#b01020;border-radius:6px"><a href="https://vhteamfighters.pt/admin/enrollments" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">Ver inscrições</a></td></tr></table><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > notification: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "",
+  "subject": "Treino de sábado cancelado",
+  "text": "Olá Ana,
+
+O treino de sábado foi cancelado.
+
+Obrigado,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > notification: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Treino de sábado cancelado</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent"></div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Ana,<br><br>O treino de sábado foi cancelado.<br><br>Obrigado,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > password_reset: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "Pedido para repor a palavra-passe da tua conta.",
+  "subject": "Repor palavra-passe — VH Team Fighters",
+  "text": "Olá Marta Sousa,
+
+Recebemos um pedido para repor a palavra-passe da tua conta no backoffice do VH Team Fighters.
+
+Se foste tu, usa o botão abaixo (o link é válido durante cerca de uma hora).
+
+Repor palavra-passe: https://vhteamfighters.pt/admin/reset-password?token=exemplo
+
+Se não pediste esta alteração, podes ignorar este email.
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > password_reset: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Repor palavra-passe — VH Team Fighters</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Pedido para repor a palavra-passe da tua conta.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Marta Sousa,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Recebemos um pedido para repor a palavra-passe da tua conta no backoffice do VH Team Fighters.</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Se foste tu, usa o botão abaixo (o link é válido durante cerca de uma hora).</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate"><tr><td bgcolor="#b01020" style="background:#b01020;border-radius:6px"><a href="https://vhteamfighters.pt/admin/reset-password?token=exemplo" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">Repor palavra-passe</a></td></tr></table><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Se não pediste esta alteração, podes ignorar este email.</p><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > payment_before_due: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "A sua mensalidade no valor de 35,00 € vence a 08/12/2026.",
+  "subject": "Lembrete: mensalidade com vencimento a 08/12/2026",
+  "text": "Olá Ana Martins,
+
+Lembramos que a sua mensalidade (Mensalidade, período dezembro de 2026) no valor de 35,00 € vence a 08/12/2026.
+
+Se já efetuou o pagamento, por favor ignore esta mensagem.
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > payment_before_due: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Lembrete: mensalidade com vencimento a 08/12/2026</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">A sua mensalidade no valor de 35,00 € vence a 08/12/2026.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Ana Martins,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Lembramos que a sua mensalidade (Mensalidade, período dezembro de 2026) no valor de 35,00 € vence a 08/12/2026.</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Se já efetuou o pagamento, por favor ignore esta mensagem.</p><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > payment_overdue: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "A sua mensalidade no valor de 35,00 € está em atraso desde 08/12/2026.",
+  "subject": "Pagamento em atraso: mensalidade de dezembro de 2026",
+  "text": "Olá Ana Martins,
+
+A sua mensalidade (Mensalidade, período dezembro de 2026) no valor de 35,00 € está em atraso desde 08/12/2026.
+
+Por favor regularize o pagamento junto da VH Team Fighters. Se já efetuou o pagamento, por favor ignore esta mensagem.
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > payment_overdue: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Pagamento em atraso: mensalidade de dezembro de 2026</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">A sua mensalidade no valor de 35,00 € está em atraso desde 08/12/2026.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Ana Martins,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">A sua mensalidade (Mensalidade, período dezembro de 2026) no valor de 35,00 € está em atraso desde 08/12/2026.</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Por favor regularize o pagamento junto da VH Team Fighters. Se já efetuou o pagamento, por favor ignore esta mensagem.</p><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > payment_receipt: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "Confirmamos a receção do pagamento de 35,00 €.",
+  "subject": "Recibo de pagamento - Mensalidade (dezembro de 2026)",
+  "text": "Olá Ana Martins,
+
+Confirmamos a receção do pagamento de 35,00 € referente à sua mensalidade (Mensalidade, período dezembro de 2026).
+
+A cobrança encontra-se totalmente regularizada.
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > payment_receipt: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Recibo de pagamento - Mensalidade (dezembro de 2026)</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Confirmamos a receção do pagamento de 35,00 €.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Ana Martins,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Confirmamos a receção do pagamento de 35,00 € referente à sua mensalidade (Mensalidade, período dezembro de 2026).</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">A cobrança encontra-se totalmente regularizada.</p><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
+
+exports[`default templates > payment_receipt_grouped: defaults are valid and render (snapshot) 1`] = `
+{
+  "preheader": "Confirmamos a receção do pagamento de 60,00 €.",
+  "subject": "Recibo de pagamento - VH Team Fighters",
+  "text": "Olá Ana Martins,
+
+Confirmamos a receção do pagamento de 60,00 €, distribuído da seguinte forma:
+
+- Inscrição: 25,00 €
+- Mensalidade de dezembro de 2026: 35,00 €
+
+As cobranças abrangidas encontram-se totalmente regularizadas.
+
+Cumprimentos,
+VH Team Fighters
+
+--
+VH Team Fighters
+Rua do Clube, 1
+4000-000 Porto
+Instagram: https://instagram.com/vhteamfighters
+WhatsApp: https://wa.me/351912345678
+Recebeu este email por ser atleta do clube.
+",
+}
+`;
+
+exports[`default templates > payment_receipt_grouped: defaults are valid and render (snapshot) 2`] = `"<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Recibo de pagamento - VH Team Fighters</title><style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}</style></head><body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Confirmamos a receção do pagamento de 60,00 €.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div><table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px"><table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #b01020"><tr><td class="vh-pad" style="padding:24px 32px 8px"><img src="https://media.vhteamfighters.pt/branding/logo.png" alt="VH Team Fighters" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none"></td></tr><tr><td class="vh-pad" style="padding:24px 32px 32px"><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Olá Ana Martins,</p><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Confirmamos a receção do pagamento de 60,00 €, distribuído da seguinte forma:</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse"><tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid #b01020;padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">- Inscrição: 25,00 €<br>- Mensalidade de dezembro de 2026: 35,00 €</td></tr></table><p class="vh-text" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">As cobranças abrangidas encontram-se totalmente regularizadas.</p><p class="vh-text" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#18181b">Cumprimentos,<br>VH Team Fighters</p></td></tr></table><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="vh-muted" style="padding:16px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#52525b;text-align:center"><strong>VH Team Fighters</strong><br>Rua do Clube, 1<br>4000-000 Porto<br><a href="https://instagram.com/vhteamfighters" style="color:#52525b;text-decoration:underline">Instagram</a> &middot; <a href="https://wa.me/351912345678" style="color:#52525b;text-decoration:underline">WhatsApp</a><br>Recebeu este email por ser atleta do clube.</td></tr></table></td></tr></table></body></html>"`;
