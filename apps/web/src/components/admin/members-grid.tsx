@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { AdminDrawer } from "@/components/admin/admin-drawer";
+import { MemberAvatar } from "@/components/admin/member-avatar";
 import { SendNotificationModal } from "@/components/admin/send-notification-modal";
 import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
@@ -26,7 +27,6 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { mediaUrl } from "@/lib/utils";
 import type { Modality } from "@/lib/site-content";
 import {
   ChargeStatusBadge,
@@ -898,23 +898,26 @@ export function MembersGrid({
       card: "title",
       className: "font-medium",
       cell: (m) => (
-        <>
-          {m.fullName}
-          <RegistrationDebtBadge
-            registrationDebt={m.registrationDebt}
-            registrationDebtCents={m.registrationDebtCents}
-          />
-          {pinned?.created && pinned.row.id === m.id && (
-            <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
-              Novo
-            </span>
-          )}
-          {!!m.modalities?.length && (
-            <p className="mt-0.5 text-xs font-normal text-muted">
-              {m.modalities.map((mod) => mod.name).join(", ")}
-            </p>
-          )}
-        </>
+        <div className="flex items-center gap-3">
+          {mode === "athlete" && <MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />}
+          <div className="min-w-0">
+            {m.fullName}
+            <RegistrationDebtBadge
+              registrationDebt={m.registrationDebt}
+              registrationDebtCents={m.registrationDebtCents}
+            />
+            {pinned?.created && pinned.row.id === m.id && (
+              <span className="ml-2 rounded-sm bg-accent/25 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cream/85">
+                Novo
+              </span>
+            )}
+            {!!m.modalities?.length && (
+              <p className="mt-0.5 text-xs font-normal text-muted">
+                {m.modalities.map((mod) => mod.name).join(", ")}
+              </p>
+            )}
+          </div>
+        </div>
       ),
     },
     { key: "status", header: "Estado", card: "badge", cell: (m) => <MemberStatusBadge status={m.status} /> },
@@ -1850,13 +1853,8 @@ function DetailMeta({
 }) {
   return (
     <DetailBlock>
-      {detail.photoKey && mediaUrl(detail.photoKey) && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={mediaUrl(detail.photoKey) ?? ""}
-          alt=""
-          className="h-24 w-24 rounded-md border border-line object-cover"
-        />
+      {(mode === "athlete" || detail.photoKey) && (
+        <MemberAvatar fullName={detail.fullName} photoKey={detail.photoKey} size={96} />
       )}
       <MemberStatusBadge status={detail.status} />
       {!!detail.modalities?.length && (
