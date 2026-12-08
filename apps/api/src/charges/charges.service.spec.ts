@@ -85,7 +85,7 @@ describe("ChargesService", () => {
   };
   const dataSource = {
     transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)),
-    query: vi.fn(async () => []),
+    query: vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []),
   };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
@@ -282,6 +282,24 @@ describe("ChargesService", () => {
       expect(f.whatsappUrl).not.toBeNull();
       expect(o.member).toMatchObject({ fullName: "Ana Silva" });
       expect(o.plan).toMatchObject({ name: "Mensalidade Adultos" });
+    });
+
+    it("lists each athlete's active modalities on the row (no more «Plano» column)", async () => {
+      charges.createQueryBuilder.mockReturnValue(
+        mockQb({ getManyAndCount: [[makeCharge({ id: "c1" }), makeCharge({ id: "c2", memberId: "m2", member: { id: "m2", fullName: "Rui", email: null, phone: null, guardianPhone: null, memberNumber: null } })], 2] }),
+      );
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+      dataSource.query
+        .mockResolvedValueOnce([]) // price groups pending confirmation
+        .mockResolvedValueOnce([
+          { memberId: "m1", name: "Boxe" },
+          { memberId: "m1", name: "Kickboxing" },
+        ]);
+      const res = await service.list({});
+      expect(res.items[0].member?.modalities).toEqual(["Boxe", "Kickboxing"]);
+      expect(res.items[1].member?.modalities).toEqual([]);
+      const sql = String((dataSource.query.mock.calls[1] as unknown[])[0]);
+      expect(sql).toContain('mm."endedAt" IS NULL');
     });
 
     it("applies the overdueOnly filter", async () => {

@@ -643,11 +643,13 @@ export default function AdminPagamentosPage() {
           {c.kind === "MEMBERSHIP" && c.member?.memberNumber && (
             <p className="text-xs font-normal text-muted">N.º {c.member.memberNumber}</p>
           )}
+          {c.kind !== "MEMBERSHIP" && !!c.member?.modalities?.length && (
+            <p className="mt-0.5 text-xs font-normal text-muted">{c.member.modalities.join(", ")}</p>
+          )}
         </>
       ),
     },
     { key: "kind", header: "Tipo", cell: (c) => CHARGE_KIND_LABEL[c.kind] },
-    { key: "plan", header: "Plano", cell: (c) => c.plan?.name ?? "—" },
     { key: "period", header: "Período", className: "whitespace-nowrap", cell: (c) => chargePeriodLabel(c.period) },
     { key: "due", header: "Vencimento", className: "whitespace-nowrap", cell: (c) => formatDatePt(c.dueDate) },
     {
@@ -836,7 +838,7 @@ export default function AdminPagamentosPage() {
           emptyTitle="Sem cobranças para estes filtros."
           emptyDescription={total > 0 ? `${total} no total com outros filtros.` : undefined}
           skeletonRows={8}
-          skeletonCols={8}
+          skeletonCols={7}
         >
         <ResponsiveTable
           label="Cobranças"
