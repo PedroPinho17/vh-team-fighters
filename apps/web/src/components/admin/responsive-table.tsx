@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, type HTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useId,
+  type FocusEvent,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -75,6 +81,24 @@ function headerText<T>(col: ResponsiveColumn<T>): string {
   return typeof col.header === "string" ? col.header : col.key;
 }
 
+/** Gap kept between a focused control and the pinned actions column. */
+const PINNED_FOCUS_GAP = 8;
+
+/**
+ * Keyboard focus on a control that sits under the pinned actions column (table scrolled
+ * sideways): scroll the box just enough to bring it out from behind the column.
+ */
+function revealFromPinnedActions(e: FocusEvent<HTMLDivElement>) {
+  const target = e.target;
+  if (!(target instanceof HTMLElement) || target.closest("[data-actions]")) return;
+  const row = target.closest("tr");
+  // A selectable row takes focus itself: its outline already spans the whole row.
+  const pinned = row && row !== target ? row.querySelector<HTMLElement>("[data-actions]") : null;
+  if (!pinned) return;
+  const overlap = target.getBoundingClientRect().right - pinned.getBoundingClientRect().left;
+  if (overlap > 0) e.currentTarget.scrollLeft += overlap + PINNED_FOCUS_GAP;
+}
+
 function nextSort(current: TableSort | null | undefined, key: string): TableSort {
   if (current?.key === key) return { key, direction: current.direction === "asc" ? "desc" : "asc" };
   return { key, direction: "asc" };
@@ -132,6 +156,7 @@ export function ResponsiveTable<T>({
       {/* Full table */}
       <div
         data-layout="table"
+        onFocus={pinActions ? revealFromPinnedActions : undefined}
         className={cn(
           bp.table,
           "overflow-x-auto text-cream",

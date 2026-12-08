@@ -119,6 +119,38 @@ describe("ResponsiveTable", () => {
     expect(container.querySelector<HTMLElement>("td[data-actions]")!.className).not.toContain("sticky");
   });
 
+  it("scrolls a focused control out from under the pinned actions column", () => {
+    const columns: ResponsiveColumn<Row>[] = [
+      { key: "name", header: "Nome", cell: (r) => <a href={`#${r.id}`}>{r.name}</a> },
+    ];
+    const { container } = render(
+      <ResponsiveTable
+        label="Atletas"
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        columns={columns}
+        minTableWidth={720}
+        onSelect={() => undefined}
+        actions={() => <button type="button">Editar</button>}
+      />,
+    );
+    const box = layouts(container).table;
+    const link = within(box).getByRole("link", { name: "Maria Albuquerque" });
+    const pinned = link.closest("tr")!.querySelector<HTMLElement>("[data-actions]")!;
+    const rect = (left: number, right: number) => ({ left, right }) as DOMRect;
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(rect(500, 620));
+    vi.spyOn(pinned, "getBoundingClientRect").mockReturnValue(rect(600, 700));
+
+    fireEvent.focus(link);
+    expect(box.scrollLeft).toBe(28);
+
+    // Actions themselves and the selectable row (focus outline spans it) do not scroll.
+    box.scrollLeft = 0;
+    fireEvent.focus(within(pinned).getByRole("button", { name: "Editar" }));
+    fireEvent.focus(link.closest("tr")!);
+    expect(box.scrollLeft).toBe(0);
+  });
+
   it("shows the empty state instead of both layouts when there are no rows", () => {
     const { container } = render(
       <ResponsiveTable
