@@ -138,6 +138,16 @@ describe("BillingSettingsService", () => {
     );
   });
 
+  it("putSettings keeps the WhatsApp group name when omitted, trims it and clears it when empty", async () => {
+    const base = { registrationFeeCents: 2500, chargeRegistrationOnReactivate: false, prorateFirstMonth: false };
+    const first = await service.putSettings({ ...base, whatsappGroupName: "  VH Atletas  " }, {});
+    expect(first.whatsappGroupName).toBe("VH Atletas");
+    const kept = await service.putSettings(base, {});
+    expect(kept.whatsappGroupName).toBe("VH Atletas");
+    const cleared = await service.putSettings({ ...base, whatsappGroupName: "" }, {});
+    expect(cleared.whatsappGroupName).toBeNull();
+  });
+
   it("collects athletes before clearing a modality price group, then recomputes them", async () => {
     modalities.findOneBy.mockResolvedValue({ id: "mod1", priceGroupId: "pg_old" });
     let saved = false;

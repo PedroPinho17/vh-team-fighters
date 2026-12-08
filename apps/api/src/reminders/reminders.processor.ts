@@ -2,13 +2,13 @@ import { Inject, Logger } from "@nestjs/common";
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
-import * as nodemailer from "nodemailer";
 import { In, Repository } from "typeorm";
 import {
   Charge,
   ChargeKind,
   ChargeStatus,
   MemberStatus,
+  NotificationRecipient,
   Payment,
   ReminderLog,
   ReminderSendStatus,
@@ -17,14 +17,14 @@ import {
 import { remainingCents } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
 import { buildReminderEmail } from "./reminder-email";
-import { EMAIL_REMINDERS_QUEUE, type ReminderJobData } from "./reminders.constants";
-
-function smtpSecure(port: number): boolean {
-  const raw = process.env.SMTP_SECURE?.trim().toLowerCase();
-  if (raw === "true" || raw === "1") return true;
-  if (raw === "false" || raw === "0") return false;
-  return port === 465;
-}
+import { createMailTransport, mailFrom } from "./mail";
+import {
+  EMAIL_REMINDERS_QUEUE,
+  NOTIFICATION_EMAIL_JOB,
+  type NotificationEmailJobData,
+  type ReminderJobData,
+} from "./reminders.constants";
+import { sendNotificationEmail } from "./notification-email";
 
 @Processor(EMAIL_REMINDERS_QUEUE)
 export class EmailRemindersProcessor extends WorkerHost {
@@ -35,12 +35,25 @@ export class EmailRemindersProcessor extends WorkerHost {
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectRepository(ReminderLog) private readonly logs: Repository<ReminderLog>,
     @Inject(ModulesService) private readonly modules: ModulesService,
+    @InjectRepository(NotificationRecipient)
+    private readonly notificationRecipients?: Repository<NotificationRecipient>,
   ) {
     super();
   }
 
-  async process(job: Job<ReminderJobData>): Promise<void> {
-    const { type, chargeId, paymentId, paymentIds, grouped } = job.data;
+  async process(job: Job<ReminderJobData | NotificationEmailJobData>): Promise<void> {
+    // «Enviar notificação» shares this queue (same SMTP, same retry rules).
+    if (job.name === NOTIFICATION_EMAIL_JOB) {
+      if (!this.notificationRecipients) return;
+      await sendNotificationEmail(
+        (job.data as NotificationEmailJobData).recipientId,
+        this.notificationRecipients,
+        this.modules,
+        this.logger,
+      );
+      return;
+    }
+    const { type, chargeId, paymentId, paymentIds, grouped } = job.data as ReminderJobData;
     if (!(await this.modules.isEnabled("email_reminders"))) return;
     if (!Object.values(ReminderType).includes(type)) return;
     if (type === ReminderType.RECEIPT && !paymentId && !(paymentIds && paymentIds.length)) return;
@@ -132,20 +145,12 @@ export class EmailRemindersProcessor extends WorkerHost {
       groupedLines,
     });
 
-    const port = Number(process.env.SMTP_PORT ?? 587);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST ?? "127.0.0.1",
-      port,
-      secure: smtpSecure(port),
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-        : undefined,
-    });
+    const transporter = createMailTransport();
 
     // 1. Send. Only a failed SEND is retried by BullMQ (FAILED row + rethrow).
     try {
       await transporter.sendMail({
-        from: process.env.SMTP_FROM ?? "noreply@vhteamfighters.local",
+        from: mailFrom(),
         to: recipient,
         subject: email.subject,
         text: email.text,

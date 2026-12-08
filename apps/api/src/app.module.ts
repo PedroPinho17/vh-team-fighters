@@ -27,6 +27,7 @@ import { ChargesModule } from "./charges/charges.module";
 import { RegistrationsModule } from "./registrations/registrations.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { RemindersModule } from "./reminders/reminders.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import { AuditModule } from "./audit/audit.module";
 import { LlmModule } from "./llm/llm.module";
 import { AdminAssistantModule } from "./admin-assistant/admin-assistant.module";
@@ -71,6 +72,7 @@ import { NavModule } from "./nav/nav.module";
     RegistrationsModule,
     PaymentsModule,
     RemindersModule,
+    NotificationsModule,
     AuditModule,
     LlmModule,
     AdminAssistantModule,
