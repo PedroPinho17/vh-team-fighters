@@ -14,7 +14,7 @@ export default function AdminAtletasPage() {
       <MembersGrid
         mode="athlete"
         title="Atletas"
-        subtitle="Gestão de atletas, planos de treino e mensalidades."
+        subtitle="Gestão de atletas, modalidades e mensalidades."
         paymentsEnabled={access.payments}
         membershipEnabled={access.membership}
       />

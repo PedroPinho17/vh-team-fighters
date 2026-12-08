@@ -232,8 +232,8 @@ export function shouldShowConvertEnrollment(opts: {
   );
 }
 
-/** Exact API message for a convert-to-athlete 409 meaning "this enrollment is already converted". */
-export const ALREADY_CONVERTED_MESSAGE = "Esta inscrição já foi convertida em atleta.";
+/** Exact API message of the 409 meaning "this request was already converted into an athlete". */
+export const ALREADY_CONVERTED_MESSAGE = "Este pedido de inscrição já foi convertido em atleta.";
 
 /**
  * True only for the 409 that means the enrollment was already converted. Other 409s

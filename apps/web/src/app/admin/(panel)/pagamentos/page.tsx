@@ -32,7 +32,6 @@ import {
   type PlanKind,
   CHARGE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
-  PLAN_KIND_LABEL,
 } from "@/lib/billing";
 import {
   buildChargeOverrideBody,
@@ -221,7 +220,8 @@ export default function AdminPagamentosPage() {
     setNewDueDate(new Date().toISOString().slice(0, 10));
     setNewDescription("");
     setNewOpen(true);
-    adminFetch<AdminPlan[]>("/api/admin/plans?active=true")
+    // Athletes have no plan (their fee comes from the modalities): only quota plans here.
+    adminFetch<AdminPlan[]>("/api/admin/plans?kind=MEMBERSHIP&active=true")
       .then((plans) => setNewPlans(plans))
       .catch(() => setNewPlans([]));
   }
@@ -1272,22 +1272,23 @@ export default function AdminPagamentosPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <FieldLabel htmlFor="new-charge-plan">Plano (opcional)</FieldLabel>
+              <FieldLabel htmlFor="new-charge-plan">Plano de quota (opcional)</FieldLabel>
               <select
                 id="new-charge-plan"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={newPlanId}
                 onChange={(e) => setNewPlanId(e.target.value)}
               >
-                <option value="">Plano atual do sócio</option>
+                <option value="">Sem plano / plano atual do sócio</option>
                 {newPlans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({PLAN_KIND_LABEL[p.kind]})
+                    {p.name}
                   </option>
                 ))}
               </select>
               <p className="text-xs text-muted">
-                A cobrança fica associada a um plano. Sem escolha, usa o plano atual do sócio.
+                Sem escolha, a cobrança de um atleta fica sem plano e a de um sócio usa o plano de quota
+                atual.
               </p>
             </div>
             <div className="space-y-1">

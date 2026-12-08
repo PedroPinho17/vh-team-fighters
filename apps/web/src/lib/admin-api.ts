@@ -2,14 +2,27 @@ import { apiErrorMessage } from "@vh/shared";
 import { getApiBase } from "@/lib/api";
 import { imageUploadError } from "@/lib/upload";
 
-/** API error with the HTTP status and the pt-PT message sent by the API. */
+/**
+ * API error with the HTTP status and the pt-PT message sent by the API. `body` is the
+ * parsed JSON response, when there was one (e.g. the matches of a duplicate 409).
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly body: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+function parseJsonBody(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
   }
 }
 
@@ -24,7 +37,8 @@ export async function adminFetch<T>(path: string, options: RequestInit = {}): Pr
   });
   if (!res.ok) {
     // Nest sends { message: string | string[] }; show that text, never raw JSON.
-    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text().catch(() => "")));
+    const text = await res.text().catch(() => "");
+    throw new ApiError(res.status, apiErrorMessage(res.status, text), parseJsonBody(text));
   }
   return res.json() as Promise<T>;
 }
