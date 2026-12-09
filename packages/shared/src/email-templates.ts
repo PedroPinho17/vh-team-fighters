@@ -132,7 +132,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       preheader: "Confirmamos a receção do pagamento de {valor_pago}.",
       blocks: [
         para("Olá {nome},"),
-        para("Confirmamos a receção do pagamento de {valor_pago} referente à sua {tipo} ({referencia})."),
+        para("Confirmamos a receção do pagamento de {valor_pago} referente à sua {tipo} de {periodo}."),
         para("{situacao}"),
       ],
       signature: DEFAULT_EMAIL_SIGNATURE,
@@ -186,7 +186,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       preheader: "A sua {tipo} no valor de {valor} vence a {vencimento}.",
       blocks: [
         para("Olá {nome},"),
-        para("Lembramos que a sua {tipo} ({referencia}) no valor de {valor} vence a {vencimento}."),
+        para("Lembramos que a sua {tipo} referente a {periodo} no valor de {valor} vence a {vencimento}."),
         para("Se já efetuou o pagamento, por favor ignore esta mensagem."),
       ],
       signature: DEFAULT_EMAIL_SIGNATURE,
@@ -205,7 +205,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       preheader: "A sua {tipo} no valor de {valor} está em atraso desde {vencimento}.",
       blocks: [
         para("Olá {nome},"),
-        para("A sua {tipo} ({referencia}) no valor de {valor} está em atraso desde {vencimento}."),
+        para("A sua {tipo} referente a {periodo} no valor de {valor} está em atraso desde {vencimento}."),
         para(
           "Por favor regularize o pagamento junto da {clube}. Se já efetuou o pagamento, por favor ignore esta mensagem.",
         ),
@@ -222,9 +222,21 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
     variables: [
       { key: "nome", label: "Nome", sample: "Rui Costa" },
       { key: "email", label: "Email", sample: "rui@exemplo.pt" },
+      {
+        key: "email_mailto",
+        label: "Ligação mailto do email",
+        sample: "mailto:rui@exemplo.pt",
+        link: true,
+      },
       { key: "telefone", label: "Telefone", sample: "912 345 678" },
+      {
+        key: "telefone_tel",
+        label: "Ligação tel do telefone",
+        sample: "tel:912345678",
+        link: true,
+      },
       { key: "mensagem", label: "Mensagem", sample: "Gostava de experimentar o boxe." },
-      { key: "consentimento", label: "Consentimento de privacidade", sample: "sim" },
+      { key: "consentimento", label: "Consentimento de privacidade", sample: "Sim" },
       {
         key: "link_inscricoes",
         label: "Endereço da página Inscrições",
@@ -242,7 +254,12 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
         para("Recebemos um novo pedido de inscrição no site."),
         {
           type: "callout",
-          text: "Nome: {nome}\nEmail: {email}\nTelefone: {telefone}\nMensagem: {mensagem}\nConsentimento de privacidade: {consentimento}",
+          text:
+            "**Nome:** {nome}\n" +
+            "**Email:** [{email}]({email_mailto})\n" +
+            "**Telefone:** [{telefone}]({telefone_tel})\n" +
+            "**Mensagem:** {mensagem}\n" +
+            "**Consentimento de privacidade:** {consentimento}",
         },
         { type: "button", label: "Ver inscrições", href: "{link_inscricoes}" },
       ],
@@ -296,7 +313,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       blocks: [
         para("Olá {nome},"),
         para("Foi criada uma conta para ti no backoffice do {clube}."),
-        { type: "callout", text: "Email: {email}\nPalavra-passe temporária: {palavra_passe}" },
+        { type: "callout", text: "**Email:** {email}\n**Palavra-passe temporária:** {palavra_passe}" },
         para("No primeiro acesso vais ter de escolher uma nova palavra-passe."),
         { type: "button", label: "Entrar no backoffice", href: "{link}" },
       ],
@@ -324,7 +341,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       blocks: [
         para("Olá {nome},"),
         para("A palavra-passe da tua conta no backoffice do {clube} foi reposta."),
-        { type: "callout", text: "Email: {email}\nPalavra-passe temporária: {palavra_passe}" },
+        { type: "callout", text: "**Email:** {email}\n**Palavra-passe temporária:** {palavra_passe}" },
         para("No próximo acesso vais ter de escolher uma nova palavra-passe."),
         { type: "button", label: "Entrar no backoffice", href: "{link}" },
       ],

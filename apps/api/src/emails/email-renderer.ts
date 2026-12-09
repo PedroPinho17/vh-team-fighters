@@ -45,7 +45,10 @@ export type RenderedEmail = { subject: string; preheader: string; html: string; 
 const CONTENT_WIDTH = 536; // 600 − 2 × 32 padding
 const FONT = "Arial,Helvetica,sans-serif";
 
-const LOGO_HEIGHT: Record<EmailLayoutLogoSize, number> = { small: 44, medium: 56, large: 72 };
+/** Header logo heights — medium is the balanced default; never smaller than the footer logo. */
+const LOGO_HEIGHT: Record<EmailLayoutLogoSize, number> = { small: 52, medium: 68, large: 80 };
+/** Footer logo stays discreet and always smaller than any header size. */
+const FOOTER_LOGO_HEIGHT = 40;
 
 type ThemePalette = {
   pageBg: string;
@@ -109,13 +112,16 @@ function fill(text: string, vars: Record<string, string>, html: boolean): string
   return out + enc(text.slice(last));
 }
 
-/** Target of a button or link: a link variable's value (app URL) or a literal safe link. */
+/** Target of a button or link: a link variable's value (app URL / mailto / tel) or a literal safe link. */
 function resolveHref(target: string, input: RenderEmailInput): string | null {
   const v = linkVariableName(target);
   if (v) {
     if (!input.linkVariables.includes(v)) return null;
     const value = input.vars[v]?.trim();
-    return value && /^https?:\/\//i.test(value) && !/["'<>\s\\]/.test(value) ? value : null;
+    if (!value) return null;
+    // App URLs stay http(s); contact links may be mailto: / tel: from link variables.
+    if (/^https?:\/\//i.test(value)) return /["'<>\s\\]/.test(value) ? null : value;
+    return isSafeEmailLink(value) ? value : null;
   }
   return isSafeEmailLink(target) ? target : null;
 }
@@ -159,12 +165,15 @@ function blockHtml(block: EmailBlock, input: RenderEmailInput, colors: ThemePale
       return `<h1 class="vh-text" style="margin:0 0 16px;${textStyle};font-size:22px;line-height:1.3;font-weight:700;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</h1>`;
     case "paragraph":
       return `<p class="vh-text" style="margin:0 0 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</p>`;
-    case "callout":
+    case "callout": {
+      const details = calloutDetailsTableHtml(block.text, input, colors, color, textStyle);
+      if (details) return details;
       return (
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
         `<tr><td class="vh-callout vh-text" bgcolor="${colors.calloutBg}" style="background:${colors.calloutBg};border-left:4px solid ${color};padding:14px 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">` +
         `${inlineHtml(block.text, input, color)}</td></tr></table>`
       );
+    }
     case "image": {
       const src = input.imageUrl(block.key);
       if (!src) return "";
@@ -179,11 +188,14 @@ function blockHtml(block: EmailBlock, input: RenderEmailInput, colors: ThemePale
       const href = resolveHref(block.href, input);
       if (!href) return "";
       const label = fill(block.label, input.vars, true);
-      const wrapAlign = input.layout.textAlign === "center" ? "center" : "left";
+      // Full-width row so the CTA never sits beside the signature in Gmail/Outlook/Apple Mail.
       return (
-        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${wrapAlign}" style="margin:8px 0 24px;border-collapse:separate">` +
+        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse">` +
+        `<tr><td align="center" style="padding:20px 0">` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate">` +
         `<tr><td bgcolor="${color}" style="background:${color};border-radius:6px">` +
         `<a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">${label}</a>` +
+        `</td></tr></table>` +
         `</td></tr></table>`
       );
     }
@@ -213,18 +225,73 @@ function blockText(block: EmailBlock, input: RenderEmailInput): string {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/**
+ * When every non-empty callout line is «Label: value» (optional **bold** label), render a
+ * two-column table inside the tinted summary block — used by Nova inscrição and account emails.
+ */
+function parseCalloutDetailRows(text: string): Array<{ label: string; value: string }> | null {
+  const lines = text.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const rows: Array<{ label: string; value: string }> = [];
+  for (const line of lines) {
+    const bold = /^\*\*(.+?):\*\*\s*(.*)$/.exec(line);
+    const plain = /^([^:*\n][^:\n]*):\s*(.*)$/.exec(line);
+    const m = bold ?? plain;
+    if (!m) return null;
+    const label = m[1].trim();
+    if (!label) return null;
+    rows.push({ label, value: m[2].trim() });
+  }
+  return rows;
+}
+
+function calloutDetailsTableHtml(
+  text: string,
+  input: RenderEmailInput,
+  colors: ThemePalette,
+  color: string,
+  textStyle: string,
+): string | null {
+  const rows = parseCalloutDetailRows(text);
+  if (!rows) return null;
+  const body = rows
+    .map((row) => {
+      const label = escapeHtml(row.label);
+      const value = inlineHtml(row.value || "—", input, color);
+      return (
+        `<tr>` +
+        `<td class="vh-text" style="padding:6px 16px 6px 0;vertical-align:top;width:42%;${textStyle};font-size:15px;line-height:1.45;font-weight:700">${label}</td>` +
+        `<td class="vh-text" style="padding:6px 0;vertical-align:top;${textStyle};font-size:15px;line-height:1.45">${value}</td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
+    `<tr><td class="vh-callout" bgcolor="${colors.calloutBg}" style="background:${colors.calloutBg};border-left:4px solid ${color};padding:14px 16px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${body}</table>` +
+    `</td></tr></table>`
+  );
+}
+
 function logoHtml(layout: ResolvedEmailLayout, club: string, colors: ThemePalette): string {
   const height = LOGO_HEIGHT[layout.logoSize];
   const maxW = layout.logoSize === "large" ? 280 : layout.logoSize === "small" ? 200 : 240;
   if (layout.logoUrl) {
-    return `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:${maxW}px;border:0;outline:none">`;
+    return (
+      `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="${height}" ` +
+      `style="display:block;max-height:${height}px;width:auto;height:auto;max-width:${maxW}px;margin:0 auto;border:0;outline:none">`
+    );
   }
   return `<span class="vh-text" style="font-family:${FONT};font-size:20px;font-weight:700;color:${colors.text}">${club}</span>`;
 }
 
 function footerImageHtml(layout: ResolvedEmailLayout): string {
   if (!layout.footerImageUrl) return "";
-  const img = `<img src="${escapeHtml(layout.footerImageUrl)}" alt="" width="200" style="display:block;width:100%;max-width:200px;height:auto;border:0;margin:0 auto">`;
+  const h = FOOTER_LOGO_HEIGHT;
+  const img =
+    `<img src="${escapeHtml(layout.footerImageUrl)}" alt="" height="${h}" ` +
+    `style="display:block;max-height:${h}px;width:auto;height:auto;max-width:160px;margin:0 auto;border:0;outline:none">`;
   const inner =
     layout.footerImageLinkUrl && isSafeEmailLink(layout.footerImageLinkUrl)
       ? `<a href="${escapeHtml(layout.footerImageLinkUrl)}" style="text-decoration:none">${img}</a>`

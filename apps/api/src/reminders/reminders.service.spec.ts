@@ -33,8 +33,9 @@ describe("reminder-email", () => {
     expect(before.key).toBe("payment_before_due");
     expect(before.subject).toBe("Lembrete: mensalidade com vencimento a 08/03/2026");
     expect(before.text).toMatch(
-      /Lembramos que a sua mensalidade \(Mensalidade, período março de 2026\) no valor de 30,00\s*€ vence a 08\/03\/2026\./,
+      /Lembramos que a sua mensalidade referente a março de 2026 no valor de 30,00\s*€ vence a 08\/03\/2026\./,
     );
+    expect(before.text).not.toMatch(/mensalidade \(Mensalidade/);
     expect(before.text).toContain("vence a 08/03/2026");
     expect(before.html).toContain("Ana &lt;b&gt;");
 
@@ -78,7 +79,8 @@ describe("reminder-email", () => {
     expect(grouped.html).toMatch(/- Inscrição: 25,00\s*€<br>- Mensalidade de março: 35,00\s*€/);
 
     const noPlan = buildReminderEmail({ ...base, planName: "", type: ReminderType.OVERDUE });
-    expect(noPlan.text).toContain("A sua mensalidade (Mensalidade, período março de 2026)");
+    expect(noPlan.text).toContain("A sua mensalidade referente a março de 2026");
+    expect(noPlan.text).not.toMatch(/mensalidade \(Mensalidade/);
 
     for (const mail of [before, overdue, partial, full]) {
       expect(/\p{Extended_Pictographic}/u.test(mail.text + mail.html)).toBe(false);

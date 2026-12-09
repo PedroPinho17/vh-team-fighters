@@ -3,11 +3,22 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
 import { Repository } from "typeorm";
 import { Enrollment, EnrollmentStatus } from "@vh/database";
+import { isSafeEmailLink } from "@vh/shared";
 import { renderRequiredEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
 import { createMailTransport, mailFrom } from "../reminders/mail";
 
 export const ENROLLMENT_QUEUE = "enrollment-email";
+
+const REPLY_TO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Build a tel: href the email renderer accepts, or empty when the phone is unusable. */
+export function enrollmentTelHref(phone: string | null | undefined): string {
+  const digits = (phone ?? "").replace(/[^\d+]/g, "");
+  if (!digits) return "";
+  const href = digits.startsWith("+") ? `tel:${digits}` : `tel:${digits}`;
+  return isSafeEmailLink(href) ? href : "";
+}
 
 @Processor(ENROLLMENT_QUEUE)
 export class EnrollmentEmailProcessor extends WorkerHost {
@@ -30,18 +41,25 @@ export class EnrollmentEmailProcessor extends WorkerHost {
     }
 
     try {
+      const emailAddr = enrollment.email.trim().toLowerCase();
+      const phoneDisplay = enrollment.phone?.trim() || "—";
+      const telHref = enrollmentTelHref(enrollment.phone);
+      const mailto = `mailto:${emailAddr}`;
       // «Emails» › Novo pedido de inscrição (sent to the club inbox).
       const email = await renderRequiredEmail("enrollment_received", {
         nome: enrollment.name,
-        email: enrollment.email,
-        telefone: enrollment.phone ?? "-",
-        mensagem: enrollment.message ?? "-",
-        consentimento: enrollment.privacyConsent ? "sim" : "não",
+        email: emailAddr,
+        email_mailto: isSafeEmailLink(mailto) ? mailto : "",
+        telefone: phoneDisplay,
+        telefone_tel: telHref,
+        mensagem: enrollment.message?.trim() || "—",
+        consentimento: enrollment.privacyConsent ? "Sim" : "Não",
         link_inscricoes: `${emailAppBase()}/admin/enrollments`,
       });
       await createMailTransport().sendMail({
         from: mailFrom(),
         to: notifyTo,
+        ...(REPLY_TO_EMAIL.test(emailAddr) ? { replyTo: emailAddr } : {}),
         subject: email.subject,
         text: email.text,
         html: email.html,
