@@ -206,12 +206,16 @@ export class MediaService implements OnModuleInit {
   }
 
   /**
-   * Delete a stored object. Only `avatars/` keys that pass isMediaKey() — never gallery/people/etc.
+   * Delete a stored object. Only `avatars/` or `members/` keys that pass isMediaKey() —
+   * never gallery/people/CMS folders.
    */
   async deleteObject(key: string): Promise<void> {
     const trimmed = key.trim();
-    if (!isMediaKey(trimmed) || !trimmed.startsWith("avatars/")) {
-      throw new BadRequestException("Só é permitido apagar objetos em avatars/.");
+    if (
+      !isMediaKey(trimmed) ||
+      !(trimmed.startsWith("avatars/") || trimmed.startsWith("members/"))
+    ) {
+      throw new BadRequestException("Só é permitido apagar objetos em avatars/ ou members/.");
     }
     await this.client.send(
       new DeleteObjectCommand({
@@ -228,6 +232,18 @@ export class MediaService implements OnModuleInit {
       await this.deleteObject(key);
     } catch (error) {
       this.logger.warn(`Falha ao apagar avatar ${key}: ${String(error)}`);
+    }
+  }
+
+  /** Best-effort athlete photo cleanup (`members/…`) — logs and swallows S3 failures. */
+  async tryDeleteMemberPhoto(key: string | null | undefined): Promise<void> {
+    if (!key) return;
+    const trimmed = key.trim();
+    if (!trimmed.startsWith("members/")) return;
+    try {
+      await this.deleteObject(trimmed);
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar fotografia do atleta ${trimmed}: ${String(error)}`);
     }
   }
 

@@ -9,6 +9,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -275,4 +276,12 @@ export class PatchMemberDto {
   /** Links a public request to this member when it is reactivated from it. */
   @OptionalString(MEMBER_LIMITS.id)
   enrollmentId?: string | null;
+}
+
+/** Body for DELETE /api/admin/members/:id/permanent (SUPER_ADMIN only). */
+export class PermanentDeleteMemberDto {
+  @IsString({ message: "Indique o nome do atleta para confirmar." })
+  @IsNotEmpty({ message: "Indique o nome do atleta para confirmar." })
+  @MaxLength(MEMBER_LIMITS.fullName)
+  confirmName!: string;
 }

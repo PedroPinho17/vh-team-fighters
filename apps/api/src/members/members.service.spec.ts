@@ -14,7 +14,10 @@ import {
   ChargeStatus,
   ChargeWaiverReason,
   Member,
+  MemberModality,
   MemberStatus,
+  Notification,
+  NotificationRecipient,
   Payment,
   ChargeKind,
   PlanKind,
@@ -78,23 +81,36 @@ describe("MembersService", () => {
     })),
     getSettings: vi.fn(async () => ({ registrationFeeCents: 2500, prorateFirstMonth: false })),
   };
-  // Transactional repositories used by remove().
+  // Transactional repositories used by remove() / removePermanently().
   const txMembers = { createQueryBuilder: vi.fn(), save: vi.fn(async (x) => x), delete: vi.fn() };
-  const txCharges = { count: vi.fn() };
-  const txPayments = { count: vi.fn() };
+  const txCharges = { count: vi.fn(), delete: vi.fn() };
+  const txPayments = { count: vi.fn(), delete: vi.fn() };
+  const txModalities = { count: vi.fn(), delete: vi.fn() };
+  const txRecipients = { count: vi.fn(), delete: vi.fn() };
+  const txNotifications = {
+    createQueryBuilder: vi.fn(),
+    save: vi.fn(async (x: unknown) => x),
+  };
   const txManager = {
     create: vi.fn((_entity: unknown, x: unknown) => x),
     save: vi.fn(async (x: object) => ({ id: "m-conv", ...x })),
     update: vi.fn(),
     // Binds the injected repositories to the transaction (identity in unit tests).
     withRepository: vi.fn((repo: unknown) => repo),
-    getRepository: vi.fn((entity: unknown) =>
-      entity === Member ? txMembers : entity === Charge ? txCharges : entity === Payment ? txPayments : undefined,
-    ),
+    getRepository: vi.fn((entity: unknown) => {
+      if (entity === Member) return txMembers;
+      if (entity === Charge) return txCharges;
+      if (entity === Payment) return txPayments;
+      if (entity === MemberModality) return txModalities;
+      if (entity === NotificationRecipient) return txRecipients;
+      if (entity === Notification) return txNotifications;
+      return undefined;
+    }),
   };
   const dataSource = { transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(txManager)) };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
+  const media = { tryDeleteMemberPhoto: vi.fn(async () => undefined) };
   let service: MembersService;
 
   /** Module flags: payments / membership on or off. */
@@ -140,6 +156,7 @@ describe("MembersService", () => {
       memberModalities as never,
       modalitiesRepo as never,
       billingAutomation as never,
+      media as never,
     );
   });
 
@@ -482,6 +499,137 @@ describe("MembersService", () => {
       await expect(service.remove("m1")).rejects.toBeInstanceOf(NotFoundException);
       expect(txMembers.delete).not.toHaveBeenCalled();
       expect(txMembers.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("removePermanently (archived athletes, SUPER_ADMIN path)", () => {
+    function lockMember(row: unknown) {
+      const qb = mockQb({ getOne: row });
+      txMembers.createQueryBuilder.mockReturnValue(qb);
+      return qb;
+    }
+
+    function readyCounts(opts?: {
+      payments?: number;
+      charges?: number;
+      modalities?: number;
+      recipients?: number;
+    }) {
+      txPayments.count.mockResolvedValue(opts?.payments ?? 1);
+      txCharges.count.mockResolvedValue(opts?.charges ?? 2);
+      txModalities.count.mockResolvedValue(opts?.modalities ?? 1);
+      txRecipients.count.mockResolvedValue(opts?.recipients ?? 0);
+      txNotifications.createQueryBuilder.mockReturnValue(mockQb({ getMany: [] }));
+      txPayments.delete.mockResolvedValue({ affected: opts?.payments ?? 1 });
+      txCharges.delete.mockResolvedValue({ affected: opts?.charges ?? 2 });
+      txModalities.delete.mockResolvedValue({ affected: opts?.modalities ?? 1 });
+      txRecipients.delete.mockResolvedValue({ affected: 0 });
+      txMembers.delete.mockResolvedValue({ affected: 1 });
+    }
+
+    it("409 when the athlete is still active", async () => {
+      lockMember({
+        id: "m1",
+        fullName: "Ana Teste",
+        status: MemberStatus.ACTIVE,
+        isAthlete: true,
+        isMember: false,
+        photoKey: null,
+      });
+      await expect(
+        service.removePermanently("m1", { confirmName: "Ana Teste" }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(txMembers.delete).not.toHaveBeenCalled();
+    });
+
+    it("400 when the confirm name does not match", async () => {
+      lockMember({
+        id: "m1",
+        fullName: "Ana Teste",
+        status: MemberStatus.LEFT,
+        isAthlete: true,
+        isMember: false,
+        photoKey: null,
+      });
+      await expect(
+        service.removePermanently("m1", { confirmName: "Outro Nome" }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(txMembers.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes charges, payments and the member; removes the photo after commit", async () => {
+      lockMember({
+        id: "m1",
+        fullName: "Ana Teste",
+        status: MemberStatus.LEFT,
+        isAthlete: true,
+        isMember: false,
+        photoKey: "members/ana.jpg",
+      });
+      readyCounts({ payments: 2, charges: 3, modalities: 1, recipients: 1 });
+      txRecipients.count.mockResolvedValue(1);
+      txRecipients.delete.mockResolvedValue({ affected: 1 });
+
+      const res = await service.removePermanently(
+        "m1",
+        { confirmName: " Ana Teste " },
+        { id: "u-super", role: "SUPER_ADMIN" },
+      );
+
+      expect(res).toMatchObject({
+        ok: true,
+        fullName: "Ana Teste",
+        payments: 2,
+        charges: 3,
+        modalities: 1,
+        notificationRecipients: 1,
+      });
+      expect(txPayments.delete).toHaveBeenCalledWith({ memberId: "m1" });
+      expect(txCharges.delete).toHaveBeenCalledWith({ memberId: "m1" });
+      expect(txModalities.delete).toHaveBeenCalledWith({ memberId: "m1" });
+      expect(txRecipients.delete).toHaveBeenCalledWith({ memberId: "m1" });
+      expect(txMembers.delete).toHaveBeenCalledWith({ id: "m1" });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "MEMBER_PERMANENTLY_DELETED",
+          entityId: "m1",
+          metadata: expect.objectContaining({ fullName: "Ana Teste", payments: 2, charges: 3 }),
+        }),
+        txManager,
+      );
+      expect(media.tryDeleteMemberPhoto).toHaveBeenCalledWith("members/ana.jpg");
+    });
+
+    it("rolls back when a dependent delete fails (transaction throws)", async () => {
+      lockMember({
+        id: "m1",
+        fullName: "Ana Teste",
+        status: MemberStatus.LEFT,
+        isAthlete: true,
+        isMember: false,
+        photoKey: null,
+      });
+      readyCounts();
+      txCharges.delete.mockRejectedValueOnce(new Error("fk boom"));
+      await expect(
+        service.removePermanently("m1", { confirmName: "Ana Teste" }),
+      ).rejects.toThrow("fk boom");
+      expect(media.tryDeleteMemberPhoto).not.toHaveBeenCalled();
+    });
+
+    it("does not touch other members (delete is by id only)", async () => {
+      lockMember({
+        id: "m1",
+        fullName: "Ana Teste",
+        status: MemberStatus.LEFT,
+        isAthlete: true,
+        isMember: false,
+        photoKey: null,
+      });
+      readyCounts({ payments: 0, charges: 0, modalities: 0, recipients: 0 });
+      await service.removePermanently("m1", { confirmName: "Ana Teste" });
+      expect(txMembers.delete).toHaveBeenCalledWith({ id: "m1" });
+      expect(txMembers.delete).toHaveBeenCalledTimes(1);
     });
   });
 

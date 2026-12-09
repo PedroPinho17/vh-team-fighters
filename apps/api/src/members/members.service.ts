@@ -20,6 +20,8 @@ import {
   MemberModality,
   MemberStatus,
   Modality,
+  Notification,
+  NotificationRecipient,
   Payment,
   Person,
   Plan,
@@ -28,6 +30,7 @@ import {
   ReminderLog,
 } from "@vh/database";
 import { type AuditInput, AuditService } from "../billing/audit.service";
+import { MediaService } from "../media/media.service";
 import {
   applyProrationRatio,
   lisbonDate,
@@ -67,7 +70,12 @@ import {
   normalizeEmailKey,
   normalizePhoneKey,
 } from "./duplicates";
-import { PatchMemberDto, type RegistrationChoiceDto, UpsertMemberDto } from "./members.dto";
+import {
+  PatchMemberDto,
+  PermanentDeleteMemberDto,
+  type RegistrationChoiceDto,
+  UpsertMemberDto,
+} from "./members.dto";
 import { deriveRegistrationStatus, type RegistrationStatus } from "../registrations/registration-status";
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
 import {
@@ -195,6 +203,7 @@ export class MembersService {
     @InjectRepository(MemberModality) private readonly memberModalities: Repository<MemberModality>,
     @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
     @Inject(BillingAutomationService) private readonly billingAutomation: BillingAutomationService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -721,6 +730,134 @@ export class MembersService {
       });
     }
     return saved;
+  }
+
+  /**
+   * SUPER_ADMIN only (enforced by the controller): permanently erase an archived (LEFT)
+   * athlete and their financial / join / notification rows. Never touches Better Auth users
+   * (there is no FK — siblings that share the same email stay). Member photo is removed
+   * from storage after commit (best-effort).
+   */
+  async removePermanently(id: string, dto: PermanentDeleteMemberDto, actor: MemberActor = {}) {
+    const flags = await assertBillingEnabled(this.modules);
+    const confirmName = (dto.confirmName ?? "").trim();
+    if (!confirmName) {
+      throw new BadRequestException("Indique o nome do atleta para confirmar.");
+    }
+
+    let photoKey: string | null = null;
+    let fullName = "";
+    const counts = await this.dataSource.transaction(async (manager) => {
+      const memberRepo = manager.getRepository(Member);
+      const existing = await memberRepo
+        .createQueryBuilder("m")
+        .setLock("pessimistic_write")
+        .where("m.id = :id", { id })
+        .getOne();
+      if (!existing) throw new NotFoundException("Membro não encontrado");
+      assertMemberVisible(existing, flags);
+
+      if (existing.status !== MemberStatus.LEFT) {
+        throw new ConflictException("Só é possível eliminar definitivamente atletas arquivados.");
+      }
+      if (existing.fullName.trim() !== confirmName) {
+        throw new BadRequestException("O nome indicado não coincide com o do atleta.");
+      }
+
+      fullName = existing.fullName.trim();
+      photoKey = existing.photoKey;
+
+      const paymentRepo = manager.getRepository(Payment);
+      const chargeRepo = manager.getRepository(Charge);
+      const modalityRepo = manager.getRepository(MemberModality);
+      const recipientRepo = manager.getRepository(NotificationRecipient);
+      const notificationRepo = manager.getRepository(Notification);
+
+      const [paymentCount, chargeCount, modalityCount, recipientCount] = await Promise.all([
+        paymentRepo.count({ where: { memberId: id } }),
+        chargeRepo.count({ where: { memberId: id } }),
+        modalityRepo.count({ where: { memberId: id } }),
+        recipientRepo.count({ where: { memberId: id } }),
+      ]);
+
+      // Payments first (RESTRICT on Member); Charge delete also cascades remaining Payment rows.
+      if (paymentCount > 0) {
+        await paymentRepo.delete({ memberId: id });
+      }
+      if (chargeCount > 0) {
+        await chargeRepo.delete({ memberId: id });
+      }
+      if (modalityCount > 0) {
+        await modalityRepo.delete({ memberId: id });
+      }
+      if (recipientCount > 0) {
+        await recipientRepo.delete({ memberId: id });
+      }
+
+      // Soft refs in Notification.audienceParams.memberIds — drop this id only.
+      const notifications = await notificationRepo
+        .createQueryBuilder("n")
+        .where(`jsonb_exists(n."audienceParams" -> 'memberIds', :id)`, { id })
+        .getMany();
+      let notificationsUpdated = 0;
+      for (const n of notifications) {
+        const params = { ...(n.audienceParams ?? {}) };
+        const ids = Array.isArray(params.memberIds)
+          ? (params.memberIds as unknown[]).filter((x) => x !== id)
+          : [];
+        params.memberIds = ids;
+        n.audienceParams = params;
+        await notificationRepo.save(n);
+        notificationsUpdated += 1;
+      }
+
+      await memberRepo.delete({ id });
+
+      await this.audit.record(
+        {
+          actorUserId: actor.id ?? null,
+          actorRole: actor.role ?? null,
+          action: MEMBER_AUDIT_ACTIONS.PERMANENTLY_DELETED,
+          entityType: "Member",
+          entityId: id,
+          metadata: {
+            fullName,
+            payments: paymentCount,
+            charges: chargeCount,
+            modalities: modalityCount,
+            notificationRecipients: recipientCount,
+            notificationsUpdated,
+          },
+        },
+        manager,
+      );
+
+      this.logger.log(
+        JSON.stringify({
+          msg: "member_permanently_deleted",
+          memberId: id,
+          fullName,
+          actorUserId: actor.id ?? null,
+          payments: paymentCount,
+          charges: chargeCount,
+          modalities: modalityCount,
+          notificationRecipients: recipientCount,
+          notificationsUpdated,
+        }),
+      );
+
+      return {
+        payments: paymentCount,
+        charges: chargeCount,
+        modalities: modalityCount,
+        notificationRecipients: recipientCount,
+        notificationsUpdated,
+      };
+    });
+
+    await this.media.tryDeleteMemberPhoto(photoKey);
+
+    return { ok: true as const, fullName, ...counts };
   }
 
   /**
