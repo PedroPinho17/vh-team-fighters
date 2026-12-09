@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -32,10 +33,18 @@ import {
   type UserDeleteResult,
   toPublicUser,
 } from "./users.dto";
+import { isAdminOrAbove, isSuperAdmin } from "@vh/shared";
 import { UsersMailer } from "./users.mailer";
 import { generateTemporaryPassword } from "./users.password";
 
 export type UserActor = { id: string; role?: string };
+
+const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.PRESIDENT,
+  UserRole.EDITOR,
+  UserRole.NONE,
+];
 
 export type UserFilters = {
   q?: string;
@@ -52,6 +61,10 @@ export const USER_MESSAGES = {
   emailTaken: "Já existe um utilizador com este email.",
   selfDelete: "Não podes eliminar a tua própria conta.",
   selfDemote: "Não podes remover o teu próprio papel de Super Admin.",
+  selfRoleChange: "Não podes alterar o teu próprio papel.",
+  cannotManageSuperAdmin: "Não é possível alterar um Super Administrador.",
+  cannotAssignSuperAdmin: "Apenas um Super Administrador pode atribuir esse papel.",
+  cannotManageUsers: "Sem permissão para gerir utilizadores.",
   selfDeactivate: "Não podes desativar a tua própria conta.",
   lastSuperAdminDelete: "Não é possível eliminar o último Super Admin ativo.",
   lastSuperAdminDemote: "Não é possível despromover ou desativar o último Super Admin ativo.",
@@ -105,6 +118,8 @@ export class UsersService {
     const existing = await this.users.findOne({ where: { email } });
     if (existing) throw new ConflictException(USER_MESSAGES.emailTaken);
 
+    this.assertActorMayAssignRole(actor, dto.role);
+
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
 
@@ -113,6 +128,7 @@ export class UsersService {
       saved = await this.dataSource.transaction(async (manager) => {
         const users = manager.getRepository(User);
         const accounts = manager.getRepository(Account);
+        await this.assertUniquePresident(manager, dto.role);
         const created = await users.save(
           users.create({
             name: dto.name.trim(),
@@ -149,6 +165,8 @@ export class UsersService {
     const user = await this.requireUser(id);
     if (isAnonymised(user)) throw new ConflictException(USER_MESSAGES.removedAccount);
 
+    this.assertActorMayModifyTarget(actor, user);
+
     const nextRole = dto.role ?? user.role;
     const nextActive = dto.active ?? user.active !== false;
     const demoting = user.role === UserRole.SUPER_ADMIN && nextRole !== UserRole.SUPER_ADMIN;
@@ -159,6 +177,13 @@ export class UsersService {
     if (user.id === actor.id) {
       if (demoting) throw new ConflictException(USER_MESSAGES.selfDemote);
       if (deactivating) throw new ConflictException(USER_MESSAGES.selfDeactivate);
+      if (dto.role !== undefined && dto.role !== user.role) {
+        throw new ConflictException(USER_MESSAGES.selfRoleChange);
+      }
+    }
+
+    if (dto.role !== undefined && dto.role !== user.role) {
+      this.assertActorMayAssignRole(actor, dto.role);
     }
 
     const changes: Record<string, { from: unknown; to: unknown }> = {};
@@ -176,12 +201,19 @@ export class UsersService {
     }
     if (Object.keys(changes).length === 0) return toPublicUser(user);
 
+    const roleChanged = changes.role !== undefined;
+
     const saved = await this.dataSource.transaction(async (manager) => {
       if (guardLastSuperAdmin) {
         await this.assertNotLastSuperAdmin(manager, USER_MESSAGES.lastSuperAdminDemote);
       }
+      if (roleChanged) {
+        await this.assertUniquePresident(manager, nextRole, user.id);
+      }
       const result = await manager.getRepository(User).save(user);
-      if (deactivating) await manager.getRepository(Session).delete({ userId: user.id });
+      if (deactivating || roleChanged) {
+        await manager.getRepository(Session).delete({ userId: user.id });
+      }
       await this.audit.record(
         {
           actorUserId: actor.id,
@@ -201,6 +233,7 @@ export class UsersService {
   async remove(id: string, actor: UserActor): Promise<UserDeleteResult> {
     if (id === actor.id) throw new ConflictException(USER_MESSAGES.selfDelete);
     const user = await this.requireUser(id);
+    this.assertActorMayModifyTarget(actor, user);
     const guardLastSuperAdmin = user.role === UserRole.SUPER_ADMIN && user.active !== false;
 
     return this.dataSource.transaction(async (manager) => {
@@ -254,6 +287,7 @@ export class UsersService {
   async resetPassword(id: string, actor: UserActor): Promise<UserCredentialsResult> {
     const user = await this.requireUser(id);
     if (isAnonymised(user)) throw new ConflictException(USER_MESSAGES.removedAccount);
+    this.assertActorMayModifyTarget(actor, user);
 
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
@@ -289,6 +323,39 @@ export class UsersService {
     });
 
     return this.credentialsResult(saved, temporaryPassword, "reset");
+  }
+
+  private assertActorMayAssignRole(actor: UserActor, role: UserRole): void {
+    if (isSuperAdmin(actor.role)) return;
+    if (!isAdminOrAbove(actor.role)) {
+      throw new ForbiddenException(USER_MESSAGES.cannotManageUsers);
+    }
+    if (role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException(USER_MESSAGES.cannotAssignSuperAdmin);
+    }
+    if (!ADMIN_ASSIGNABLE_ROLES.includes(role)) {
+      throw new ForbiddenException(USER_MESSAGES.cannotManageUsers);
+    }
+  }
+
+  private assertActorMayModifyTarget(actor: UserActor, target: User): void {
+    if (target.role === UserRole.SUPER_ADMIN && !isSuperAdmin(actor.role)) {
+      throw new ForbiddenException(USER_MESSAGES.cannotManageSuperAdmin);
+    }
+  }
+
+  private async assertUniquePresident(
+    manager: EntityManager,
+    role: UserRole,
+    excludeUserId?: string,
+  ): Promise<void> {
+    if (role !== UserRole.PRESIDENT) return;
+    const existing = await manager.getRepository(User).findOne({ where: { role: UserRole.PRESIDENT } });
+    if (existing && existing.id !== excludeUserId) {
+      throw new ConflictException(
+        `Já existe um Presidente (${existing.name}). Altere primeiro a função dessa pessoa.`,
+      );
+    }
   }
 
   private async requireUser(id: string): Promise<User> {

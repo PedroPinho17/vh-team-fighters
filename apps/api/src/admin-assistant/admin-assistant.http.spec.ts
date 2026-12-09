@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Test } from "@nestjs/testing";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { AdminAssistantController } from "./admin-assistant.controller";
 import { AdminAssistantService } from "./admin-assistant.service";
@@ -19,7 +19,7 @@ describe("AdminAssistantController", () => {
     })
       .overrideGuard(AdminGuard)
       .useValue({ canActivate: () => true })
-      .overrideGuard(RolesGuard)
+      .overrideGuard(PermissionGuard)
       .useValue({ canActivate: () => true })
       .overrideGuard(ModuleFlagGuard)
       .useValue({ canActivate: () => true })

@@ -11,8 +11,8 @@ import {
 } from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { UpsertSponsorDto } from "./sponsors.dto";
@@ -30,32 +30,32 @@ export class SponsorsController {
   }
 
   @Get("api/admin/sponsors")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.patrocinadores")
   @RequireModule("sponsors")
   list(@CurrentUser() user: SessionUser) {
     return this.sponsors.listAdmin(user.role as UserRole);
   }
 
   @Get("api/admin/sponsors/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.patrocinadores")
   @RequireModule("sponsors")
   getAdmin(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     return this.sponsors.getAdmin(id, user.role as UserRole);
   }
 
   @Post("api/admin/sponsors")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.patrocinadores")
   @RequireModule("sponsors")
   create(@Body() dto: UpsertSponsorDto, @CurrentUser() user: SessionUser) {
     return this.sponsors.create(dto, user.role as UserRole);
   }
 
   @Put("api/admin/sponsors/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.patrocinadores")
   @RequireModule("sponsors")
   update(
     @Param("id") id: string,
@@ -67,8 +67,8 @@ export class SponsorsController {
 
   /** Deleting removes the contract data EDITOR cannot see, so ADMIN+ only. */
   @Delete("api/admin/sponsors/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.patrocinadores")
   @RequireModule("sponsors")
   remove(@Param("id") id: string) {
     return this.sponsors.remove(id);

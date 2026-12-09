@@ -6,7 +6,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { BillingCycle, Charge, Member, Modality, Plan, PlanKind, PriceGroup, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
@@ -59,7 +59,7 @@ describe("plans HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         PlansService,
         { provide: getRepositoryToken(Plan), useValue: plansRepo },
         { provide: getRepositoryToken(Charge), useValue: chargesRepo },

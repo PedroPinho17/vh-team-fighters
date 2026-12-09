@@ -10,8 +10,8 @@ import {
 } from "@nestjs/common";
 import { GalleryService } from "./gallery.service";
 import { UpsertGalleryDto } from "./gallery.dto";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RequireModule } from "../modules/module.decorator";
@@ -29,40 +29,40 @@ export class GalleryController {
   }
 
   @Get("api/admin/gallery")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.gallery")
   @RequireModule("gallery")
   listAdmin() {
     return this.galleryService.listAdmin();
   }
 
   @Get("api/admin/gallery/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.gallery")
   @RequireModule("gallery")
   getAdmin(@Param("id") id: string) {
     return this.galleryService.getAdmin(id);
   }
 
   @Post("api/admin/gallery")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.gallery")
   @RequireModule("gallery")
   create(@Body() dto: UpsertGalleryDto) {
     return this.galleryService.create(dto);
   }
 
   @Put("api/admin/gallery/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.gallery")
   @RequireModule("gallery")
   update(@Param("id") id: string, @Body() dto: UpsertGalleryDto) {
     return this.galleryService.update(id, dto);
   }
 
   @Delete("api/admin/gallery/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.gallery")
   @RequireModule("gallery")
   remove(@Param("id") id: string) {
     return this.galleryService.remove(id);

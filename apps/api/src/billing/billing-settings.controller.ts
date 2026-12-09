@@ -12,8 +12,8 @@ import {
 } from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import {
   PatchModalityPriceGroupDto,
   PatchPriceGroupDto,
@@ -25,8 +25,8 @@ import { BillingSettingsService } from "./billing-settings.service";
 const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
 
 @Controller()
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequirePermission("clube.pagamentos")
 export class BillingSettingsController {
   constructor(
     @Inject(BillingSettingsService) private readonly billing: BillingSettingsService,

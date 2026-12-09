@@ -1,9 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { PushSubscribeDto, PushUnsubscribeDto } from "./push.dto";
 import { PushService } from "./push.service";
 
@@ -13,8 +12,8 @@ import { PushService } from "./push.service";
  * from the body.
  */
 @Controller("api/admin/me/push")
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequireBackoffice()
 export class PushController {
   constructor(@Inject(PushService) private readonly push: PushService) {}
 

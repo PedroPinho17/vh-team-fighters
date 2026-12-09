@@ -6,7 +6,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { FaqItem, Modality, PageContent, SiteSettings, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
@@ -38,7 +38,7 @@ async function createApp(dto: typeof UpdatePageContentDto | typeof UpdateSiteSet
     providers: [
       Reflector,
       AdminGuard,
-      RolesGuard,
+      PermissionGuard,
       SiteContentService,
       { provide: getRepositoryToken(SiteSettings), useValue: settings },
       { provide: getRepositoryToken(PageContent), useValue: pages },

@@ -10,7 +10,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { MembersController } from "./members.controller";
 import { MembersService } from "./members.service";
 
@@ -46,7 +46,7 @@ describe("DELETE /api/admin/members/:id/permanent", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         { provide: MembersService, useValue: members },
       ],
     }).compile();
@@ -79,7 +79,7 @@ describe("DELETE /api/admin/members/:id/permanent", () => {
     );
   });
 
-  it.each([UserRole.ADMIN, UserRole.EDITOR, UserRole.NONE])("forbids %s", async (role) => {
+  it.each([UserRole.ADMIN, UserRole.PRESIDENT, UserRole.EDITOR, UserRole.NONE])("forbids %s", async (role) => {
     asRole(role);
     const res = await request(app.getHttpServer())
       .delete("/api/admin/members/m1/permanent")

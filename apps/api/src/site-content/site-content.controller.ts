@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Inject, Param, Put, UseGuards } from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
 import { SiteContentService } from "./site-content.service";
 
@@ -16,36 +16,36 @@ export class SiteContentController {
   }
 
   @Get("api/admin/site-settings")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
   getSettings() {
     return this.siteContent.getSettingsAdmin();
   }
 
   @Put("api/admin/site-settings")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
   updateSettings(@Body() dto: UpdateSiteSettingsDto) {
     return this.siteContent.updateSettings(dto);
   }
 
   @Get("api/admin/pages")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
   listPages() {
     return this.siteContent.listPagesAdmin();
   }
 
   @Get("api/admin/pages/:key")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
   getPage(@Param("key") key: string) {
     return this.siteContent.getPageAdmin(key);
   }
 
   @Put("api/admin/pages/:key")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
   upsertPage(@Param("key") key: string, @Body() dto: UpdatePageContentDto) {
     return this.siteContent.upsertPage(key, dto);
   }

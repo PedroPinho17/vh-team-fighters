@@ -8,7 +8,7 @@ import request from "supertest";
 import { EmailLayout, EmailTemplate, SiteHome, SiteSettings, UserRole } from "@vh/database";
 import { defaultEmailContent } from "@vh/shared";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { RedisService } from "../redis/redis.service";
 import { EMAIL_REMINDERS_QUEUE, EMAIL_TEST_JOB } from "../reminders/reminders.constants";
 import { EmailsController } from "./emails.controller";
@@ -68,7 +68,7 @@ describe("emails HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         EmailsService,
         { provide: getRepositoryToken(EmailTemplate), useValue: templates },
         { provide: getRepositoryToken(EmailLayout), useValue: layouts },

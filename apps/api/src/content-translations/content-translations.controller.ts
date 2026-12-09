@@ -15,8 +15,8 @@ import {
 } from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { type AuditInput, AuditService } from "../billing/audit.service";
 import { RedisRateLimiter } from "../common/rate-limit";
 import { RedisService } from "../redis/redis.service";
@@ -42,8 +42,8 @@ export const GENERATE_RATE_LIMITED =
   "Demasiados pedidos ao DeepL. Espera alguns minutos e tenta novamente.";
 
 @Controller("api/admin/translations")
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequirePermission("sistema.traducoes")
 export class ContentTranslationsController implements OnModuleInit {
   private readonly logger = new Logger(ContentTranslationsController.name);
   private limiter!: RedisRateLimiter;

@@ -6,7 +6,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { ModuleFlag } from "@vh/database";
 import { AdminGuard } from "./auth.guard";
-import { RolesGuard } from "./roles.guard";
+import { PermissionGuard } from "./permission.guard";
 import { ModulesController } from "../modules/modules.controller";
 import { ModulesService } from "../modules/modules.service";
 import { EnrollmentsController } from "../enrollments/enrollments.controller";
@@ -66,7 +66,7 @@ describe("role boundaries over HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         ModulesService,
         { provide: getRepositoryToken(ModuleFlag), useValue: flagsRepo },
@@ -171,7 +171,7 @@ describe("role boundaries over HTTP", () => {
       expect(enrollments.listAdmin).not.toHaveBeenCalled();
     });
 
-    it.each(["ADMIN", "SUPER_ADMIN"])("%s gets 200", async (role) => {
+    it.each(["ADMIN", "PRESIDENT", "SUPER_ADMIN"])("%s gets 200", async (role) => {
       asRole(role);
       const res = await request(app.getHttpServer()).get("/api/admin/enrollments");
       expect(res.status).toBe(200);

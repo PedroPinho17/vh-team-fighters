@@ -14,8 +14,8 @@ import {
 import type { Response } from "express";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { BulkLegacyDto } from "./registrations.dto";
@@ -28,8 +28,8 @@ const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
  * EDITOR and NONE get 403; without a session, 401.
  */
 @Controller("api/admin/registrations")
-@UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.inscritos")
 @RequireModule("payments")
 export class RegistrationsController {
   constructor(@Inject(RegistrationsService) private readonly registrations: RegistrationsService) {}

@@ -4,7 +4,7 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AdminGuard, AuthGuard } from "./auth.guard";
-import { RolesGuard } from "./roles.guard";
+import { PermissionGuard } from "./permission.guard";
 import { MediaController } from "../media/media.controller";
 import { MediaService } from "../media/media.service";
 import { EnrollmentsController } from "../enrollments/enrollments.controller";
@@ -281,7 +281,7 @@ describe("admin routes HTTP guards", () => {
         Reflector,
         AuthGuard,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(true) } },
         { provide: MediaService, useValue: { createPresignedUpload: stub, tryDeleteAvatar: stub, deleteObject: stub } },

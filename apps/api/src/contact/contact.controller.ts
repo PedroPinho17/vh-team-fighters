@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Put, UseGuards } from "@nestjs/common";
 import { ContactService } from "./contact.service";
 import { UpdateContactDto } from "./contact.dto";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 
@@ -16,15 +16,15 @@ export class ContactController {
   }
 
   @Get("api/admin/contact")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.contactos")
   getAdmin() {
     return this.contactService.getAdmin();
   }
 
   @Put("api/admin/contact")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.contactos")
   update(@Body() dto: UpdateContactDto) {
     return this.contactService.update(dto);
   }

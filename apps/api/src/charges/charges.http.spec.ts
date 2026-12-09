@@ -18,7 +18,7 @@ import {
   UserRole,
 } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AuditController } from "../audit/audit.controller";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
@@ -107,7 +107,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         ChargesService,
         { provide: getRepositoryToken(Charge), useValue: chargesRepo },

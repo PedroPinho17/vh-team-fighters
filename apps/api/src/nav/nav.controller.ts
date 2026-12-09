@@ -12,8 +12,8 @@ import {
 } from "@nestjs/common";
 import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { CreateNavItemDto, ReorderNavDto, UpdateNavItemDto } from "./nav.dto";
 import { NavService } from "./nav.service";
 
@@ -28,36 +28,36 @@ export class NavController {
   }
 
   @Get("api/admin/nav")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   listAdmin() {
     return this.nav.listAdmin();
   }
 
   @Get("api/admin/nav/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   getAdmin(@Param("id") id: string) {
     return this.nav.getAdmin(id);
   }
 
   @Post("api/admin/nav")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   create(@Body() dto: CreateNavItemDto, @CurrentUser() user: SessionUser) {
     return this.nav.create(dto, { id: user.id, role: user.role });
   }
 
   @Put("api/admin/nav/reorder")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   reorder(@Body() dto: ReorderNavDto, @CurrentUser() user: SessionUser) {
     return this.nav.reorder(dto, { id: user.id, role: user.role });
   }
 
   @Patch("api/admin/nav/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   update(
     @Param("id") id: string,
     @Body() dto: UpdateNavItemDto,
@@ -67,8 +67,8 @@ export class NavController {
   }
 
   @Delete("api/admin/nav/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
   remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     return this.nav.remove(id, { id: user.id, role: user.role });
   }

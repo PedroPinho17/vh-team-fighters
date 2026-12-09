@@ -11,7 +11,7 @@ import {
   UserRole,
 } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { ModulesService } from "../modules/modules.service";
@@ -66,7 +66,7 @@ describe("associacao HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         AssociacaoService,
         { provide: getRepositoryToken(AssociationPost), useValue: posts },

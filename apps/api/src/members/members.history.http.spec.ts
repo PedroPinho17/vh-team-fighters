@@ -22,7 +22,7 @@ import {
   UserRole,
 } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { MediaService } from "../media/media.service";
@@ -94,7 +94,7 @@ describe("GET /api/admin/members/:id/history", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         MembersService,
         { provide: getRepositoryToken(Member), useValue: membersRepo },
         { provide: getRepositoryToken(Plan), useValue: plansRepo },

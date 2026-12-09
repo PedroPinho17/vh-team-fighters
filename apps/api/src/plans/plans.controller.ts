@@ -10,10 +10,10 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { PlanKind, UserRole } from "@vh/database";
+import { PlanKind } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
 import { PlansService } from "./plans.service";
 
@@ -27,8 +27,8 @@ export class PlansController {
   }
 
   @Get("api/admin/plans")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("clube.planos")
   listAdmin(
     @Query("kind") kind?: PlanKind,
     @Query("active") active?: string,
@@ -40,29 +40,29 @@ export class PlansController {
   }
 
   @Get("api/admin/plans/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("clube.planos")
   getAdmin(@Param("id") id: string) {
     return this.plans.getAdmin(id);
   }
 
   @Post("api/admin/plans")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("clube.planos")
   create(@Body() dto: UpsertPlanDto) {
     return this.plans.create(dto);
   }
 
   @Patch("api/admin/plans/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("clube.planos")
   patch(@Param("id") id: string, @Body() dto: PatchPlanDto) {
     return this.plans.patch(id, dto);
   }
 
   @Delete("api/admin/plans/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("clube.planos")
   remove(@Param("id") id: string) {
     return this.plans.remove(id);
   }

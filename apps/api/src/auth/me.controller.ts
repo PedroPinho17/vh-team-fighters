@@ -29,6 +29,8 @@ import { AuditService } from "../billing/audit.service";
 import { isMediaKey } from "../media/media-folders";
 import { MediaService } from "../media/media.service";
 import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import { RequireBackoffice } from "./require-permission.decorator";
+import { PermissionGuard } from "./permission.guard";
 import { forwardSetCookies } from "./forward-set-cookies";
 import { LAST_AUTH_METHOD_MESSAGE } from "./last-auth-method";
 import {
@@ -37,9 +39,6 @@ import {
   RenamePasskeyDto,
   UpdateProfileDto,
 } from "./me.dto";
-import { Roles } from "./roles.decorator";
-import { RolesGuard } from "./roles.guard";
-
 const COMMON_WEAK_PASSWORDS = new Set([
   "password123!",
   "password123456",
@@ -68,8 +67,6 @@ function assertAvatarKey(key: string): void {
   }
 }
 
-const BACKOFFICE_ROLES = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR] as const;
-
 @Controller("api/admin/me")
 export class MeController {
   constructor(
@@ -86,16 +83,16 @@ export class MeController {
   ) {}
 
   @Get()
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async getProfile(@CurrentUser() session: SessionUser) {
     const user = await this.requireUser(session.id);
     return this.toProfile(user);
   }
 
   @Patch()
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async updateProfile(@CurrentUser() session: SessionUser, @Body() dto: UpdateProfileDto) {
     if (dto.name === undefined && dto.image === undefined) {
       throw new BadRequestException("Indica o nome e/ou a imagem a atualizar.");
@@ -158,8 +155,8 @@ export class MeController {
   }
 
   @Get("auth-methods")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async authMethods(@CurrentUser() session: SessionUser) {
     const [credential, passkeyCount] = await Promise.all([
       this.accounts.findOne({
@@ -175,8 +172,8 @@ export class MeController {
   }
 
   @Post("passkeys/registered")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async passkeyRegistered(@CurrentUser() session: SessionUser, @Body() dto: PasskeyAddedDto) {
     const passkey = await this.passkeys.findOne({
       where: { id: dto.id, userId: session.id },
@@ -196,8 +193,8 @@ export class MeController {
   }
 
   @Patch("passkeys/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async renamePasskey(
     @CurrentUser() session: SessionUser,
     @Param("id") id: string,
@@ -226,8 +223,8 @@ export class MeController {
   }
 
   @Delete("passkeys/:id")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
   async deletePasskey(@CurrentUser() session: SessionUser, @Param("id") id: string) {
     const deleted = await this.dataSource.transaction(async (manager) => {
       // Serialize last-method checks against concurrent deletes.
@@ -274,8 +271,8 @@ export class MeController {
    * session cookie — forward those Set-Cookie headers so the current browser stays signed in.
    */
   @Post("change-password")
-  @UseGuards(AuthGuard, RolesGuard)
-  @Roles(...BACKOFFICE_ROLES)
+  @UseGuards(AuthGuard, PermissionGuard)
+  @RequireBackoffice()
   async changePassword(
     @CurrentUser() user: SessionUser,
     @Body() dto: ChangePasswordDto,

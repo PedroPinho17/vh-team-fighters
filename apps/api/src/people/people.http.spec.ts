@@ -7,7 +7,7 @@ import request from "supertest";
 import { Modality, Person, PersonModality, UserRole } from "@vh/database";
 import { homeFeaturedLimitMessage } from "@vh/shared";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
@@ -111,7 +111,7 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         PeopleService,
         { provide: getRepositoryToken(Person), useValue: repo },
         { provide: getRepositoryToken(PersonModality), useValue: personModalities },

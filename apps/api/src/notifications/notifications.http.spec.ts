@@ -7,7 +7,7 @@ import { validate } from "class-validator";
 import request from "supertest";
 import { NotificationAudience, NotificationChannel, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { NotificationsController } from "./notifications.controller";
 import { CreateNotificationDto, NotificationPreviewDto, UpdateRecipientStatusDto } from "./notifications.dto";
 import { NotificationsService } from "./notifications.service";
@@ -42,7 +42,7 @@ describe("notifications HTTP (roles + DTO validation)", () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [NotificationsController],
-      providers: [Reflector, AdminGuard, RolesGuard, { provide: NotificationsService, useValue: service }],
+      providers: [Reflector, AdminGuard, PermissionGuard, { provide: NotificationsService, useValue: service }],
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
