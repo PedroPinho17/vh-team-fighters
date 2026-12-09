@@ -33,6 +33,9 @@ import { FieldLabel } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
 import { MonthField } from "@/components/ui/month-field";
 import { useListLoading } from "@/hooks/use-admin-list-load";
+import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { ADMIN_DISCARD_CONFIRM } from "@/lib/admin-feedback";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
@@ -342,6 +345,15 @@ export function MembersGrid({
   const [form, setForm] = useState<MemberForm>(() => emptyForm(mode));
   /** Member being edited (for its current plans, which may since have been deactivated). */
   const [editingDetail, setEditingDetail] = useState<MemberDetail | null>(null);
+  const { dirty: memberFormDirty, markClean: markMemberFormClean } = useDirtyState(form);
+  useUnsavedChangesWarning(memberFormDirty && formOpen, busy);
+  useAdminFormDraft({
+    screen: mode === "athlete" ? "members-athlete" : "members-member",
+    draftId: formOpen ? (editingId ?? "new") : null,
+    value: form,
+    dirty: memberFormDirty,
+    onRestore: (draft) => setForm(draft),
+  });
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MemberDetail | null>(null);
@@ -565,25 +577,39 @@ export function MembersGrid({
     else setMsg(message);
   }
 
+  async function closeMemberForm() {
+    if (memberFormDirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    const screen = mode === "athlete" ? "members-athlete" : "members-member";
+    clearAdminFormDraft(screen, editingId ?? "new");
+    setFormOpen(false);
+    setEditingId(null);
+    setEditingDetail(null);
+  }
+
   function openCreate() {
     if (mode === "athlete") {
       setMsg("");
       setNewAthleteOpen(true);
       return;
     }
+    const next = emptyForm(mode);
     setEditingId(null);
     setEditingDetail(null);
-    setForm(emptyForm(mode));
+    setForm(next);
+    markMemberFormClean(next);
     setFormOpen(true);
     setMsg("");
   }
 
-  function openEdit(m: MemberListItem) {
+  async function openEdit(m: MemberListItem) {
+    if (formOpen && memberFormDirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     setEditingId(m.id);
     adminFetch<MemberDetail>(`/api/admin/members/${m.id}`)
       .then((d) => {
+        const next = memberToForm(d);
         setEditingDetail(d);
-        setForm(memberToForm(d));
+        setForm(next);
+        markMemberFormClean(next);
         setFormOpen(true);
         setMsg("");
       })
@@ -668,6 +694,7 @@ export function MembersGrid({
     try {
       const body = buildMemberBody();
       const fullName = String(body.fullName);
+      const draftScreen = mode === "athlete" ? "members-athlete" : "members-member";
       if (editingId) {
         const id = editingId;
         await adminFetch(`/api/admin/members/${id}`, {
@@ -675,6 +702,8 @@ export function MembersGrid({
           body: JSON.stringify(body),
         });
         setNotice(savedMessage(mode, "updated", fullName));
+        clearAdminFormDraft(draftScreen, id);
+        markMemberFormClean(form);
         setFormOpen(false);
         setEditingId(null);
         setEditingDetail(null);
@@ -685,6 +714,8 @@ export function MembersGrid({
           body: JSON.stringify(body),
         });
         setNotice(savedMessage(mode, "created", fullName));
+        clearAdminFormDraft(draftScreen, "new");
+        markMemberFormClean(form);
         setFormOpen(false);
         setEditingId(null);
         setEditingDetail(null);
@@ -1201,7 +1232,7 @@ export function MembersGrid({
       {formOpen && (
         <AdminModal
           title={editingId ? "Editar registo" : "Novo registo"}
-          onClose={() => setFormOpen(false)}
+          onClose={() => void closeMemberForm()}
           size="lg"
         >
             <form
@@ -1529,7 +1560,7 @@ export function MembersGrid({
                   {msg}
                 </p>
               )}
-              <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => setFormOpen(false)} />
+              <FormFooter busy={busy} editing={Boolean(editingId)} onCancel={() => void closeMemberForm()} />
             </form>
         </AdminModal>
       )}

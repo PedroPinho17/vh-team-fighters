@@ -22,6 +22,8 @@ import {
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { readAdminFormDraft } from "@/lib/admin-form-draft";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
@@ -116,6 +118,7 @@ function personFormFrom(p: Person) {
 
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [people, setPeople] = useState<Person[]>([]);
   const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -127,6 +130,16 @@ export default function AdminPeoplePage() {
   const { dirty, markClean } = useDirtyState({ form, photoKey });
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "people",
+    draftId: editingId ?? "new",
+    value: { form, photoKey },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setPhotoKey(draft.photoKey);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -145,18 +158,21 @@ export default function AdminPeoplePage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(async () => {
         const data = await load();
+        // Keep a sessionStorage draft after refresh; otherwise prefill «Novo».
+        if (readAdminFormDraft("people", "new")) return;
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session]);
+  }, [userId]);
 
   function resetForm(list?: Person[]) {
     const source = Array.isArray(list) ? list : people;
     const next = emptyForm(nextListOrder(source.map((p) => p.sortOrder)));
+    clearAdminFormDraft("people", editingId ?? "new");
     setEditingId(null);
     setForm(next);
     setPhotoKey(null);

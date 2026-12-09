@@ -61,6 +61,7 @@ const centsToEuros = formatCentsAsEuros;
 export default function AdminPatrocinadoresPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canManageInternal = isAdminOrAbove(role);
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -92,14 +93,14 @@ export default function AdminPatrocinadoresPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) {
+    if (userId && enabled) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, enabled]);
+  }, [userId, enabled]);
 
   function resetForm(list?: SponsorAdmin[]) {
     const source = Array.isArray(list) ? list : items;

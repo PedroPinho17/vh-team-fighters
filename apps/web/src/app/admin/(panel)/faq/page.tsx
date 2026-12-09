@@ -40,6 +40,7 @@ function emptyForm(nextOrder = 1) {
 export default function AdminFaqPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const { loading, runLoad } = useListLoading(false);
   const [items, setItems] = useState<FaqItem[]>([]);
@@ -70,14 +71,14 @@ export default function AdminFaqPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) {
+    if (userId && enabled) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, enabled, runLoad]);
+  }, [userId, enabled, runLoad]);
 
   function resetForm(list?: FaqItem[]) {
     const source = Array.isArray(list) ? list : items;

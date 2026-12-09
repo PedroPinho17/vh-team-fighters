@@ -55,6 +55,7 @@ function normalizeHours(hours?: OpeningHour[] | null): OpeningHour[] {
 
 export default function AdminContactPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run } = useAdminSave();
   const [contact, setContact] = useState<Contact | null>(null);
   const [hours, setHours] = useState<OpeningHour[]>([]);
@@ -78,7 +79,7 @@ export default function AdminContactPage() {
       setHours(normalizeHours(c?.openingHours));
     }).catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session]);
+  }, [userId]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

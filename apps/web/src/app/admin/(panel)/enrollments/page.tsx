@@ -47,6 +47,7 @@ const statusLabel: Record<string, string> = {
 
 export default function AdminEnrollmentsPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [items, setItems] = useState<Enrollment[]>([]);
   const { loading: listLoading, runLoad } = useListLoading();
   const [selected, setSelected] = useState<Enrollment | null>(null);
@@ -87,7 +88,7 @@ export default function AdminEnrollmentsPage() {
     getPublicModules()
       .then(setModules)
       .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
-  }, [session]);
+  }, [userId]);
 
   const selectedConverted = Boolean(selected?.convertedMemberId);
 

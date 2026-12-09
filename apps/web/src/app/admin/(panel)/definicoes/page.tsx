@@ -23,6 +23,7 @@ import type { SiteSettings } from "@/lib/site-content";
 
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run } = useAdminSave();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [formVersion, setFormVersion] = useState(0);
@@ -42,7 +43,7 @@ export default function AdminDefinicoesPage() {
     adminFetch<SiteSettings | null>("/api/admin/site-settings")
       .then(setSettings)
       .catch(console.error);
-  }, [session]);
+  }, [userId]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

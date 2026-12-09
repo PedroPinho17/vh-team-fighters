@@ -53,6 +53,7 @@ const empty = {
 
 export default function AdminPostsPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [posts, setPosts] = useState<Post[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -75,10 +76,10 @@ export default function AdminPostsPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(() => load()).catch(console.error);
     }
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function resetForm() {
     setEditingId(null);

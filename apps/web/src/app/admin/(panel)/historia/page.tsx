@@ -69,6 +69,7 @@ const emptyMilestone = {
 export default function AdminHistoriaPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [hasPage, setHasPage] = useState(false);
@@ -123,9 +124,9 @@ export default function AdminHistoriaPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) load().catch(console.error);
+    if (userId && enabled) load().catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, enabled]);
+  }, [userId, enabled]);
 
   function resetMilestone() {
     setEditingId(null);

@@ -52,6 +52,7 @@ const SELECT_CLASS =
 export default function AdminAssociacaoPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [items, setItems] = useState<AssociationPost[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -82,14 +83,14 @@ export default function AdminAssociacaoPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) {
+    if (userId && enabled) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, enabled]);
+  }, [userId, enabled]);
 
   function resetForm(list?: AssociationPost[]) {
     const source = Array.isArray(list) ? list : items;

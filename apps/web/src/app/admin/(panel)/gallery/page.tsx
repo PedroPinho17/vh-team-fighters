@@ -35,6 +35,7 @@ type Item = {
 
 export default function AdminGalleryPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -72,14 +73,14 @@ export default function AdminGalleryPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function applyForm(next: {
     imageKey: string | null;

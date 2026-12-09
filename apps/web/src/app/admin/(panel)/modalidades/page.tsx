@@ -53,6 +53,7 @@ const FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run, showError } = useAdminSave();
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
@@ -77,14 +78,14 @@ export default function AdminModalidadesPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function resetForm(list?: Modality[]) {
     const source = Array.isArray(list) ? list : items;
