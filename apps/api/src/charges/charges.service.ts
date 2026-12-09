@@ -112,7 +112,10 @@ export function chargesExportFilename(input: {
 }
 /** Which «Enviar notificação» channels can reach the member (same rules as the modal). */
 export function contactFlags(
-  member: Pick<Member, "id" | "fullName" | "email" | "guardianEmail" | "phone" | "guardianPhone">,
+  member: Pick<
+    Member,
+    "id" | "fullName" | "email" | "guardianEmail" | "phone" | "guardianPhone" | "photoKey"
+  >,
 ): { hasEmail: boolean; hasPhone: boolean } {
   const c = contactsOf({
     id: member.id,
@@ -1171,6 +1174,7 @@ export class ChargesService {
             email: member.email,
             phone: member.phone,
             memberNumber: member.memberNumber,
+            photoKey: member.photoKey ?? null,
             modalities,
             ...contactFlags(member),
           }

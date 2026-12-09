@@ -31,6 +31,7 @@ export type ChargeRow = {
     email: string | null;
     phone: string | null;
     memberNumber: string | null;
+    photoKey: string | null;
     /** Active modality names (athletes), in the site order. */
     modalities: string[];
     /** Own or guardian email / valid phone, as «Enviar notificação» resolves them. */

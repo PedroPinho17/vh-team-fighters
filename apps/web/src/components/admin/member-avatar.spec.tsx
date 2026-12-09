@@ -29,6 +29,7 @@ describe("MemberAvatar", () => {
     expect(img.className).toContain("h-10 w-10");
     expect(img.className).toContain("rounded-md");
     expect(img.className).toContain("object-cover");
+    expect(img.className).toContain("object-top");
   });
 
   it("is 96px on the athlete detail", () => {
@@ -56,7 +57,7 @@ describe("MemberAvatar", () => {
 
   it("is used in the Atletas name column and the detail", () => {
     const grid = readFileSync(join(__dirname, "members-grid.tsx"), "utf8");
-    expect(grid).toContain('{mode === "athlete" && <MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />}');
+    expect(grid).toContain("<MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />");
     expect(grid).toContain("<MemberAvatar fullName={detail.fullName} photoKey={detail.photoKey} size={96} />");
   });
 });

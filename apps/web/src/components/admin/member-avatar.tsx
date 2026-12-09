@@ -49,7 +49,7 @@ export function MemberAvatar({
         height={size}
         loading="lazy"
         decoding="async"
-        className={cn(box, "bg-panel-2 object-cover")}
+        className={cn(box, "bg-panel-2 object-cover object-top")}
         onError={() => setFailed(src)}
       />
     );
@@ -58,7 +58,10 @@ export function MemberAvatar({
     <span
       aria-hidden
       data-avatar-fallback
-      className={cn(box, "inline-flex select-none items-center justify-center bg-panel-2 font-semibold text-cream/70")}
+      className={cn(
+        box,
+        "inline-flex select-none items-center justify-center bg-accent/25 font-semibold text-cream",
+      )}
     >
       {memberInitials(fullName)}
     </span>

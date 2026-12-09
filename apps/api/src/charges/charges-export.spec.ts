@@ -21,6 +21,7 @@ function row(over: Partial<ChargeRow> = {}): ChargeRow {
     isOverdue: false,
     amountPendingConfirmation: false,
     member: {
+      photoKey: null,
       id: "m1",
       fullName: "Ana Silva",
       email: "ana@example.com",

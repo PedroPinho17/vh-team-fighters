@@ -86,6 +86,7 @@ export type ChargeRow = {
     email?: string | null;
     phone?: string | null;
     memberNumber?: string | null;
+    photoKey?: string | null;
     /** Active modality names, shown under the name. */
     modalities?: string[];
     /** Own or guardian email / valid phone (what «Enviar notificação» can use). */

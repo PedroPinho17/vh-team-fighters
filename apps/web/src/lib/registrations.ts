@@ -9,6 +9,7 @@ export type RegistrationFilter = "all" | "paid" | "owed" | "legacy" | "exempt" |
 export type RegistrationRow = {
   memberId: string;
   fullName: string;
+  photoKey?: string | null;
   memberStatus: MemberStatus;
   joinedAt: string | null;
   modalities: Array<{ id: string; name: string }>;
