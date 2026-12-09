@@ -24,7 +24,7 @@ import {
 } from "@/components/admin/billing-access";
 import {
   adminDownload,
-  currentPeriodMonth,
+  currentLisbonMonth,
   currentPeriodYear,
   formatDatePt,
   type AdminPlan,
@@ -57,6 +57,7 @@ import {
 import { Pager } from "@/components/admin/pager";
 import { SendNotificationModal } from "@/components/admin/send-notification-modal";
 import { NotificationHistory } from "@/components/admin/notification-history";
+import { MonthField } from "@/components/ui/month-field";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 
@@ -97,7 +98,7 @@ const PAGE_SIZE = 50;
 
 export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
-  const [period, setPeriod] = useState(currentPeriodMonth());
+  const [period, setPeriod] = useState(currentLisbonMonth());
   const [notifyOpen, setNotifyOpen] = useState(false);
   /** «Enviar notificação» opened from one row: that athlete and that charge. */
   const [notifyCharge, setNotifyCharge] = useState<ChargeRow | null>(null);
@@ -763,7 +764,7 @@ export default function AdminPagamentosPage() {
         )}
 
         <AdminFilters
-          className="md:grid-cols-2 lg:grid-cols-6"
+          className="items-end md:grid-cols-2 lg:grid-cols-6"
           activeCount={(period ? 1 : 0) + (kind ? 1 : 0) + (status ? 1 : 0) + (overdueOnly ? 1 : 0)}
           primary={
             <div className="space-y-1 md:order-last lg:col-span-2">
@@ -776,46 +777,24 @@ export default function AdminPagamentosPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Nome, email, telefone, n.º sócio"
-                className="border-line-strong bg-ink text-cream"
+                className="h-11 border-line-strong bg-ink text-cream sm:pointer-fine:h-9"
               />
             </div>
           }
         >
-          <div className="space-y-1 lg:col-span-1">
-            <FieldLabel htmlFor="charges-period" className="text-cream/70">
-              Período
-            </FieldLabel>
-            <Input
-              id="charges-period"
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              placeholder="YYYY-MM ou YYYY"
-              className="border-line-strong bg-ink text-cream"
-            />
-            <div className="flex flex-wrap gap-1 pt-1">
-              {[
-                { label: "Mês atual", value: () => currentPeriodMonth() },
-                { label: "Ano atual", value: () => currentPeriodYear() },
-                { label: "Todos", value: () => "" },
-              ].map((quick) => (
-                <button
-                  key={quick.label}
-                  type="button"
-                  className="inline-flex min-h-11 items-center rounded px-2 text-xs text-accent-bright hover:text-cream sm:pointer-fine:min-h-0 sm:px-0 sm:pr-2 sm:text-[11px]"
-                  onClick={() => setPeriod(quick.value())}
-                >
-                  {quick.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MonthField
+            id="charges-period"
+            value={period}
+            onChange={setPeriod}
+            className="lg:col-span-2"
+          />
           <div className="space-y-1">
             <FieldLabel htmlFor="charges-kind" className="text-cream/70">
               Tipo
             </FieldLabel>
             <select
               id="charges-kind"
-              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:pointer-fine:h-9"
               value={kind}
               onChange={(e) => setKind(e.target.value as "" | ChargeKindFilter)}
             >
@@ -831,7 +810,7 @@ export default function AdminPagamentosPage() {
             </FieldLabel>
             <select
               id="charges-status"
-              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:pointer-fine:h-9"
               value={status}
               onChange={(e) => setStatus(e.target.value as "" | ChargeStatus)}
             >
@@ -842,15 +821,25 @@ export default function AdminPagamentosPage() {
               <option value="WAIVED">Isento</option>
             </select>
           </div>
-          <label className="flex min-h-11 items-center gap-2 self-end text-sm text-cream/70 md:order-last lg:pb-0">
-            <input
-              type="checkbox"
-              className="h-4 w-4"
-              checked={overdueOnly}
-              onChange={(e) => setOverdueOnly(e.target.checked)}
-            />
-            Só em atraso
-          </label>
+          <div className="space-y-1">
+            <span className="block text-sm font-medium text-cream/70" id="charges-overdue-label">
+              Atraso
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={overdueOnly}
+              aria-labelledby="charges-overdue-label"
+              onClick={() => setOverdueOnly((v) => !v)}
+              className={`inline-flex h-11 w-full items-center justify-center rounded-md border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:pointer-fine:h-9 ${
+                overdueOnly
+                  ? "border-accent bg-accent/20 text-cream"
+                  : "border-line-strong bg-field text-cream/80 hover:bg-white/5"
+              }`}
+            >
+              Só em atraso
+            </button>
+          </div>
         </AdminFilters>
 
         <AdminListBody
