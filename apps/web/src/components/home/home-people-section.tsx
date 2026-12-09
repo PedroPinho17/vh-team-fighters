@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { mediaUrl } from "@/lib/utils";
-import { displayPersonModalities } from "@/lib/people-public";
+import { displayPersonModalities, peopleLayoutMode, peopleRosterClass } from "@/lib/people-public";
 import { PersonModalityTags } from "@/components/person-modality-tags";
 import { PersonPhoto } from "@/components/person-photo";
 import type { HomePerson } from "./types";
@@ -86,7 +86,9 @@ function PeopleBlock({
 }) {
   if (people.length === 0) return null;
 
-  const single = people.length === 1;
+  const mode = peopleLayoutMode(people.length);
+  // Home roster skips the page `mt-12` offset from peopleRosterClass.
+  const rosterClass = peopleRosterClass(people.length).replace(/^mt-12\s?/, "");
 
   return (
     <div data-testid="home-people-block">
@@ -99,15 +101,16 @@ function PeopleBlock({
           {seeAll}
         </Link>
       </div>
-      {single ? (
-        <PersonCard person={people[0]} featured modalitiesLabel={modalitiesLabel} />
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {people.map((p) => (
-            <PersonCard key={p.id} person={p} modalitiesLabel={modalitiesLabel} />
-          ))}
-        </div>
-      )}
+      <div className={rosterClass} data-layout={mode}>
+        {people.map((p) => (
+          <PersonCard
+            key={p.id}
+            person={p}
+            featured={mode === "featured"}
+            modalitiesLabel={modalitiesLabel}
+          />
+        ))}
+      </div>
     </div>
   );
 }

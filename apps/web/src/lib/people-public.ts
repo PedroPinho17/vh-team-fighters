@@ -19,6 +19,29 @@ export type PublicPerson = {
   modalityName?: string | null;
 };
 
+/** Layout mode for public lutadores / coaches lists (and filter results). */
+export type PeopleLayoutMode = "featured" | "pair" | "grid";
+
+export function peopleLayoutMode(count: number): PeopleLayoutMode {
+  if (count <= 0) return "grid";
+  if (count === 1) return "featured";
+  if (count === 2) return "pair";
+  return "grid";
+}
+
+/** Outer grid / wrapper classes for the roster (equal-height cards when grid). */
+export function peopleRosterClass(count: number): string {
+  const mode = peopleLayoutMode(count);
+  if (mode === "featured") return "mt-12 mx-auto w-full max-w-[880px]";
+  if (mode === "pair") return "mt-12 mx-auto grid w-full max-w-3xl gap-6 sm:grid-cols-2";
+  return "mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3";
+}
+
+/** Fill `{modality}` in empty-filter copy. */
+export function peopleEmptyFiltered(template: string, modalityName: string): string {
+  return template.replaceAll("{modality}", modalityName);
+}
+
 /** Modalities for display: API list (principal first) or legacy single name. */
 export function displayPersonModalities(person: PublicPerson): PublicPersonModality[] {
   if (person.modalities?.length) return person.modalities;

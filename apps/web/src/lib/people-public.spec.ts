@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   displayPersonModalities,
   modalitiesWithPeople,
+  peopleEmptyFiltered,
   peopleFilterHref,
+  peopleLayoutMode,
+  peopleRosterClass,
 } from "./people-public";
 
 describe("displayPersonModalities", () => {
@@ -66,5 +69,30 @@ describe("peopleFilterHref", () => {
 
   it("clears modality while keeping lang", () => {
     expect(peopleFilterHref("/lutadores", { lang: "pt" })).toBe("/lutadores?lang=pt");
+  });
+});
+
+describe("peopleLayoutMode / peopleRosterClass", () => {
+  it("picks featured, pair or grid from the count", () => {
+    expect(peopleLayoutMode(1)).toBe("featured");
+    expect(peopleLayoutMode(2)).toBe("pair");
+    expect(peopleLayoutMode(3)).toBe("grid");
+    expect(peopleLayoutMode(6)).toBe("grid");
+  });
+
+  it("centres the featured and pair wrappers; grids are full-width responsive", () => {
+    expect(peopleRosterClass(1)).toContain("max-w-[880px]");
+    expect(peopleRosterClass(2)).toContain("max-w-3xl");
+    expect(peopleRosterClass(2)).toContain("sm:grid-cols-2");
+    expect(peopleRosterClass(3)).toContain("lg:grid-cols-3");
+    expect(peopleRosterClass(3)).not.toContain("max-w-3xl");
+  });
+});
+
+describe("peopleEmptyFiltered", () => {
+  it("fills the modality name", () => {
+    expect(peopleEmptyFiltered("Ainda não há treinadores de {modality}.", "MMA")).toBe(
+      "Ainda não há treinadores de MMA.",
+    );
   });
 });

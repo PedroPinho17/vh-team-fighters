@@ -1,17 +1,15 @@
 import { publicGet } from "@/lib/api";
-import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { getSiteContent } from "@/lib/site-content";
 import {
-  displayPersonModalities,
   modalitiesWithPeople,
+  peopleEmptyFiltered,
   type PublicPerson,
 } from "@/lib/people-public";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
-import { PersonModalityTags } from "@/components/person-modality-tags";
-import { PersonPhoto } from "@/components/person-photo";
+import { PersonRoster } from "@/components/person-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +40,11 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
   const people = modalitySlug
     ? allPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
     : allPeople;
+  const activeModalityName = modalitySlug
+    ? (filterOptions.find((m) => m.slug === modalitySlug)?.name ??
+      catalog.find((m) => m.slug === modalitySlug)?.name ??
+      modalitySlug)
+    : null;
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
@@ -57,50 +60,20 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
           filterLabel={copy.filterLabel}
         />
         {people.length ? (
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {people.map((p) => {
-              const photo = mediaUrl(p.photoKey);
-              const modalities = displayPersonModalities(p);
-              return (
-                <article key={p.id} className="overflow-hidden border border-line bg-panel">
-                  <PersonPhoto
-                    src={photo}
-                    alt={p.name}
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  />
-                  <div className="p-5">
-                    <h2 className="font-display text-3xl text-cream">{p.name}</h2>
-                    <PersonModalityTags
-                      modalities={modalities}
-                      label={copy.modalitiesLabel}
-                      moreLabel={(n) => `+${n}`}
-                      className="mt-1"
-                    />
-                    {p.weightKg != null && (
-                      <p className="mt-1 text-sm uppercase tracking-widest text-accent-bright">
-                        {p.weightKg} kg
-                      </p>
-                    )}
-                    <p className="mt-3 text-sm text-cream/70">{p.bio}</p>
-                    {!!p.titles?.length && (
-                      <ul className="mt-4 flex flex-wrap gap-2">
-                        {p.titles.map((title) => (
-                          <li
-                            key={title}
-                            className="border border-line-strong px-2 py-1 text-xs text-cream/80"
-                          >
-                            {title}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <PersonRoster
+            people={people}
+            showWeight
+            copy={{
+              modalitiesLabel: copy.modalitiesLabel,
+              moreLabel: (n) => `+${n}`,
+            }}
+          />
         ) : (
-          <p className="mt-12 text-muted">{copy.empty}</p>
+          <p className="mt-12 text-muted">
+            {activeModalityName
+              ? peopleEmptyFiltered(copy.emptyFiltered, activeModalityName)
+              : copy.empty}
+          </p>
         )}
       </div>
     </div>
