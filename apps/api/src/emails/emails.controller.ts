@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Put, UseGuards } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { EmailsService } from "./emails.service";
 
 const actorOf = (user: SessionUser) => ({ id: user.id, email: user.email });
@@ -16,8 +15,8 @@ const LAYOUT_SAMPLE_KEY = "payment_before_due";
  * get 403. Bodies are untyped on purpose: validation is the shared email validator.
  */
 @Controller("api/admin/emails")
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequirePermission("sistema.emails")
 export class EmailsController {
   constructor(@Inject(EmailsService) private readonly emails: EmailsService) {}
 

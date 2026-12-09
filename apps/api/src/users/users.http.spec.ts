@@ -4,7 +4,7 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { UsersController } from "./users.controller";
 import { UsersService } from "./users.service";
 
@@ -49,13 +49,13 @@ const ROUTES: Array<{
   { method: "post", path: "/api/admin/users/u1/reset-password", fn: "resetPassword" },
 ];
 
-describe("/api/admin/users over HTTP (SUPER_ADMIN only)", () => {
+describe("/api/admin/users over HTTP (sistema.utilizadores)", () => {
   let app: INestApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [UsersController],
-      providers: [Reflector, AdminGuard, RolesGuard, { provide: UsersService, useValue: service }],
+      providers: [Reflector, AdminGuard, PermissionGuard, { provide: UsersService, useValue: service }],
     }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(
@@ -81,15 +81,15 @@ describe("/api/admin/users over HTTP (SUPER_ADMIN only)", () => {
   for (const route of ROUTES) {
     const label = `${route.method.toUpperCase()} ${route.path.split("?")[0]}`;
 
-    it(`${label} → 200/201 for SUPER_ADMIN`, async () => {
-      asRole("SUPER_ADMIN");
+    it.each(["SUPER_ADMIN", "ADMIN", "PRESIDENT"])(`${label} → 200/201 for %s`, async (role) => {
+      asRole(role);
       const req = request(app.getHttpServer())[route.method](route.path);
       const res = await (route.body ? req.send(route.body) : req);
       expect([200, 201]).toContain(res.status);
       expect(service[route.fn]).toHaveBeenCalledTimes(1);
     });
 
-    it.each(["ADMIN", "EDITOR", "NONE"])(`${label} → 403 for %s`, async (role) => {
+    it.each(["EDITOR", "NONE"])(`${label} → 403 for %s`, async (role) => {
       asRole(role);
       const req = request(app.getHttpServer())[route.method](route.path);
       const res = await (route.body ? req.send(route.body) : req);

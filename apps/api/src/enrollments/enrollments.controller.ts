@@ -13,7 +13,6 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
-import { UserRole } from "@vh/database";
 import { EnrollmentsService } from "./enrollments.service";
 import {
   AdminCreateEnrollmentDto,
@@ -22,8 +21,8 @@ import {
   UpdateEnrollmentStatusDto,
 } from "./enrollments.dto";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { clientIp } from "../common/rate-limit";
@@ -42,32 +41,32 @@ export class EnrollmentsController {
   }
 
   @Get("api/admin/enrollments")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   listAdmin() {
     return this.enrollmentsService.listAdmin();
   }
 
   @Post("api/admin/enrollments")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   createAdmin(@Body() dto: AdminCreateEnrollmentDto, @CurrentUser() user: SessionUser) {
     return this.enrollmentsService.createAdmin(dto, { id: user.id, role: user.role });
   }
 
   @Get("api/admin/enrollments/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   getAdmin(@Param("id") id: string) {
     return this.enrollmentsService.getById(id);
   }
 
   @Patch("api/admin/enrollments/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   updateAdmin(
     @Param("id") id: string,
@@ -78,32 +77,32 @@ export class EnrollmentsController {
   }
 
   @Delete("api/admin/enrollments/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   removeAdmin(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     return this.enrollmentsService.removeAdmin(id, { id: user.id, role: user.role });
   }
 
   @Patch("api/admin/enrollments/:id/status")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   updateStatus(@Param("id") id: string, @Body() dto: UpdateEnrollmentStatusDto) {
     return this.enrollmentsService.updateStatus(id, dto);
   }
 
   @Post("api/admin/enrollments/:id/retry")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   retry(@Param("id") id: string) {
     return this.enrollmentsService.retryEmail(id);
   }
 
   @Get("api/admin/enrollments/:id/gdpr-export")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   async gdprExport(@Param("id") id: string, @Res({ passthrough: true }) res: Response) {
     const payload = await this.enrollmentsService.exportGdpr(id);
@@ -116,8 +115,8 @@ export class EnrollmentsController {
   }
 
   @Post("api/admin/enrollments/:id/gdpr-erase")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
   erase(@Param("id") id: string, @Body() body: { confirm?: boolean }) {
     if (body?.confirm !== true) {

@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import {
+  PERMISSION_AREAS,
+  PERMISSION_AREA_META,
+  ROLE_PERMISSIONS,
+  can,
+  roleLabel,
+} from "./permissions";
+
+const ROLES = ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"] as const;
+type MatrixRole = (typeof ROLES)[number];
+
+const ADMIN_LIKE_EXCLUDED = [
+  "sistema.traducoes",
+  "sistema.modulos",
+  "clube.atletas.eliminar_definitivo",
+] as const;
+
+function expectedCan(role: MatrixRole, area: (typeof PERMISSION_AREAS)[number]): boolean {
+  if (role === "NONE") return false;
+  if (role === "EDITOR") return area.startsWith("site.");
+  if (role === "SUPER_ADMIN") return true;
+  if (role === "ADMIN" || role === "PRESIDENT") {
+    return !ADMIN_LIKE_EXCLUDED.includes(area as (typeof ADMIN_LIKE_EXCLUDED)[number]);
+  }
+  return false;
+}
+
+describe("permission matrix", () => {
+  it.each(ROLES.flatMap((role) => PERMISSION_AREAS.map((area) => [role, area] as const)))(
+    "%s × %s matches target",
+    (role, area) => {
+      expect(can(role, area)).toBe(expectedCan(role, area));
+      expect(ROLE_PERMISSIONS[role].includes(area)).toBe(expectedCan(role, area));
+    },
+  );
+
+  it("PRESIDENT has the same areas as ADMIN", () => {
+    expect([...ROLE_PERMISSIONS.PRESIDENT].sort()).toEqual([...ROLE_PERMISSIONS.ADMIN].sort());
+  });
+
+  it("EDITOR has only site.* areas", () => {
+    expect(ROLE_PERMISSIONS.EDITOR.every((a) => a.startsWith("site."))).toBe(true);
+    expect(ROLE_PERMISSIONS.EDITOR).toHaveLength(
+      PERMISSION_AREAS.filter((a) => a.startsWith("site.")).length,
+    );
+    expect(ROLE_PERMISSIONS.EDITOR.includes("clube.assistente" as never)).toBe(false);
+  });
+
+  it("SUPER_ADMIN includes auditoria and eliminar_definitivo", () => {
+    expect(can("SUPER_ADMIN", "auditoria")).toBe(true);
+    expect(can("SUPER_ADMIN", "clube.atletas.eliminar_definitivo")).toBe(true);
+  });
+
+  it("ADMIN cannot access super-admin-only system areas in matrix", () => {
+    expect(can("ADMIN", "sistema.traducoes")).toBe(false);
+    expect(can("ADMIN", "sistema.modulos")).toBe(false);
+    expect(can("ADMIN", "clube.atletas.eliminar_definitivo")).toBe(false);
+    expect(can("ADMIN", "sistema.utilizadores")).toBe(true);
+  });
+});
+
+describe("roleLabel", () => {
+  it.each([
+    ["SUPER_ADMIN", "Super administrador"],
+    ["ADMIN", "Administrador"],
+    ["PRESIDENT", "Presidente"],
+    ["EDITOR", "Membro"],
+    ["NONE", "Sem acesso"],
+  ] as const)("%s → %s", (role, label) => {
+    expect(roleLabel(role)).toBe(label);
+  });
+});
+
+describe("permission metadata", () => {
+  it("every area has label and group", () => {
+    for (const area of PERMISSION_AREAS) {
+      expect(PERMISSION_AREA_META[area].label.length).toBeGreaterThan(0);
+      expect(["club", "site", "system"]).toContain(PERMISSION_AREA_META[area].group);
+    }
+  });
+});

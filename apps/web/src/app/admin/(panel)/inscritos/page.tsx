@@ -5,7 +5,8 @@ import Link from "next/link";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { authClient } from "@/lib/auth-client";
-import { isSuperAdmin } from "@/lib/roles";
+import { can } from "@vh/shared";
+import { normalizeRole } from "@/lib/roles";
 import { BillingAccessGate, MemberStatusBadge, useBillingAccess } from "@/components/admin/billing-access";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -65,7 +66,8 @@ export default function AdminInscritosPage() {
 
 function InscritosView() {
   const { data: session } = authClient.useSession();
-  const canPermanentDelete = isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
+  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
+  const canPermanentDelete = can(role, "clube.atletas.eliminar_definitivo");
   const [tab, setTab] = useState<RegistrationFilter>("all");
   const [search, setSearch] = useState("");
   const [modalityId, setModalityId] = useState("");

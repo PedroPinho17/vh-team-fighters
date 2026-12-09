@@ -6,7 +6,7 @@ import { getDataSourceToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { MemberStatus, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
@@ -82,7 +82,7 @@ describe("«Inscritos» HTTP (roles, module flag, exports)", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         RegistrationsService,
         { provide: getDataSourceToken(), useValue: dataSource },

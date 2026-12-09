@@ -15,7 +15,7 @@ function fakeContext(user: { role?: string } | undefined): ExecutionContext {
   } as ExecutionContext;
 }
 
-describe("RolesGuard", () => {
+describe("RolesGuard (legacy)", () => {
   it("allows when no @Roles metadata is set", () => {
     const reflector = {
       getAllAndOverride: vi.fn().mockReturnValue(undefined),

@@ -8,10 +8,9 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { RedisRateLimiter } from "../common/rate-limit";
 import { RedisService } from "../redis/redis.service";
 import { AdminTranslateDto } from "./translate.dto";
@@ -42,8 +41,8 @@ export class TranslateController implements OnModuleInit {
   }
 
   @Post("api/admin/translate")
-  @UseGuards(AdminGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.traducoes")
   async preview(@Body() dto: AdminTranslateDto, @CurrentUser() user: SessionUser) {
     if (!(await this.limiter.allow(user.id))) {
       throw new HttpException(ADMIN_TRANSLATE_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);

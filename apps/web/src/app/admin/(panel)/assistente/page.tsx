@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
-import { isBackofficeRole, normalizeRole } from "@/lib/roles";
+import { can } from "@vh/shared";
+import { normalizeRole } from "@/lib/roles";
 import {
   getPublicModules,
   PUBLIC_MODULE_DEFAULTS,
@@ -35,7 +36,7 @@ export default function AdminAssistentePage() {
   const [busy, setBusy] = useState(false);
 
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
-  const allowed = isBackofficeRole(role) && modules.admin_assistant;
+  const allowed = can(role, "clube.assistente") && modules.admin_assistant;
   const editor = role === "EDITOR";
   const suggestions = useMemo(() => assistantSuggestions(modules, role), [modules, role]);
 

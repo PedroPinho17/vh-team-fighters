@@ -107,7 +107,7 @@ describe("«Inscritos» against Postgres", () => {
     ds = dataSourceFor(rewriteDatabase(SOURCE_URL, TEST_DB));
     try {
       await ds.initialize();
-      await ds.runMigrations();
+      await ds.runMigrations({ transaction: "each" });
     } catch (error) {
       throw new Error(`Migrações da base de «Inscritos»: ${withoutSecrets(error)}`);
     }

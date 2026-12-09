@@ -4,7 +4,7 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { ModulesService } from "../modules/modules.service";
 import { HistoryController } from "./history.controller";
@@ -34,7 +34,7 @@ describe("history module flag over HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         { provide: ModulesService, useValue: modules },
         { provide: HistoryService, useValue: history },

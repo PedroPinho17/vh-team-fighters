@@ -13,10 +13,9 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import {
   CreateOneOffChargeDto,
   EnsureMonthlyDto,
@@ -32,8 +31,8 @@ import { ChargesService } from "./charges.service";
 const actorOf = (user: SessionUser) => ({ id: user.id, role: user.role });
 
 @Controller("api/admin/charges")
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequirePermission("clube.pagamentos")
 export class ChargesController {
   constructor(@Inject(ChargesService) private readonly charges: ChargesService) {}
 

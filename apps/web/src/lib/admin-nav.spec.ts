@@ -10,29 +10,29 @@ import {
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "./modules";
 
 const sections: AdminNavSection[] = [
-  { href: "/admin", label: "Painel", exact: true },
-  { href: "/admin/enrollments", label: "Inscrições", adminOnly: true },
-  { href: "/admin/atletas", label: "Atletas", adminOnly: true, moduleKey: "payments" },
-  { href: "/admin/socios", label: "Sócios", adminOnly: true, moduleKey: "membership" },
+  { href: "/admin", label: "Painel", exact: true, permission: "clube.painel" },
+  { href: "/admin/enrollments", label: "Inscrições", permission: "clube.pedidos_inscricao" },
+  { href: "/admin/atletas", label: "Atletas", permission: "clube.atletas", moduleKey: "payments" },
+  { href: "/admin/socios", label: "Sócios", permission: "clube.socios", moduleKey: "membership" },
   {
     href: "/admin/pagamentos",
     label: "Pagamentos",
-    adminOnly: true,
+    permission: "clube.pagamentos",
     moduleAny: ["payments", "membership"],
   },
   {
     href: "/admin/planos",
     label: "Planos",
-    adminOnly: true,
+    permission: "clube.planos",
     moduleAny: ["plans", "membership"],
   },
   {
     href: "/admin/assistente",
     label: "Assistente",
-    editorOk: true,
+    permission: "clube.assistente",
     moduleKey: "admin_assistant",
   },
-  { href: "/admin/modulos", label: "Módulos", superAdminOnly: true },
+  { href: "/admin/modulos", label: "Módulos", permission: "sistema.modulos" },
 ];
 
 function mods(partial: Partial<PublicModules>): PublicModules {
@@ -46,7 +46,7 @@ describe("filterAdminSections", () => {
       "EDITOR",
       mods({ payments: true, membership: true }),
     );
-    expect(visible.map((s) => s.href)).toEqual(["/admin"]);
+    expect(visible.map((s) => s.href)).toEqual([]);
   });
 
   it("shows Atletas only when payments is enabled for ADMIN", () => {
@@ -57,7 +57,7 @@ describe("filterAdminSections", () => {
     ).map((s) => s.href);
     expect(withPayments).toContain("/admin/atletas");
     expect(withPayments).toContain("/admin/pagamentos");
-    // Planos depends on the «plans» module (off by default), not on payments.
+    expect(withPayments).toContain("/admin");
     expect(withPayments).not.toContain("/admin/planos");
     expect(withPayments).not.toContain("/admin/socios");
   });
@@ -89,18 +89,21 @@ describe("filterAdminSections", () => {
       filterAdminSections(sections, "ADMIN", mods({})).some((s) => s.href === "/admin/modulos"),
     ).toBe(false);
     expect(
+      filterAdminSections(sections, "PRESIDENT", mods({})).some((s) => s.href === "/admin/modulos"),
+    ).toBe(false);
+    expect(
       filterAdminSections(sections, "SUPER_ADMIN", mods({})).some(
         (s) => s.href === "/admin/modulos",
       ),
     ).toBe(true);
   });
 
-  it("shows Assistente for EDITOR and ADMIN when admin_assistant is enabled", () => {
+  it("shows Assistente for ADMIN but not EDITOR when admin_assistant is enabled", () => {
     expect(
       filterAdminSections(sections, "EDITOR", mods({ admin_assistant: true })).some(
         (s) => s.href === "/admin/assistente",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       filterAdminSections(sections, "NONE", mods({ admin_assistant: true })).some(
         (s) => s.href === "/admin/assistente",
@@ -122,6 +125,7 @@ describe("filterAdminSections", () => {
 describe("canSeeBillingNav", () => {
   it("requires admin role and at least one billing module", () => {
     expect(canSeeBillingNav("ADMIN", { payments: true, membership: false })).toBe(true);
+    expect(canSeeBillingNav("PRESIDENT", { payments: true, membership: false })).toBe(true);
     expect(canSeeBillingNav("SUPER_ADMIN", { payments: false, membership: true })).toBe(true);
     expect(canSeeBillingNav("EDITOR", { payments: true, membership: true })).toBe(false);
     expect(canSeeBillingNav("ADMIN", { payments: false, membership: false })).toBe(false);
@@ -157,15 +161,15 @@ describe("grouped admin sidebar", () => {
     ]);
   });
 
-  it("limits Utilizadores to SUPER_ADMIN", () => {
-    const hasUsers = (role: "SUPER_ADMIN" | "ADMIN" | "EDITOR" | "NONE") =>
-      filterAdminSections(ADMIN_SECTIONS, role, allOn).some((s) => s.href === "/admin/utilizadores");
-    expect(hasUsers("SUPER_ADMIN")).toBe(true);
-    expect(hasUsers("ADMIN")).toBe(false);
-    expect(hasUsers("EDITOR")).toBe(false);
-    expect(hasUsers("NONE")).toBe(false);
+  it("ADMIN and PRESIDENT see Utilizadores but not Módulos or Traduções", () => {
+    for (const role of ["ADMIN", "PRESIDENT"] as const) {
+      const hrefs = filterAdminSections(ADMIN_SECTIONS, role, allOn).map((s) => s.href);
+      expect(hrefs).toContain("/admin/utilizadores");
+      expect(hrefs).not.toContain("/admin/modulos");
+      expect(hrefs).not.toContain("/admin/traducoes");
+    }
     const users = ADMIN_SECTIONS.find((s) => s.href === "/admin/utilizadores");
-    expect(users).toMatchObject({ group: "system", icon: "users", superAdminOnly: true });
+    expect(users).toMatchObject({ group: "system", icon: "users", permission: "sistema.utilizadores" });
   });
 
   it("keeps every route exactly once", () => {
@@ -176,7 +180,7 @@ describe("grouped admin sidebar", () => {
 
   it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {
     const inscritos = ADMIN_SECTIONS.find((s) => s.href === "/admin/inscritos");
-    expect(inscritos).toMatchObject({ group: "club", adminOnly: true, moduleKey: "payments" });
+    expect(inscritos).toMatchObject({ group: "club", permission: "clube.inscritos", moduleKey: "payments" });
     const visible = (role: "ADMIN" | "EDITOR" | "NONE", payments: boolean) =>
       filterAdminSections(ADMIN_SECTIONS, role, { ...allOn, payments }).some(
         (s) => s.href === "/admin/inscritos",
@@ -189,20 +193,16 @@ describe("grouped admin sidebar", () => {
     expect(ADMIN_SECTIONS.some((s) => s.label === "Inscrições")).toBe(false);
   });
 
-  it("an EDITOR sees Traduções (the editor translates content) but not Segurança", () => {
+  it("an EDITOR only sees Site & Conteúdos (no club or system)", () => {
     const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn));
-    const system = groups.find((g) => g.key === "system")?.items.map((s) => s.href);
-    expect(system).toContain("/admin/traducoes");
-    expect(system).not.toContain("/admin/security");
-  });
-
-  it("an EDITOR only sees Painel under club management, never billing or Módulos", () => {
-    const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn));
-    expect(groups[0].items.map((s) => s.label)).toEqual(["Painel", "Assistente"]);
+    expect(groups.map((g) => g.key)).toEqual(["site"]);
     const labels = groups.flatMap((g) => g.items.map((s) => s.label));
     expect(labels).not.toContain("Pagamentos");
     expect(labels).not.toContain("Módulos");
     expect(labels).not.toContain("Segurança");
+    expect(labels).not.toContain("Utilizadores");
+    expect(labels).not.toContain("Assistente");
+    expect(labels).not.toContain("Traduções");
   });
 
   it("active state respects path boundaries", () => {

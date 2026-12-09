@@ -25,6 +25,8 @@ import { HomeFeaturedPeople1767300000000 } from "./1767300000000-HomeFeaturedPeo
 import { PersonModalities1767400000000 } from "./1767400000000-PersonModalities";
 import { TrainingSlotModalities1767500000000 } from "./1767500000000-TrainingSlotModalities";
 import { EmailLayoutAppearance1767600000000 } from "./1767600000000-EmailLayoutAppearance";
+import { PresidentRole1767700000000 } from "./1767700000000-PresidentRole";
+import { PresidentUnique1767710000000 } from "./1767710000000-PresidentUnique";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1199,6 +1201,69 @@ describe("EmailLayoutAppearance1767600000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("EmailLayoutAppearance1767600000000")).toBe(
       names.indexOf("TrainingSlotModalities1767500000000") + 1,
+    );
+  });
+});
+
+describe("PresidentRole1767700000000", () => {
+  const migration = new PresidentRole1767700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PresidentRole1767700000000");
+  });
+
+  it("up only adds PRESIDENT to UserRole (index is a separate migration)", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain(`ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'PRESIDENT'`);
+    expect(joined).not.toContain("User_role_president_unique");
+  });
+
+  it("down does not drop the enum type", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).not.toContain("DROP TYPE");
+  });
+
+  it("is registered in the data source after EmailLayoutAppearance", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PresidentRole1767700000000")).toBe(
+      names.indexOf("EmailLayoutAppearance1767600000000") + 1,
+    );
+  });
+});
+
+describe("PresidentUnique1767710000000", () => {
+  const migration = new PresidentUnique1767710000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PresidentUnique1767710000000");
+  });
+
+  it("up creates the partial unique index on user.role", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "User_role_president_unique" ON "user" ("role")');
+    expect(joined).toContain("WHERE role = 'PRESIDENT'");
+  });
+
+  it("down demotes PRESIDENT users to ADMIN and drops the index", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain(`UPDATE "user" SET role = 'ADMIN' WHERE role = 'PRESIDENT'`);
+    expect(joined).toContain('DROP INDEX IF EXISTS "User_role_president_unique"');
+  });
+
+  it("is registered after PresidentRole", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PresidentUnique1767710000000")).toBe(
+      names.indexOf("PresidentRole1767700000000") + 1,
     );
   });
 });

@@ -10,9 +10,8 @@ import {
 } from "@nestjs/common";
 import { PostsService } from "./posts.service";
 import { UpsertPostDto } from "./posts.dto";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
-import { UserRole } from "@vh/database";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AdminGuard } from "../auth/auth.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
@@ -36,40 +35,40 @@ export class PostsController {
   }
 
   @Get("api/admin/posts")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.posts")
   @RequireModule("news")
   listAdmin() {
     return this.postsService.listAdmin();
   }
 
   @Get("api/admin/posts/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.posts")
   @RequireModule("news")
   getAdmin(@Param("id") id: string) {
     return this.postsService.getAdmin(id);
   }
 
   @Post("api/admin/posts")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.posts")
   @RequireModule("news")
   create(@Body() dto: UpsertPostDto) {
     return this.postsService.create(dto);
   }
 
   @Put("api/admin/posts/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.posts")
   @RequireModule("news")
   update(@Param("id") id: string, @Body() dto: UpsertPostDto) {
     return this.postsService.update(id, dto);
   }
 
   @Delete("api/admin/posts/:id")
-  @UseGuards(AdminGuard, RolesGuard, ModuleFlagGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("site.posts")
   @RequireModule("news")
   remove(@Param("id") id: string) {
     return this.postsService.remove(id);

@@ -6,7 +6,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { MemberModality, Modality, SlugRedirect, TrainingSlot, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { SiteContentService } from "../site-content/site-content.service";
@@ -57,7 +57,7 @@ describe("modalities HTTP («Mostrar na página inicial»)", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModalitiesService,
         { provide: getRepositoryToken(Modality), useValue: repo },
         { provide: getRepositoryToken(MemberModality), useValue: { count: vi.fn() } },

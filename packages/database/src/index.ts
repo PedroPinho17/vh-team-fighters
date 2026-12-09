@@ -31,3 +31,5 @@ export { PlansModuleFlag1766900000000 } from "./migrations/1766900000000-PlansMo
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export { PushSubscription1767100000000 } from "./migrations/1767100000000-PushSubscription";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";
+export { PresidentRole1767700000000 } from "./migrations/1767700000000-PresidentRole";
+export { PresidentUnique1767710000000 } from "./migrations/1767710000000-PresidentUnique";

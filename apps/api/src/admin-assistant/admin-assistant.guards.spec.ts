@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ForbiddenException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { REQUIRE_MODULE_KEY } from "../modules/module.decorator";
-import { ROLES_KEY } from "../auth/roles.decorator";
+import { PERMISSION_KEY } from "../auth/require-permission.decorator";
 import { UserRole } from "@vh/database";
 import { AdminAssistantController } from "./admin-assistant.controller";
 
@@ -19,11 +19,14 @@ function fakeContext(user: { role: string } | null, url = "/api/admin/assistant/
 }
 
 describe("AdminAssistant guards", () => {
-  it("RolesGuard allows EDITOR and blocks NONE", () => {
+  it("PermissionGuard allows ADMIN and blocks EDITOR (clube.assistente)", () => {
     const reflector = new Reflector();
-    const guard = new RolesGuard(reflector);
-    expect(guard.canActivate(fakeContext({ role: UserRole.EDITOR }))).toBe(true);
+    const guard = new PermissionGuard(reflector);
     expect(guard.canActivate(fakeContext({ role: UserRole.ADMIN }))).toBe(true);
+    expect(guard.canActivate(fakeContext({ role: UserRole.PRESIDENT }))).toBe(true);
+    expect(() => guard.canActivate(fakeContext({ role: UserRole.EDITOR }))).toThrow(
+      ForbiddenException,
+    );
     expect(() => guard.canActivate(fakeContext({ role: UserRole.NONE }))).toThrow(
       ForbiddenException,
     );
@@ -43,10 +46,10 @@ describe("AdminAssistant guards", () => {
     expect(modules.isEnabled).toHaveBeenCalledWith("admin_assistant");
   });
 
-  it("controller declares ADMIN roles and admin_assistant module", () => {
-    const roles = Reflect.getMetadata(ROLES_KEY, AdminAssistantController);
+  it("controller declares clube.assistente and admin_assistant module", () => {
+    const permission = Reflect.getMetadata(PERMISSION_KEY, AdminAssistantController);
     const moduleKey = Reflect.getMetadata(REQUIRE_MODULE_KEY, AdminAssistantController);
-    expect(roles).toEqual([UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR]);
+    expect(permission).toBe("clube.assistente");
     expect(moduleKey).toBe("admin_assistant");
   });
 });

@@ -1,20 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
+import { can } from "@vh/shared";
+import { normalizeRole } from "@/lib/roles";
 
-/** «Emails» is for SUPER_ADMIN / ADMIN (same as the API); others go back to the panel. */
+/** «Emails»: matrix area sistema.emails (layout gate blocks others). */
 export function useEmailsAccess() {
-  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
-  const allowed = isAdminOrAbove(role);
-  useEffect(() => {
-    if (!isPending && session && !allowed) router.replace("/admin");
-  }, [isPending, session, allowed, router]);
+  const allowed = can(role, "sistema.emails");
   return { ready: !isPending && Boolean(session) && allowed, pending: isPending, email: session?.user?.email ?? "" };
 }
 

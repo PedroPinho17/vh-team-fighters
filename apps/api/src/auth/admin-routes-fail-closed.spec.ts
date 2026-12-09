@@ -4,10 +4,9 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { RequestMethod } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, AuthGuard } from "./auth.guard";
-import { ROLES_KEY } from "./roles.decorator";
-import { RolesGuard } from "./roles.guard";
+import { PermissionGuard } from "./permission.guard";
+import { BACKOFFICE_ACCESS_KEY, PERMISSION_KEY } from "./require-permission.decorator";
 
 vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn(), changePassword: vi.fn() } } }));
 vi.mock("better-auth/node", () => ({ fromNodeHeaders: (h: unknown) => h }));
@@ -21,7 +20,8 @@ const AUTH_GUARD_EXCEPTIONS = new Set(["POST /api/admin/me/change-password"]);
 type Route = {
   key: string;
   guards: unknown[];
-  roles: string[] | undefined;
+  permission: string | undefined;
+  backoffice: boolean | undefined;
 };
 
 function joinPath(...parts: Array<string | string[] | undefined>): string {
@@ -46,7 +46,10 @@ async function collectRoutes(): Promise<Route[]> {
       const ctrlPath = Reflect.getMetadata(PATH_METADATA, exported) as string | undefined;
       if (ctrlPath === undefined) continue;
       const classGuards = (Reflect.getMetadata(GUARDS_METADATA, exported) ?? []) as unknown[];
-      const classRoles = Reflect.getMetadata(ROLES_KEY, exported) as string[] | undefined;
+      const classPermission = Reflect.getMetadata(PERMISSION_KEY, exported) as string | undefined;
+      const classBackoffice = Reflect.getMetadata(BACKOFFICE_ACCESS_KEY, exported) as
+        | boolean
+        | undefined;
       const proto = (exported as { prototype: object }).prototype;
       for (const name of Object.getOwnPropertyNames(proto)) {
         if (name === "constructor") continue;
@@ -61,8 +64,11 @@ async function collectRoutes(): Promise<Route[]> {
             ...classGuards,
             ...((Reflect.getMetadata(GUARDS_METADATA, handler) ?? []) as unknown[]),
           ],
-          // Same precedence as RolesGuard (getAllAndOverride: handler, then class).
-          roles: (Reflect.getMetadata(ROLES_KEY, handler) as string[] | undefined) ?? classRoles,
+          permission:
+            (Reflect.getMetadata(PERMISSION_KEY, handler) as string | undefined) ?? classPermission,
+          backoffice:
+            (Reflect.getMetadata(BACKOFFICE_ACCESS_KEY, handler) as boolean | undefined) ??
+            classBackoffice,
         });
       }
     }
@@ -79,15 +85,16 @@ describe("every /api/admin route is fail-closed", async () => {
     expect(admin.map((r) => r.key)).toContain("GET /api/admin/members/:id/history");
   });
 
-  it.each(admin.map((r) => [r.key, r] as const))("%s has an auth guard, RolesGuard and @Roles", (key, r) => {
-    const authGuard = AUTH_GUARD_EXCEPTIONS.has(key) ? AuthGuard : AdminGuard;
-    expect(r.guards).toContain(authGuard);
-    expect(r.guards).toContain(RolesGuard);
-    // Authentication runs before the role check.
-    expect(r.guards.indexOf(authGuard)).toBeLessThan(r.guards.indexOf(RolesGuard));
-    expect(r.roles?.length ?? 0).toBeGreaterThan(0);
-    expect(r.roles).not.toContain(UserRole.NONE);
-  });
+  it.each(admin.map((r) => [r.key, r] as const))(
+    "%s has an auth guard, PermissionGuard and permission metadata",
+    (key, r) => {
+      const authGuard = AUTH_GUARD_EXCEPTIONS.has(key) ? AuthGuard : AdminGuard;
+      expect(r.guards).toContain(authGuard);
+      expect(r.guards).toContain(PermissionGuard);
+      expect(r.guards.indexOf(authGuard)).toBeLessThan(r.guards.indexOf(PermissionGuard));
+      expect(Boolean(r.permission) || Boolean(r.backoffice)).toBe(true);
+    },
+  );
 
   it("no public route lives under /api/admin", () => {
     const unguarded = admin.filter((r) => r.guards.length === 0).map((r) => r.key);

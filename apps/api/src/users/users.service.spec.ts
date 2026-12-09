@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
 import {
   Account,
   AuditLog,
@@ -49,6 +54,7 @@ describe("UsersService", () => {
     create: vi.fn((x: object) => ({ ...x })),
     save: vi.fn(async (x: object) => ({ id: "new-id", createdAt: new Date(), updatedAt: new Date(), ...x })),
     delete: vi.fn(async () => ({ affected: 1 })),
+    findOne: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
   /** Active SUPER_ADMIN rows returned under the FOR UPDATE lock (default: two → demotion allowed). */
@@ -195,7 +201,7 @@ describe("UsersService", () => {
         }),
         manager,
       );
-      expect(txSessions.delete).not.toHaveBeenCalled();
+      expect(txSessions.delete).toHaveBeenCalledWith({ userId: "u1" });
     });
 
     it("deactivating revokes the user's sessions", async () => {
@@ -479,6 +485,50 @@ describe("UsersService", () => {
       await expect(service.get("u1")).resolves.toMatchObject({ id: "u1", email: "ana@clube.pt" });
       users.findOne.mockResolvedValueOnce(null);
       await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("role policy", () => {
+    it("ADMIN cannot create SUPER_ADMIN", async () => {
+      users.findOne.mockResolvedValue(null);
+      await expect(
+        service.create(
+          { name: "X", email: "x@clube.pt", role: UserRole.SUPER_ADMIN },
+          { id: "a1", role: UserRole.ADMIN },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it("ADMIN cannot modify a SUPER_ADMIN", async () => {
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.SUPER_ADMIN }));
+      await expect(
+        service.update("u1", { name: "Novo" }, { id: "a1", role: UserRole.ADMIN }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it("rejects a second PRESIDENT with 409", async () => {
+      users.findOne.mockResolvedValue(null);
+      txUsers.findOne.mockResolvedValue(userRow({ id: "pres", name: "João", role: UserRole.PRESIDENT }));
+      await expect(
+        service.create(
+          { name: "Maria", email: "m@clube.pt", role: UserRole.PRESIDENT },
+          ACTOR,
+        ),
+      ).rejects.toThrow(/Já existe um Presidente/);
+    });
+
+    it("revokes sessions when the role changes", async () => {
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.EDITOR }));
+      txUsers.findOne.mockResolvedValue(null);
+      await service.update("u1", { role: UserRole.ADMIN }, ACTOR);
+      expect(txSessions.delete).toHaveBeenCalledWith({ userId: "u1" });
+    });
+
+    it("user cannot change own role", async () => {
+      users.findOne.mockResolvedValue(userRow({ id: "a1", role: UserRole.ADMIN }));
+      await expect(
+        service.update("a1", { role: UserRole.EDITOR }, { id: "a1", role: UserRole.ADMIN }),
+      ).rejects.toThrow(USER_MESSAGES.selfRoleChange);
     });
   });
 });

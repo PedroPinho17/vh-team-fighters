@@ -1,30 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { PROFILE_PASSKEYS_PATH } from "@/lib/admin-profile";
-import { canManageSecurity, isAdminOrAbove, normalizeRole } from "@/lib/roles";
 
 export default function AdminSecurityPage() {
-  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
-  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
-
-  useEffect(() => {
-    if (!isPending && session && !isAdminOrAbove(role)) {
-      router.replace("/admin");
-    }
-  }, [isPending, session, role, router]);
 
   if (isPending || !session) {
     return <TableSkeleton rows={3} cols={1} />;
-  }
-
-  if (!canManageSecurity(role)) {
-    return <p className="text-muted">Apenas administradores podem gerir segurança.</p>;
   }
 
   return (

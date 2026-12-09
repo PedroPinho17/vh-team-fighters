@@ -1,14 +1,13 @@
 import { Controller, Get, Inject, Query, UseGuards } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { Roles } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { RequirePermission } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AuditService } from "../billing/audit.service";
 import { parsePagination } from "../billing/pagination";
 
 @Controller("api/admin/audit-logs")
-@UseGuards(AdminGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@UseGuards(AdminGuard, PermissionGuard)
+@RequirePermission("auditoria")
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 

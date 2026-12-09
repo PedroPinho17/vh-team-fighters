@@ -5,7 +5,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { CreateNavItemDto, ReorderNavDto, UpdateNavItemDto } from "./nav.dto";
 import { NavController } from "./nav.controller";
@@ -40,7 +40,7 @@ describe("nav HTTP", () => {
   async function boot(dto: Type<unknown>) {
     const moduleRef = await Test.createTestingModule({
       controllers: [NavController],
-      providers: [Reflector, AdminGuard, RolesGuard, { provide: NavService, useValue: service }],
+      providers: [Reflector, AdminGuard, PermissionGuard, { provide: NavService, useValue: service }],
     }).compile();
     const instance = moduleRef.createNestApplication();
     instance.useGlobalPipes(new BodyValidationPipe(dto));

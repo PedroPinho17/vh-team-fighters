@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { ROLES_KEY } from "../auth/roles.decorator";
-import { RolesGuard } from "../auth/roles.guard";
+import { PERMISSION_KEY } from "../auth/require-permission.decorator";
+import { PermissionGuard } from "../auth/permission.guard";
 import { parsePublicLocale } from "./public-locale";
 import { publicTextFields } from "./public-text-fields";
 import {
@@ -511,15 +510,11 @@ describe("POST /api/admin/translate rate limit", () => {
 });
 
 describe("POST /api/admin/translate guards", () => {
-  it("allows SUPER_ADMIN, ADMIN and EDITOR behind AdminGuard and RolesGuard", () => {
+  it("requires sistema.traducoes behind AdminGuard and PermissionGuard", () => {
     const handler = TranslateController.prototype.preview;
     const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[];
-    expect(guards).toEqual(expect.arrayContaining([AdminGuard, RolesGuard]));
-    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([
-      UserRole.SUPER_ADMIN,
-      UserRole.ADMIN,
-      UserRole.EDITOR,
-    ]);
+    expect(guards).toEqual(expect.arrayContaining([AdminGuard, PermissionGuard]));
+    expect(Reflect.getMetadata(PERMISSION_KEY, handler)).toBe("sistema.traducoes");
   });
 });
 

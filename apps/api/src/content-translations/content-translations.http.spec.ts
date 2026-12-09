@@ -5,7 +5,7 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { AuditService } from "../billing/audit.service";
 import { RedisService } from "../redis/redis.service";
 import { ContentTranslationsController } from "./content-translations.controller";
@@ -65,7 +65,7 @@ describe("content translations over HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         { provide: ContentTranslationsService, useValue: service },
         { provide: AuditService, useValue: audit },
         { provide: RedisService, useValue: limiterRedis },
@@ -85,7 +85,7 @@ describe("content translations over HTTP", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getSession.mockResolvedValue({
-      user: { id: "ed-1", role: "EDITOR", mustChangePassword: false },
+      user: { id: "sa-1", role: "SUPER_ADMIN", mustChangePassword: false },
       session: {},
     });
     service.listByEntity.mockResolvedValue({ items: [] });
@@ -121,7 +121,14 @@ describe("content translations over HTTP", () => {
     });
   }
 
-  it.each(["EDITOR", "ADMIN", "SUPER_ADMIN"])("%s can read, write and generate", async (role) => {
+  it.each(["EDITOR", "ADMIN", "PRESIDENT"])("%s gets 403 on translations", async (role) => {
+    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: {} });
+    const server = app.getHttpServer();
+    expect((await request(server).get("/api/admin/translations?entityType=post&entityId=p1")).status).toBe(403);
+  });
+
+  it("SUPER_ADMIN can read, write and generate", async () => {
+    const role = "SUPER_ADMIN";
     getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: {} });
     const server = app.getHttpServer();
     expect((await request(server).get("/api/admin/translations?entityType=post&entityId=p1")).status).toBe(200);
@@ -142,14 +149,14 @@ describe("content translations over HTTP", () => {
   it("PUT saves as the session user and writes an audit log", async () => {
     const res = await request(app.getHttpServer()).put("/api/admin/translations").send(body);
     expect(res.status).toBe(200);
-    expect(service.upsertManual).toHaveBeenCalledWith(expect.objectContaining(body), "ed-1");
+    expect(service.upsertManual).toHaveBeenCalledWith(expect.objectContaining(body), "sa-1");
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "content_translation.update",
         entityType: "post",
         entityId: "p1",
-        actorUserId: "ed-1",
-        actorRole: "EDITOR",
+        actorUserId: "sa-1",
+        actorRole: "SUPER_ADMIN",
         metadata: { field: "title", locale: "en", source: "manual" },
       }),
     );
@@ -175,7 +182,7 @@ describe("content translations over HTTP", () => {
     expect(res.body).toEqual({ deleted: 1, regenerated: true, tags: ["posts"] });
     expect(service.resetToAutomatic).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "post", field: "title", locale: "en", regenerate: true }),
-      "ed-1",
+      "sa-1",
     );
     expect(service.deleteOverride).not.toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith(
@@ -215,7 +222,7 @@ describe("content translations over HTTP", () => {
       .send({ entityType: "post", entityId: "p1", field: "title", locale: "en", overwriteManual: true });
     expect(service.generate).toHaveBeenCalledWith(
       expect.objectContaining({ overwriteManual: true }),
-      "ed-1",
+      "sa-1",
     );
     const bad = await request(app.getHttpServer())
       .post("/api/admin/translations/generate")
@@ -277,7 +284,7 @@ describe("content translations over HTTP", () => {
 
   it("rate limits DeepL generation per user (429)", async () => {
     getSession.mockResolvedValue({
-      user: { id: "burst-user", role: "ADMIN", mustChangePassword: false },
+      user: { id: "burst-user", role: "SUPER_ADMIN", mustChangePassword: false },
       session: {},
     });
     let last = 0;

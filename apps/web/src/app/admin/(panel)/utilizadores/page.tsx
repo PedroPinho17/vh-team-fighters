@@ -1,15 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { normalizeRole, roleLabel, type AppRole } from "@/lib/roles";
 import {
   USERS_PAGE_SIZE,
-  USER_ROLE_OPTIONS,
+  USER_ROLE_FILTER_OPTIONS,
   buildDeleteUserConfirm,
+  buildUserRoleOptions,
+  formatRolePermissionBlurb,
+  presidentAssignBlocked,
   buildResetPasswordConfirm,
   buildToggleActiveConfirm,
   buildUsersQuery,
@@ -38,6 +40,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { normalizeTextInput } from "@/lib/form-ux";
 import { formatDateTime } from "@/lib/format";
+import { RolePermissionsMatrix } from "@/components/admin/role-permissions-matrix";
 
 const SELECT_CLASS =
   "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -49,11 +52,11 @@ const EMPTY_FORM: UserForm = { name: "", email: "", role: "EDITOR", active: true
 type Editing = { mode: "create" } | { mode: "edit"; user: AdminUser };
 
 export default function AdminUtilizadoresPage() {
-  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const currentUserId = session?.user?.id;
   const allowed = canManageUsers(role);
+  const roleOptions = useMemo(() => buildUserRoleOptions(role), [role]);
   const toast = useAdminToast();
 
   const [data, setData] = useState<AdminUserList>({ items: [], total: 0, page: 1, limit: USERS_PAGE_SIZE });
@@ -71,26 +74,30 @@ export default function AdminUtilizadoresPage() {
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [presidentHolder, setPresidentHolder] = useState<Pick<AdminUser, "id" | "name" | "role"> | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      setData(
-        await adminFetch<AdminUserList>(
+      const [list, presidents] = await Promise.all([
+        adminFetch<AdminUserList>(
           `/api/admin/users?${buildUsersQuery({ q, page, role: roleFilter || undefined })}`,
         ),
-      );
+        adminFetch<AdminUserList>(
+          `/api/admin/users?${buildUsersQuery({ role: "PRESIDENT", limit: 1, page: 1 })}`,
+        ),
+      ]);
+      setData(list);
+      setPresidentHolder(presidents.items[0] ?? null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar os utilizadores.");
     } finally {
       setLoading(false);
     }
   }, [q, page, roleFilter]);
-
-  useEffect(() => {
-    if (!isPending && session && !allowed) router.replace("/admin");
-  }, [isPending, session, allowed, router]);
 
   useEffect(() => {
     setPage(1);
@@ -214,8 +221,15 @@ export default function AdminUtilizadoresPage() {
     return <p className="text-muted">A carregar...</p>;
   }
   if (!allowed) {
-    return <p className="text-muted">A redireccionar...</p>;
+    return null;
   }
+
+  const presidentUsers = presidentHolder ? [presidentHolder, ...data.items] : data.items;
+  const presidentBlock = presidentAssignBlocked(
+    presidentUsers,
+    editing?.mode === "edit" ? editing.user.id : undefined,
+  );
+  const roleBlurb = formatRolePermissionBlurb(form.role);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -223,8 +237,8 @@ export default function AdminUtilizadoresPage() {
         <div>
           <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Utilizadores</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Contas do backoffice e respetivos papéis. Apenas Super Admin. As palavras-passe temporárias
-            são enviadas por email; se o envio não estiver configurado, são mostradas uma única vez.
+            Contas do backoffice e respetivas funções. As palavras-passe temporárias são enviadas por
+            email; se o envio não estiver configurado, são mostradas uma única vez.
           </p>
         </div>
         <Button type="button" onClick={openCreate}>
@@ -245,7 +259,7 @@ export default function AdminUtilizadoresPage() {
           />
         </div>
         <div className="w-full sm:w-48">
-          <Label htmlFor="users-role">Papel</Label>
+          <Label htmlFor="users-role">Função</Label>
           <select
             id="users-role"
             className={SELECT_CLASS}
@@ -256,7 +270,7 @@ export default function AdminUtilizadoresPage() {
             }}
           >
             <option value="">Todos</option>
-            {USER_ROLE_OPTIONS.map((o) => (
+            {USER_ROLE_FILTER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -264,6 +278,17 @@ export default function AdminUtilizadoresPage() {
           </select>
         </div>
       </div>
+
+      <details className="rounded-lg border border-line bg-panel p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-cream">Permissões por função</summary>
+        <p className="mt-3 text-sm text-muted">
+          Referência só de leitura das áreas do backoffice por função (Super administrador, Administrador,
+          Presidente e Membro).
+        </p>
+        <div className="mt-4">
+          <RolePermissionsMatrix />
+        </div>
+      </details>
 
       {loadError ? (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-4 text-sm text-red-200">
@@ -307,7 +332,7 @@ export default function AdminUtilizadoresPage() {
               ),
             },
             { key: "email", header: "Email", cell: (user) => user.email },
-            { key: "role", header: "Papel", cell: (user) => roleLabel(user.role) },
+            { key: "role", header: "Função", cell: (user) => roleLabel(user.role) },
             {
               key: "state",
               header: "Estado",
@@ -406,20 +431,38 @@ export default function AdminUtilizadoresPage() {
               disabled={editing.mode === "edit"}
             />
             <FieldLabel htmlFor="user-role" required>
-              Papel
+              Função
             </FieldLabel>
             <select
               id="user-role"
               className={SELECT_CLASS}
               value={form.role}
               onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as AppRole }))}
+              aria-describedby="user-role-summary"
             >
-              {USER_ROLE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+              {roleOptions.map((o) => {
+                const disabledPresident =
+                  o.value === "PRESIDENT" && presidentBlock.blocked;
+                return (
+                  <option
+                    key={o.value}
+                    value={o.value}
+                    title={o.description}
+                    disabled={disabledPresident}
+                  >
+                    {o.label}
+                  </option>
+                );
+              })}
             </select>
+            {presidentBlock.blocked ? (
+              <p className="text-xs text-muted" id="user-role-president-hint">
+                Já existe um Presidente: {presidentBlock.holderName}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted" id="user-role-summary">
+              {roleBlurb}
+            </p>
             {editing.mode === "edit" && (
               <label className="flex items-center gap-2 text-sm">
                 <input

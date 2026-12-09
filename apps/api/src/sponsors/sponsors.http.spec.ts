@@ -6,7 +6,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import { Sponsor, SponsorTier, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RolesGuard } from "../auth/roles.guard";
+import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
@@ -73,7 +73,7 @@ describe("sponsors HTTP", () => {
       providers: [
         Reflector,
         AdminGuard,
-        RolesGuard,
+        PermissionGuard,
         ModuleFlagGuard,
         SponsorsService,
         { provide: getRepositoryToken(Sponsor), useValue: repo },
@@ -221,11 +221,11 @@ describe("sponsors HTTP", () => {
       expect(res.body).not.toHaveProperty("counterpartNotes");
     });
 
-    it("EDITOR DELETE gets 403 and the sponsor is kept", async () => {
+    it("EDITOR DELETE is allowed (site.patrocinadores)", async () => {
       asRole(UserRole.EDITOR);
       const res = await request(app.getHttpServer()).delete("/api/admin/sponsors/s1");
-      expect(res.status).toBe(403);
-      expect(repo.remove).not.toHaveBeenCalled();
+      expect(res.status).toBe(200);
+      expect(repo.remove).toHaveBeenCalled();
     });
 
     it.each([UserRole.ADMIN, UserRole.SUPER_ADMIN])("%s DELETE gets 200", async (role) => {
