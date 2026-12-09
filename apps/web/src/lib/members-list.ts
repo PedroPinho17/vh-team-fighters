@@ -164,7 +164,7 @@ export function pageAfterRemoval(page: number, rowsLeftOnPage: number): number {
 /** pt-PT confirmation banner text. */
 export function savedMessage(
   mode: MembersGridMode,
-  action: "created" | "updated" | "archived" | "deleted",
+  action: "created" | "updated" | "archived" | "deleted" | "permanentlyDeleted",
   fullName: string,
 ): string {
   const noun = mode === "athlete" ? "Atleta" : "Sócio";
@@ -177,6 +177,8 @@ export function savedMessage(
       return `«${fullName}» arquivado (estado «Saiu»), porque tem histórico financeiro.`;
     case "deleted":
       return `«${fullName}» removido.`;
+    case "permanentlyDeleted":
+      return `«${fullName}» foi eliminado definitivamente.`;
   }
 }
 

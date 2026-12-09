@@ -44,6 +44,9 @@ describe("instant list refresh", () => {
     expect(savedMessage("member", "updated", "Rui")).toBe("Alterações a «Rui» guardadas.");
     expect(savedMessage("athlete", "archived", "Ana")).toMatch(/arquivado/);
     expect(savedMessage("athlete", "deleted", "Ana")).toBe("«Ana» removido.");
+    expect(savedMessage("athlete", "permanentlyDeleted", "Ana")).toBe(
+      "«Ana» foi eliminado definitivamente.",
+    );
   });
 
   it("tells archive from delete by the DELETE response", () => {
