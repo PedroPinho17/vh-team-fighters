@@ -261,6 +261,33 @@ describe("layout appearance", () => {
     expect(out.html.slice(buttonBlockEnd, signatureStart)).toContain("</table></td></tr></table>");
   });
 
+  it("renders enrollment details as a two-column table with mailto/tel and Sim", () => {
+    const out = render("enrollment_received");
+    expect(out.html).toContain(">Nome</td>");
+    expect(out.html).toContain(">Email</td>");
+    expect(out.html).toContain(">Telefone</td>");
+    expect(out.html).toContain(">Mensagem</td>");
+    expect(out.html).toContain(">Consentimento de privacidade</td>");
+    expect(out.html).toContain('href="mailto:rui@exemplo.pt"');
+    expect(out.html).toContain('href="tel:912345678"');
+    expect(out.html).toContain(">Sim</td>");
+    expect(out.html).not.toContain(">sim</td>");
+    expect(out.text).toContain("Consentimento de privacidade: Sim");
+  });
+
+  it("payment reminder copy does not repeat the charge type inside parentheses", () => {
+    const before = render("payment_before_due");
+    expect(before.text).toContain(
+      "Lembramos que a sua mensalidade referente a dezembro de 2026 no valor de 35,00 € vence a 08/12/2026.",
+    );
+    expect(before.text).not.toMatch(/mensalidade \(Mensalidade/);
+    const overdue = render("payment_overdue");
+    expect(overdue.text).toContain(
+      "A sua mensalidade referente a dezembro de 2026 no valor de 35,00 € está em atraso desde 08/12/2026.",
+    );
+    expect(overdue.text).not.toMatch(/mensalidade \(Mensalidade/);
+  });
+
   it("renders a linked footer image", () => {
     const footerUrl = emailMediaUrl("branding/selo.png", ENV)!;
     const out = render("payment_overdue", minimal, undefined, {

@@ -3,6 +3,7 @@ import {
   DEFAULT_EMAIL_LAYOUT,
   defaultEmailContent,
   emailTemplateDefinition,
+  isSafeEmailLink,
   type EmailTemplateContent,
   type EmailTemplateKey,
 } from "@vh/shared";
@@ -43,7 +44,10 @@ export function renderTemplateWith(
   const linkVariables = def.variables.filter((v) => v.link).map((v) => v.key);
   const all: Record<string, string> = { clube: layout.clubName, link_site: emailAppBase(), ...vars };
   for (const name of linkVariables) {
-    if (all[name] !== undefined) all[name] = toEmailLink(all[name]) ?? "";
+    if (all[name] === undefined) continue;
+    const raw = all[name].trim();
+    // mailto: / tel: contact links stay as-is; app paths become absolute http(s).
+    all[name] = isSafeEmailLink(raw) ? raw : (toEmailLink(raw) ?? "");
   }
   // «Notificação»: a mensagem do admin já traz a despedida — não acrescentar a assinatura da Aparência.
   const layoutForRender =

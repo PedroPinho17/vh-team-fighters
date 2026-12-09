@@ -18,7 +18,7 @@ vi.mock("@vh/database", () => ({
   },
 }));
 
-import { EnrollmentEmailProcessor } from "./enrollment.processor";
+import { EnrollmentEmailProcessor, enrollmentTelHref } from "./enrollment.processor";
 
 function enrollmentRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -33,6 +33,15 @@ function enrollmentRow(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+describe("enrollmentTelHref", () => {
+  it("builds a safe tel: link and rejects empty values", () => {
+    expect(enrollmentTelHref("912 345 678")).toBe("tel:912345678");
+    expect(enrollmentTelHref("+351 912 345 678")).toBe("tel:+351912345678");
+    expect(enrollmentTelHref("")).toBe("");
+    expect(enrollmentTelHref(null)).toBe("");
+  });
+});
 
 describe("EnrollmentEmailProcessor", () => {
   const enrollments = {
@@ -91,16 +100,25 @@ describe("EnrollmentEmailProcessor", () => {
     await processor.process({ data: { enrollmentId: "e1" } } as never);
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "notify@cliente.pt", subject: "Nova inscrição: Ana" }),
+      expect.objectContaining({
+        to: "notify@cliente.pt",
+        subject: "Nova inscrição: Ana",
+        replyTo: "a@example.com",
+      }),
     );
     expect(statusWhenSending).toBe("NEW");
     expect(savedStatuses).toEqual(["SENT"]);
     const sent = sendMail.mock.calls[0][0] as { html: string; text: string };
-    // «Emails» › Novo pedido de inscrição: same facts as before, inside the club layout.
+    // «Emails» › Novo pedido de inscrição: table of facts + reply-to the applicant.
     expect(sent.text).toContain("Recebemos um novo pedido de inscrição no site.");
     expect(sent.text).toContain("Consentimento de privacidade:");
+    expect(sent.text).toContain("Sim");
     expect(sent.text).toMatch(/Ver inscrições: https?:\/\/\S+\/admin\/enrollments/);
     expect(sent.html).toContain('<table role="presentation"');
+    expect(sent.html).toContain('href="mailto:a@example.com"');
+    expect(sent.html).toContain('href="tel:910"');
+    expect(sent.html).toContain(">Sim</td>");
+    expect(sent.html).not.toContain(">sim</td>");
     expect(sent.html).not.toContain("localhost");
   });
 

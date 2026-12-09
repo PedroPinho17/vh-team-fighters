@@ -112,13 +112,16 @@ function fill(text: string, vars: Record<string, string>, html: boolean): string
   return out + enc(text.slice(last));
 }
 
-/** Target of a button or link: a link variable's value (app URL) or a literal safe link. */
+/** Target of a button or link: a link variable's value (app URL / mailto / tel) or a literal safe link. */
 function resolveHref(target: string, input: RenderEmailInput): string | null {
   const v = linkVariableName(target);
   if (v) {
     if (!input.linkVariables.includes(v)) return null;
     const value = input.vars[v]?.trim();
-    return value && /^https?:\/\//i.test(value) && !/["'<>\s\\]/.test(value) ? value : null;
+    if (!value) return null;
+    // App URLs stay http(s); contact links may be mailto: / tel: from link variables.
+    if (/^https?:\/\//i.test(value)) return /["'<>\s\\]/.test(value) ? null : value;
+    return isSafeEmailLink(value) ? value : null;
   }
   return isSafeEmailLink(target) ? target : null;
 }
@@ -162,12 +165,15 @@ function blockHtml(block: EmailBlock, input: RenderEmailInput, colors: ThemePale
       return `<h1 class="vh-text" style="margin:0 0 16px;${textStyle};font-size:22px;line-height:1.3;font-weight:700;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</h1>`;
     case "paragraph":
       return `<p class="vh-text" style="margin:0 0 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</p>`;
-    case "callout":
+    case "callout": {
+      const details = calloutDetailsTableHtml(block.text, input, colors, color, textStyle);
+      if (details) return details;
       return (
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
         `<tr><td class="vh-callout vh-text" bgcolor="${colors.calloutBg}" style="background:${colors.calloutBg};border-left:4px solid ${color};padding:14px 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">` +
         `${inlineHtml(block.text, input, color)}</td></tr></table>`
       );
+    }
     case "image": {
       const src = input.imageUrl(block.key);
       if (!src) return "";
@@ -218,6 +224,55 @@ function blockText(block: EmailBlock, input: RenderEmailInput): string {
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * When every non-empty callout line is «Label: value» (optional **bold** label), render a
+ * two-column table inside the tinted summary block — used by Nova inscrição and account emails.
+ */
+function parseCalloutDetailRows(text: string): Array<{ label: string; value: string }> | null {
+  const lines = text.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const rows: Array<{ label: string; value: string }> = [];
+  for (const line of lines) {
+    const bold = /^\*\*(.+?):\*\*\s*(.*)$/.exec(line);
+    const plain = /^([^:*\n][^:\n]*):\s*(.*)$/.exec(line);
+    const m = bold ?? plain;
+    if (!m) return null;
+    const label = m[1].trim();
+    if (!label) return null;
+    rows.push({ label, value: m[2].trim() });
+  }
+  return rows;
+}
+
+function calloutDetailsTableHtml(
+  text: string,
+  input: RenderEmailInput,
+  colors: ThemePalette,
+  color: string,
+  textStyle: string,
+): string | null {
+  const rows = parseCalloutDetailRows(text);
+  if (!rows) return null;
+  const body = rows
+    .map((row) => {
+      const label = escapeHtml(row.label);
+      const value = inlineHtml(row.value || "—", input, color);
+      return (
+        `<tr>` +
+        `<td class="vh-text" style="padding:6px 16px 6px 0;vertical-align:top;width:42%;${textStyle};font-size:15px;line-height:1.45;font-weight:700">${label}</td>` +
+        `<td class="vh-text" style="padding:6px 0;vertical-align:top;${textStyle};font-size:15px;line-height:1.45">${value}</td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
+    `<tr><td class="vh-callout" bgcolor="${colors.calloutBg}" style="background:${colors.calloutBg};border-left:4px solid ${color};padding:14px 16px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${body}</table>` +
+    `</td></tr></table>`
+  );
+}
 
 function logoHtml(layout: ResolvedEmailLayout, club: string, colors: ThemePalette): string {
   const height = LOGO_HEIGHT[layout.logoSize];
