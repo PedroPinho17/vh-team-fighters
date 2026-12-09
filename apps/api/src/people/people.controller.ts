@@ -3,7 +3,9 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -11,14 +13,14 @@ import {
 } from "@nestjs/common";
 import { PersonRole, UserRole } from "@vh/database";
 import { PeopleService } from "./people.service";
-import { UpsertPersonDto } from "./people.dto";
+import { SetPersonHomeFeaturedDto, UpsertPersonDto } from "./people.dto";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { AdminGuard } from "../auth/auth.guard";
 
 @Controller()
 export class PeopleController {
-  constructor(private readonly peopleService: PeopleService) {}
+  constructor(@Inject(PeopleService) private readonly peopleService: PeopleService) {}
 
   @Get("api/public/people")
   listPublic(@Query("role") role?: PersonRole) {
@@ -51,6 +53,14 @@ export class PeopleController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   update(@Param("id") id: string, @Body() dto: UpsertPersonDto) {
     return this.peopleService.update(id, dto);
+  }
+
+  /** «Mostrar na página inicial» toggle (max 3 per role → 409 with a pt-PT message). */
+  @Patch("api/admin/people/:id/home")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  setHomeFeatured(@Param("id") id: string, @Body() dto: SetPersonHomeFeaturedDto) {
+    return this.peopleService.setHomeFeatured(id, dto);
   }
 
   @Delete("api/admin/people/:id")

@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
+import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -25,42 +27,59 @@ import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
+import type { Modality } from "@/lib/site-content";
+
+type PersonRole = "FIGHTER" | "COACH";
 
 type Person = {
   id: string;
-  role: "FIGHTER" | "COACH";
+  role: PersonRole;
   name: string;
   bio: string;
   weightKg?: number | null;
   titles: string[];
   photoKey?: string | null;
   published: boolean;
+  publicationConsent: boolean;
+  featuredOnHome: boolean;
+  modalityId?: string | null;
   sortOrder?: number;
 };
 
+const CONSENT_REQUIRED =
+  "Para publicar este perfil, marca «Autorização para publicação»: só se publicam o nome, a fotografia e a biografia de quem o autorizou.";
+
 function emptyForm(nextOrder = 1) {
   return {
-    role: "FIGHTER" as "FIGHTER" | "COACH",
+    role: "FIGHTER" as PersonRole,
     name: "",
     bio: "",
     weightKg: "",
     titles: "",
     sortOrder: String(nextOrder),
-    published: true,
+    published: false,
+    publicationConsent: false,
+    featuredOnHome: false,
+    modalityId: "",
   };
 }
 
 const SELECT_CLASS =
   "h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
+function roleLabel(role: PersonRole) {
+  return role === "COACH" ? "Treinador" : "Lutador";
+}
+
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
   const [people, setPeople] = useState<Person[]>([]);
+  const [modalities, setModalities] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run, showError } = useAdminSave();
   const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState({ form, photoKey });
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -72,8 +91,12 @@ export default function AdminPeoplePage() {
   });
 
   async function load() {
-    const data = await adminFetch<Person[]>("/api/admin/people");
+    const [data, mods] = await Promise.all([
+      adminFetch<Person[]>("/api/admin/people"),
+      adminFetch<Modality[]>("/api/admin/modalities"),
+    ]);
     setPeople(data);
+    setModalities(mods.filter((m) => m.published !== false));
     return data;
   }
 
@@ -107,6 +130,9 @@ export default function AdminPeoplePage() {
       titles: (p.titles ?? []).join(", "),
       sortOrder: String(p.sortOrder ?? 0),
       published: p.published,
+      publicationConsent: p.publicationConsent === true,
+      featuredOnHome: p.featuredOnHome === true,
+      modalityId: p.modalityId ?? "",
     };
     setEditingId(p.id);
     setForm(next);
@@ -116,12 +142,31 @@ export default function AdminPeoplePage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /** Featured people of the same role, excluding `exceptId`. */
+  function featuredCount(role: PersonRole, exceptId: string | null) {
+    return people.filter(
+      (p) => p.role === role && p.featuredOnHome && p.id !== exceptId,
+    ).length;
+  }
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving) return;
     setFieldErrors({});
     const formEl = e.currentTarget;
     if (!formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const nextErrors: Record<string, string> = {};
+    if (form.published && !form.publicationConsent) {
+      nextErrors.publicationConsent = CONSENT_REQUIRED;
+    }
+    if (form.featuredOnHome && featuredCount(form.role, editingId) >= HOME_FEATURED_MAX) {
+      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role);
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
@@ -137,6 +182,9 @@ export default function AdminPeoplePage() {
       photoKey: photoKey,
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
+      publicationConsent: form.publicationConsent,
+      featuredOnHome: form.featuredOnHome,
+      modalityId: form.modalityId || null,
     };
     const ok = await run(
       () =>
@@ -159,6 +207,27 @@ export default function AdminPeoplePage() {
     }
   }
 
+  async function toggleHome(person: Person, next: boolean) {
+    if (next && featuredCount(person.role, person.id) >= HOME_FEATURED_MAX) {
+      showError(homeFeaturedLimitMessage(person.role));
+      return;
+    }
+    const ok = await run(
+      () =>
+        adminFetch(`/api/admin/people/${person.id}/home`, {
+          method: "PATCH",
+          body: JSON.stringify({ featuredOnHome: next }),
+        }),
+      {
+        tags: ADMIN_AREA_TAGS.people,
+        message: next
+          ? `«${person.name}» passa a aparecer na página inicial.`
+          : `«${person.name}» deixa de aparecer na página inicial.`,
+      },
+    );
+    if (ok) await load().catch(console.error);
+  }
+
   async function remove(id: string, label: string) {
     if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta pessoa") }))) return;
     const ok = await run(() => adminFetch(`/api/admin/people/${id}`, { method: "DELETE" }), {
@@ -172,6 +241,9 @@ export default function AdminPeoplePage() {
       }).catch(console.error);
     }
   }
+
+  const featuredCoaches = featuredCount("COACH", null);
+  const featuredFighters = featuredCount("FIGHTER", null);
 
   return (
     <div className="space-y-8">
@@ -200,7 +272,7 @@ export default function AdminPeoplePage() {
           id="people-role"
           className={SELECT_CLASS}
           value={form.role}
-          onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Person["role"] }))}
+          onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as PersonRole }))}
         >
           <option value="FIGHTER">Lutador</option>
           <option value="COACH">Treinador</option>
@@ -230,6 +302,24 @@ export default function AdminPeoplePage() {
           aria-describedby={fieldErrors.bio ? "people-bio-err" : undefined}
         />
         <FieldError id="people-bio-err">{fieldErrors.bio}</FieldError>
+        <FieldLabel htmlFor="people-modality">Modalidade principal</FieldLabel>
+        <select
+          id="people-modality"
+          className={SELECT_CLASS}
+          value={form.modalityId}
+          onChange={(e) => setForm((f) => ({ ...f, modalityId: e.target.value }))}
+          aria-describedby="people-modality-hint"
+        >
+          <option value="">Sem modalidade</option>
+          {modalities.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <FieldHint id="people-modality-hint">
+          Aparece no cartão da página inicial e nas listagens públicas.
+        </FieldHint>
         <FieldLabel htmlFor="people-weight">Peso (kg)</FieldLabel>
         <Input
           id="people-weight"
@@ -265,6 +355,32 @@ export default function AdminPeoplePage() {
           aria-describedby="people-sort-hint"
         />
         <FieldHint id="people-sort-hint">{ORDER_FIELD_HINT}</FieldHint>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:pointer-fine:min-h-0">
+          <input
+            type="checkbox"
+            name="publicationConsent"
+            checked={form.publicationConsent}
+            onChange={(e) => {
+              const publicationConsent = e.target.checked;
+              setFieldErrors((prev) => {
+                const { publicationConsent: _c, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, publicationConsent }));
+            }}
+            aria-invalid={fieldErrors.publicationConsent ? true : undefined}
+            aria-describedby={
+              fieldErrors.publicationConsent
+                ? "people-consent-err people-consent-hint"
+                : "people-consent-hint"
+            }
+          />
+          Autorização para publicação
+        </label>
+        <FieldError id="people-consent-err">{fieldErrors.publicationConsent}</FieldError>
+        <FieldHint id="people-consent-hint">
+          Obrigatória para publicar: só se mostram no site perfis de pessoas que autorizaram.
+        </FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -273,6 +389,34 @@ export default function AdminPeoplePage() {
           />
           Publicado no site
         </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:pointer-fine:min-h-0">
+          <input
+            type="checkbox"
+            name="featuredOnHome"
+            checked={form.featuredOnHome}
+            onChange={(e) => {
+              const featuredOnHome = e.target.checked;
+              setFieldErrors((prev) => {
+                const { featuredOnHome: _f, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, featuredOnHome }));
+            }}
+            aria-invalid={fieldErrors.featuredOnHome ? true : undefined}
+            aria-describedby={
+              fieldErrors.featuredOnHome
+                ? "people-home-err people-home-hint"
+                : "people-home-hint"
+            }
+          />
+          Mostrar na página inicial
+        </label>
+        <FieldError id="people-home-err">{fieldErrors.featuredOnHome}</FieldError>
+        <FieldHint id="people-home-hint">
+          Até {HOME_FEATURED_MAX} por função (treinadores e lutadores contam à parte), pela ordem
+          acima. Sem nenhuma escolha, a página inicial mostra os {HOME_FEATURED_MAX} primeiros
+          publicados.
+        </FieldHint>
         <div className="flex gap-2">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
@@ -315,37 +459,60 @@ export default function AdminPeoplePage() {
         skeletonRows={4}
         skeletonCols={3}
       >
+        <p className="mb-3 text-sm text-muted" aria-live="polite">
+          Na página inicial — treinadores: {featuredCoaches} de {HOME_FEATURED_MAX}
+          {featuredCoaches === 0 ? " (mostra os primeiros publicados)" : ""}
+          {" · "}
+          lutadores: {featuredFighters} de {HOME_FEATURED_MAX}
+          {featuredFighters === 0 ? " (mostra os primeiros publicados)" : ""}
+        </p>
         <div className="space-y-3">
           {[...people]
             .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
             .map((p) => (
-            <div
-              key={p.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 gap-4">
-                {mediaUrl(p.photoKey) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(p.photoKey)!} alt={p.name} className="h-16 w-16 shrink-0 object-cover" />
-                ) : null}
-                <div className="min-w-0 break-words">
-                  <p className="font-semibold">
-                    {p.name} · {p.role === "COACH" ? "Treinador" : "Lutador"}
-                    {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                  </p>
-                  <p className="text-sm text-cream/85">{p.bio}</p>
+              <div
+                key={p.id}
+                className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              >
+                <div className="flex min-w-0 gap-4">
+                  {mediaUrl(p.photoKey) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={mediaUrl(p.photoKey)!}
+                      alt={p.name}
+                      className="h-16 w-16 shrink-0 object-cover"
+                    />
+                  ) : null}
+                  <div className="min-w-0 break-words">
+                    <p className="font-semibold">
+                      {p.name} · {roleLabel(p.role)}
+                      {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                      {p.published && !p.publicationConsent && (
+                        <span className="ml-2 text-xs text-muted">sem autorização</span>
+                      )}
+                    </p>
+                    <p className="text-sm text-cream/85">{p.bio}</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                  <HomeFeaturedToggle
+                    name={p.name}
+                    featured={p.featuredOnHome === true}
+                    disabled={saving || editingId === p.id}
+                    disabledReason={
+                      editingId === p.id ? "Altera no formulário acima e guarda." : undefined
+                    }
+                    onToggle={(next) => toggleHome(p, next)}
+                  />
+                  <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
+                    Editar
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
+                    Apagar
+                  </Button>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
-                  Apagar
-                </Button>
-              </div>
-            </div>
-          ))}
+            ))}
         </div>
       </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />

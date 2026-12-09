@@ -229,7 +229,9 @@ describe("NavService.listPublic", () => {
     ctx.history.getPublic.mockResolvedValue({ page: null, milestones: [] });
     const tree = await ctx.service.listPublic();
     expect(keysOf(tree)).toEqual(["home"]);
-    expect(ctx.people.exists).toHaveBeenCalledWith({ where: { published: true, role: "COACH" } });
+    expect(ctx.people.exists).toHaveBeenCalledWith({
+      where: { published: true, publicationConsent: true, role: "COACH" },
+    });
   });
 
   it("checks each kind of content with its own published/active filter", async () => {
@@ -242,7 +244,9 @@ describe("NavService.listPublic", () => {
     ];
     const ctx = setup(rows);
     await ctx.service.listPublic();
-    expect(ctx.people.exists).toHaveBeenCalledWith({ where: { published: true, role: "FIGHTER" } });
+    expect(ctx.people.exists).toHaveBeenCalledWith({
+      where: { published: true, publicationConsent: true, role: "FIGHTER" },
+    });
     expect(ctx.sponsors.exists).toHaveBeenCalledWith({ where: { active: true } });
     expect(ctx.events.exists).toHaveBeenCalledWith({ where: { published: true } });
     expect(ctx.gallery.exists).toHaveBeenCalledWith({ where: { published: true } });

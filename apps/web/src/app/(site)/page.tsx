@@ -86,6 +86,17 @@ export default async function HomePage() {
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   // Featured modalities (max 3, by order); none featured → the first 3 published.
   const modalities = pickHomeFeatured(content.modalities.filter((m) => m.published !== false));
+  const modalityNameById = new Map(
+    content.modalities.map((m) => [m.id, m.name] as const),
+  );
+  const withModalityName = (people: HomePerson[]): HomePerson[] =>
+    people.map((p) => ({
+      ...p,
+      modalityName: (p.modalityId && modalityNameById.get(p.modalityId)) || null,
+    }));
+  // Featured coaches / fighters (max 3 each); none featured → first 3 published by order.
+  const homeCoaches = pickHomeFeatured(withModalityName(coaches));
+  const homeFighters = pickHomeFeatured(withModalityName(fighters));
   const faq = modules.faq ? content.faq : [];
   const nextSlot = nextTrainingSlot(slots);
   const address = contact?.address?.trim() || content.settings?.associationAddress?.trim() || null;
@@ -122,12 +133,12 @@ export default async function HomePage() {
         levelLabel={copy.schedule.level}
       />
     ),
-    people: show("people", coaches.length > 0 || fighters.length > 0) && (
+    people: show("people", homeCoaches.length > 0 || homeFighters.length > 0) && (
       <HomePeopleSection
         key="people"
         locale={locale}
-        coaches={coaches}
-        fighters={fighters}
+        coaches={homeCoaches}
+        fighters={homeFighters}
         fightersTitle={pageOf(content, "home.team")?.intro}
       />
     ),

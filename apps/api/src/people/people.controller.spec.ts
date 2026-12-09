@@ -8,6 +8,7 @@ describe("PeopleController", () => {
     get: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    setHomeFeatured: vi.fn(),
     remove: vi.fn(),
   };
   let controller: PeopleController;
@@ -34,5 +35,10 @@ describe("PeopleController", () => {
     expect(peopleService.create).toHaveBeenCalled();
     expect(peopleService.update).toHaveBeenCalledWith("p1", { name: "B" });
     expect(peopleService.remove).toHaveBeenCalledWith("p1");
+  });
+
+  it("delegates the homepage toggle", async () => {
+    await controller.setHomeFeatured("p1", { featuredOnHome: true });
+    expect(peopleService.setHomeFeatured).toHaveBeenCalledWith("p1", { featuredOnHome: true });
   });
 });

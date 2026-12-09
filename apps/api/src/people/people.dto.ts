@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateIf,
 } from "class-validator";
 import { PersonRole } from "@vh/database";
@@ -41,4 +42,27 @@ export class UpsertPersonDto {
   @IsOptional()
   @IsBoolean()
   published?: boolean;
+
+  /** «Autorização para publicação» (RGPD): required when `published` is true. */
+  @IsOptional()
+  @IsBoolean()
+  publicationConsent?: boolean;
+
+  /** «Mostrar na página inicial» — at most HOME_FEATURED_MAX per role. */
+  @IsOptional()
+  @IsBoolean()
+  featuredOnHome?: boolean;
+
+  /** Main modality shown on the public card; null clears it. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(64)
+  modalityId?: string | null;
+}
+
+/** Quick toggle from the backoffice list. */
+export class SetPersonHomeFeaturedDto {
+  @IsBoolean()
+  featuredOnHome!: boolean;
 }

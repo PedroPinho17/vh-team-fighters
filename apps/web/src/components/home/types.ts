@@ -26,6 +26,10 @@ export type HomePerson = {
   role: string;
   bio: string;
   photoKey?: string | null;
+  featuredOnHome?: boolean | null;
+  modalityId?: string | null;
+  /** Resolved from site modalities when modalityId is set. */
+  modalityName?: string | null;
 };
 
 export type HomeEvent = { id: string; title: string; date: string; location?: string | null };
