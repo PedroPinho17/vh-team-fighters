@@ -52,7 +52,9 @@ Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **Conta
 ```mermaid
 erDiagram
   Modality }o--o| PriceGroup : priceGroupId
-  TrainingSlot }o--o| Modality : modalityId
+  TrainingSlot }o--o| Modality : primaryModalityId
+  TrainingSlot ||--o{ TrainingSlotModality : slotId
+  TrainingSlotModality }o--|| Modality : modalityId
   Person }o--o| Modality : modalityId
   Person ||--o{ PersonModality : personId
   PersonModality }o--|| Modality : modalityId
@@ -283,7 +285,11 @@ N:N Person–Modality (UK `personId`+`modalityId`); FK Person CASCADE; FK Modali
 
 ### TrainingSlot (`TrainingSlot`)
 
-`WeekDay`; `startTime`/`endTime` texto; **`modality` texto** + **`modalityId`** FK opcional → Modality.
+`WeekDay`; `startTime`/`endTime` texto; **`modality` texto** (rótulo livre ou nomes unidos); **`modalityId`** FK opcional → Modality = primeira modalidade do catálogo (SET NULL). Várias modalidades via `TrainingSlotModality`.
+
+### TrainingSlotModality (`TrainingSlotModality`)
+
+N:N TrainingSlot–Modality (UK `slotId`+`modalityId`); FK Slot CASCADE; FK Modality RESTRICT. Sem linhas = horário só com texto livre.
 
 ### Modality (`Modality`)
 
@@ -471,6 +477,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767200000000-HomeFeaturedModalities.ts` | 1767200000000 | Coluna `Modality.featuredOnHome` (default false); o `down` remove a coluna |
 | `1767300000000-HomeFeaturedPeople.ts` | 1767300000000 | Colunas `Person.featuredOnHome`, `Person.publicationConsent` (default false) e `Person.modalityId` FK → Modality; o `down` remove índice, FK e colunas |
 | `1767400000000-PersonModalities.ts` | 1767400000000 | Tabela `PersonModality` (N:N Person–Modality, UK do par, CASCADE na pessoa, RESTRICT na modalidade); o `up` copia `Person.modalityId` existente; o `down` repõe a principal vazia a partir do join e remove a tabela |
+| `1767500000000-TrainingSlotModalities.ts` | 1767500000000 | Tabela `TrainingSlotModality` (N:N Slot–Modality); o `up` copia `TrainingSlot.modalityId`; o `down` repõe `modalityId` vazio a partir do join e remove a tabela |
 
 ---
 

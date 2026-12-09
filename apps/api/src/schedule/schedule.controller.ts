@@ -3,13 +3,14 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Post,
   Put,
   UseGuards,
 } from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
-import { UpsertSlotDto } from "./schedule.dto";
+import { BulkCreateSlotsDto, UpsertSlotDto } from "./schedule.dto";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { UserRole } from "@vh/database";
@@ -17,7 +18,7 @@ import { AdminGuard } from "../auth/auth.guard";
 
 @Controller()
 export class ScheduleController {
-  constructor(private readonly scheduleService: ScheduleService) {}
+  constructor(@Inject(ScheduleService) private readonly scheduleService: ScheduleService) {}
 
   @Get("api/public/schedule")
   listPublic() {
@@ -43,6 +44,14 @@ export class ScheduleController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   create(@Body() dto: UpsertSlotDto) {
     return this.scheduleService.create(dto);
+  }
+
+  /** Create one slot per weekday in a single transaction. */
+  @Post("api/admin/schedule/bulk")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  createBulk(@Body() dto: BulkCreateSlotsDto) {
+    return this.scheduleService.createBulk(dto);
   }
 
   @Put("api/admin/schedule/:id")

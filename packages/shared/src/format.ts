@@ -275,6 +275,25 @@ export function zonedDateParts(
   return { year, month, day, hour, minute, ymd, yearMonth: ymd.slice(0, 7) };
 }
 
+/** Conjunction list («Boxe, Kickboxing e Muay Thai») via Intl.ListFormat. */
+export function formatList(
+  items: readonly string[],
+  options?: FormatLocaleOptions & { style?: "long" | "short" | "narrow"; type?: "conjunction" | "disjunction" | "unit" },
+): string {
+  const cleaned = items.map((s) => s.trim()).filter(Boolean);
+  if (!cleaned.length) return "";
+  if (cleaned.length === 1) return cleaned[0];
+  const { locale } = opts(options);
+  try {
+    return new Intl.ListFormat(locale, {
+      style: options?.style ?? "long",
+      type: options?.type ?? "conjunction",
+    }).format(cleaned);
+  } catch {
+    return cleaned.join(", ");
+  }
+}
+
 export type Formatters = {
   lang: AppLang;
   locale: string;
@@ -301,6 +320,7 @@ export type Formatters = {
     now?: Date | string | number,
   ) => string;
   formatCentsInput: (cents: number) => string;
+  formatList: (items: readonly string[]) => string;
 };
 
 /**
@@ -325,5 +345,6 @@ export function getFormat(lang?: string | null): Formatters {
     formatPercent: (value, options) => formatPercent(value, { ...base, ...options }),
     formatRelativeTime: (input, now) => formatRelativeTime(input, now ?? new Date(), base),
     formatCentsInput: (cents) => formatCentsInput(cents, base),
+    formatList: (items) => formatList(items, base),
   };
 }
