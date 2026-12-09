@@ -6,6 +6,7 @@ import { getSiteContent } from "@/lib/site-content";
 import {
   modalitiesWithPeople,
   peopleEmptyFiltered,
+  withLocalizedModalities,
   type PublicPerson,
 } from "@/lib/people-public";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
@@ -36,10 +37,11 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
     getSiteContent(),
   ]);
   const catalog = content.modalities.filter((m) => m.published !== false && m.slug);
-  const filterOptions = modalitiesWithPeople(allPeople, catalog);
+  const localizedPeople = withLocalizedModalities(allPeople, catalog);
+  const filterOptions = modalitiesWithPeople(localizedPeople, catalog);
   const people = modalitySlug
-    ? allPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
-    : allPeople;
+    ? localizedPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
+    : localizedPeople;
   const activeModalityName = modalitySlug
     ? (filterOptions.find((m) => m.slug === modalitySlug)?.name ??
       catalog.find((m) => m.slug === modalitySlug)?.name ??

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   displayPersonModalities,
+  localizePersonModalities,
   modalitiesWithPeople,
   peopleEmptyFiltered,
   peopleFilterHref,
   peopleLayoutMode,
   peopleRosterClass,
+  withLocalizedModalities,
 } from "./people-public";
 
 describe("displayPersonModalities", () => {
@@ -94,5 +96,61 @@ describe("peopleEmptyFiltered", () => {
     expect(peopleEmptyFiltered("Ainda não há treinadores de {modality}.", "MMA")).toBe(
       "Ainda não há treinadores de MMA.",
     );
+  });
+});
+
+describe("localizePersonModalities", () => {
+  const catalog = [
+    { id: "m1", name: "Boxing", slug: "boxe" },
+    { id: "m2", name: "Kickboxing", slug: "kick" },
+  ];
+
+  it("replaces API (pt) names with the localized catalog name", () => {
+    expect(
+      localizePersonModalities(
+        {
+          id: "1",
+          name: "Ana",
+          bio: "",
+          modalities: [
+            { id: "m1", name: "Boxe", slug: "boxe" },
+            { id: "m2", name: "Kick", slug: "kick" },
+          ],
+        },
+        catalog,
+      ),
+    ).toEqual([
+      { id: "m1", name: "Boxing", slug: "boxe" },
+      { id: "m2", name: "Kickboxing", slug: "kick" },
+    ]);
+  });
+
+  it("falls back to the person name when the catalog has no match", () => {
+    expect(
+      localizePersonModalities(
+        {
+          id: "1",
+          name: "Ana",
+          bio: "",
+          modalities: [{ id: "mx", name: "MMA", slug: "mma" }],
+        },
+        catalog,
+      ),
+    ).toEqual([{ id: "mx", name: "MMA", slug: "mma" }]);
+  });
+
+  it("withLocalizedModalities updates every person", () => {
+    const out = withLocalizedModalities(
+      [
+        {
+          id: "1",
+          name: "Ana",
+          bio: "",
+          modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
+        },
+      ],
+      catalog,
+    );
+    expect(out[0].modalities?.[0].name).toBe("Boxing");
   });
 });

@@ -52,6 +52,38 @@ export function displayPersonModalities(person: PublicPerson): PublicPersonModal
   return [];
 }
 
+/**
+ * Prefer the localized modality name from the site catalog (same as filters /
+ * Modalidades). Falls back to the person payload name (usually pt) when missing.
+ */
+export function localizePersonModalities(
+  person: PublicPerson,
+  catalog: Array<{ id: string; name: string; slug: string }>,
+): PublicPersonModality[] {
+  const byId = new Map(catalog.map((m) => [m.id, m]));
+  const bySlug = new Map(catalog.filter((m) => m.slug).map((m) => [m.slug, m]));
+  return displayPersonModalities(person).map((m) => {
+    const hit = byId.get(m.id) ?? (m.slug ? bySlug.get(m.slug) : undefined);
+    if (!hit) return m;
+    return { id: m.id, name: hit.name, slug: hit.slug || m.slug };
+  });
+}
+
+/** Apply localizePersonModalities to every person (cards + filters stay in sync). */
+export function withLocalizedModalities<T extends PublicPerson>(
+  people: T[],
+  catalog: Array<{ id: string; name: string; slug: string }>,
+): T[] {
+  return people.map((p) => {
+    const modalities = localizePersonModalities(p, catalog);
+    return {
+      ...p,
+      modalities,
+      modalityName: modalities[0]?.name ?? p.modalityName,
+    };
+  });
+}
+
 /** Modalities that have at least one person in the list (for filter chips). */
 export function modalitiesWithPeople(
   people: PublicPerson[],
