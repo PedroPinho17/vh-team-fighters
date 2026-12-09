@@ -89,6 +89,9 @@ describe("menu", () => {
     expect(hrefs("ADMIN")).toContain("/admin/emails");
     expect(hrefs("SUPER_ADMIN")).toContain("/admin/emails");
     expect(hrefs("EDITOR")).not.toContain("/admin/emails");
-    expect(ADMIN_SECTIONS.find((s) => s.href === "/admin/emails")).toMatchObject({ group: "system", adminOnly: true });
+    expect(ADMIN_SECTIONS.find((s) => s.href === "/admin/emails")).toMatchObject({
+      group: "system",
+      permission: "sistema.emails",
+    });
   });
 });

@@ -1,10 +1,17 @@
-import { isSuperAdmin, roleLabel, type AppRole } from "@/lib/roles";
+import {
+  can,
+  PERMISSION_GROUPS,
+  roleDescription,
+  roleLabel,
+  type UserRole,
+} from "@vh/shared";
+import { isSuperAdmin, normalizeRole, type AppRole } from "@/lib/roles";
 
 export const USERS_ADMIN_PATH = "/admin/utilizadores";
 
-/** Sistema > Utilizadores: Super Admin only (same rule as /admin/modulos). */
+/** Sistema > Utilizadores: SUPER_ADMIN, ADMIN and PRESIDENT. */
 export function canManageUsers(role: unknown): boolean {
-  return isSuperAdmin(role);
+  return can(role, "sistema.utilizadores");
 }
 
 export type AdminUser = {
@@ -29,10 +36,62 @@ export type UserCredentialsResponse = {
 
 export type UserDeleteResponse = { deleted: true } | { deactivated: true; reason: string };
 
-/** Role select, in the order shown to the Super Admin (labels come from roles.ts). */
-export const USER_ROLE_OPTIONS: ReadonlyArray<{ value: AppRole; label: string }> = (
-  ["SUPER_ADMIN", "ADMIN", "EDITOR", "NONE"] as const
+export type UserRoleOption = { value: AppRole; label: string; description: string };
+
+/** Role select order in create/edit modals (Super administrador only for actors who are SA). */
+export function buildUserRoleOptions(actorRole: unknown): UserRoleOption[] {
+  const base: UserRole[] = ["ADMIN", "PRESIDENT", "EDITOR", "NONE"];
+  const values: UserRole[] = isSuperAdmin(actorRole) ? ["SUPER_ADMIN", ...base] : base;
+  return values.map((value) => ({
+    value,
+    label: roleLabel(value),
+    description: roleDescription(value),
+  }));
+}
+
+/** All roles for list filters (includes Presidente). */
+export const USER_ROLE_FILTER_OPTIONS: ReadonlyArray<{ value: AppRole; label: string }> = (
+  ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"] as const
 ).map((value) => ({ value, label: roleLabel(value) }));
+
+/** @deprecated Use buildUserRoleOptions(actorRole) in forms. Kept for tests that need a fixed list. */
+export const USER_ROLE_OPTIONS = USER_ROLE_FILTER_OPTIONS;
+
+/** Compact Pode / Não pode summary by permission group (not every single area). */
+export function permissionSummaryByGroup(role: unknown): { can: string[]; cannot: string[] } {
+  const normalized = normalizeRole(role);
+  const canGroups: string[] = [];
+  const cannotGroups: string[] = [];
+  for (const group of PERMISSION_GROUPS) {
+    const allowed = group.areas.filter((area) => can(normalized, area));
+    if (allowed.length === 0) {
+      cannotGroups.push(group.label);
+    } else if (allowed.length === group.areas.length) {
+      canGroups.push(group.label);
+    } else {
+      canGroups.push(`${group.label} (acesso limitado)`);
+    }
+  }
+  return { can: canGroups, cannot: cannotGroups };
+}
+
+export function formatRolePermissionBlurb(role: unknown): string {
+  const { can: canList, cannot } = permissionSummaryByGroup(role);
+  const parts: string[] = [];
+  if (canList.length) parts.push(`Pode: ${canList.join(", ")}.`);
+  if (cannot.length) parts.push(`Não pode: ${cannot.join(", ")}.`);
+  return parts.join(" ");
+}
+
+export function presidentAssignBlocked(
+  users: ReadonlyArray<Pick<AdminUser, "id" | "name" | "role">>,
+  editingUserId?: string,
+): { blocked: boolean; holderName?: string } {
+  const holder = users.find((u) => normalizeRole(u.role) === "PRESIDENT");
+  if (!holder) return { blocked: false };
+  if (editingUserId && holder.id === editingUserId) return { blocked: false };
+  return { blocked: true, holderName: holder.name };
+}
 
 export const USERS_PAGE_SIZE = 25;
 

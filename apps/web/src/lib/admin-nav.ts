@@ -1,4 +1,5 @@
-import { isAdminOrAbove, isBackofficeRole, isSuperAdmin, type AppRole } from "@/lib/roles";
+import { can, type PermissionArea } from "@vh/shared";
+import { isAdminOrAbove, type AppRole } from "@/lib/roles";
 import type { PublicModules } from "@/lib/modules";
 
 export type AdminNavGroup = "club" | "site" | "system";
@@ -15,10 +16,7 @@ export type AdminNavSection = {
   group?: AdminNavGroup;
   label: string;
   exact?: boolean;
-  adminOnly?: boolean;
-  /** Visible to EDITOR as well as ADMIN, still hidden from NONE. */
-  editorOk?: boolean;
-  superAdminOnly?: boolean;
+  permission: PermissionArea;
   moduleKey?: keyof PublicModules;
   moduleAny?: (keyof PublicModules)[];
 };
@@ -30,10 +28,7 @@ export function filterAdminSections<T extends AdminNavSection>(
   modules: PublicModules,
 ): T[] {
   return items.filter((s) => {
-    if (s.superAdminOnly && !isSuperAdmin(role)) return false;
-    if (s.editorOk) {
-      if (!isBackofficeRole(role)) return false;
-    } else if (s.adminOnly && !isAdminOrAbove(role)) return false;
+    if (!can(role, s.permission)) return false;
     if (s.moduleKey && !modules[s.moduleKey]) return false;
     if (s.moduleAny && !s.moduleAny.some((key) => modules[key])) return false;
     return true;
@@ -98,23 +93,37 @@ export type AdminNavIcon =
 
 /** Every backoffice section, in sidebar order (visibility still goes through filterAdminSections). */
 export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
-  { href: "/admin", label: "Painel", icon: "dashboard", group: "club", exact: true },
-  { href: "/admin/atletas", label: "Atletas", icon: "athletes", group: "club", adminOnly: true, moduleKey: "payments" },
+  { href: "/admin", label: "Painel", icon: "dashboard", group: "club", exact: true, permission: "clube.painel" },
+  {
+    href: "/admin/atletas",
+    label: "Atletas",
+    icon: "athletes",
+    group: "club",
+    permission: "clube.atletas",
+    moduleKey: "payments",
+  },
   {
     href: "/admin/inscritos",
     label: "Inscritos",
     icon: "registrations",
     group: "club",
-    adminOnly: true,
+    permission: "clube.inscritos",
     moduleKey: "payments",
   },
-  { href: "/admin/socios", label: "Sócios", icon: "members", group: "club", adminOnly: true, moduleKey: "membership" },
+  {
+    href: "/admin/socios",
+    label: "Sócios",
+    icon: "members",
+    group: "club",
+    permission: "clube.socios",
+    moduleKey: "membership",
+  },
   {
     href: "/admin/pagamentos",
     label: "Pagamentos",
     icon: "payments",
     group: "club",
-    adminOnly: true,
+    permission: "clube.pagamentos",
     moduleAny: ["payments", "membership"],
   },
   {
@@ -122,8 +131,7 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     label: "Planos",
     icon: "plans",
     group: "club",
-    adminOnly: true,
-    // Training plans need the optional «plans» module; quota plans come with «membership».
+    permission: "clube.planos",
     moduleAny: ["plans", "membership"],
   },
   {
@@ -131,34 +139,80 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     label: "Pedidos de inscrição",
     icon: "enrollments",
     group: "club",
-    adminOnly: true,
+    permission: "clube.pedidos_inscricao",
   },
   {
     href: "/admin/assistente",
     label: "Assistente",
     icon: "assistant",
     group: "club",
-    editorOk: true,
+    permission: "clube.assistente",
     moduleKey: "admin_assistant",
   },
-  { href: "/admin/home", label: "Página inicial", icon: "home", group: "site" },
-  { href: "/admin/historia", label: "História", icon: "history", group: "site", moduleKey: "history" },
-  { href: "/admin/paginas", label: "Páginas", icon: "pages", group: "site" },
-  { href: "/admin/modalidades", label: "Modalidades", icon: "modalities", group: "site" },
-  { href: "/admin/schedule", label: "Horários", icon: "schedule", group: "site" },
-  { href: "/admin/people", label: "Lutadores / Treinadores", icon: "people", group: "site" },
-  { href: "/admin/events", label: "Eventos", icon: "events", group: "site" },
-  { href: "/admin/posts", label: "Notícias", icon: "news", group: "site" },
-  { href: "/admin/gallery", label: "Galeria", icon: "gallery", group: "site" },
-  { href: "/admin/faq", label: "Perguntas frequentes", icon: "faq", group: "site", moduleKey: "faq" },
-  { href: "/admin/associacao", label: "Associação", icon: "association", group: "site", moduleKey: "association" },
-  { href: "/admin/patrocinadores", label: "Patrocinadores", icon: "sponsors", group: "site", moduleKey: "sponsors" },
-  { href: "/admin/contact", label: "Contactos", icon: "contact", group: "site" },
-  { href: "/admin/definicoes", label: "Definições", icon: "settings", group: "system" },
-  { href: "/admin/traducoes", label: "Traduções", icon: "translations", group: "system" },
-  { href: "/admin/menu", label: "Menu", icon: "menu", group: "system", adminOnly: true },
-  { href: "/admin/emails", label: "Emails", icon: "emails", group: "system", adminOnly: true },
-  { href: "/admin/security", label: "Segurança", icon: "security", group: "system", adminOnly: true },
-  { href: "/admin/modulos", label: "Módulos", icon: "modules", group: "system", superAdminOnly: true },
-  { href: "/admin/utilizadores", label: "Utilizadores", icon: "users", group: "system", superAdminOnly: true },
+  { href: "/admin/home", label: "Página inicial", icon: "home", group: "site", permission: "site.home" },
+  {
+    href: "/admin/historia",
+    label: "História",
+    icon: "history",
+    group: "site",
+    permission: "site.historia",
+    moduleKey: "history",
+  },
+  { href: "/admin/paginas", label: "Páginas", icon: "pages", group: "site", permission: "site.paginas" },
+  { href: "/admin/modalidades", label: "Modalidades", icon: "modalities", group: "site", permission: "site.modalidades" },
+  { href: "/admin/schedule", label: "Horários", icon: "schedule", group: "site", permission: "site.horarios" },
+  { href: "/admin/people", label: "Lutadores / Treinadores", icon: "people", group: "site", permission: "site.people" },
+  { href: "/admin/events", label: "Eventos", icon: "events", group: "site", permission: "site.events" },
+  { href: "/admin/posts", label: "Notícias", icon: "news", group: "site", permission: "site.posts" },
+  { href: "/admin/gallery", label: "Galeria", icon: "gallery", group: "site", permission: "site.gallery" },
+  {
+    href: "/admin/faq",
+    label: "Perguntas frequentes",
+    icon: "faq",
+    group: "site",
+    permission: "site.faq",
+    moduleKey: "faq",
+  },
+  {
+    href: "/admin/associacao",
+    label: "Associação",
+    icon: "association",
+    group: "site",
+    permission: "site.associacao",
+    moduleKey: "association",
+  },
+  {
+    href: "/admin/patrocinadores",
+    label: "Patrocinadores",
+    icon: "sponsors",
+    group: "site",
+    permission: "site.patrocinadores",
+    moduleKey: "sponsors",
+  },
+  { href: "/admin/contact", label: "Contactos", icon: "contact", group: "site", permission: "site.contactos" },
+  {
+    href: "/admin/definicoes",
+    label: "Definições",
+    icon: "settings",
+    group: "system",
+    permission: "sistema.definicoes",
+  },
+  {
+    href: "/admin/traducoes",
+    label: "Traduções",
+    icon: "translations",
+    group: "system",
+    permission: "sistema.traducoes",
+  },
+  { href: "/admin/menu", label: "Menu", icon: "menu", group: "system", permission: "sistema.menu" },
+  { href: "/admin/emails", label: "Emails", icon: "emails", group: "system", permission: "sistema.emails" },
+  { href: "/admin/security", label: "Segurança", icon: "security", group: "system", permission: "sistema.seguranca" },
+  { href: "/admin/modulos", label: "Módulos", icon: "modules", group: "system", permission: "sistema.modulos" },
+  {
+    href: "/admin/utilizadores",
+    label: "Utilizadores",
+    icon: "users",
+    group: "system",
+    permission: "sistema.utilizadores",
+  },
 ];

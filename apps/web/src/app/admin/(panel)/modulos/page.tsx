@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { notifyModulesChanged, PLANS_MODULE_DESCRIPTION, PLANS_REDIRECT_NOTICE } from "@/lib/modules";
-import { isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { can } from "@vh/shared";
+import { normalizeRole } from "@/lib/roles";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { cn } from "@/lib/utils";
 import { publishSite } from "@/hooks/use-admin-save";
@@ -78,7 +78,6 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
 };
 
 export default function AdminModulosPage() {
-  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const [rows, setRows] = useState<ModuleFlagRow[]>([]);
@@ -108,15 +107,11 @@ export default function AdminModulosPage() {
     }
   }
 
-  useEffect(() => {
-    if (!isPending && session && !isSuperAdmin(role)) {
-      router.replace("/admin");
-    }
-  }, [isPending, session, role, router]);
+  const allowed = can(role, "sistema.modulos");
 
   useEffect(() => {
-    if (session && isSuperAdmin(role)) void load();
-  }, [session, role]);
+    if (session && allowed) void load();
+  }, [session, allowed]);
 
   async function toggle(key: string, enabled: boolean) {
     setBusyKey(key);
@@ -149,8 +144,8 @@ export default function AdminModulosPage() {
     return <p className="text-muted">A carregar...</p>;
   }
 
-  if (!isSuperAdmin(role)) {
-    return <p className="text-muted">A redireccionar...</p>;
+  if (!allowed) {
+    return null;
   }
 
   return (

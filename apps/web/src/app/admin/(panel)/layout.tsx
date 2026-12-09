@@ -60,6 +60,7 @@ import {
 import { ASSISTANT_PATH, showAssistantShortcut } from "@/lib/assistant-shortcut";
 import { AdminDocumentTitle } from "@/components/admin/admin-document-title";
 import { ADMIN_MOBILE_NAV_ID, AdminMobileNav } from "@/components/admin/admin-mobile-nav";
+import { AdminPermissionGate } from "@/components/admin/admin-permission-gate";
 
 const ICONS: Record<AdminNavIcon, typeof Home> = {
   dashboard: LayoutDashboard,
@@ -368,7 +369,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
               assistantShortcut && "md:pb-24",
             )}
           >
-            {children}
+            <AdminPermissionGate role={role}>{children}</AdminPermissionGate>
           </main>
         </div>
       </div>

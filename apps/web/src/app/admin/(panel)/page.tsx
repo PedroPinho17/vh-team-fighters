@@ -21,7 +21,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { isAdminOrAbove, isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { normalizeRole } from "@/lib/roles";
+import { canAccessAdminHref } from "@/lib/admin-permission";
 import {
   getPublicModules,
   PUBLIC_MODULE_DEFAULTS,
@@ -80,21 +81,18 @@ const cards = [
     label: "Pedidos de inscrição",
     desc: "Recebidos pelo site",
     icon: Inbox,
-    adminOnly: true,
   },
   {
     href: "/admin/security",
     label: "Segurança",
     desc: "Chaves de acesso",
     icon: Lock,
-    adminOnly: true,
   },
   {
     href: "/admin/modulos",
     label: "Módulos",
     desc: "Funcionalidades",
     icon: SlidersHorizontal,
-    superAdminOnly: true,
   },
 ];
 
@@ -110,8 +108,7 @@ export default function AdminDashboardPage() {
   }, []);
 
   const visible = cards.filter((c) => {
-    if (c.superAdminOnly) return isSuperAdmin(role);
-    if (c.adminOnly) return isAdminOrAbove(role);
+    if (!canAccessAdminHref(role, c.href)) return false;
     if (c.moduleKey && !modules[c.moduleKey]) return false;
     return true;
   });

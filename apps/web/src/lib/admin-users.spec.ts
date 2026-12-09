@@ -1,36 +1,83 @@
 import { describe, expect, it } from "vitest";
 import {
-  USER_ROLE_OPTIONS,
+  USER_ROLE_FILTER_OPTIONS,
   buildDeleteUserConfirm,
   buildResetPasswordConfirm,
   buildToggleActiveConfirm,
+  buildUserRoleOptions,
   buildUsersQuery,
   canManageUsers,
   describeCredentialsResult,
   describeDeleteResult,
+  formatRolePermissionBlurb,
   isRemovedUser,
   isSelf,
+  permissionSummaryByGroup,
+  presidentAssignBlocked,
   toggleActiveLabel,
   userStatusLabel,
 } from "./admin-users";
 
 describe("canManageUsers", () => {
-  it("is Super Admin only", () => {
+  it("allows SUPER_ADMIN, ADMIN and PRESIDENT", () => {
     expect(canManageUsers("SUPER_ADMIN")).toBe(true);
-    for (const role of ["ADMIN", "EDITOR", "NONE", undefined, "root"]) {
+    expect(canManageUsers("ADMIN")).toBe(true);
+    expect(canManageUsers("PRESIDENT")).toBe(true);
+  });
+
+  it("denies EDITOR, NONE and unknown", () => {
+    for (const role of ["EDITOR", "NONE", undefined, "root"]) {
       expect(canManageUsers(role)).toBe(false);
     }
   });
 });
 
-describe("USER_ROLE_OPTIONS", () => {
-  it("lists the four roles with the pt-PT labels", () => {
-    expect(USER_ROLE_OPTIONS).toEqual([
-      { value: "SUPER_ADMIN", label: "Super Admin" },
-      { value: "ADMIN", label: "Admin" },
-      { value: "EDITOR", label: "Editor" },
+describe("buildUserRoleOptions", () => {
+  it("includes Super administrador only for SUPER_ADMIN actors", () => {
+    const sa = buildUserRoleOptions("SUPER_ADMIN").map((o) => o.value);
+    expect(sa).toEqual(["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"]);
+    const admin = buildUserRoleOptions("ADMIN").map((o) => o.value);
+    expect(admin).toEqual(["ADMIN", "PRESIDENT", "EDITOR", "NONE"]);
+  });
+
+  it("attaches role descriptions for hints", () => {
+    const president = buildUserRoleOptions("ADMIN").find((o) => o.value === "PRESIDENT");
+    expect(president?.description).toMatch(/administrador/i);
+  });
+});
+
+describe("USER_ROLE_FILTER_OPTIONS", () => {
+  it("lists every role with pt-PT labels", () => {
+    expect(USER_ROLE_FILTER_OPTIONS).toEqual([
+      { value: "SUPER_ADMIN", label: "Super administrador" },
+      { value: "ADMIN", label: "Administrador" },
+      { value: "PRESIDENT", label: "Presidente" },
+      { value: "EDITOR", label: "Membro" },
       { value: "NONE", label: "Sem acesso" },
     ]);
+  });
+});
+
+describe("formatRolePermissionBlurb", () => {
+  it("summarises by permission group", () => {
+    const blurb = formatRolePermissionBlurb("EDITOR");
+    expect(blurb).toMatch(/^Pode:/);
+    expect(blurb).toMatch(/Não pode:/);
+    const groups = permissionSummaryByGroup("EDITOR");
+    expect(groups.can.join(", ")).toMatch(/Site/i);
+    expect(groups.cannot.join(", ")).toMatch(/Gestão do clube|Sistema/i);
+  });
+});
+
+describe("presidentAssignBlocked", () => {
+  const users = [{ id: "p1", name: "Maria Costa", role: "PRESIDENT" as const }];
+
+  it("blocks assigning Presidente when another user holds the role", () => {
+    expect(presidentAssignBlocked(users, "u2")).toEqual({ blocked: true, holderName: "Maria Costa" });
+  });
+
+  it("allows the current president to keep the role", () => {
+    expect(presidentAssignBlocked(users, "p1")).toEqual({ blocked: false });
   });
 });
 

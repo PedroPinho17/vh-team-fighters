@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   EntityTranslationsPanel,
@@ -37,16 +36,16 @@ import {
 } from "@/lib/admin-menu";
 import { authClient } from "@/lib/auth-client";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import { isAdminOrAbove, normalizeRole } from "@/lib/roles";
+import { can } from "@vh/shared";
+import { normalizeRole } from "@/lib/roles";
 
 const SELECT_CLASS =
   "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 export default function AdminMenuPage() {
-  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
-  const allowed = isAdminOrAbove(role);
+  const allowed = can(role, "sistema.menu");
 
   const [tree, setTree] = useState<AdminNavNode[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -72,10 +71,6 @@ export default function AdminMenuPage() {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar o menu.");
     }
   }, []);
-
-  useEffect(() => {
-    if (!isPending && session && !allowed) router.replace("/admin");
-  }, [isPending, session, allowed, router]);
 
   useEffect(() => {
     if (session && allowed) void load();
