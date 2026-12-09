@@ -70,6 +70,12 @@ export const UI_COPY = {
       "Les disciplines sont en cours de mise à jour. Contacte-nous pour savoir ce que tu peux pratiquer.",
     ),
     scheduleLink: pack("Ver horários", "See schedule", "Ver horarios", "Voir les horaires"),
+    coachesHeading: pack(
+      "Treinadores desta modalidade",
+      "Coaches for this class",
+      "Entrenadores de esta modalidad",
+      "Coaches de cette discipline",
+    ),
   },
   history: {
     title: pack("História", "History", "Historia", "Histoire"),
@@ -429,6 +435,14 @@ export const UI_COPY = {
       "Pronto: perfiles de los atletas del equipo.",
       "Bientôt : les profils des athlètes de l'équipe.",
     ),
+    modalitiesLabel: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
+    filterAll: pack("Todas", "All", "Todas", "Toutes"),
+    filterLabel: pack(
+      "Filtrar por modalidade",
+      "Filter by class",
+      "Filtrar por modalidad",
+      "Filtrer par discipline",
+    ),
   },
   coaches: {
     title: pack("Coaches", "Coaches", "Entrenadores", "Coaches"),
@@ -449,6 +463,14 @@ export const UI_COPY = {
       "Coming soon: meet the team's coaches.",
       "Pronto: conoce a los entrenadores del equipo.",
       "Bientôt : découvre les coaches de l'équipe.",
+    ),
+    modalitiesLabel: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
+    filterAll: pack("Todas", "All", "Todas", "Toutes"),
+    filterLabel: pack(
+      "Filtrar por modalidade",
+      "Filter by class",
+      "Filtrar por modalidad",
+      "Filtrer par discipline",
     ),
   },
   events: {

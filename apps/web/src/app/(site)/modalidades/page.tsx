@@ -4,6 +4,8 @@ import { getSiteContent } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
+import { publicGet } from "@/lib/api";
+import type { PublicPerson } from "@/lib/people-public";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).modalities;
@@ -13,7 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ModalidadesPage() {
   const locale = await getRequestLocale();
   const copy = t(locale).modalities;
-  const content = await getSiteContent();
+  const [content, coaches] = await Promise.all([
+    getSiteContent(),
+    publicGet<PublicPerson[]>("/api/public/people?role=COACH").catch(
+      () => [] as PublicPerson[],
+    ),
+  ]);
   const modalities = content.modalities.filter((m) => m.published !== false);
 
   return (
@@ -28,6 +35,9 @@ export default async function ModalidadesPage() {
           <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {modalities.map((m) => {
               const image = mediaUrl(m.imageUrl);
+              const modalityCoaches = coaches.filter((p) =>
+                p.modalities?.some((mod) => mod.id === m.id || mod.slug === m.slug),
+              );
               return (
                 <li
                   key={m.id}
@@ -49,6 +59,20 @@ export default async function ModalidadesPage() {
                     {m.shortDescription && (
                       <p className="mt-2 text-sm text-cream/80">{m.shortDescription}</p>
                     )}
+                    {modalityCoaches.length > 0 ? (
+                      <div className="mt-4" data-testid="modality-coaches">
+                        <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
+                          {copy.coachesHeading}
+                        </h3>
+                        <ul className="mt-2 space-y-1">
+                          {modalityCoaches.map((c) => (
+                            <li key={c.id} className="text-sm text-cream/85">
+                              {c.name}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
                     <Link
                       href={`/horarios#${encodeURIComponent(m.slug || m.name)}`}
                       className="mt-auto inline-flex min-h-11 items-center self-start pt-2 text-xs font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"

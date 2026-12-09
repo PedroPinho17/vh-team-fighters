@@ -89,14 +89,18 @@ export default async function HomePage() {
   const modalityNameById = new Map(
     content.modalities.map((m) => [m.id, m.name] as const),
   );
-  const withModalityName = (people: HomePerson[]): HomePerson[] =>
+  /** Prefer API modalities; keep a legacy modalityName when only modalityId is present. */
+  const withModalities = (people: HomePerson[]): HomePerson[] =>
     people.map((p) => ({
       ...p,
-      modalityName: (p.modalityId && modalityNameById.get(p.modalityId)) || null,
+      modalityName:
+        p.modalities?.[0]?.name ??
+        (p.modalityId && modalityNameById.get(p.modalityId)) ??
+        null,
     }));
   // Featured coaches / fighters (max 3 each); none featured → first 3 published by order.
-  const homeCoaches = pickHomeFeatured(withModalityName(coaches));
-  const homeFighters = pickHomeFeatured(withModalityName(fighters));
+  const homeCoaches = pickHomeFeatured(withModalities(coaches));
+  const homeFighters = pickHomeFeatured(withModalities(fighters));
   const faq = modules.faq ? content.faq : [];
   const nextSlot = nextTrainingSlot(slots);
   const address = contact?.address?.trim() || content.settings?.associationAddress?.trim() || null;

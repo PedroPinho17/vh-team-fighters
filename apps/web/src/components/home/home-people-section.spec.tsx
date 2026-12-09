@@ -64,6 +64,31 @@ describe("HomePeopleSection", () => {
     expect(screen.queryByTestId("home-person-card")).toBeNull();
   });
 
+  it("shows secondary modality tags and +N on the card", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={pickHomeFeatured([
+          person("c1", "Ana", {
+            featuredOnHome: true,
+            modalities: [
+              { id: "1", name: "Boxe", slug: "boxe" },
+              { id: "2", name: "Kick", slug: "kick" },
+              { id: "3", name: "BJJ", slug: "bjj" },
+              { id: "4", name: "MMA", slug: "mma" },
+            ],
+          }),
+        ])}
+        fighters={[]}
+      />,
+    );
+    expect(screen.getByText("Boxe")).toBeTruthy();
+    expect(screen.getByText("Kick")).toBeTruthy();
+    expect(screen.getByText("BJJ")).toBeTruthy();
+    expect(screen.queryByText("MMA")).toBeNull();
+    expect(screen.getByText("+1")).toBeTruthy();
+  });
+
   it("shows up to three cards in a grid when several are featured", () => {
     const coaches = pickHomeFeatured([
       person("c1", "Ana", { featuredOnHome: true }),
