@@ -85,6 +85,19 @@ export default function AdminContactPage() {
     if (!dirty || saving) return;
     setFieldErrors({});
     const formEl = e.currentTarget;
+    const hourErrors: Record<string, string> = {};
+    for (const h of hours) {
+      if (h.closed) continue;
+      if (h.open && h.close && h.open >= h.close) {
+        hourErrors[`hours-${h.day}`] =
+          "A hora de fecho tem de ser depois da hora de abertura.";
+      }
+    }
+    if (Object.keys(hourErrors).length) {
+      setFieldErrors(hourErrors);
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     if (!formEl.checkValidity()) {
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
@@ -129,7 +142,39 @@ export default function AdminContactPage() {
   }
 
   function updateHour(day: string, patch: Partial<OpeningHour>) {
-    setHours((prev) => prev.map((h) => (h.day === day ? { ...h, ...patch } : h)));
+    setHours((prev) =>
+      prev.map((h) => {
+        if (h.day !== day) return h;
+        const next = { ...h, ...patch };
+        if (patch.closed === true) {
+          next.open = "";
+          next.close = "";
+        }
+        return next;
+      }),
+    );
+    setFieldErrors((prev) => {
+      const { [`hours-${day}`]: _e, ...rest } = prev;
+      return rest;
+    });
+  }
+
+  function copyMondayToWeekdays() {
+    const monday = hours.find((h) => h.day === "MONDAY");
+    if (!monday) return;
+    const weekdays = ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"];
+    setHours((prev) =>
+      prev.map((h) =>
+        weekdays.includes(h.day)
+          ? {
+              ...h,
+              open: monday.open ?? "",
+              close: monday.close ?? "",
+              closed: !!monday.closed,
+            }
+          : h,
+      ),
+    );
   }
 
   if (loading || !contact) {
@@ -233,12 +278,14 @@ export default function AdminContactPage() {
                   disabled={!!h.closed}
                   onChange={(hhmm) => updateHour(h.day, { open: hhmm })}
                   aria-label={`Abertura ${dayLabels[h.day] ?? h.day}`}
+                  invalid={Boolean(fieldErrors[`hours-${h.day}`])}
                 />
                 <TimeField
                   value={h.close ?? ""}
                   disabled={!!h.closed}
                   onChange={(hhmm) => updateHour(h.day, { close: hhmm })}
                   aria-label={`Fecho ${dayLabels[h.day] ?? h.day}`}
+                  invalid={Boolean(fieldErrors[`hours-${h.day}`])}
                 />
                 <label className="flex items-center gap-2 text-sm">
                   <input
@@ -248,6 +295,14 @@ export default function AdminContactPage() {
                   />
                   Encerrado
                 </label>
+                {h.day === "MONDAY" ? (
+                  <div className="sm:col-span-4">
+                    <Button type="button" size="sm" variant="outline" onClick={copyMondayToWeekdays}>
+                      Copiar para os outros dias úteis
+                    </Button>
+                  </div>
+                ) : null}
+                <FieldError id={`hours-${h.day}-err`}>{fieldErrors[`hours-${h.day}`]}</FieldError>
               </li>
             ))}
           </ul>

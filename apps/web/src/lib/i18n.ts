@@ -76,7 +76,9 @@ export const UI_COPY = {
       "Entrenadores de esta modalidad",
       "Coaches de cette discipline",
     ),
+    scheduleHeading: pack("Horário", "Schedule", "Horario", "Horaires"),
   },
+
   history: {
     title: pack("História", "History", "Historia", "Histoire"),
     metaDescription: pack(
@@ -629,6 +631,7 @@ export const UI_COPY = {
   dateField: {
     placeholder: pack("dd/mm/aaaa", "dd/mm/yyyy", "dd/mm/aaaa", "jj/mm/aaaa"),
     invalid: pack("Data inválida", "Invalid date", "Fecha no válida", "Date non valide"),
+    required: pack("Indique a data", "Enter the date", "Indica la fecha", "Indique la date"),
     notFuture: pack(
       "A data não pode ser futura",
       "The date cannot be in the future",
@@ -638,6 +641,13 @@ export const UI_COPY = {
     openCalendar: pack("Abrir calendário", "Open calendar", "Abrir calendario", "Ouvrir le calendrier"),
     clear: pack("Limpar data", "Clear date", "Borrar fecha", "Effacer la date"),
     calendar: pack("Calendário", "Calendar", "Calendario", "Calendrier"),
+  },
+  timeField: {
+    placeholder: pack("HH:mm", "HH:mm", "HH:mm", "HH:mm"),
+    invalid: pack("Hora inválida", "Invalid time", "Hora no válida", "Heure non valide"),
+    required: pack("Indique a hora", "Enter the time", "Indica la hora", "Indique l'heure"),
+    openList: pack("Abrir lista de horas", "Open time list", "Abrir lista de horas", "Ouvrir la liste des heures"),
+    listLabel: pack("Horas", "Times", "Horas", "Heures"),
   },
   fileUpload: {
     optional: pack("opcional", "optional", "opcional", "facultatif"),
