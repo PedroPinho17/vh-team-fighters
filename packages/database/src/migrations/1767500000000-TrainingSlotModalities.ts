@@ -48,13 +48,15 @@ export class TrainingSlotModalities1767500000000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    // Deterministic restore: lowest Modality."order", then name, then id (no principal on slots).
     await queryRunner.query(`
       UPDATE "TrainingSlot" AS ts
       SET "modalityId" = picked."modalityId"
       FROM (
         SELECT DISTINCT ON (tsm."slotId") tsm."slotId", tsm."modalityId"
         FROM "TrainingSlotModality" tsm
-        ORDER BY tsm."slotId", tsm."modalityId"
+        INNER JOIN "Modality" m ON m."id" = tsm."modalityId"
+        ORDER BY tsm."slotId", m."order" ASC, m."name" ASC, tsm."modalityId" ASC
       ) AS picked
       WHERE ts."id" = picked."slotId"
         AND ts."modalityId" IS NULL

@@ -48,17 +48,30 @@ export class PersonModalities1767400000000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Restore principal from join when Person.modalityId is empty (idempotent for re-run).
+    // Restore Person.modalityId from the principal when that modality is still in the join;
+    // otherwise (empty principal or orphaned) take the lowest modalityId among join rows.
     await queryRunner.query(`
       UPDATE "Person" AS p
-      SET "modalityId" = picked."modalityId"
-      FROM (
-        SELECT DISTINCT ON (pm."personId") pm."personId", pm."modalityId"
-        FROM "PersonModality" pm
-        ORDER BY pm."personId", pm."modalityId"
-      ) AS picked
-      WHERE p."id" = picked."personId"
-        AND p."modalityId" IS NULL
+      SET "modalityId" = COALESCE(
+        (
+          SELECT pm."modalityId"
+          FROM "PersonModality" pm
+          WHERE pm."personId" = p."id"
+            AND p."modalityId" IS NOT NULL
+            AND pm."modalityId" = p."modalityId"
+          LIMIT 1
+        ),
+        (
+          SELECT pm."modalityId"
+          FROM "PersonModality" pm
+          WHERE pm."personId" = p."id"
+          ORDER BY pm."modalityId"
+          LIMIT 1
+        )
+      )
+      WHERE EXISTS (
+        SELECT 1 FROM "PersonModality" pm WHERE pm."personId" = p."id"
+      )
     `);
 
     await queryRunner.query(`DROP INDEX IF EXISTS "PersonModality_modalityId_idx"`);

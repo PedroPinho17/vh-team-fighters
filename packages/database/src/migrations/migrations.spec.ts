@@ -1103,11 +1103,14 @@ describe("PersonModalities1767400000000", () => {
     expect(joined).toContain('WHERE p."modalityId" IS NOT NULL');
   });
 
-  it("down restores empty principal from join then drops the table", async () => {
+  it("down restores principal from join (prefer Person.modalityId) then drops the table", async () => {
     const sql = await run(migration, "down");
     const joined = sql.join("\n");
     expect(joined).toContain('UPDATE "Person"');
     expect(joined).toContain('FROM "PersonModality"');
+    expect(joined).toContain("COALESCE");
+    expect(joined).toContain('pm."modalityId" = p."modalityId"');
+    expect(joined).toContain('ORDER BY pm."modalityId"');
     expect(joined).toContain('DROP TABLE IF EXISTS "PersonModality"');
   });
 
@@ -1142,11 +1145,14 @@ describe("TrainingSlotModalities1767500000000", () => {
     expect(joined).toContain('WHERE ts."modalityId" IS NOT NULL');
   });
 
-  it("down restores empty modalityId from join then drops the table", async () => {
+  it("down restores empty modalityId by lowest Modality.order then name", async () => {
     const sql = await run(migration, "down");
     const joined = sql.join("\n");
     expect(joined).toContain('UPDATE "TrainingSlot"');
     expect(joined).toContain('FROM "TrainingSlotModality"');
+    expect(joined).toContain('INNER JOIN "Modality" m');
+    expect(joined).toContain('m."order" ASC');
+    expect(joined).toContain('m."name" ASC');
     expect(joined).toContain('DROP TABLE IF EXISTS "TrainingSlotModality"');
   });
 
