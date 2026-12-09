@@ -229,6 +229,48 @@ Teste real (após configurar Resend ou Brevo no `.env`):
 2. Submeter uma inscrição no site.
 3. Confirmar o email «Nova inscrição» na caixa do cliente (e na UI do Resend).
 
+## Levar os dados de dev para outro PC
+
+Cópia cifrada da base Postgres local e dos volumes Garage (imagens) entre dois PCs Windows com o mesmo compose. **Não** substitui backups de produção.
+
+**RGPD / dados pessoais:** o ficheiro `.vhsnap` contém nomes, emails e telefones de atletas (e o resto da base de dev). Move-o só por um canal privado (ex. pen USB, partilha encriptada) e **apaga-o** depois de o restaurares no destino. Não o commits nem o envies por email aberto.
+
+### PC de origem
+
+```powershell
+pnpm docker:up
+pnpm dev:snapshot
+# opcional: incluir o .env
+# pnpm dev:snapshot --with-env
+```
+
+- Frase-passe: pedida duas vezes (sem eco), ou `$env:DEV_SNAPSHOT_PASSPHRASE="…"`.
+- Saída: `.dev-snapshots/vh-dev-<YYYY-MM-DD-HHmm>.vhsnap` (pasta no `.gitignore`).
+- O Garage para só o tempo do `tar` dos volumes e volta a arrancar sozinho; o `pnpm dev` pode ficar a correr.
+
+### PC de destino
+
+```powershell
+pnpm docker:up
+pnpm dev:restore .dev-snapshots\vh-dev-AAAA-MM-DD-HHmm.vhsnap
+# ou sem confirmação interactiva:
+# pnpm dev:restore .\ficheiro.vhsnap --yes
+# se o snapshot trouxe .env e quiseres substituir o actual (fica .env.bak):
+# pnpm dev:restore .\ficheiro.vhsnap --yes --overwrite-env
+```
+
+No fim corre `pnpm db:migrate` automaticamente e imprime o resumo. Depois: `pnpm dev`.
+
+### Resolução de problemas
+
+| Sintoma | O que fazer |
+|---------|-------------|
+| «Docker não está a correr» / stack incompleta | Arrancar Docker Desktop e `pnpm docker:up` |
+| «frase-passe errada ou ficheiro adulterado» | Confirmar a frase-passe; o ficheiro não pode ter sido cortado na cópia |
+| Porta 5435 ocupada / «não é o Postgres local» | Só restaura em `127.0.0.1:5435` (compose local). Liberta a porta ou para o Postgres errado |
+| Imagens em falta após restore | Confirmar Garage em `127.0.0.1:3902`; abrir `/media/<key>`; se necessário `pnpm docker:up` de novo |
+| `UNABLE_TO_VERIFY_LEAF_SIGNATURE` no shell | `$env:NODE_OPTIONS="--use-system-ca"` só nessa sessão |
+
 ## Backups
 
 ### Postgres (script)
