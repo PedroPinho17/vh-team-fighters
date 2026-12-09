@@ -3,6 +3,10 @@ import {
   linkVariableName,
   parseInline,
   type EmailBlock,
+  type EmailLayoutAlign,
+  type EmailLayoutLogoSize,
+  type EmailLayoutTextAlign,
+  type EmailLayoutTheme,
   type EmailTemplateContent,
 } from "@vh/shared";
 
@@ -15,6 +19,14 @@ export type ResolvedEmailLayout = {
   footerText: string | null;
   social: Array<{ label: string; url: string }>;
   legalNote: string | null;
+  theme: EmailLayoutTheme;
+  logoPosition: EmailLayoutAlign;
+  logoSize: EmailLayoutLogoSize;
+  footerImageUrl: string | null;
+  footerImagePosition: EmailLayoutAlign;
+  footerImageLinkUrl: string | null;
+  textAlign: EmailLayoutTextAlign;
+  signature: string;
 };
 
 export type RenderEmailInput = {
@@ -32,8 +44,41 @@ export type RenderedEmail = { subject: string; preheader: string; html: string; 
 
 const CONTENT_WIDTH = 536; // 600 − 2 × 32 padding
 const FONT = "Arial,Helvetica,sans-serif";
-const TEXT = "#18181b";
-const MUTED = "#52525b";
+
+const LOGO_HEIGHT: Record<EmailLayoutLogoSize, number> = { small: 44, medium: 56, large: 72 };
+
+type ThemePalette = {
+  pageBg: string;
+  cardBg: string;
+  text: string;
+  muted: string;
+  calloutBg: string;
+  calloutBorder: string;
+  rule: string;
+};
+
+function palette(theme: EmailLayoutTheme): ThemePalette {
+  if (theme === "dark") {
+    return {
+      pageBg: "#0b0b0c",
+      cardBg: "#18181b",
+      text: "#f4f4f5",
+      muted: "#a1a1aa",
+      calloutBg: "#27272a",
+      calloutBorder: "#3f3f46",
+      rule: "#3f3f46",
+    };
+  }
+  return {
+    pageBg: "#f4f4f5",
+    cardBg: "#ffffff",
+    text: "#1a1a1a",
+    muted: "#52525b",
+    calloutBg: "#f4f4f5",
+    calloutBorder: "#e4e4e7",
+    rule: "#e4e4e7",
+  };
+}
 
 export function escapeHtml(value: string): string {
   return value
@@ -75,16 +120,17 @@ function resolveHref(target: string, input: RenderEmailInput): string | null {
   return isSafeEmailLink(target) ? target : null;
 }
 
-function inlineHtml(text: string, input: RenderEmailInput, color: string): string {
+function inlineHtml(text: string, input: RenderEmailInput, linkColor: string): string {
   return parseInline(text)
     .map((node) => {
       const body = fill(node.text, input.vars, true);
       if (node.kind === "bold") return `<strong>${body}</strong>`;
       if (node.kind === "italic") return `<em>${body}</em>`;
+      if (node.kind === "underline") return `<u>${body}</u>`;
       if (node.kind === "link") {
         const href = resolveHref(node.target, input);
         return href
-          ? `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:underline">${body}</a>`
+          ? `<a href="${escapeHtml(href)}" style="color:${linkColor};text-decoration:underline">${body}</a>`
           : body;
       }
       return body;
@@ -105,17 +151,18 @@ function inlineText(text: string, input: RenderEmailInput): string {
     .join("");
 }
 
-function blockHtml(block: EmailBlock, input: RenderEmailInput): string {
+function blockHtml(block: EmailBlock, input: RenderEmailInput, colors: ThemePalette): string {
   const color = input.layout.primaryColor;
+  const textStyle = `font-family:${FONT};color:${colors.text}`;
   switch (block.type) {
     case "heading":
-      return `<h1 class="vh-text" style="margin:0 0 16px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${TEXT}">${inlineHtml(block.text, input, color)}</h1>`;
+      return `<h1 class="vh-text" style="margin:0 0 16px;${textStyle};font-size:22px;line-height:1.3;font-weight:700;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</h1>`;
     case "paragraph":
-      return `<p class="vh-text" style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">${inlineHtml(block.text, input, color)}</p>`;
+      return `<p class="vh-text" style="margin:0 0 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">${inlineHtml(block.text, input, color)}</p>`;
     case "callout":
       return (
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
-        `<tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid ${color};padding:14px 16px;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">` +
+        `<tr><td class="vh-callout vh-text" bgcolor="${colors.calloutBg}" style="background:${colors.calloutBg};border-left:4px solid ${color};padding:14px 16px;${textStyle};font-size:16px;line-height:1.55;text-align:${input.layout.textAlign}">` +
         `${inlineHtml(block.text, input, color)}</td></tr></table>`
       );
     case "image": {
@@ -123,24 +170,25 @@ function blockHtml(block: EmailBlock, input: RenderEmailInput): string {
       if (!src) return "";
       const width = Math.min(Math.max(block.maxWidth, 80), CONTENT_WIDTH);
       return (
-        `<p style="margin:0 0 16px">` +
+        `<p style="margin:0 0 16px;text-align:${input.layout.textAlign}">` +
         `<img src="${escapeHtml(src)}" alt="${escapeHtml(fill(block.alt, input.vars, false))}" width="${width}" ` +
-        `style="display:block;width:100%;max-width:${width}px;height:auto;border:0;outline:none;text-decoration:none"></p>`
+        `style="display:inline-block;width:100%;max-width:${width}px;height:auto;border:0;outline:none;text-decoration:none"></p>`
       );
     }
     case "button": {
       const href = resolveHref(block.href, input);
       if (!href) return "";
       const label = fill(block.label, input.vars, true);
+      const wrapAlign = input.layout.textAlign === "center" ? "center" : "left";
       return (
-        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate">` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${wrapAlign}" style="margin:8px 0 24px;border-collapse:separate">` +
         `<tr><td bgcolor="${color}" style="background:${color};border-radius:6px">` +
         `<a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">${label}</a>` +
         `</td></tr></table>`
       );
     }
     case "divider":
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td class="vh-rule" style="border-top:1px solid #e4e4e7;font-size:0;line-height:0">&nbsp;</td></tr></table>`;
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td class="vh-rule" style="border-top:1px solid ${colors.rule};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
     default:
       return "";
   }
@@ -165,10 +213,28 @@ function blockText(block: EmailBlock, input: RenderEmailInput): string {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+function logoHtml(layout: ResolvedEmailLayout, club: string, colors: ThemePalette): string {
+  const height = LOGO_HEIGHT[layout.logoSize];
+  const maxW = layout.logoSize === "large" ? 280 : layout.logoSize === "small" ? 200 : 240;
+  if (layout.logoUrl) {
+    return `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:${maxW}px;border:0;outline:none">`;
+  }
+  return `<span class="vh-text" style="font-family:${FONT};font-size:20px;font-weight:700;color:${colors.text}">${club}</span>`;
+}
+
+function footerImageHtml(layout: ResolvedEmailLayout): string {
+  if (!layout.footerImageUrl) return "";
+  const img = `<img src="${escapeHtml(layout.footerImageUrl)}" alt="" width="200" style="display:block;width:100%;max-width:200px;height:auto;border:0;margin:0 auto">`;
+  const inner =
+    layout.footerImageLinkUrl && isSafeEmailLink(layout.footerImageLinkUrl)
+      ? `<a href="${escapeHtml(layout.footerImageLinkUrl)}" style="text-decoration:none">${img}</a>`
+      : img;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td align="${layout.footerImagePosition}">${inner}</td></tr></table>`;
+}
+
 /**
- * Layout + blocks → email HTML (tables, inline styles, 600 px, light and dark tolerant) and
- * the plain-text version. Every value is escaped; links are https / mailto / tel (or app
- * URLs from link variables); images are absolute URLs or left out.
+ * Layout + blocks → email HTML (tables, inline styles, 600 px) and the plain-text version.
+ * Every value is escaped; links are https / mailto / tel (or app URLs from link variables).
  */
 export function renderEmail(input: RenderEmailInput): RenderedEmail {
   const { content, layout } = input;
@@ -176,15 +242,15 @@ export function renderEmail(input: RenderEmailInput): RenderedEmail {
   const preheader = oneLine(fill(content.preheader, input.vars, false));
   const color = layout.primaryColor;
   const club = escapeHtml(layout.clubName);
+  const colors = palette(layout.theme);
 
-  const body = content.blocks.map((b) => blockHtml(b, input)).join("");
-  const signature = content.signature.trim()
-    ? `<p class="vh-text" style="margin:24px 0 0;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">${fill(content.signature.trim(), input.vars, true)}</p>`
+  const body = content.blocks.map((b) => blockHtml(b, input, colors)).join("");
+  // Aparência «Assinatura» (layout.signature). Callers that must omit it (notification) clear the layout field.
+  const signatureText = layout.signature.trim() || content.signature.trim();
+  const signature = signatureText
+    ? `<p class="vh-text" style="margin:24px 0 0;font-family:${FONT};font-size:16px;line-height:1.55;color:${colors.text};text-align:${layout.textAlign}">${fill(signatureText, input.vars, true)}</p>`
     : "";
 
-  const logo = layout.logoUrl
-    ? `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none">`
-    : `<span class="vh-text" style="font-family:${FONT};font-size:20px;font-weight:700;color:${TEXT}">${club}</span>`;
   const header = layout.headerImageUrl
     ? `<tr><td style="padding:0"><img src="${escapeHtml(layout.headerImageUrl)}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>`
     : "";
@@ -194,39 +260,42 @@ export function renderEmail(input: RenderEmailInput): RenderedEmail {
   if (layout.social.length) {
     footerLines.push(
       layout.social
-        .map((s) => `<a href="${escapeHtml(s.url)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(s.label)}</a>`)
+        .map((s) => `<a href="${escapeHtml(s.url)}" style="color:${colors.muted};text-decoration:underline">${escapeHtml(s.label)}</a>`)
         .join(" &middot; "),
     );
   }
   if (layout.legalNote) footerLines.push(escapeHtml(layout.legalNote).replace(/\n/g, "<br>"));
+
+  const darkOverrides =
+    layout.theme === "light"
+      ? `@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}` +
+        `.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}`
+      : "";
 
   const html =
     `<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">` +
     `<title>${escapeHtml(subject)}</title>` +
-    `<style>` +
-    `@media (max-width:620px){.vh-pad{padding:24px 20px!important}}` +
-    `@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}` +
-    `.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}` +
-    `</style></head>` +
-    `<body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5">` +
+    `<style>@media (max-width:620px){.vh-pad{padding:24px 20px!important}}${darkOverrides}</style></head>` +
+    `<body class="vh-bg" style="margin:0;padding:0;background:${colors.pageBg}">` +
     `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(preheader)}${"&#8199;&#65279;&#847; ".repeat(preheader ? 20 : 0)}</div>` +
-    `<table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5">` +
+    `<table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${colors.pageBg}" style="background:${colors.pageBg}">` +
     `<tr><td align="center" style="padding:24px 12px">` +
-    `<table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid ${color}">` +
-    `<tr><td class="vh-pad" style="padding:24px 32px 8px">${logo}</td></tr>` +
+    `<table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${colors.cardBg}" style="width:100%;max-width:600px;background:${colors.cardBg};border-radius:8px;border-top:4px solid ${color}">` +
+    `<tr><td class="vh-pad" align="${layout.logoPosition}" style="padding:24px 32px 8px">${logoHtml(layout, club, colors)}</td></tr>` +
     header +
     `<tr><td class="vh-pad" style="padding:24px 32px 32px">${body}${signature}</td></tr>` +
     `</table>` +
     `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">` +
-    `<tr><td class="vh-muted" style="padding:16px 32px;font-family:${FONT};font-size:13px;line-height:1.5;color:${MUTED};text-align:center">` +
+    `<tr><td class="vh-muted" style="padding:16px 32px;font-family:${FONT};font-size:13px;line-height:1.5;color:${colors.muted};text-align:center">` +
+    footerImageHtml(layout) +
     footerLines.join("<br>") +
     `</td></tr></table>` +
     `</td></tr></table></body></html>`;
 
   const textParts = content.blocks.map((b) => blockText(b, input)).filter(Boolean);
-  if (content.signature.trim()) textParts.push(fill(content.signature.trim(), input.vars, false));
+  if (signatureText) textParts.push(fill(signatureText, input.vars, false));
   const footerText = [
     layout.clubName,
     layout.footerText,

@@ -4,8 +4,13 @@ import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type RowIconActionProps = {
-  /** Accessible name and visible tooltip, e.g. «Enviar notificação». */
+  /** Accessible name (aria-label) and tooltip, e.g. «Enviar notificação a Ana». */
   label: string;
+  /**
+   * Visible text next to the icon. When set, the control is a labelled secondary
+   * button on every breakpoint (not icon-only on desktop).
+   */
+  visibleLabel?: string;
   icon: ReactNode;
   onClick: () => void;
   /**
@@ -17,15 +22,25 @@ export type RowIconActionProps = {
 };
 
 /**
- * Icon button for a table row with a tooltip that shows on hover and on keyboard focus
- * (the native `title` never shows on focus or touch). The tooltip opens to the left, so it
- * stays inside the scrolling table even in the pinned actions column. In the mobile cards
- * the label is written out next to the icon.
+ * Row action with a tooltip that shows on hover and on keyboard focus (the native
+ * `title` never shows on focus or touch). The tooltip opens to the left, so it stays
+ * inside the scrolling table even in the pinned actions column.
+ *
+ * Without `visibleLabel`, the label is written out only in the mobile cards (icon-only
+ * on desktop). With `visibleLabel`, icon + text show on every breakpoint.
  */
-export function RowIconAction({ label, icon, onClick, disabledReason, className }: RowIconActionProps) {
+export function RowIconAction({
+  label,
+  visibleLabel,
+  icon,
+  onClick,
+  disabledReason,
+  className,
+}: RowIconActionProps) {
   const tipId = useId();
   const disabled = Boolean(disabledReason);
   const tip = disabled ? `${label}: ${disabledReason}` : label;
+  const showText = Boolean(visibleLabel);
   return (
     <span className={cn("group/tip relative flex flex-col md:inline-flex md:flex-row", className)}>
       <button
@@ -37,16 +52,23 @@ export function RowIconAction({ label, icon, onClick, disabledReason, className 
           if (!disabled) onClick();
         }}
         className={cn(
-          "inline-flex h-11 w-full items-center justify-center gap-2 rounded-md border border-line-strong px-3 text-sm font-semibold text-cream transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink md:w-11 md:px-0 md:pointer-fine:h-9 md:pointer-fine:w-9",
+          "inline-flex h-11 items-center justify-center gap-2 rounded-md border border-line-strong px-3 text-sm font-semibold text-cream transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:pointer-fine:h-9",
+          showText
+            ? "w-full md:w-auto"
+            : "w-full md:w-11 md:px-0 md:pointer-fine:w-9",
           disabled ? "cursor-not-allowed opacity-50" : "hover:bg-white/5",
         )}
       >
         <span aria-hidden className="inline-flex">
           {icon}
         </span>
-        <span aria-hidden className="md:hidden">
-          {label}
-        </span>
+        {showText ? (
+          <span aria-hidden>{visibleLabel}</span>
+        ) : (
+          <span aria-hidden className="md:hidden">
+            {label}
+          </span>
+        )}
       </button>
       <span
         id={tipId}

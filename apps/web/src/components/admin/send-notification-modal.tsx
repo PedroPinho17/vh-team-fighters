@@ -262,23 +262,26 @@ export function SendNotificationModal({
       error={error}
       onClose={onClose}
       size="xl"
+      chrome={
+        <>
+          {charge && <ChargeContext charge={charge} name={preselected?.[0]?.fullName} />}
+          <ol className="mb-1 flex flex-wrap gap-2 text-xs" aria-label="Passos">
+            {steps.map((s, i) => (
+              <li
+                key={s}
+                aria-current={s === step ? "step" : undefined}
+                className={cn(
+                  "rounded-md border px-2.5 py-1",
+                  s === step ? "border-accent bg-accent/15 text-cream" : "border-line text-muted",
+                )}
+              >
+                {i + 1}. {STEPS[s]}
+              </li>
+            ))}
+          </ol>
+        </>
+      }
     >
-      {charge && <ChargeContext charge={charge} name={preselected?.[0]?.fullName} />}
-      <ol className="mb-5 flex flex-wrap gap-2 text-xs" aria-label="Passos">
-        {steps.map((s, i) => (
-          <li
-            key={s}
-            aria-current={s === step ? "step" : undefined}
-            className={cn(
-              "rounded-md border px-2.5 py-1",
-              s === step ? "border-accent bg-accent/15 text-cream" : "border-line text-muted",
-            )}
-          >
-            {i + 1}. {STEPS[s]}
-          </li>
-        ))}
-      </ol>
-
       {step === 0 && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm text-cream/80">Por onde queres avisar?</legend>
@@ -566,13 +569,28 @@ function ChargeContext({ charge, name }: { charge: NotificationChargeContext; na
   return (
     <section
       aria-label="Cobrança"
+      data-charge-context
       className={cn(
-        "mb-5 rounded-md border p-3 text-sm",
+        "mb-3 rounded-md border p-2.5 text-sm @[700px]:p-3",
         charge.isOverdue ? "border-red-400/40 bg-red-500/10" : "border-line bg-ink/40",
       )}
     >
-      <p className="text-xs uppercase tracking-widest text-muted">Cobrança{name ? ` de ${name}` : ""}</p>
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+      <p className="text-xs uppercase tracking-widest text-muted">
+        Cobrança{name ? ` de ${name}` : ""}
+      </p>
+      {/* Compact single line on short viewports (@media height); grid from ~700px height. */}
+      <p className="mt-1.5 text-sm text-cream max-[699px]:block min-[700px]:hidden">
+        <span className="font-semibold">{charge.kindLabel}</span>
+        {" · "}
+        {charge.periodLabel}
+        {" · "}
+        <span className="font-semibold">{charge.remainingLabel}</span>
+        {" · "}
+        {charge.dueLabel}
+        {" · "}
+        <span className={cn(charge.isOverdue && "font-semibold text-red-200")}>{charge.statusLabel}</span>
+      </p>
+      <dl className="mt-2 hidden grid-cols-2 gap-x-4 gap-y-2 min-[700px]:grid sm:grid-cols-4">
         <div>
           <dt className="text-xs text-muted">{charge.kindLabel}</dt>
           <dd className="font-semibold">{charge.periodLabel}</dd>

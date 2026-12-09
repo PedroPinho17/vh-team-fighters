@@ -31,6 +31,7 @@ import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/respo
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import { MonthField } from "@/components/ui/month-field";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
@@ -1059,19 +1060,13 @@ export function MembersGrid({
             ))}
           </div>
         </div>
-        <div className="w-full sm:w-auto">
-          <FieldLabel className="text-cream/70" htmlFor="member-period">
-            Período
-          </FieldLabel>
-          <Input
-            id="member-period"
-            type="month"
-            lang="pt-PT"
-            className="mt-1 w-full border-line-strong bg-ink text-cream sm:w-44"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-          />
-        </div>
+        <MonthField
+          id="member-period"
+          value={period}
+          onChange={setPeriod}
+          allowYearAndAll={false}
+          className="w-full sm:w-auto sm:min-w-[16rem]"
+        />
         <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onExport("csv")}>
             Exportar CSV

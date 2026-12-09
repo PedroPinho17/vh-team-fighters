@@ -12,6 +12,7 @@ import { RolesGuard } from "../auth/roles.guard";
 import { RedisService } from "../redis/redis.service";
 import { EMAIL_REMINDERS_QUEUE, EMAIL_TEST_JOB } from "../reminders/reminders.constants";
 import { EmailsController } from "./emails.controller";
+import { MediaService } from "../media/media.service";
 import { EmailsService, TEST_SEND_RATE_LIMIT } from "./emails.service";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -75,6 +76,7 @@ describe("emails HTTP", () => {
         { provide: getRepositoryToken(SiteHome), useValue: siteHome },
         { provide: getQueueToken(EMAIL_REMINDERS_QUEUE), useValue: queue },
         { provide: RedisService, useValue: { client: null } },
+        { provide: MediaService, useValue: { ensureEmailSafeImage: vi.fn(async (k: string) => k) } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -220,7 +222,7 @@ describe("emails HTTP", () => {
         .post("/api/admin/emails/templates/payment_overdue/preview")
         .send({ content: { ...defaultEmailContent("payment_overdue"), subject: "Atraso de {nome} {x}" } });
       expect(res.status).toBe(201);
-      expect(res.body.subject).toBe("Atraso de Ana Martins {x}");
+      expect(res.body.subject).toBe("Atraso de Vitor Hugo {x}");
       expect(res.body.errors[0]).toMatch(/Variável desconhecida neste email: \{x\}/);
       expect(res.body.html).toContain("/media/branding/logo.png");
       expect(res.body.html).not.toContain("localhost");

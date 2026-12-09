@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { AdminModal, MODAL_SIZE_CLASS, ModalActions } from "./admin-modal";
+import { AdminModal, MODAL_SIZE_CLASS, ModalActions, splitModalChildren } from "./admin-modal";
 
 afterEach(() => cleanup());
 
@@ -43,22 +43,20 @@ describe("AdminModal sizes", () => {
     expect(screen.getByRole("dialog").getAttribute("data-size")).toBe("md");
   });
 
-  it("is full screen on phones and limited to 85% of the height from sm up", () => {
+  it("is full screen on phones and limited to 90dvh from sm up", () => {
     render(
       <AdminModal title="Teste" onClose={() => undefined} size="xl">
         <p>Corpo</p>
       </AdminModal>,
     );
     const cls = screen.getByRole("dialog").className;
-    // Phones: full width and full dynamic viewport height (a sheet).
     expect(cls).toMatch(/(^|\s)h-dvh(\s|$)/);
     expect(cls).toMatch(/(^|\s)w-full(\s|$)/);
-    // From sm: auto height, capped.
     expect(cls).toContain("sm:h-auto");
-    expect(cls).toContain("sm:max-h-[85dvh]");
+    expect(cls).toContain("sm:max-h-[min(90dvh,900px)]");
   });
 
-  it("scrolls the body inside the dialog, never with a fixed height, and wraps long words", () => {
+  it("scrolls the body inside the dialog; ModalActions sit in a pinned footer outside the scroll", () => {
     render(
       <AdminModal title="Teste" onClose={() => undefined}>
         <p>{"x".repeat(400)}</p>
@@ -70,13 +68,44 @@ describe("AdminModal sizes", () => {
     const body = document.querySelector<HTMLElement>("[data-modal-body]")!;
     expect(body.className).toContain("overflow-y-auto");
     expect(body.className).toContain("min-h-0");
+    expect(body.className).toContain("flex-1");
     expect(body.className).toContain("[overflow-wrap:anywhere]");
     expect(body.className).not.toMatch(/(^|\s)h-\d/);
-    expect(body.className).toContain("pb-safe");
-    // Footer stays pinned at the bottom of the scroll area.
-    const actions = document.querySelector<HTMLElement>("[data-modal-actions]")!;
-    expect(actions.className).toContain("sticky");
-    expect(actions.className).toContain("bottom-0");
+    expect(body.querySelector("[data-modal-actions]")).toBeNull();
+
+    const footer = document.querySelector<HTMLElement>("[data-modal-actions-bar]")!;
+    expect(footer.className).toContain("shrink-0");
+    expect(footer.querySelector("[data-modal-actions]")).toBeTruthy();
+  });
+
+  it("keeps chrome above the scroll body", () => {
+    render(
+      <AdminModal
+        title="Teste"
+        onClose={() => undefined}
+        chrome={<p data-testid="chrome">Passos</p>}
+      >
+        <p>Corpo</p>
+        <ModalActions>
+          <button type="button">OK</button>
+        </ModalActions>
+      </AdminModal>,
+    );
+    const chrome = document.querySelector("[data-modal-chrome]");
+    const body = document.querySelector("[data-modal-body]");
+    expect(chrome?.textContent).toBe("Passos");
+    expect(body?.contains(chrome!)).toBe(false);
+  });
+
+  it("splitModalChildren lifts ModalActions out of the body list", () => {
+    const { body, actions } = splitModalChildren([
+      <p key="a">A</p>,
+      <ModalActions key="b">
+        <button type="button">OK</button>
+      </ModalActions>,
+    ]);
+    expect(body).toHaveLength(1);
+    expect(actions).toBeTruthy();
   });
 
   it("links the description through aria-describedby", () => {
@@ -105,7 +134,6 @@ describe("AdminModal sizes", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(root)) {
       const text = readFileSync(file, "utf8");
-      // Props of each opening tag: up to the first ">" that is not part of an arrow "=>".
       const re = /<AdminModal\b((?:=>|[^>])*)>/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(text))) {

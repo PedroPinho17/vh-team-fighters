@@ -12,6 +12,11 @@ export const EMAIL_LAYOUT_ID = "club";
 @Entity({ name: "EmailLayout" })
 @Check("EmailLayout_single_row_check", `"id" = 'club'`)
 @Check("EmailLayout_primaryColor_check", `"primaryColor" ~ '^#[0-9a-f]{6}$'`)
+@Check("EmailLayout_theme_check", `"theme" IN ('light', 'dark')`)
+@Check("EmailLayout_logoPosition_check", `"logoPosition" IN ('left', 'center', 'right')`)
+@Check("EmailLayout_logoSize_check", `"logoSize" IN ('small', 'medium', 'large')`)
+@Check("EmailLayout_footerImagePosition_check", `"footerImagePosition" IN ('left', 'center', 'right')`)
+@Check("EmailLayout_textAlign_check", `"textAlign" IN ('left', 'center')`)
 export class EmailLayout {
   @PrimaryColumn({ type: "varchar", length: 20, default: EMAIL_LAYOUT_ID })
   id!: string;
@@ -42,6 +47,30 @@ export class EmailLayout {
 
   @Column({ type: "text", nullable: true })
   legalNote!: string | null;
+
+  @Column({ type: "text", default: "light" })
+  theme!: string;
+
+  @Column({ type: "text", default: "center" })
+  logoPosition!: string;
+
+  @Column({ type: "text", default: "medium" })
+  logoSize!: string;
+
+  @Column({ type: "text", nullable: true })
+  footerImageKey!: string | null;
+
+  @Column({ type: "text", default: "center" })
+  footerImagePosition!: string;
+
+  @Column({ type: "text", nullable: true })
+  footerImageLinkUrl!: string | null;
+
+  @Column({ type: "text", default: "left" })
+  textAlign!: string;
+
+  @Column({ type: "text", default: "Cumprimentos,\nVH Team Fighters" })
+  signature!: string;
 
   @Column({ type: "text", nullable: true })
   updatedByUserId!: string | null;

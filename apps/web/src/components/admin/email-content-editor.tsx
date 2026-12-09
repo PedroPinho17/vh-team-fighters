@@ -34,12 +34,12 @@ type TextTarget = HTMLInputElement | HTMLTextAreaElement;
 const SELECT_CLASS =
   "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
-/** Wrap the selection with markers (**negrito**, *itálico*) or turn it into a link. */
+/** Wrap the selection with markers (**negrito**, *itálico*, __sublinhado__) or turn it into a link. */
 export function wrapSelection(
   text: string,
   start: number,
   end: number,
-  kind: "bold" | "italic" | "link",
+  kind: "bold" | "italic" | "underline" | "link",
 ): { text: string; selectionStart: number; selectionEnd: number } {
   const selected = text.slice(start, end);
   if (kind === "link") {
@@ -48,8 +48,8 @@ export function wrapSelection(
     const urlStart = start + label.length + 3;
     return { text: text.slice(0, start) + insert + text.slice(end), selectionStart: urlStart, selectionEnd: urlStart + 8 };
   }
-  const mark = kind === "bold" ? "**" : "*";
-  const inner = selected || (kind === "bold" ? "negrito" : "itálico");
+  const mark = kind === "bold" ? "**" : kind === "underline" ? "__" : "*";
+  const inner = selected || (kind === "bold" ? "negrito" : kind === "underline" ? "sublinhado" : "itálico");
   return {
     text: text.slice(0, start) + mark + inner + mark + text.slice(end),
     selectionStart: start + mark.length,
@@ -101,7 +101,7 @@ export function EmailContentEditor({
     });
   }
 
-  function format(index: number, el: HTMLTextAreaElement | null, kind: "bold" | "italic" | "link") {
+  function format(index: number, el: HTMLTextAreaElement | null, kind: "bold" | "italic" | "underline" | "link") {
     if (!el) return;
     const out = wrapSelection(el.value, el.selectionStart, el.selectionEnd, kind);
     updateBlock(index, { text: out.text } as Partial<EditorBlock>);
@@ -281,6 +281,9 @@ export function EmailContentEditor({
                         <Button type="button" variant="outline" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => format(index, textareaRefs.current[block.id] ?? null, "italic")}>
                           <em>Itálico</em>
                         </Button>
+                        <Button type="button" variant="outline" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => format(index, textareaRefs.current[block.id] ?? null, "underline")}>
+                          <span className="underline">Sublinhado</span>
+                        </Button>
                         <Button type="button" variant="outline" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => format(index, textareaRefs.current[block.id] ?? null, "link")}>
                           Ligação
                         </Button>
@@ -296,10 +299,25 @@ export function EmailContentEditor({
                       maxLength={block.type === "callout" ? EMAIL_LIMITS.callout : EMAIL_LIMITS.paragraph}
                       aria-describedby={`${fieldId}-hint`}
                       onChange={(e) => updateBlock(index, { text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (!(e.ctrlKey || e.metaKey) || !e.key) return;
+                        const el = e.currentTarget;
+                        const k = e.key.toLowerCase();
+                        if (k === "b") {
+                          e.preventDefault();
+                          format(index, el, "bold");
+                        } else if (k === "i") {
+                          e.preventDefault();
+                          format(index, el, "italic");
+                        } else if (k === "u") {
+                          e.preventDefault();
+                          format(index, el, "underline");
+                        }
+                      }}
                       {...track((text) => updateBlock(index, { text }))}
                     />
                     <FieldHint id={`${fieldId}-hint`}>
-                      **negrito**, *itálico* e [texto da ligação](https://…). Ligações só com https://, mailto: ou tel:.
+                      **negrito**, *itálico*, __sublinhado__ e [texto da ligação](https://…). Atalhos: Ctrl+B, Ctrl+I e Ctrl+U. Ligações só com https://, mailto: ou tel:.
                     </FieldHint>
                   </div>
                 )}

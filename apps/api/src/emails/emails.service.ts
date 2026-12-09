@@ -22,7 +22,7 @@ import {
 } from "@vh/database";
 import {
   DEFAULT_CLUB_NAME,
-  DEFAULT_EMAIL_PRIMARY_COLOR,
+  DEFAULT_EMAIL_LAYOUT,
   EMAIL_TEMPLATE_DEFINITIONS,
   defaultEmailContent,
   emailSampleVariables,
@@ -37,6 +37,7 @@ import {
 } from "@vh/shared";
 import { RedisRateLimiter } from "../common/rate-limit";
 import { isMediaKey } from "../media/media-folders";
+import { MediaService } from "../media/media.service";
 import { RedisService } from "../redis/redis.service";
 import { EMAIL_REMINDERS_QUEUE, EMAIL_TEST_JOB, type EmailTestJobData } from "../reminders/reminders.constants";
 import type { RenderedEmail, ResolvedEmailLayout } from "./email-renderer";
@@ -88,6 +89,7 @@ export class EmailsService implements OnModuleInit {
     @InjectRepository(SiteHome) private readonly siteHome: Repository<SiteHome>,
     @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue: Queue,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
 
   onModuleInit(): void {
@@ -152,21 +154,24 @@ export class EmailsService implements OnModuleInit {
         websiteUrl: row.websiteUrl,
         whatsappNumber: row.whatsappNumber,
         legalNote: row.legalNote,
+        theme: row.theme as EmailLayoutInput["theme"],
+        logoPosition: row.logoPosition as EmailLayoutInput["logoPosition"],
+        logoSize: row.logoSize as EmailLayoutInput["logoSize"],
+        footerImageKey: row.footerImageKey,
+        footerImagePosition: row.footerImagePosition as EmailLayoutInput["footerImagePosition"],
+        footerImageLinkUrl: row.footerImageLinkUrl,
+        textAlign: row.textAlign as EmailLayoutInput["textAlign"],
+        signature: row.signature,
         customised: true,
         siteLogoKey,
         updatedAt: row.updatedAt.toISOString(),
       };
     }
     return {
-      logoKey: null,
-      headerImageKey: null,
-      primaryColor: DEFAULT_EMAIL_PRIMARY_COLOR,
+      ...DEFAULT_EMAIL_LAYOUT,
       footerText: settings?.associationAddress?.trim() || null,
       instagramUrl: instagramUrlFrom(settings?.associationInstagram),
-      facebookUrl: null,
-      websiteUrl: null,
       whatsappNumber: normalizeWhatsAppDigits(settings?.associationWhatsapp) ?? null,
-      legalNote: null,
       customised: false,
       siteLogoKey,
       updatedAt: null,
@@ -188,7 +193,39 @@ export class EmailsService implements OnModuleInit {
       footerText: view.footerText,
       social,
       legalNote: view.legalNote,
+      theme: view.theme,
+      logoPosition: view.logoPosition,
+      logoSize: view.logoSize,
+      footerImageUrl: emailMediaUrl(view.footerImageKey),
+      footerImagePosition: view.footerImagePosition,
+      footerImageLinkUrl: view.footerImageLinkUrl,
+      textAlign: view.textAlign,
+      signature: view.signature,
     };
+  }
+
+  private async ensureLayoutImageKeys(layout: EmailLayoutInput): Promise<EmailLayoutInput> {
+    const safeKey = async (key: string | null, label: string) => {
+      if (!key) return null;
+      if (!isMediaKey(key)) throw badRequest([`${label}: carrega a imagem outra vez.`]);
+      return this.media.ensureEmailSafeImage(key);
+    };
+    return {
+      ...layout,
+      logoKey: await safeKey(layout.logoKey, "Logótipo"),
+      headerImageKey: await safeKey(layout.headerImageKey, "Imagem de cabeçalho"),
+      footerImageKey: await safeKey(layout.footerImageKey, "Imagem do rodapé"),
+    };
+  }
+
+  private async ensureContentImageKeys(content: EmailTemplateContent): Promise<EmailTemplateContent> {
+    const blocks = await Promise.all(
+      content.blocks.map(async (block) => {
+        if (block.type !== "image" || !block.key) return block;
+        return { ...block, key: await this.media.ensureEmailSafeImage(block.key) };
+      }),
+    );
+    return { ...content, blocks };
   }
 
   private parseLayout(input: unknown): EmailLayoutInput {
@@ -196,6 +233,7 @@ export class EmailsService implements OnModuleInit {
     for (const [k, name] of [
       [layout.logoKey, "Logótipo"],
       [layout.headerImageKey, "Imagem de cabeçalho"],
+      [layout.footerImageKey, "Imagem do rodapé"],
     ] as const) {
       if (k && !isMediaKey(k)) errors.push(`${name}: carrega a imagem outra vez.`);
     }
@@ -204,7 +242,7 @@ export class EmailsService implements OnModuleInit {
   }
 
   async saveLayout(input: unknown, actor: EmailActor): Promise<EmailLayoutView> {
-    const layout = this.parseLayout(input);
+    const layout = await this.ensureLayoutImageKeys(this.parseLayout(input));
     await this.layouts.save(
       this.layouts.create({ id: EMAIL_LAYOUT_ID, ...layout, updatedByUserId: actor.id }),
     );
@@ -281,7 +319,7 @@ export class EmailsService implements OnModuleInit {
     if (body.enabled === false && !def.optional) {
       throw badRequest(["Este email é necessário e não pode ser desativado."]);
     }
-    const content = this.parseContent(key, body);
+    const content = await this.ensureContentImageKeys(this.parseContent(key, body));
     await this.templates.save(
       this.templates.create({
         key: key as DbEmailTemplateKey,
@@ -337,9 +375,14 @@ export class EmailsService implements OnModuleInit {
       primaryColor: /^#[0-9a-f]{6}$/.test(layout.primaryColor) ? layout.primaryColor : saved.primaryColor,
       logoKey: layout.logoKey && isMediaKey(layout.logoKey) ? layout.logoKey : null,
       headerImageKey: layout.headerImageKey && isMediaKey(layout.headerImageKey) ? layout.headerImageKey : null,
+      footerImageKey: layout.footerImageKey && isMediaKey(layout.footerImageKey) ? layout.footerImageKey : null,
       instagramUrl: errors.some((e) => e.startsWith("O Instagram")) ? null : layout.instagramUrl,
       facebookUrl: errors.some((e) => e.startsWith("O Facebook")) ? null : layout.facebookUrl,
       websiteUrl: errors.some((e) => e.startsWith("O site")) ? null : layout.websiteUrl,
+      footerImageLinkUrl: errors.some((e) => e.startsWith("A ligação da imagem do rodapé"))
+        ? null
+        : layout.footerImageLinkUrl,
+      signature: layout.signature || saved.signature,
     };
     return { resolved: await this.resolveLayout({ ...safe, siteLogoKey: saved.siteLogoKey }), errors };
   }

@@ -144,6 +144,21 @@ describe("SendNotificationModal", () => {
     expect(adminFetch).not.toHaveBeenCalledWith("/api/admin/notifications", expect.anything());
   });
 
+  it("keeps steps and footer outside the scroll body so canal options are not clipped", () => {
+    routes();
+    render(<SendNotificationModal emailAvailable onClose={vi.fn()} />);
+    const chrome = document.querySelector("[data-modal-chrome]");
+    const body = document.querySelector("[data-modal-body]");
+    const footer = document.querySelector("[data-modal-actions-bar]");
+    expect(chrome).toBeTruthy();
+    expect(chrome?.querySelector('[aria-label="Passos"]')).toBeTruthy();
+    expect(body?.contains(chrome!)).toBe(false);
+    expect(footer?.querySelector("[data-modal-actions]")).toBeTruthy();
+    expect(body?.className).toContain("overflow-y-auto");
+    expect(body?.className).toContain("min-h-0");
+    expect(screen.getByRole("radio", { name: "Email e WhatsApp" })).toBeTruthy();
+  });
+
   it("disables email with a link to Módulos when the module is off", () => {
     routes();
     render(<SendNotificationModal emailAvailable={false} onClose={vi.fn()} />);
