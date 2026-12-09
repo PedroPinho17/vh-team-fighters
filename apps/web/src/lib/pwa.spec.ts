@@ -2,14 +2,16 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import manifest from "../app/manifest";
+import { ADMIN_MANIFEST_PATH, adminManifest } from "./pwa/manifest";
 import { classifySwRequest } from "./pwa/sw-routes";
 
 const publicDir = path.resolve(__dirname, "../../public");
 const origin = "https://vh.example";
 
+const appDir = path.resolve(__dirname, "../app");
+
 describe("web app manifest", () => {
-  const m = manifest();
+  const m = adminManifest();
 
   it("has the club identity, lang, start_url and dark theme", () => {
     expect(m).toMatchObject({
@@ -20,8 +22,29 @@ describe("web app manifest", () => {
       background_color: "#0d0f12",
       theme_color: "#0d0f12",
       start_url: "/admin",
-      scope: "/",
+      scope: "/admin",
     });
+    // start_url must sit inside the scope or the browser drops the scope.
+    expect(m.start_url?.startsWith(m.scope ?? "")).toBe(true);
+  });
+
+  it("is linked only from the /admin layout, never from the public site", () => {
+    expect(existsSync(path.join(appDir, "manifest.ts"))).toBe(false);
+    const root = readFileSync(path.join(appDir, "layout.tsx"), "utf8");
+    expect(root).not.toMatch(/manifest:/);
+    expect(root).not.toMatch(/PwaInstallLoader|BEFORE_INSTALL_CAPTURE_SCRIPT|appleWebApp/);
+    const admin = readFileSync(path.join(appDir, "admin/layout.tsx"), "utf8");
+    expect(admin).toMatch(/manifest: ADMIN_MANIFEST_PATH/);
+    expect(admin).toMatch(/BEFORE_INSTALL_CAPTURE_SCRIPT/);
+    expect(ADMIN_MANIFEST_PATH).toBe("/admin/manifest.webmanifest");
+    expect(existsSync(path.join(appDir, "admin/manifest.webmanifest/route.ts"))).toBe(true);
+  });
+
+  it("offers no «Instalar aplicação» on public pages", () => {
+    for (const file of ["components/site-header.tsx", "components/site-footer.tsx"]) {
+      const src = readFileSync(path.resolve(__dirname, "..", file), "utf8");
+      expect(src).not.toMatch(/Instalar aplica|requestPwaInstall|useInstallCtaVisible|InstallAppButton/);
+    }
   });
 
   it("lists 192, 512 and maskable icons that exist in public/", () => {

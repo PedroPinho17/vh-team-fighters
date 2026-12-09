@@ -79,7 +79,7 @@ describe("SW route classification", () => {
     expect(
       classifySwRequest({
         method: "GET",
-        url: `${origin}/manifest.webmanifest`,
+        url: `${origin}/admin/manifest.webmanifest`,
         origin,
       }),
     ).toBe("bypass");

@@ -37,16 +37,13 @@ export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
 }
 
 /**
- * Floating / menu install CTA: when Chromium can install, or on iOS Safari
- * (instructions), and never in standalone.
+ * «Instalar aplicação» in the back office: only after the browser fired beforeinstallprompt
+ * (the app is installable here), never in standalone. iOS has no such event: the RUNBOOK and
+ * the profile explain Partilhar → Adicionar ao ecrã principal.
  */
-export function shouldShowInstallCta(opts: {
-  standalone: boolean;
-  installAvailable: boolean;
-  iosSafari: boolean;
-}): boolean {
+export function shouldShowInstallCta(opts: { standalone: boolean; installAvailable: boolean }): boolean {
   if (opts.standalone) return false;
-  return opts.installAvailable || opts.iosSafari;
+  return opts.installAvailable;
 }
 
 /** Register SW in production builds on a real host, or anywhere when NEXT_PUBLIC_ENABLE_SW_DEV=true. */

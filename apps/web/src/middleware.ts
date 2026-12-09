@@ -9,6 +9,7 @@ import {
   PATHNAME_HEADER,
   withLocaleCookie,
 } from "@/lib/locale";
+import { ADMIN_MANIFEST_PATH } from "@/lib/pwa/manifest";
 
 const SESSION_COOKIE_CANDIDATES = [
   "better-auth.session_token",
@@ -34,7 +35,9 @@ export function middleware(request: NextRequest) {
 
   if (isAdminPath(pathname)) {
     // Public auth pages (no session required). change-password still needs a session.
+    // The web app manifest is static (no personal data) and browsers fetch it without cookies.
     const isPublicAuth =
+      pathname === ADMIN_MANIFEST_PATH ||
       pathname === "/admin/login" ||
       pathname.startsWith("/admin/login/") ||
       pathname === "/admin/forgot-password" ||

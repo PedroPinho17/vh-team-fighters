@@ -14,10 +14,8 @@ import {
   type PublicLocale,
 } from "@/lib/locale";
 import { t } from "@/lib/i18n";
-import { BEFORE_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/before-install-capture";
-import { PwaInstallLoader } from "@/components/pwa/pwa-install-loader";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
-import { PWA_THEME_COLOR } from "./manifest";
+import { PWA_THEME_COLOR } from "@/lib/pwa/manifest";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -75,13 +73,8 @@ export async function generateMetadata(): Promise<Metadata> {
       title: clubName,
       description: ogDescription,
     },
-    manifest: "/manifest.webmanifest",
+    // Only the back office is installable: its web app metadata lives in app/admin/layout.tsx.
     applicationName: clubName,
-    appleWebApp: {
-      capable: true,
-      title: "VHTF",
-      statusBarStyle: "black-translucent",
-    },
     formatDetection: { telephone: false },
     ...(page.pathname && !page.admin
       ? { alternates: languageAlternates(page.pathname, locale) }
@@ -95,12 +88,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={HTML_LANG[locale]}>
       <body className={`${fontVariables} font-sans antialiased`}>
-        <script dangerouslySetInnerHTML={{ __html: BEFORE_INSTALL_CAPTURE_SCRIPT }} />
         <a href="#conteudo" className="skip-link">
           {t(locale).common.skipToContent}
         </a>
         {children}
-        <PwaInstallLoader />
+        {/* Site-wide so every page gets the /offline fallback; it never caches /api, auth, /admin or /media. */}
         <ServiceWorkerRegister />
       </body>
     </html>

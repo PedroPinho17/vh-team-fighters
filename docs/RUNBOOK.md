@@ -146,7 +146,7 @@ Em produção, correr o seed apenas no primeiro arranque ou para recuperar o ace
 
 ## App instalável (PWA) e notificações no dispositivo
 
-- **Instalação:** `apps/web/src/app/manifest.ts` («VH Team Fighters» / «VHTF», abre em `/admin`, ecrã inteiro). Ícones em `apps/web/public/icons/` (192, 512, maskable) e `apple-touch-icon.png`.
+- **Instalação (só a área de administração):** o manifest (`apps/web/src/lib/pwa/manifest.ts`, servido em `/admin/manifest.webmanifest`) só é ligado pelo layout de `/admin`: «VH Team Fighters» / «VHTF», abre em `/admin`, âmbito `/admin`, ecrã inteiro. O site público não oferece instalação. «Instalar aplicação» aparece na barra lateral do backoffice só quando o browser dispara `beforeinstallprompt`. Ícones em `apps/web/public/icons/` (192, 512, maskable) e `apple-touch-icon.png`.
 - **Service worker** (`apps/web/public/sw.js`, escrito à mão): ficheiros estáticos (`/_next/static`, ícones, letra) ficam em cache; `/api`, `/api/auth`, `/admin` e `/media` vão sempre à rede e **nunca** ficam em cache (dados pessoais / RGPD). Sem rede, as páginas mostram `/offline` («Sem ligação à internet», botão «Tentar novamente»).
 - **Atualizações:** cada versão nova do `sw.js` muda `CACHE_VERSION`; as caches antigas apagam-se ao ativar. A versão nova só entra quando o utilizador carrega em «Atualizar» na faixa «Nova versão disponível».
 - **Só em produção:** o service worker regista-se em builds de produção. Para testar localmente: `NEXT_PUBLIC_ENABLE_SW_DEV=true` no `.env` e reiniciar o `pnpm dev` (em `http://127.0.0.1:3000`). Para o desligar: DevTools › Application › Service workers › Unregister.

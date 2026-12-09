@@ -7,7 +7,7 @@ const PwaInstall = dynamic(
   { ssr: false },
 );
 
-/** Client-only PWA install shell for the public site layout. */
+/** Client-only PWA install dialog for the admin layout (opened from «Instalar aplicação»). */
 export function PwaInstallLoader() {
   return <PwaInstall />;
 }

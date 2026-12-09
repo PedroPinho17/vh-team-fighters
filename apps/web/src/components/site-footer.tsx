@@ -5,7 +5,6 @@ import type { PublicSponsor, SiteSettings } from "@/lib/site-content";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { resolveFooterColumns, type NavContentFlags } from "@/lib/public-nav";
-import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 export type FooterContact = {
   address?: string | null;
@@ -212,7 +211,6 @@ export function SiteFooter({
             <Link href="/contactos" className="inline-flex min-h-11 items-center hover:text-cream">
               {footer.contact}
             </Link>
-            <InstallAppButton className="inline-flex min-h-11 items-center hover:text-cream" />
           </div>
         </div>
       </div>
