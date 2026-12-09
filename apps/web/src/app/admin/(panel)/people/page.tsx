@@ -29,6 +29,8 @@ import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import type { Modality } from "@/lib/site-content";
 import {
+  formatPersonTitles,
+  parsePersonTitles,
   personModalityChips,
   resolvePrimaryModalityId,
   togglePersonModalityId,
@@ -102,7 +104,7 @@ function personFormFrom(p: Person) {
     name: p.name,
     bio: p.bio,
     weightKg: p.weightKg != null ? String(p.weightKg) : "",
-    titles: (p.titles ?? []).join(", "),
+    titles: formatPersonTitles(p.titles),
     sortOrder: String(p.sortOrder ?? 0),
     published: p.published,
     publicationConsent: p.publicationConsent === true,
@@ -225,10 +227,7 @@ export default function AdminPeoplePage() {
       name: normalizeTextInput(form.name),
       bio: normalizeTextInput(form.bio),
       weightKg: form.weightKg ? Number(form.weightKg) : null,
-      titles: form.titles
-        .split(",")
-        .map((t) => normalizeTextInput(t))
-        .filter(Boolean),
+      titles: parsePersonTitles(form.titles).map((t) => normalizeTextInput(t)),
       photoKey: photoKey,
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
@@ -439,12 +438,32 @@ export default function AdminPeoplePage() {
           value={form.weightKg}
           onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))}
         />
-        <FieldLabel htmlFor="people-titles">Títulos (separados por vírgula)</FieldLabel>
-        <Input
+        <FieldLabel htmlFor="people-titles">Conquistas e títulos</FieldLabel>
+        <Textarea
           id="people-titles"
+          rows={4}
           value={form.titles}
           onChange={(e) => setForm((f) => ({ ...f, titles: e.target.value }))}
+          aria-describedby="people-titles-hint people-titles-preview"
         />
+        <FieldHint id="people-titles-hint">Uma conquista por linha.</FieldHint>
+        {parsePersonTitles(form.titles).length > 0 ? (
+          <ul
+            id="people-titles-preview"
+            className="flex flex-wrap gap-2"
+            aria-label="Pré-visualização das conquistas"
+          >
+            {parsePersonTitles(form.titles).map((title) => (
+              <li key={title} className="border border-line-strong px-2 py-1 text-xs text-cream/80">
+                {title}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p id="people-titles-preview" className="text-xs text-muted">
+            As conquistas aparecem aqui como etiquetas no cartão.
+          </p>
+        )}
         <KrajeeFileInput
           key={editingId ?? "new"}
           label="Foto"
@@ -551,11 +570,7 @@ export default function AdminPeoplePage() {
             { field: "bio", ptValue: form.bio },
             {
               field: "titles",
-              ptValue: form.titles
-                .split(",")
-                .map((t) => t.trim())
-                .filter(Boolean)
-                .join("\n"),
+              ptValue: parsePersonTitles(form.titles).join("\n"),
             },
           ]}
         />

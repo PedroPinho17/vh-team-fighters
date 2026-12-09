@@ -5,12 +5,15 @@ import {
   peopleRosterClass,
   type PublicPerson,
 } from "@/lib/people-public";
+import { PersonBio } from "@/components/person-bio";
 import { PersonModalityTags } from "@/components/person-modality-tags";
 import { PersonPhoto } from "@/components/person-photo";
 
 export type PersonRosterCopy = {
   modalitiesLabel: string;
   moreLabel: (n: number) => string;
+  readMore: string;
+  readLess: string;
 };
 
 type Props = {
@@ -71,7 +74,13 @@ function FeaturedPersonCard({
           <p className="mt-2 text-sm uppercase tracking-widest text-accent-bright">{person.weightKg} kg</p>
         ) : null}
         {person.bio ? (
-          <p className="mt-4 max-w-prose text-sm leading-relaxed text-cream/70 md:text-base">{person.bio}</p>
+          <PersonBio
+            text={person.bio}
+            full
+            readMore={copy.readMore}
+            readLess={copy.readLess}
+            className="mt-4 max-w-prose"
+          />
         ) : null}
         {!!person.titles?.length ? (
           <ul className="mt-4 flex flex-wrap gap-2">
@@ -119,7 +128,9 @@ function GridPersonCard({
         {showWeight && person.weightKg != null ? (
           <p className="mt-1 text-sm uppercase tracking-widest text-accent-bright">{person.weightKg} kg</p>
         ) : null}
-        {person.bio ? <p className="mt-3 text-sm text-cream/70">{person.bio}</p> : null}
+        {person.bio ? (
+          <PersonBio text={person.bio} readMore={copy.readMore} readLess={copy.readLess} />
+        ) : null}
         {!!person.titles?.length ? (
           <ul className="mt-4 flex flex-wrap gap-2">
             {person.titles.map((title) => (

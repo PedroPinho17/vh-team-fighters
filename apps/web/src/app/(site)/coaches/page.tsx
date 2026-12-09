@@ -63,6 +63,8 @@ export default async function CoachesPage({ searchParams }: PageProps) {
             copy={{
               modalitiesLabel: copy.modalitiesLabel,
               moreLabel: (n) => `+${n}`,
+              readMore: copy.readMore,
+              readLess: copy.readLess,
             }}
           />
         ) : (

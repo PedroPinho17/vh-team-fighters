@@ -24,6 +24,8 @@ const person = (id: string, name: string): PublicPerson => ({
 const copy = {
   modalitiesLabel: "Modalidades",
   moreLabel: (n: number) => `+${n}`,
+  readMore: "Ver mais",
+  readLess: "Ver menos",
 };
 
 describe("PersonRoster", () => {

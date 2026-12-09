@@ -66,6 +66,8 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
             copy={{
               modalitiesLabel: copy.modalitiesLabel,
               moreLabel: (n) => `+${n}`,
+              readMore: copy.readMore,
+              readLess: copy.readLess,
             }}
           />
         ) : (

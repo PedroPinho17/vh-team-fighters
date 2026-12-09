@@ -451,6 +451,8 @@ export const UI_COPY = {
       "Filtrar por modalidad",
       "Filtrer par discipline",
     ),
+    readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
+    readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
   },
   coaches: {
     title: pack("Coaches", "Coaches", "Entrenadores", "Coaches"),
@@ -486,6 +488,8 @@ export const UI_COPY = {
       "Filtrar por modalidad",
       "Filtrer par discipline",
     ),
+    readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
+    readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
   },
   events: {
     title: pack("Eventos", "Events", "Eventos", "Événements"),
