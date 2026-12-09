@@ -69,7 +69,7 @@ describe("EmailTemplates migration against Postgres", () => {
     await ds?.destroy();
     await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
     await admin.destroy();
-  });
+  }, 60_000);
 
   it("starts empty: defaults live in code", async () => {
     if (!available) return;

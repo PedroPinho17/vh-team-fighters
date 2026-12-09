@@ -77,7 +77,7 @@ describe("Notifications migration against Postgres", () => {
     await ds?.destroy();
     await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
     await admin.destroy();
-  });
+  }, 60_000);
 
   async function insertNotification(id: string) {
     await ds.query(

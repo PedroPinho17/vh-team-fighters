@@ -188,7 +188,8 @@ describe("SmartBilling migration against Postgres", () => {
       await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
       await admin.destroy();
     }
-  });
+    // Same budget as the setup: dropping the database can take > 10 s on a busy machine.
+  }, 60_000);
 
   async function withRunner<T>(fn: (qr: import("typeorm").QueryRunner) => Promise<T>): Promise<T> {
     const qr = ds.createQueryRunner();
