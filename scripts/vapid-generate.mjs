@@ -1,9 +1,11 @@
-#!/usr/bin/env node
 /**
  * pnpm vapid:generate — prints a new VAPID key pair for Web Push («Notificações no
  * dispositivo»). Nothing is written to disk: copy the three lines into .env (never commit
  * them). Changing the keys later makes every existing device subscription stop working;
  * users just turn the toggle on again.
+ *
+ * No shebang: Vitest inlines this module via `new Script()` when the push suite imports it,
+ * and a leading `#!/usr/bin/env node` is a SyntaxError there. Invoke with `node …` / pnpm.
  */
 import { createECDH } from "node:crypto";
 import { pathToFileURL } from "node:url";
