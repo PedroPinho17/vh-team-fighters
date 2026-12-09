@@ -97,6 +97,9 @@ export const UI_COPY = {
       "La historia del club se está preparando. Vuelve pronto.",
       "L'histoire du club est en préparation. Reviens bientôt.",
     ),
+    expandAll: pack("Expandir tudo", "Expand all", "Expandir todo", "Tout développer"),
+    collapseAll: pack("Recolher tudo", "Collapse all", "Recoger todo", "Tout réduire"),
+    hasPhoto: pack("Com fotografia", "Has photo", "Con fotografía", "Avec photo"),
     exampleNote: pack(
       "Texto de exemplo — substituir no backoffice",
       "Sample text — replace in the back office",

@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { publicGet } from "@/lib/api";
+import { getBranding } from "@/lib/branding";
 import { getPublicModules } from "@/lib/modules";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { markdownToHtml } from "@/lib/markdown";
 import { mediaUrl } from "@/lib/utils";
+import { getSiteContent } from "@/lib/site-content";
+import { HistoryPageHeader } from "@/components/history-page-header";
+import { HistoryTimeline } from "@/components/history-timeline";
 
 type HistoryPage = {
   title: string;
@@ -52,21 +56,34 @@ export default async function HistoriaPage() {
   const modules = await getPublicModules();
   if (!modules.history) notFound();
 
-  const data = await publicGet<HistoryPayload>("/api/public/history").catch(() => null);
+  const [data, branding, siteContent] = await Promise.all([
+    publicGet<HistoryPayload>("/api/public/history").catch(() => null),
+    getBranding(),
+    getSiteContent(),
+  ]);
 
   const title = data?.page?.title || copy.title;
   const milestones = data?.milestones ?? [];
   const body = data?.page?.bodyMarkdown?.trim();
   const bodyHtml = body ? markdownToHtml(body) : null;
+  const timelineItems = milestones.map((m) => ({
+    id: m.id,
+    year: m.year,
+    title: m.title,
+    body: m.body,
+    imageUrl: mediaUrl(m.imageKey),
+  }));
 
   return (
     <div className="bg-ink text-cream">
-      <div className="mx-auto max-w-4xl px-5 pb-20 pt-10 md:pt-14">
-        <p className="text-xs uppercase tracking-[0.2em] text-accent-bright">{copy.title}</p>
-        <h1 className="mt-3 font-display text-6xl tracking-wide md:text-7xl">{title}</h1>
-        {data?.page?.intro && (
-          <p className="mt-5 max-w-2xl text-lg text-cream/85">{data.page.intro}</p>
-        )}
+      <div className="mx-auto max-w-5xl px-5 pb-20 pt-10 md:pt-14">
+        <HistoryPageHeader
+          locale={locale}
+          logoUrl={branding.logoUrl}
+          title={title}
+          intro={data?.page?.intro}
+          clubName={siteContent.settings?.clubName}
+        />
 
         {data && (data.foundedYear != null || data.founderName) && (
           <dl className="mt-10 grid gap-6 border-y border-line py-6 sm:grid-cols-2">
@@ -94,41 +111,18 @@ export default async function HistoriaPage() {
           />
         )}
 
-        <section className="mt-16">
-          <h2 className="font-display text-4xl tracking-wide">{copy.timeline}</h2>
-          {milestones.length === 0 ? (
+        {timelineItems.length === 0 ? (
+          <section className="mt-16">
+            <h2 className="font-display text-4xl tracking-wide">{copy.timeline}</h2>
             <p className="mt-6 border border-line bg-panel p-6 text-muted">{copy.empty}</p>
-          ) : (
-            <ol className="relative mt-10 space-y-0 border-l border-accent/60 pl-8 md:pl-12">
-              {milestones.map((m) => {
-                const image = mediaUrl(m.imageKey);
-                return (
-                  <li key={m.id} className="relative pb-12 last:pb-0">
-                    <span
-                      aria-hidden
-                      className="absolute -left-[2.15rem] top-2 h-3 w-3 rounded-full bg-accent md:-left-[3.15rem]"
-                    />
-                    <p className="font-display text-5xl leading-none tracking-wide text-accent-bright md:text-6xl">
-                      {m.year}
-                    </p>
-                    <h3 className="mt-3 text-xl font-semibold text-cream">{m.title}</h3>
-                    <p className="mt-2 max-w-xl text-cream/80">{m.body}</p>
-                    {image && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={image}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="mt-5 aspect-[16/10] w-full max-w-md object-cover"
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </section>
+          </section>
+        ) : (
+          <HistoryTimeline
+            locale={locale}
+            heading={copy.timeline}
+            milestones={timelineItems}
+          />
+        )}
       </div>
     </div>
   );
