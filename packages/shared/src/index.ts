@@ -1,6 +1,6 @@
 export type PersonRole = "FIGHTER" | "COACH";
 export type EnrollmentStatus = "NEW" | "SENT" | "FAILED" | "HANDLED";
-export type UserRole = "SUPER_ADMIN" | "ADMIN" | "EDITOR" | "NONE";
+export type UserRole = "SUPER_ADMIN" | "ADMIN" | "PRESIDENT" | "EDITOR" | "NONE";
 
 export type WeekDay =
   | "MONDAY"
@@ -166,6 +166,27 @@ export {
   type TranslationSource,
   type TranslationStatus,
 } from "./translatable-fields";
+export {
+  AREA_TO_HREF,
+  BACKOFFICE_ROLES,
+  PERMISSION_AREAS,
+  PERMISSION_AREA_META,
+  PERMISSION_GROUPS,
+  ROLE_PERMISSIONS,
+  can,
+  hasRoleAtLeast,
+  isAdminOrAbove,
+  isBackofficeRole,
+  isSuperAdmin,
+  normalizeRole,
+  permissionSummary,
+  roleDescription,
+  roleLabel,
+  rolesWithPermission,
+  type PermissionArea,
+  type PermissionAreaMeta,
+  type PermissionGroupKey,
+} from "./permissions";
 export {
   DEFAULT_CLUB_NAME,
   DEFAULT_EMAIL_LAYOUT,

@@ -10,7 +10,7 @@ import {
   type AppRole,
 } from "./roles";
 
-const ROLES: AppRole[] = ["SUPER_ADMIN", "ADMIN", "EDITOR", "NONE"];
+const ROLES: AppRole[] = ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"];
 
 describe("normalizeRole", () => {
   it.each(ROLES)("keeps known role %s", (role) => {
@@ -61,6 +61,7 @@ describe("isAdminOrAbove", () => {
   it.each([
     ["SUPER_ADMIN", true],
     ["ADMIN", true],
+    ["PRESIDENT", true],
     ["EDITOR", false],
     ["NONE", false],
     [undefined, false],
@@ -84,9 +85,10 @@ describe("isBackofficeRole", () => {
 });
 
 describe("canManageSecurity (Sistema > Segurança gate)", () => {
-  it("allows SUPER_ADMIN and ADMIN", () => {
+  it("allows SUPER_ADMIN, ADMIN and PRESIDENT", () => {
     expect(canManageSecurity("SUPER_ADMIN")).toBe(true);
     expect(canManageSecurity("ADMIN")).toBe(true);
+    expect(canManageSecurity("PRESIDENT")).toBe(true);
   });
 
   it("denies EDITOR, NONE, undefined and unknown", () => {
@@ -99,9 +101,10 @@ describe("canManageSecurity (Sistema > Segurança gate)", () => {
 
 describe("roleLabel", () => {
   it.each([
-    ["SUPER_ADMIN", "Super Admin"],
-    ["ADMIN", "Admin"],
-    ["EDITOR", "Editor"],
+    ["SUPER_ADMIN", "Super administrador"],
+    ["ADMIN", "Administrador"],
+    ["PRESIDENT", "Presidente"],
+    ["EDITOR", "Membro"],
     ["NONE", "Sem acesso"],
     [undefined, "Sem acesso"],
     ["HACKER", "Sem acesso"],

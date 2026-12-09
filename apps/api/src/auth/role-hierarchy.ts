@@ -4,6 +4,7 @@ const ROLE_RANK: Record<UserRole, number> = {
   [UserRole.NONE]: 0,
   [UserRole.EDITOR]: 1,
   [UserRole.ADMIN]: 2,
+  [UserRole.PRESIDENT]: 2,
   [UserRole.SUPER_ADMIN]: 3,
 };
 

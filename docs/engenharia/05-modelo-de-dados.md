@@ -234,7 +234,7 @@ Resumo por classe exportada em [`entities/index.ts`](../../packages/database/src
 | name, email | text | não | email único |
 | emailVerified | boolean | não | default false |
 | image | text | sim | |
-| role | UserRole | não | SUPER_ADMIN, ADMIN, EDITOR, NONE |
+| role | UserRole | não | SUPER_ADMIN, ADMIN, PRESIDENT, EDITOR, NONE (máx. um PRESIDENT) |
 | mustChangePassword | boolean | não | |
 | active | boolean | não | default true (migração UserActive) |
 | createdAt, updatedAt | timestamp(3) | não | |
@@ -479,6 +479,8 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767400000000-PersonModalities.ts` | 1767400000000 | Tabela `PersonModality` (N:N Person–Modality, UK do par, CASCADE na pessoa, RESTRICT na modalidade); o `up` copia `Person.modalityId` existente; o `down` repõe a principal vazia a partir do join e remove a tabela |
 | `1767500000000-TrainingSlotModalities.ts` | 1767500000000 | Tabela `TrainingSlotModality` (N:N Slot–Modality); o `up` copia `TrainingSlot.modalityId`; o `down` repõe `modalityId` vazio a partir do join e remove a tabela |
 | `1767600000000-EmailLayoutAppearance.ts` | 1767600000000 | Colunas de aparência em `EmailLayout` (`theme`, `logoPosition`, `logoSize`, `footerImageKey`, `footerImagePosition`, `footerImageLinkUrl`, `textAlign`, `signature`) com CHECKs e predefinição clara; o `down` remove as colunas |
+| `1767700000000-PresidentRole.ts` | 1767700000000 | Valor `PRESIDENT` em `UserRole`; o `down` deixa o valor no enum (Postgres não remove valores de enum com segurança) |
+| `1767710000000-PresidentUnique.ts` | 1767710000000 | Índice único parcial `User_role_president_unique` (um presidente); o `down` repõe presidentes como `ADMIN` e remove o índice |
 
 ---
 
