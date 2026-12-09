@@ -23,16 +23,29 @@ const LAYOUT: ResolvedEmailLayout = {
     { label: "WhatsApp", url: "https://wa.me/351912345678" },
   ],
   legalNote: "Recebeu este email por ser atleta do clube.",
+  theme: "light",
+  logoPosition: "center",
+  logoSize: "medium",
+  footerImageUrl: null,
+  footerImagePosition: "center",
+  footerImageLinkUrl: null,
+  textAlign: "left",
+  signature: "Cumprimentos,\nVH Team Fighters",
 };
 
 function linkVars(key: EmailTemplateKey) {
   return EMAIL_TEMPLATE_DEFINITIONS.find((d) => d.key === key)!.variables.filter((v) => v.link).map((v) => v.key);
 }
 
-function render(key: EmailTemplateKey, content: EmailTemplateContent = defaultEmailContent(key), vars = emailSampleVariables(key)) {
+function render(
+  key: EmailTemplateKey,
+  content: EmailTemplateContent = defaultEmailContent(key),
+  vars = emailSampleVariables(key),
+  layout: ResolvedEmailLayout = LAYOUT,
+) {
   return renderEmail({
     content,
-    layout: LAYOUT,
+    layout,
     vars,
     linkVariables: linkVars(key),
     imageUrl: (k) => emailMediaUrl(k, ENV),
@@ -97,6 +110,13 @@ describe("escaping and sanitising", () => {
     const out = render("payment_overdue", content);
     expect(out.html).toContain("&lt;style&gt;body{}&lt;/style&gt;");
     expect(out.html).toContain("<strong>forte</strong> <em>leve</em>");
+    const underlineContent: EmailTemplateContent = {
+      subject: "s",
+      preheader: "",
+      signature: "",
+      blocks: [{ type: "paragraph", text: "Texto __sublinhado__ aqui" }],
+    };
+    expect(render("payment_overdue", underlineContent).html).toContain("<u>sublinhado</u>");
     expect(out.html).toContain('<a href="https://vhteamfighters.pt"');
     expect(out.html).not.toMatch(/javascript:/i);
     expect(out.html).not.toContain(">Clica<");
@@ -116,7 +136,7 @@ describe("plain text version", () => {
     const content: EmailTemplateContent = {
       subject: "s",
       preheader: "",
-      signature: "Até breve,\n{clube}",
+      signature: "",
       blocks: [
         { type: "heading", text: "Novidades" },
         { type: "paragraph", text: "Vê o [site]({link_site}) e **confirma**." },
@@ -124,7 +144,10 @@ describe("plain text version", () => {
         { type: "button", label: "Abrir", href: "{link_site}" },
       ],
     };
-    const out = render("payment_overdue", content);
+    const out = render("payment_overdue", content, emailSampleVariables("payment_overdue"), {
+      ...LAYOUT,
+      signature: "Até breve,\n{clube}",
+    });
     expect(out.text).toBe(
       [
         "Novidades",
@@ -177,7 +200,47 @@ describe("images", () => {
       imageUrl: () => null,
     });
     expect(out.html).not.toContain("<img");
-    expect(out.html).toContain('font-size:20px;font-weight:700;color:#18181b">VH Team Fighters</span>');
+    expect(out.html).toContain('font-size:20px;font-weight:700;color:#1a1a1a">VH Team Fighters</span>');
+  });
+});
+
+describe("layout appearance", () => {
+  const minimal = defaultEmailContent("payment_overdue");
+
+  it("dark theme uses fixed dark backgrounds", () => {
+    const out = render("payment_overdue", minimal, undefined, { ...LAYOUT, theme: "dark" });
+    expect(out.html).toContain('bgcolor="#18181b"');
+    expect(out.html).toContain("background:#0b0b0c");
+    expect(out.html).not.toContain("@media (prefers-color-scheme:dark)");
+  });
+
+  it("light theme keeps professional #1a1a1a text", () => {
+    const out = render("payment_overdue", minimal, undefined, LAYOUT);
+    expect(out.html).toContain("color:#1a1a1a");
+    expect(out.html).toContain('bgcolor="#ffffff"');
+  });
+
+  it("aligns the logo and sizes it", () => {
+    const out = render("payment_overdue", minimal, undefined, {
+      ...LAYOUT,
+      logoPosition: "right",
+      logoSize: "large",
+    });
+    expect(out.html).toContain('align="right"');
+    expect(out.html).toContain("height:72px");
+  });
+
+  it("renders a linked footer image", () => {
+    const footerUrl = emailMediaUrl("branding/selo.png", ENV)!;
+    const out = render("payment_overdue", minimal, undefined, {
+      ...LAYOUT,
+      footerImageUrl: footerUrl,
+      footerImagePosition: "left",
+      footerImageLinkUrl: "https://vhteamfighters.pt/patrocinadores",
+    });
+    expect(out.html).toContain(footerUrl);
+    expect(out.html).toContain('href="https://vhteamfighters.pt/patrocinadores"');
+    expect(out.html).toContain('align="left"');
   });
 });
 

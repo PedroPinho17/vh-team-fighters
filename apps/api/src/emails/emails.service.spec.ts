@@ -8,6 +8,7 @@ function makeService(opts: { template?: Record<string, unknown> | null; layout?:
   const layouts = { findOneBy: vi.fn(async () => opts.layout ?? null) };
   const siteSettings = { find: vi.fn(async () => [{ clubName: "VH Team Fighters" }]) };
   const siteHome = { find: vi.fn(async () => [{ logoKey: "branding/logo.png" }]) };
+  const media = { ensureEmailSafeImage: vi.fn(async (k: string) => k) };
   const service = new EmailsService(
     templates as never,
     layouts as never,
@@ -15,6 +16,7 @@ function makeService(opts: { template?: Record<string, unknown> | null; layout?:
     siteHome as never,
     { add: vi.fn() } as never,
     { client: null } as never,
+    media as never,
   );
   service.onModuleInit();
   return service;
@@ -47,7 +49,26 @@ describe("EmailsService.render (used by every sender)", () => {
 
   it("uses the email logo instead of the site one when set", async () => {
     const out = await makeService({
-      layout: { logoKey: "branding/email.png", headerImageKey: null, primaryColor: "#1d4ed8", footerText: null, instagramUrl: null, facebookUrl: null, websiteUrl: null, whatsappNumber: null, legalNote: null, updatedAt: new Date() },
+      layout: {
+        logoKey: "branding/email.png",
+        headerImageKey: null,
+        primaryColor: "#1d4ed8",
+        footerText: null,
+        instagramUrl: null,
+        facebookUrl: null,
+        websiteUrl: null,
+        whatsappNumber: null,
+        legalNote: null,
+        theme: "light",
+        logoPosition: "center",
+        logoSize: "medium",
+        footerImageKey: null,
+        footerImagePosition: "center",
+        footerImageLinkUrl: null,
+        textAlign: "left",
+        signature: "Cumprimentos,\nVH Team Fighters",
+        updatedAt: new Date(),
+      },
     }).render("password_reset", { nome: "Rui", link: "http://localhost:3000/admin/reset-password?token=t" });
     expect(out?.html).toMatch(/src="[^"]+\/branding\/email\.png"/);
     expect(out?.html).toContain("background:#1d4ed8");

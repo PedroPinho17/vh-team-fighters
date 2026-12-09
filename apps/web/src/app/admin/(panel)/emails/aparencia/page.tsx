@@ -14,9 +14,16 @@ import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-type LayoutForm = Record<Exclude<keyof EmailLayoutInput, "logoKey" | "headerImageKey">, string> & {
+const SELECT_CLASS =
+  "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
+type LayoutForm = Record<
+  Exclude<keyof EmailLayoutInput, "logoKey" | "headerImageKey" | "footerImageKey">,
+  string
+> & {
   logoKey: string | null;
   headerImageKey: string | null;
+  footerImageKey: string | null;
 };
 
 function toForm(v: EmailLayoutView): LayoutForm {
@@ -30,6 +37,14 @@ function toForm(v: EmailLayoutView): LayoutForm {
     websiteUrl: v.websiteUrl ?? "",
     whatsappNumber: v.whatsappNumber ?? "",
     legalNote: v.legalNote ?? "",
+    theme: v.theme,
+    logoPosition: v.logoPosition,
+    logoSize: v.logoSize,
+    footerImageKey: v.footerImageKey,
+    footerImagePosition: v.footerImagePosition,
+    footerImageLinkUrl: v.footerImageLinkUrl ?? "",
+    textAlign: v.textAlign,
+    signature: v.signature,
   };
 }
 
@@ -103,7 +118,7 @@ export default function AdminEmailLayoutPage() {
   async function reset() {
     const ok = await confirmDanger({
       title: "Repor aparência original",
-      text: "Os emails voltam ao logótipo do site, à cor do clube e ao rodapé com os contactos do site. Continuar?",
+      text: "Os emails voltam ao tema claro, ao logótipo do site, à cor do clube, à assinatura predefinida e ao rodapé com os contactos do site. Continuar?",
       confirmText: "Repor original",
     });
     if (!ok) return;
@@ -158,8 +173,23 @@ export default function AdminEmailLayoutPage() {
         <form onSubmit={onSubmit} className="grid gap-8 xl:grid-cols-2" noValidate>
           <div className="space-y-6 border border-line bg-panel p-4 sm:p-5">
             <p className="text-sm text-muted">
-              {view.customised ? "Aparência personalizada." : "Aparência original (logótipo e contactos do site)."}
+              {view.customised ? "Aparência personalizada." : "Aparência original (tema claro profissional e contactos do site)."}
             </p>
+
+            <div className="space-y-1">
+              <FieldLabel htmlFor="layout-theme">Tema</FieldLabel>
+              <select
+                id="layout-theme"
+                className={SELECT_CLASS}
+                value={form.theme}
+                aria-describedby="layout-theme-hint"
+                onChange={(e) => set({ theme: e.target.value as LayoutForm["theme"] })}
+              >
+                <option value="light">Claro (fundo cinzento e cartão branco)</option>
+                <option value="dark">Escuro</option>
+              </select>
+              <FieldHint id="layout-theme-hint">O tema escuro usa cores fixas; o claro é o aspeto profissional predefinido.</FieldHint>
+            </div>
 
             <EmailImageField
               id="layout-logo"
@@ -167,14 +197,44 @@ export default function AdminEmailLayoutPage() {
               value={form.logoKey}
               fallbackKey={view.siteLogoKey}
               fallbackLabel="A usar o logótipo do site."
-              hint="Aparece no topo de todos os emails. PNG ou JPEG com fundo claro funciona melhor."
+              hint="Aparece no topo de todos os emails. PNG ou JPEG funcionam em todos os clientes; WebP é convertido ao guardar (usa o endereço público do armazenamento)."
               onChange={(logoKey) => set({ logoKey })}
             />
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <FieldLabel htmlFor="layout-logo-pos">Posição do logótipo</FieldLabel>
+                <select
+                  id="layout-logo-pos"
+                  className={SELECT_CLASS}
+                  value={form.logoPosition}
+                  onChange={(e) => set({ logoPosition: e.target.value as LayoutForm["logoPosition"] })}
+                >
+                  <option value="left">Esquerda</option>
+                  <option value="center">Centro</option>
+                  <option value="right">Direita</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="layout-logo-size">Tamanho do logótipo</FieldLabel>
+                <select
+                  id="layout-logo-size"
+                  className={SELECT_CLASS}
+                  value={form.logoSize}
+                  onChange={(e) => set({ logoSize: e.target.value as LayoutForm["logoSize"] })}
+                >
+                  <option value="small">Pequeno</option>
+                  <option value="medium">Médio</option>
+                  <option value="large">Grande</option>
+                </select>
+              </div>
+            </div>
+
             <EmailImageField
               id="layout-header"
               label="Imagem de cabeçalho (opcional)"
               value={form.headerImageKey}
-              hint="Faixa larga por baixo do logótipo (600 píxeis de largura)."
+              hint="Faixa larga por baixo do logótipo (600 píxeis de largura). Formatos modernos são convertidos para PNG ao guardar."
               onChange={(headerImageKey) => set({ headerImageKey })}
             />
 
@@ -206,6 +266,34 @@ export default function AdminEmailLayoutPage() {
             </div>
 
             <div className="space-y-1">
+              <FieldLabel htmlFor="layout-align">Alinhamento do texto</FieldLabel>
+              <select
+                id="layout-align"
+                className={SELECT_CLASS}
+                value={form.textAlign}
+                aria-describedby="layout-align-hint"
+                onChange={(e) => set({ textAlign: e.target.value as LayoutForm["textAlign"] })}
+              >
+                <option value="left">Esquerda</option>
+                <option value="center">Centro</option>
+              </select>
+              <FieldHint id="layout-align-hint">Títulos, parágrafos e assinatura no corpo do email.</FieldHint>
+            </div>
+
+            <div className="space-y-1">
+              <FieldLabel htmlFor="layout-signature">Assinatura dos emails</FieldLabel>
+              <Textarea
+                id="layout-signature"
+                rows={2}
+                maxLength={500}
+                value={form.signature}
+                aria-describedby="layout-signature-hint"
+                onChange={(e) => set({ signature: e.target.value })}
+              />
+              <FieldHint id="layout-signature-hint">Fica no fim do corpo de todos os emails (podes usar variáveis como {"{clube}"}).</FieldHint>
+            </div>
+
+            <div className="space-y-1">
               <FieldLabel htmlFor="layout-footer">Rodapé</FieldLabel>
               <Textarea
                 id="layout-footer"
@@ -216,6 +304,43 @@ export default function AdminEmailLayoutPage() {
                 onChange={(e) => set({ footerText: e.target.value })}
               />
               <FieldHint id="layout-footer-hint">Morada e contactos, por baixo do nome do clube.</FieldHint>
+            </div>
+
+            <EmailImageField
+              id="layout-footer-image"
+              label="Imagem do rodapé (opcional)"
+              value={form.footerImageKey}
+              hint="Selo ou patrocinador junto ao rodapé. PNG ou JPEG recomendados; WebP convertido ao guardar."
+              onChange={(footerImageKey) => set({ footerImageKey })}
+            />
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <FieldLabel htmlFor="layout-footer-image-pos">Posição da imagem do rodapé</FieldLabel>
+                <select
+                  id="layout-footer-image-pos"
+                  className={SELECT_CLASS}
+                  value={form.footerImagePosition}
+                  onChange={(e) => set({ footerImagePosition: e.target.value as LayoutForm["footerImagePosition"] })}
+                >
+                  <option value="left">Esquerda</option>
+                  <option value="center">Centro</option>
+                  <option value="right">Direita</option>
+                </select>
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <FieldLabel htmlFor="layout-footer-image-link">Ligação da imagem do rodapé (opcional)</FieldLabel>
+                <Input
+                  id="layout-footer-image-link"
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://…"
+                  value={form.footerImageLinkUrl}
+                  aria-describedby="layout-footer-image-link-hint"
+                  onChange={(e) => set({ footerImageLinkUrl: e.target.value.trim() })}
+                />
+                <FieldHint id="layout-footer-image-link-hint">Abre ao clicar na imagem do rodapé.</FieldHint>
+              </div>
             </div>
 
             <fieldset className="space-y-3">

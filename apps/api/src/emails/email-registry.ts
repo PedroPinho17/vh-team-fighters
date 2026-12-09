@@ -1,6 +1,6 @@
 import {
   DEFAULT_CLUB_NAME,
-  DEFAULT_EMAIL_PRIMARY_COLOR,
+  DEFAULT_EMAIL_LAYOUT,
   defaultEmailContent,
   emailTemplateDefinition,
   type EmailTemplateContent,
@@ -14,10 +14,18 @@ export const FALLBACK_EMAIL_LAYOUT: ResolvedEmailLayout = {
   clubName: DEFAULT_CLUB_NAME,
   logoUrl: null,
   headerImageUrl: null,
-  primaryColor: DEFAULT_EMAIL_PRIMARY_COLOR,
+  primaryColor: DEFAULT_EMAIL_LAYOUT.primaryColor,
   footerText: null,
   social: [],
   legalNote: null,
+  theme: DEFAULT_EMAIL_LAYOUT.theme,
+  logoPosition: DEFAULT_EMAIL_LAYOUT.logoPosition,
+  logoSize: DEFAULT_EMAIL_LAYOUT.logoSize,
+  footerImageUrl: null,
+  footerImagePosition: DEFAULT_EMAIL_LAYOUT.footerImagePosition,
+  footerImageLinkUrl: null,
+  textAlign: DEFAULT_EMAIL_LAYOUT.textAlign,
+  signature: DEFAULT_EMAIL_LAYOUT.signature,
 };
 
 /**
@@ -37,7 +45,16 @@ export function renderTemplateWith(
   for (const name of linkVariables) {
     if (all[name] !== undefined) all[name] = toEmailLink(all[name]) ?? "";
   }
-  return renderEmail({ content, layout, vars: all, linkVariables, imageUrl: (k) => emailMediaUrl(k) });
+  // «Notificação»: a mensagem do admin já traz a despedida — não acrescentar a assinatura da Aparência.
+  const layoutForRender =
+    key === "notification" ? { ...layout, signature: "" } : layout;
+  return renderEmail({
+    content,
+    layout: layoutForRender,
+    vars: all,
+    linkVariables,
+    imageUrl: (k) => emailMediaUrl(k),
+  });
 }
 
 type Renderer = (key: EmailTemplateKey, vars: Record<string, string>) => Promise<RenderedEmail | null>;

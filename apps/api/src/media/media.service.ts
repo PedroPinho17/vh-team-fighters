@@ -12,6 +12,7 @@ import { BadRequestException, Injectable, Logger, OnModuleInit } from "@nestjs/c
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutBucketCorsCommand,
   PutBucketWebsiteCommand,
@@ -20,6 +21,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
+import sharp from "sharp";
 
 const ALLOWED_CONTENT_TYPES = new Set<string>(MEDIA_CONTENT_TYPES);
 
@@ -195,6 +197,32 @@ export class MediaService implements OnModuleInit {
       uploadUrl,
       publicUrl: this.getPublicUrl(key),
     };
+  }
+
+  /** webp/avif → PNG in storage (better client support); jpg/png keys unchanged. */
+  async ensureEmailSafeImage(key: string): Promise<string> {
+    const trimmed = key.trim();
+    if (!isMediaKey(trimmed)) {
+      throw new BadRequestException("Chave de imagem inválida.");
+    }
+    const lower = trimmed.toLowerCase();
+    if (/\.(jpe?g|png)$/.test(lower)) return trimmed;
+    if (!/\.(webp|avif)$/.test(lower)) return trimmed;
+
+    const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: trimmed }));
+    const bytes = await out.Body?.transformToByteArray();
+    if (!bytes?.length) throw new BadRequestException("Não foi possível ler a imagem.");
+    const png = await sharp(Buffer.from(bytes)).png().toBuffer();
+    const newKey = trimmed.replace(/\.(webp|avif)$/i, "-email.png");
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: newKey,
+        Body: png,
+        ContentType: "image/png",
+      }),
+    );
+    return newKey;
   }
 
   getPublicUrl(key: string) {

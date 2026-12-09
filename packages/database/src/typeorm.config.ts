@@ -29,6 +29,7 @@ import { HomeFeaturedModalities1767200000000 } from "./migrations/1767200000000-
 import { HomeFeaturedPeople1767300000000 } from "./migrations/1767300000000-HomeFeaturedPeople";
 import { PersonModalities1767400000000 } from "./migrations/1767400000000-PersonModalities";
 import { TrainingSlotModalities1767500000000 } from "./migrations/1767500000000-TrainingSlotModalities";
+import { EmailLayoutAppearance1767600000000 } from "./migrations/1767600000000-EmailLayoutAppearance";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -91,6 +92,7 @@ export function createTypeOrmOptions(
       HomeFeaturedPeople1767300000000,
       PersonModalities1767400000000,
       TrainingSlotModalities1767500000000,
+      EmailLayoutAppearance1767600000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

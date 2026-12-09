@@ -3,7 +3,8 @@
  * default content (today's wording) and the validation shared by the API and the editor.
  *
  * Content is a list of blocks, never raw HTML. Inline formatting in text blocks is a tiny
- * subset: **negrito**, *itálico* and [texto](https://… or {variável de link}). The API
+ * subset: **negrito**, *itálico*, __sublinhado__ and [texto](https://… ou {variável de link}).
+ * Marcadores simples no textarea (sem TipTap). The API
  * renders it to email HTML with every value escaped.
  */
 
@@ -95,7 +96,7 @@ const SITE: EmailVariable = {
 };
 
 const PAYMENT_VARS: EmailVariable[] = [
-  { key: "nome", label: "Nome do atleta", sample: "Ana Martins" },
+  { key: "nome", label: "Nome do atleta", sample: "Vitor Hugo" },
   { key: "tipo", label: "Tipo (mensalidade, quota, inscrição)", sample: "mensalidade" },
   { key: "plano", label: "Plano", sample: "Mensalidade" },
   { key: "periodo", label: "Período", sample: "dezembro de 2026" },
@@ -144,7 +145,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
     description: "Enviado quando um único pagamento cobre várias cobranças.",
     optional: true,
     variables: [
-      { key: "nome", label: "Nome do atleta", sample: "Ana Martins" },
+      { key: "nome", label: "Nome do atleta", sample: "Vitor Hugo" },
       { key: "valor_pago", label: "Valor pago", sample: "60,00 €" },
       {
         key: "detalhe",
@@ -342,7 +343,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       {
         key: "mensagem",
         label: "Mensagem escrita no envio",
-        sample: "Olá Ana,\n\nO treino de sábado foi cancelado.\n\nObrigado,\nVH Team Fighters",
+        sample: "Olá Vitor Hugo,\n\nO treino de sábado foi cancelado.\n\nObrigado,\nVH Team Fighters",
       },
       CLUB,
       SITE,
@@ -381,9 +382,11 @@ export type InlineNode =
   | { kind: "text"; text: string }
   | { kind: "bold"; text: string }
   | { kind: "italic"; text: string }
+  | { kind: "underline"; text: string }
   | { kind: "link"; text: string; target: string };
 
-const INLINE_RE = /\[([^\]\n]{1,200})\]\(([^)\s]{1,2000})\)|\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*/g;
+const INLINE_RE =
+  /\[([^\]\n]{1,200})\]\(([^)\s]{1,2000})\)|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|\*([^*\n]+?)\*/g;
 
 /**
  * Tokens of the inline subset. The text inside each token still has its {variables}: they
@@ -397,7 +400,8 @@ export function parseInline(text: string): InlineNode[] {
     if (at > last) out.push({ kind: "text", text: text.slice(last, at) });
     if (m[1] !== undefined) out.push({ kind: "link", text: m[1], target: m[2] });
     else if (m[3] !== undefined) out.push({ kind: "bold", text: m[3] });
-    else out.push({ kind: "italic", text: m[4] });
+    else if (m[4] !== undefined) out.push({ kind: "underline", text: m[4] });
+    else out.push({ kind: "italic", text: m[5] });
     last = at + m[0].length;
   }
   if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
@@ -634,6 +638,11 @@ export function validateEmailTemplate(key: EmailTemplateKey, input: unknown): Em
 
 // ---------------------------------------------------------------- layout
 
+export type EmailLayoutTheme = "light" | "dark";
+export type EmailLayoutAlign = "left" | "center" | "right";
+export type EmailLayoutLogoSize = "small" | "medium" | "large";
+export type EmailLayoutTextAlign = "left" | "center";
+
 export type EmailLayoutInput = {
   logoKey: string | null;
   headerImageKey: string | null;
@@ -644,9 +653,37 @@ export type EmailLayoutInput = {
   websiteUrl: string | null;
   whatsappNumber: string | null;
   legalNote: string | null;
+  theme: EmailLayoutTheme;
+  logoPosition: EmailLayoutAlign;
+  logoSize: EmailLayoutLogoSize;
+  footerImageKey: string | null;
+  footerImagePosition: EmailLayoutAlign;
+  footerImageLinkUrl: string | null;
+  textAlign: EmailLayoutTextAlign;
+  signature: string;
 };
 
 export const DEFAULT_EMAIL_PRIMARY_COLOR = "#e11d2e";
+
+export const DEFAULT_EMAIL_LAYOUT: EmailLayoutInput = {
+  logoKey: null,
+  headerImageKey: null,
+  primaryColor: DEFAULT_EMAIL_PRIMARY_COLOR,
+  footerText: null,
+  instagramUrl: null,
+  facebookUrl: null,
+  websiteUrl: null,
+  whatsappNumber: null,
+  legalNote: null,
+  theme: "light",
+  logoPosition: "center",
+  logoSize: "medium",
+  footerImageKey: null,
+  footerImagePosition: "center",
+  footerImageLinkUrl: null,
+  textAlign: "left",
+  signature: DEFAULT_EMAIL_SIGNATURE,
+};
 /** WCAG AA for normal text: white button text on the primary colour. */
 export const EMAIL_MIN_CONTRAST = 4.5;
 
@@ -690,6 +727,37 @@ const optKey = (v: unknown, name: string, errors: string[]): string | null => {
   return t;
 };
 
+function optEnum<T extends string>(v: unknown, allowed: readonly T[], name: string, errors: string[], fallback: T): T {
+  const t = str(v).trim().toLowerCase() as T;
+  if (!t) return fallback;
+  if (!(allowed as readonly string[]).includes(t)) {
+    errors.push(`${name}: escolhe uma das opções válidas.`);
+    return fallback;
+  }
+  return t;
+};
+
+const ALLOWED_TAGS = new Set(["b", "strong", "i", "em", "u", "a", "ul", "ol", "li", "p", "br"]);
+
+/** Allowlist for rare HTML fragments (strips script, style and event handlers). */
+export function sanitizeEmailHtml(html: string): string {
+  let s = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  s = s.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_m, attrs: string, inner: string) => {
+    const href = /href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+    const raw = (href?.[2] ?? href?.[3] ?? href?.[4] ?? "").trim();
+    if (!raw || (!/^https:\/\//i.test(raw) && !/^mailto:/i.test(raw))) return inner;
+    return `<a href="${raw.replace(/"/g, "&quot;")}">${inner}</a>`;
+  });
+  return s.replace(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi, (full, tag: string) => {
+    const name = tag.toLowerCase();
+    if (!ALLOWED_TAGS.has(name)) return "";
+    if (name === "br") return "<br>";
+    if (name === "a") return full;
+    return full.startsWith("</") ? `</${name}>` : `<${name}>`;
+  });
+}
+
 export function validateEmailLayout(input: unknown): { layout: EmailLayoutInput; errors: string[] } {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const errors: string[] = [];
@@ -719,6 +787,23 @@ export function validateEmailLayout(input: unknown): { layout: EmailLayoutInput;
     websiteUrl: optHttps(raw.websiteUrl, "O site", errors),
     whatsappNumber: whatsapp || null,
     legalNote: optText(raw.legalNote, 500, "A nota legal", errors),
+    theme: optEnum(raw.theme, ["light", "dark"] as const, "O tema", errors, "light"),
+    logoPosition: optEnum(raw.logoPosition, ["left", "center", "right"] as const, "A posição do logótipo", errors, "center"),
+    logoSize: optEnum(raw.logoSize, ["small", "medium", "large"] as const, "O tamanho do logótipo", errors, "medium"),
+    footerImageKey: optKey(raw.footerImageKey, "Imagem do rodapé", errors),
+    footerImagePosition: optEnum(
+      raw.footerImagePosition,
+      ["left", "center", "right"] as const,
+      "A posição da imagem do rodapé",
+      errors,
+      "center",
+    ),
+    footerImageLinkUrl: optHttps(raw.footerImageLinkUrl, "A ligação da imagem do rodapé", errors),
+    textAlign: optEnum(raw.textAlign, ["left", "center"] as const, "O alinhamento do texto", errors, "left"),
+    signature: stripControl(str(raw.signature)).trim() || DEFAULT_EMAIL_SIGNATURE,
   };
+  if (layout.signature.length > EMAIL_LIMITS.signature) {
+    errors.push(`A assinatura tem mais de ${EMAIL_LIMITS.signature} caracteres.`);
+  }
   return { layout, errors };
 }

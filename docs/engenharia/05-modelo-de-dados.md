@@ -369,7 +369,7 @@ Endereço antigo de uma modalidade ou notícia, guardado quando o slug muda: `ol
 
 ### EmailLayout (`EmailLayout`)
 
-Aparência comum a todos os emails (página «Emails» › Aparência). Uma só linha: PK `id` VARCHAR(20) com CHECK `id = 'club'`. `logoKey` (nulo = logótipo do site, `SiteHome.logoKey`), `headerImageKey`, `primaryColor` (CHECK `^#[0-9a-f]{6}$`; a API exige contraste mínimo 4,5:1 com texto branco), `footerText`, `instagramUrl` / `facebookUrl` / `websiteUrl` (só https), `whatsappNumber`, `legalNote`, FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Sem linha, os valores por omissão vêm do código (cor do clube, morada, Instagram e WhatsApp de `SiteSettings`).
+Aparência comum a todos os emails (página «Emails» › Aparência). Uma só linha: PK `id` VARCHAR(20) com CHECK `id = 'club'`. `logoKey` (nulo = logótipo do site, `SiteHome.logoKey`), `headerImageKey`, `primaryColor` (CHECK `^#[0-9a-f]{6}$`; a API exige contraste mínimo 4,5:1 com texto branco), `footerText`, `instagramUrl` / `facebookUrl` / `websiteUrl` (só https), `whatsappNumber`, `legalNote`, `theme` (`light` \| `dark`, default `light`), `logoPosition` / `footerImagePosition` (`left` \| `center` \| `right`), `logoSize` (`small` \| `medium` \| `large`), `footerImageKey`, `footerImageLinkUrl` (só https), `textAlign` (`left` \| `center`), `signature` (texto; predefinição «Cumprimentos, VH Team Fighters»), FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Sem linha, os valores por omissão vêm do código (tema claro profissional, cor do clube, morada, Instagram e WhatsApp de `SiteSettings`).
 
 ### EmailTemplate (`EmailTemplate`)
 
@@ -478,6 +478,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767300000000-HomeFeaturedPeople.ts` | 1767300000000 | Colunas `Person.featuredOnHome`, `Person.publicationConsent` (default false) e `Person.modalityId` FK → Modality; o `down` remove índice, FK e colunas |
 | `1767400000000-PersonModalities.ts` | 1767400000000 | Tabela `PersonModality` (N:N Person–Modality, UK do par, CASCADE na pessoa, RESTRICT na modalidade); o `up` copia `Person.modalityId` existente; o `down` repõe a principal vazia a partir do join e remove a tabela |
 | `1767500000000-TrainingSlotModalities.ts` | 1767500000000 | Tabela `TrainingSlotModality` (N:N Slot–Modality); o `up` copia `TrainingSlot.modalityId`; o `down` repõe `modalityId` vazio a partir do join e remove a tabela |
+| `1767600000000-EmailLayoutAppearance.ts` | 1767600000000 | Colunas de aparência em `EmailLayout` (`theme`, `logoPosition`, `logoSize`, `footerImageKey`, `footerImagePosition`, `footerImageLinkUrl`, `textAlign`, `signature`) com CHECKs e predefinição clara; o `down` remove as colunas |
 
 ---
 

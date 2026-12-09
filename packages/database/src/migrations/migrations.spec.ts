@@ -24,6 +24,7 @@ import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeature
 import { HomeFeaturedPeople1767300000000 } from "./1767300000000-HomeFeaturedPeople";
 import { PersonModalities1767400000000 } from "./1767400000000-PersonModalities";
 import { TrainingSlotModalities1767500000000 } from "./1767500000000-TrainingSlotModalities";
+import { EmailLayoutAppearance1767600000000 } from "./1767600000000-EmailLayoutAppearance";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1162,6 +1163,42 @@ describe("TrainingSlotModalities1767500000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("TrainingSlotModalities1767500000000")).toBe(
       names.indexOf("PersonModalities1767400000000") + 1,
+    );
+  });
+});
+
+describe("EmailLayoutAppearance1767600000000", () => {
+  const migration = new EmailLayoutAppearance1767600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("EmailLayoutAppearance1767600000000");
+  });
+
+  it("up adds appearance columns with checks, touching no rows", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+    const joined = sql.join("\n");
+    expect(joined).toContain(`"theme" TEXT NOT NULL DEFAULT 'light'`);
+    expect(joined).toContain(`CHECK ("theme" IN ('light', 'dark'))`);
+    expect(joined).toContain(`CHECK ("logoPosition" IN ('left', 'center', 'right'))`);
+    expect(joined).toContain(`CHECK ("logoSize" IN ('small', 'medium', 'large'))`);
+    expect(joined).toContain(`CHECK ("textAlign" IN ('left', 'center'))`);
+    expect(joined).toContain("Cumprimentos");
+    expect(joined).toContain("VH Team Fighters");
+  });
+
+  it("down drops constraints then columns", async () => {
+    const sql = await run(migration, "down");
+    expect(sql[0]).toContain("DROP CONSTRAINT IF EXISTS");
+    expect(sql[sql.length - 1]).toContain('DROP COLUMN IF EXISTS "theme"');
+  });
+
+  it("is registered in the data source after TrainingSlotModalities", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("EmailLayoutAppearance1767600000000")).toBe(
+      names.indexOf("TrainingSlotModalities1767500000000") + 1,
     );
   });
 });

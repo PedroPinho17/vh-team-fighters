@@ -114,6 +114,7 @@ describe("EmailContentEditor", () => {
     expect(wrapSelection("Olá Ana", 4, 7, "italic").text).toBe("Olá *Ana*");
     expect(wrapSelection("Vê o site", 5, 9, "link").text).toBe("Vê o [site](https://)");
     expect(wrapSelection("", 0, 0, "bold").text).toBe("**negrito**");
+    expect(wrapSelection("abc", 0, 3, "underline").text).toBe("__abc__");
   });
 
   it("image blocks need an upload and an alternative text", async () => {
