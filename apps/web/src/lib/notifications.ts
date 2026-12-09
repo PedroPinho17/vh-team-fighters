@@ -43,12 +43,21 @@ export type NotificationPreview = {
     skippedNoEmail: PersonRef[];
     skippedNoPhone: PersonRef[];
   };
+  /** Explicit memberIds with status LEFT dropped server-side (never notified). */
+  excludedArchivedCount?: number;
   recipients: Array<{ id: string; fullName: string; hasEmail: boolean; hasPhone: boolean; hasPush?: boolean }>;
   duplicates: Array<{ memberId: string; fullName: string; sentAt: string }>;
   perAthleteVariables: string[];
   unknownVariables: string[];
   sample: { fullName: string | null; subject: string | null; body: string } | null;
 };
+
+/** Notice when archived (LEFT) athletes were removed from the recipient list. */
+export function archivedRemovedNotice(count: number): string {
+  if (count <= 0) return "";
+  if (count === 1) return "1 atleta arquivado foi retirado dos destinatários.";
+  return `${count} atletas arquivados foram retirados dos destinatários.`;
+}
 
 export type NotificationRecipientRow = {
   id: string;
