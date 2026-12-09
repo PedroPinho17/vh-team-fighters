@@ -95,6 +95,13 @@ describe("EnrollmentEmailProcessor", () => {
     );
     expect(statusWhenSending).toBe("NEW");
     expect(savedStatuses).toEqual(["SENT"]);
+    const sent = sendMail.mock.calls[0][0] as { html: string; text: string };
+    // «Emails» › Novo pedido de inscrição: same facts as before, inside the club layout.
+    expect(sent.text).toContain("Recebemos um novo pedido de inscrição no site.");
+    expect(sent.text).toContain("Consentimento de privacidade:");
+    expect(sent.text).toMatch(/Ver inscrições: https?:\/\/\S+\/admin\/enrollments/);
+    expect(sent.html).toContain('<table role="presentation"');
+    expect(sent.html).not.toContain("localhost");
   });
 
   it("marks FAILED when sendMail throws and rethrows for BullMQ retry", async () => {

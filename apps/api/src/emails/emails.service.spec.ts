@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultEmailContent } from "@vh/shared";
-import { renderAuthEmail, setAuthEmailRenderer } from "./auth-email-renderer";
+import { renderRequiredEmail, setEmailRenderer } from "./email-registry";
 import { EmailsService, instagramUrlFrom } from "./emails.service";
 
 function makeService(opts: { template?: Record<string, unknown> | null; layout?: Record<string, unknown> | null } = {}) {
@@ -20,7 +20,7 @@ function makeService(opts: { template?: Record<string, unknown> | null; layout?:
   return service;
 }
 
-afterEach(() => setAuthEmailRenderer(null));
+afterEach(() => setEmailRenderer(null));
 
 describe("EmailsService.render (used by every sender)", () => {
   it("uses the original wording when nothing was edited, with the site logo", async () => {
@@ -62,21 +62,21 @@ describe("account emails from Better Auth", () => {
       template: { key: "password_reset", subject: "Nova palavra-passe", preheader: "", signature: "", blocks: [{ type: "button", label: "Ir", href: "{link}" }], enabled: true },
     });
     expect(service).toBeDefined();
-    const out = await renderAuthEmail("password_reset", { nome: "Rui", link: "https://vhteamfighters.pt/r?t=1" });
+    const out = await renderRequiredEmail("password_reset", { nome: "Rui", link: "https://vhteamfighters.pt/r?t=1" });
     expect(out.subject).toBe("Nova palavra-passe");
   });
 
   it("fall back to the original wording if the template cannot be read", async () => {
-    setAuthEmailRenderer(async () => {
+    setEmailRenderer(async () => {
       throw new Error("db down");
     });
-    const out = await renderAuthEmail("password_reset", { nome: "Rui", link: "https://vhteamfighters.pt/r?t=1" });
+    const out = await renderRequiredEmail("password_reset", { nome: "Rui", link: "https://vhteamfighters.pt/r?t=1" });
     expect(out.subject).toBe("Repor palavra-passe — VH Team Fighters");
     expect(out.html).toContain('href="https://vhteamfighters.pt/r?t=1"');
   });
 
   it("work before Nest starts (no renderer registered)", async () => {
-    const out = await renderAuthEmail("password_reset", { nome: "", link: "https://vhteamfighters.pt/r?t=1" });
+    const out = await renderRequiredEmail("password_reset", { nome: "", link: "https://vhteamfighters.pt/r?t=1" });
     expect(out.text).toContain("Repor palavra-passe: https://vhteamfighters.pt/r?t=1");
   });
 });

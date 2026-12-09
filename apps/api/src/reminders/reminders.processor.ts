@@ -16,7 +16,8 @@ import {
 } from "@vh/database";
 import { remainingCents } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
-import { buildReminderEmail } from "./reminder-email";
+import { renderAppEmail } from "../emails/email-registry";
+import { reminderEmailTemplate } from "./reminder-email";
 import { createMailTransport, mailFrom } from "./mail";
 import {
   EMAIL_REMINDERS_QUEUE,
@@ -141,7 +142,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     const recipient = charge.member.email || charge.member.guardianEmail;
     if (!recipient) return;
 
-    const email = buildReminderEmail({
+    const template = reminderEmailTemplate({
       type,
       kind: charge.kind,
       memberName: charge.member.fullName,
@@ -152,6 +153,9 @@ export class EmailRemindersProcessor extends WorkerHost {
       remainingCents: remainingAfter,
       groupedLines,
     });
+    // Edited in «Emails»; null = this optional email was switched off there.
+    const email = await renderAppEmail(template.key, template.vars);
+    if (!email) return;
 
     const transporter = createMailTransport();
 

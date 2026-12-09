@@ -1,12 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import * as nodemailer from "nodemailer";
-
-function smtpSecure(port: number): boolean {
-  const raw = process.env.SMTP_SECURE?.trim().toLowerCase();
-  if (raw === "true" || raw === "1") return true;
-  if (raw === "false" || raw === "0") return false;
-  return port === 465;
-}
+import { renderRequiredEmail } from "../emails/email-registry";
+import { emailAppBase } from "../emails/email-urls";
+import { createMailTransport, mailFrom } from "../reminders/mail";
 
 export type CredentialsMailKind = "created" | "reset";
 
@@ -22,6 +17,7 @@ export class UsersMailer {
   /**
    * True when the message was handed to the SMTP server. Never throws and never logs the
    * password — on any failure the caller shows the temporary password to the Super Admin instead.
+   * Wording: «Emails» › Conta criada / Palavra-passe reposta.
    */
   async sendTemporaryPassword(input: {
     to: string;
@@ -31,36 +27,21 @@ export class UsersMailer {
   }): Promise<boolean> {
     if (!this.enabled) return false;
     try {
-      const port = Number(process.env.SMTP_PORT ?? 587);
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port,
-        secure: smtpSecure(port),
-        auth: process.env.SMTP_USER
-          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-          : undefined,
-      });
-      const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-      const intro =
-        input.kind === "created"
-          ? "Foi criada uma conta para ti no backoffice do VH Team Fighters."
-          : "A tua password do backoffice do VH Team Fighters foi reposta.";
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM ?? "noreply@vhteamfighters.local",
+      const email = await renderRequiredEmail(
+        input.kind === "created" ? "account_created" : "account_password_reset",
+        {
+          nome: input.name,
+          email: input.to,
+          palavra_passe: input.temporaryPassword,
+          link: `${emailAppBase()}/admin/login`,
+        },
+      );
+      await createMailTransport().sendMail({
+        from: mailFrom(),
         to: input.to,
-        subject:
-          input.kind === "created"
-            ? "A tua conta VH Team Fighters"
-            : "Password reposta — VH Team Fighters",
-        text: [
-          `Olá ${input.name},`,
-          "",
-          intro,
-          `Email: ${input.to}`,
-          `Password temporária: ${input.temporaryPassword}`,
-          "",
-          `Entra em ${appUrl}/admin/login — vais ser obrigado(a) a escolher uma nova password no primeiro acesso.`,
-        ].join("\n"),
+        subject: email.subject,
+        text: email.text,
+        html: email.html,
       });
       return true;
     } catch (error) {

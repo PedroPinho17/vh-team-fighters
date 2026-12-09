@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logger } from "@nestjs/common";
 import {
   ChargeStatus,
@@ -12,6 +12,7 @@ import { mockQb } from "../testing/query-builder.mock";
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock("nodemailer", () => ({ createTransport: vi.fn(() => ({ sendMail })) }));
 
+import { setEmailRenderer } from "../emails/email-registry";
 import { EmailRemindersProcessor } from "./reminders.processor";
 
 function makeCharge(over: Record<string, unknown> = {}, member: Record<string, unknown> = {}) {
@@ -147,5 +148,42 @@ describe("EmailRemindersProcessor — «Enviar teste para mim»", () => {
       expect.objectContaining({ to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" }),
     );
     expect(modules.isEnabled).not.toHaveBeenCalled();
+  });
+});
+
+describe("EmailRemindersProcessor — templates from «Emails»", () => {
+  afterEach(() => setEmailRenderer(null));
+
+  it("sends nothing (and logs nothing) when the optional email was switched off", async () => {
+    vi.clearAllMocks();
+    setEmailRenderer(async () => null);
+    const charges = { findOne: vi.fn().mockResolvedValue(makeCharge()) };
+    const payments = { createQueryBuilder: vi.fn().mockReturnValue(mockQb({ getRawOne: { sum: "0" } })) };
+    const logs = { findOne: vi.fn().mockResolvedValue(null), save: vi.fn(), createQueryBuilder: vi.fn() };
+    const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
+    const processor = new EmailRemindersProcessor(charges as never, payments as never, logs as never, modules as never);
+    await processor.process({ data: { type: ReminderType.OVERDUE, chargeId: "c1" } } as never);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(logs.save).not.toHaveBeenCalled();
+    expect(logs.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it("uses the edited template with the reminder's values", async () => {
+    vi.clearAllMocks();
+    sendMail.mockResolvedValue({});
+    const seen: Array<[string, Record<string, string>]> = [];
+    setEmailRenderer(async (key, vars) => {
+      seen.push([key, vars]);
+      return { subject: `Editado ${vars.nome}`, preheader: "", html: "<p>x</p>", text: "x" };
+    });
+    const charges = { findOne: vi.fn().mockResolvedValue(makeCharge()) };
+    const payments = { createQueryBuilder: vi.fn().mockReturnValue(mockQb({ getRawOne: { sum: "0" } })) };
+    const logs = { findOne: vi.fn().mockResolvedValue(null), save: vi.fn(), create: vi.fn((x) => x), createQueryBuilder: vi.fn().mockReturnValue(mockQb({ execute: {} })) };
+    const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
+    const processor = new EmailRemindersProcessor(charges as never, payments as never, logs as never, modules as never);
+    await processor.process({ data: { type: ReminderType.BEFORE_DUE, chargeId: "c1" } } as never);
+    expect(seen[0][0]).toBe("payment_before_due");
+    expect(seen[0][1]).toMatchObject({ nome: "Ana", valor: "30,00 €", vencimento: "08/03/2026", periodo: "março de 2026" });
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Editado Ana", html: "<p>x</p>" }));
   });
 });

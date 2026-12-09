@@ -4,7 +4,7 @@ import { NotificationRecipientChannel as RC, NotificationRecipientStatus as RS }
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock("nodemailer", () => ({ createTransport: vi.fn(() => ({ sendMail })) }));
 
-import { notificationEmailHtml, sendNotificationEmail } from "./notification-email";
+import { sendNotificationEmail } from "./notification-email";
 import { EmailRemindersProcessor } from "./reminders.processor";
 import { NOTIFICATION_EMAIL_JOB } from "./reminders.constants";
 
@@ -33,7 +33,7 @@ describe("sendNotificationEmail", () => {
   it("sends the personalised email and marks it SENT", async () => {
     await sendNotificationEmail("r1", recipients as never, modules, logger);
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "ana@example.com", subject: "Lembrete", text: row().renderedBody }),
+      expect.objectContaining({ to: "ana@example.com", subject: "Lembrete", text: expect.stringContaining(row().renderedBody) }),
     );
     expect(recipients.update).toHaveBeenCalledWith(
       { id: "r1" },
@@ -72,13 +72,20 @@ describe("sendNotificationEmail", () => {
     expect(logger.error).toHaveBeenCalled();
   });
 
-  it("escapes the HTML version and keeps paragraphs", () => {
-    expect(notificationEmailHtml("Olá <b>\n\nLinha 1\nLinha 2")).toContain("<p>Olá &lt;b&gt;</p><p>Linha 1<br>Linha 2</p>");
+  it("keeps the admin's message as written, escaped, inside the club layout (no extra signature)", async () => {
+    recipients.findOneBy.mockResolvedValue(row({ renderedBody: "Olá <b>\n\nLinha 1\nLinha 2" }));
+    await sendNotificationEmail("r1", recipients as never, modules, logger);
+    const sent = sendMail.mock.calls[0][0] as { html: string; text: string };
+    expect(sent.html).toContain("Olá &lt;b&gt;<br><br>Linha 1<br>Linha 2</p>");
+    expect(sent.html).toContain('<table role="presentation"');
+    expect(sent.html).not.toContain("Cumprimentos");
+    expect(sent.text.startsWith("Olá <b>\n\nLinha 1\nLinha 2\n\n--\nVH Team Fighters")).toBe(true);
   });
 });
 
 describe("EmailRemindersProcessor routes notification jobs", () => {
   it("hands «notification» jobs to sendNotificationEmail", async () => {
+    vi.clearAllMocks();
     sendMail.mockResolvedValue({});
     const recipients = { findOneBy: vi.fn().mockResolvedValue(row()), update: vi.fn() };
     const modules = { isEnabled: vi.fn().mockResolvedValue(true) };

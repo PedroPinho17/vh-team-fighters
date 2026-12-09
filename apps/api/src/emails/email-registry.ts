@@ -44,27 +44,41 @@ type Renderer = (key: EmailTemplateKey, vars: Record<string, string>) => Promise
 
 let current: Renderer | null = null;
 
-/** Set by EmailsService on start-up so Better Auth (built outside Nest) uses the edited email. */
-export function setAuthEmailRenderer(renderer: Renderer | null): void {
+/**
+ * Set by EmailsService on start-up. Every sender — BullMQ workers, UsersMailer and Better
+ * Auth (built outside Nest) — renders through here, so all emails use the edited templates.
+ */
+export function setEmailRenderer(renderer: Renderer | null): void {
   current = renderer;
 }
 
 /**
- * Account emails sent from outside Nest (password reset). Uses the edited template and
- * layout when available; if the database cannot be read, the original wording is sent
- * anyway — a reset link must never be lost to a template problem.
+ * Any email the app sends, ready to go: the edited template and the club layout. Null when
+ * an optional email was switched off in «Emails» (the caller sends nothing). If the
+ * templates cannot be read (database down, or before Nest starts), the original wording is
+ * sent anyway — a reset link or a receipt must never be lost to a template problem.
  */
-export async function renderAuthEmail(
+export async function renderAppEmail(
   key: EmailTemplateKey,
   vars: Record<string, string>,
-): Promise<RenderedEmail> {
+): Promise<RenderedEmail | null> {
   if (current) {
     try {
-      const out = await current(key, vars);
-      if (out) return out;
+      return await current(key, vars);
     } catch {
       // fall through to the original wording
     }
   }
   return renderTemplateWith(key, defaultEmailContent(key), FALLBACK_EMAIL_LAYOUT, vars);
+}
+
+/** Same as renderAppEmail for emails that cannot be switched off (account, club inbox). */
+export async function renderRequiredEmail(
+  key: EmailTemplateKey,
+  vars: Record<string, string>,
+): Promise<RenderedEmail> {
+  return (
+    (await renderAppEmail(key, vars)) ??
+    renderTemplateWith(key, defaultEmailContent(key), FALLBACK_EMAIL_LAYOUT, vars)
+  );
 }

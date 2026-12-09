@@ -41,7 +41,7 @@ import { RedisService } from "../redis/redis.service";
 import { EMAIL_REMINDERS_QUEUE, EMAIL_TEST_JOB, type EmailTestJobData } from "../reminders/reminders.constants";
 import type { RenderedEmail, ResolvedEmailLayout } from "./email-renderer";
 import { emailMediaUrl } from "./email-urls";
-import { renderTemplateWith, setAuthEmailRenderer } from "./auth-email-renderer";
+import { renderTemplateWith, setEmailRenderer } from "./email-registry";
 
 /** «Enviar teste para mim»: a handful per admin every 10 minutes. */
 export const TEST_SEND_RATE_LIMIT = { limit: 5, windowMs: 10 * 60 * 1000 } as const;
@@ -98,7 +98,7 @@ export class EmailsService implements OnModuleInit {
       "rl:email-test",
     );
     // Better Auth builds its reset email outside Nest: give it the editable template.
-    setAuthEmailRenderer((key, vars) => this.render(key, vars));
+    setEmailRenderer((key, vars) => this.render(key, vars));
   }
 
   // ------------------------------------------------------------------ sending

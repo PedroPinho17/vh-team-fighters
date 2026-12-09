@@ -49,6 +49,12 @@ describe("UsersMailer", () => {
         text: expect.stringContaining("ABCD-EFGH-JKMN-PQRS"),
       }),
     );
+    const sent = sendMail.mock.calls[0][0] as { subject: string; html: string; text: string };
+    // pt-PT wording («palavra-passe», not «password»), login button, never localhost.
+    expect(sent.text).toContain("Palavra-passe temporária: ABCD-EFGH-JKMN-PQRS");
+    expect(sent.text).not.toMatch(/password/i);
+    expect(sent.html).toMatch(/href="https?:\/\/[^"]+\/admin\/login"/);
+    expect(sent.html).not.toContain("localhost");
   });
 
   it("returns false (never throws) when SMTP fails, without logging the password", async () => {
