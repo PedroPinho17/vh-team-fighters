@@ -16,11 +16,14 @@ import {
 } from "@vh/database";
 import { remainingCents } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
-import { buildReminderEmail } from "./reminder-email";
+import { renderAppEmail } from "../emails/email-registry";
+import { reminderEmailTemplate } from "./reminder-email";
 import { createMailTransport, mailFrom } from "./mail";
 import {
   EMAIL_REMINDERS_QUEUE,
+  EMAIL_TEST_JOB,
   NOTIFICATION_EMAIL_JOB,
+  type EmailTestJobData,
   type NotificationEmailJobData,
   type ReminderJobData,
 } from "./reminders.constants";
@@ -41,7 +44,13 @@ export class EmailRemindersProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<ReminderJobData | NotificationEmailJobData>): Promise<void> {
+  async process(job: Job<ReminderJobData | NotificationEmailJobData | EmailTestJobData>): Promise<void> {
+    // «Enviar teste para mim» (Emails): rendered when queued, to the admin who asked.
+    if (job.name === EMAIL_TEST_JOB) {
+      const { to, subject, html, text } = job.data as EmailTestJobData;
+      await createMailTransport().sendMail({ from: mailFrom(), to, subject, html, text });
+      return;
+    }
     // «Enviar notificação» shares this queue (same SMTP, same retry rules).
     if (job.name === NOTIFICATION_EMAIL_JOB) {
       if (!this.notificationRecipients) return;
@@ -133,7 +142,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     const recipient = charge.member.email || charge.member.guardianEmail;
     if (!recipient) return;
 
-    const email = buildReminderEmail({
+    const template = reminderEmailTemplate({
       type,
       kind: charge.kind,
       memberName: charge.member.fullName,
@@ -144,6 +153,9 @@ export class EmailRemindersProcessor extends WorkerHost {
       remainingCents: remainingAfter,
       groupedLines,
     });
+    // Edited in «Emails»; null = this optional email was switched off there.
+    const email = await renderAppEmail(template.key, template.vars);
+    if (!email) return;
 
     const transporter = createMailTransport();
 

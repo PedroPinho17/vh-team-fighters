@@ -37,10 +37,16 @@ describe("sendResetPasswordEmail", () => {
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "a@example.com",
-        subject: expect.stringMatching(/palavra-passe/i),
-        text: expect.stringContaining("http://localhost/admin/reset-password?token=abc"),
+        subject: "Repor palavra-passe — VH Team Fighters",
+        // localhost never reaches an email
+        text: expect.stringContaining("Repor palavra-passe: http://127.0.0.1/admin/reset-password?token=abc"),
+        html: expect.stringContaining('href="http://127.0.0.1/admin/reset-password?token=abc"'),
       }),
     );
+    const sent = sendMail.mock.calls[0][0] as { html: string; text: string };
+    expect(sent.text).toContain("Olá Ana,");
+    expect(sent.text).toContain("Cumprimentos,\nVH Team Fighters");
+    expect(sent.html).not.toContain("localhost");
   });
 
   it("swallows transport errors", async () => {

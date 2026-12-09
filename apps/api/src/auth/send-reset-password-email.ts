@@ -1,17 +1,12 @@
 import { Logger } from "@nestjs/common";
-import * as nodemailer from "nodemailer";
+import { renderRequiredEmail } from "../emails/email-registry";
+import { createMailTransport, mailFrom } from "../reminders/mail";
 
 const logger = new Logger("SendResetPasswordEmail");
 
-function smtpSecure(port: number): boolean {
-  const raw = process.env.SMTP_SECURE?.trim().toLowerCase();
-  if (raw === "true" || raw === "1") return true;
-  if (raw === "false" || raw === "0") return false;
-  return port === 465;
-}
-
 /**
- * Better Auth `sendResetPassword` handler. Uses the same SMTP_* vars as UsersMailer.
+ * Better Auth `sendResetPassword` handler. Uses the same SMTP_* vars as every other email
+ * and the «Repor palavra-passe» template from «Emails» (original wording as a fallback).
  * Never throws to the auth caller (Better Auth already returned a generic message).
  */
 export async function sendResetPasswordEmail(input: {
@@ -25,29 +20,16 @@ export async function sendResetPasswordEmail(input: {
     return;
   }
   try {
-    const port = Number(process.env.SMTP_PORT ?? 587);
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: smtpSecure(port),
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-        : undefined,
+    const email = await renderRequiredEmail("password_reset", {
+      nome: input.name || "utilizador",
+      link: input.url,
     });
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM ?? "noreply@vhteamfighters.local",
+    await createMailTransport().sendMail({
+      from: mailFrom(),
       to: input.to,
-      subject: "Repor palavra-passe — VH Team Fighters",
-      text: [
-        `Olá ${input.name || "utilizador"},`,
-        "",
-        "Recebemos um pedido para repor a palavra-passe da tua conta no backoffice do VH Team Fighters.",
-        "Se foste tu, abre o link abaixo (válido durante cerca de uma hora):",
-        "",
-        input.url,
-        "",
-        "Se não pediste esta alteração, podes ignorar este email.",
-      ].join("\n"),
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
     });
   } catch (error) {
     logger.warn(

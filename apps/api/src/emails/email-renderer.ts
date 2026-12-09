@@ -1,0 +1,239 @@
+import {
+  isSafeEmailLink,
+  linkVariableName,
+  parseInline,
+  type EmailBlock,
+  type EmailTemplateContent,
+} from "@vh/shared";
+
+/** The club look, already resolved to absolute URLs and plain text. */
+export type ResolvedEmailLayout = {
+  clubName: string;
+  logoUrl: string | null;
+  headerImageUrl: string | null;
+  primaryColor: string;
+  footerText: string | null;
+  social: Array<{ label: string; url: string }>;
+  legalNote: string | null;
+};
+
+export type RenderEmailInput = {
+  content: EmailTemplateContent;
+  layout: ResolvedEmailLayout;
+  /** Variable values (plain text; escaped here). */
+  vars: Record<string, string>;
+  /** Names of the variables whose value is a URL (button / link targets). */
+  linkVariables: readonly string[];
+  /** Absolute public URL of an uploaded image, or null to leave it out. */
+  imageUrl: (key: string) => string | null;
+};
+
+export type RenderedEmail = { subject: string; preheader: string; html: string; text: string };
+
+const CONTENT_WIDTH = 536; // 600 − 2 × 32 padding
+const FONT = "Arial,Helvetica,sans-serif";
+const TEXT = "#18181b";
+const MUTED = "#52525b";
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const VAR_RE = /\{([a-z_]+)\}/g;
+
+/**
+ * Template text with its {variables} replaced. In HTML mode both the template text and the
+ * values are escaped and line breaks become <br>: a value can never add markup.
+ */
+function fill(text: string, vars: Record<string, string>, html: boolean): string {
+  const enc = (s: string) => (html ? escapeHtml(s).replace(/\n/g, "<br>") : s);
+  let out = "";
+  let last = 0;
+  for (const m of text.matchAll(VAR_RE)) {
+    const at = m.index ?? 0;
+    out += enc(text.slice(last, at));
+    const value = vars[m[1]];
+    out += enc(value === undefined ? m[0] : value);
+    last = at + m[0].length;
+  }
+  return out + enc(text.slice(last));
+}
+
+/** Target of a button or link: a link variable's value (app URL) or a literal safe link. */
+function resolveHref(target: string, input: RenderEmailInput): string | null {
+  const v = linkVariableName(target);
+  if (v) {
+    if (!input.linkVariables.includes(v)) return null;
+    const value = input.vars[v]?.trim();
+    return value && /^https?:\/\//i.test(value) && !/["'<>\s\\]/.test(value) ? value : null;
+  }
+  return isSafeEmailLink(target) ? target : null;
+}
+
+function inlineHtml(text: string, input: RenderEmailInput, color: string): string {
+  return parseInline(text)
+    .map((node) => {
+      const body = fill(node.text, input.vars, true);
+      if (node.kind === "bold") return `<strong>${body}</strong>`;
+      if (node.kind === "italic") return `<em>${body}</em>`;
+      if (node.kind === "link") {
+        const href = resolveHref(node.target, input);
+        return href
+          ? `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:underline">${body}</a>`
+          : body;
+      }
+      return body;
+    })
+    .join("");
+}
+
+function inlineText(text: string, input: RenderEmailInput): string {
+  return parseInline(text)
+    .map((node) => {
+      const body = fill(node.text, input.vars, false);
+      if (node.kind === "link") {
+        const href = resolveHref(node.target, input);
+        return href && href !== body ? `${body} (${href})` : body;
+      }
+      return body;
+    })
+    .join("");
+}
+
+function blockHtml(block: EmailBlock, input: RenderEmailInput): string {
+  const color = input.layout.primaryColor;
+  switch (block.type) {
+    case "heading":
+      return `<h1 class="vh-text" style="margin:0 0 16px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${TEXT}">${inlineHtml(block.text, input, color)}</h1>`;
+    case "paragraph":
+      return `<p class="vh-text" style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">${inlineHtml(block.text, input, color)}</p>`;
+    case "callout":
+      return (
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse">` +
+        `<tr><td class="vh-callout vh-text" bgcolor="#f4f4f5" style="background:#f4f4f5;border-left:4px solid ${color};padding:14px 16px;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">` +
+        `${inlineHtml(block.text, input, color)}</td></tr></table>`
+      );
+    case "image": {
+      const src = input.imageUrl(block.key);
+      if (!src) return "";
+      const width = Math.min(Math.max(block.maxWidth, 80), CONTENT_WIDTH);
+      return (
+        `<p style="margin:0 0 16px">` +
+        `<img src="${escapeHtml(src)}" alt="${escapeHtml(fill(block.alt, input.vars, false))}" width="${width}" ` +
+        `style="display:block;width:100%;max-width:${width}px;height:auto;border:0;outline:none;text-decoration:none"></p>`
+      );
+    }
+    case "button": {
+      const href = resolveHref(block.href, input);
+      if (!href) return "";
+      const label = fill(block.label, input.vars, true);
+      return (
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-collapse:separate">` +
+        `<tr><td bgcolor="${color}" style="background:${color};border-radius:6px">` +
+        `<a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">${label}</a>` +
+        `</td></tr></table>`
+      );
+    }
+    case "divider":
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td class="vh-rule" style="border-top:1px solid #e4e4e7;font-size:0;line-height:0">&nbsp;</td></tr></table>`;
+    default:
+      return "";
+  }
+}
+
+function blockText(block: EmailBlock, input: RenderEmailInput): string {
+  switch (block.type) {
+    case "heading":
+    case "paragraph":
+    case "callout":
+      return inlineText(block.text, input);
+    case "button": {
+      const href = resolveHref(block.href, input);
+      return href ? `${fill(block.label, input.vars, false)}: ${href}` : "";
+    }
+    case "divider":
+      return "----------";
+    default:
+      return "";
+  }
+}
+
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Layout + blocks → email HTML (tables, inline styles, 600 px, light and dark tolerant) and
+ * the plain-text version. Every value is escaped; links are https / mailto / tel (or app
+ * URLs from link variables); images are absolute URLs or left out.
+ */
+export function renderEmail(input: RenderEmailInput): RenderedEmail {
+  const { content, layout } = input;
+  const subject = oneLine(fill(content.subject, input.vars, false));
+  const preheader = oneLine(fill(content.preheader, input.vars, false));
+  const color = layout.primaryColor;
+  const club = escapeHtml(layout.clubName);
+
+  const body = content.blocks.map((b) => blockHtml(b, input)).join("");
+  const signature = content.signature.trim()
+    ? `<p class="vh-text" style="margin:24px 0 0;font-family:${FONT};font-size:16px;line-height:1.55;color:${TEXT}">${fill(content.signature.trim(), input.vars, true)}</p>`
+    : "";
+
+  const logo = layout.logoUrl
+    ? `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;outline:none">`
+    : `<span class="vh-text" style="font-family:${FONT};font-size:20px;font-weight:700;color:${TEXT}">${club}</span>`;
+  const header = layout.headerImageUrl
+    ? `<tr><td style="padding:0"><img src="${escapeHtml(layout.headerImageUrl)}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>`
+    : "";
+
+  const footerLines: string[] = [`<strong>${club}</strong>`];
+  if (layout.footerText) footerLines.push(escapeHtml(layout.footerText).replace(/\n/g, "<br>"));
+  if (layout.social.length) {
+    footerLines.push(
+      layout.social
+        .map((s) => `<a href="${escapeHtml(s.url)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(s.label)}</a>`)
+        .join(" &middot; "),
+    );
+  }
+  if (layout.legalNote) footerLines.push(escapeHtml(layout.legalNote).replace(/\n/g, "<br>"));
+
+  const html =
+    `<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">` +
+    `<title>${escapeHtml(subject)}</title>` +
+    `<style>` +
+    `@media (max-width:620px){.vh-pad{padding:24px 20px!important}}` +
+    `@media (prefers-color-scheme:dark){.vh-bg{background:#0b0b0c!important}.vh-card{background:#18181b!important}` +
+    `.vh-text{color:#f4f4f5!important}.vh-muted,.vh-muted a{color:#a1a1aa!important}.vh-callout{background:#27272a!important}.vh-rule{border-color:#3f3f46!important}}` +
+    `</style></head>` +
+    `<body class="vh-bg" style="margin:0;padding:0;background:#f4f4f5">` +
+    `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(preheader)}${"&#8199;&#65279;&#847; ".repeat(preheader ? 20 : 0)}</div>` +
+    `<table role="presentation" class="vh-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5">` +
+    `<tr><td align="center" style="padding:24px 12px">` +
+    `<table role="presentation" class="vh-card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid ${color}">` +
+    `<tr><td class="vh-pad" style="padding:24px 32px 8px">${logo}</td></tr>` +
+    header +
+    `<tr><td class="vh-pad" style="padding:24px 32px 32px">${body}${signature}</td></tr>` +
+    `</table>` +
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">` +
+    `<tr><td class="vh-muted" style="padding:16px 32px;font-family:${FONT};font-size:13px;line-height:1.5;color:${MUTED};text-align:center">` +
+    footerLines.join("<br>") +
+    `</td></tr></table>` +
+    `</td></tr></table></body></html>`;
+
+  const textParts = content.blocks.map((b) => blockText(b, input)).filter(Boolean);
+  if (content.signature.trim()) textParts.push(fill(content.signature.trim(), input.vars, false));
+  const footerText = [
+    layout.clubName,
+    layout.footerText,
+    ...layout.social.map((s) => `${s.label}: ${s.url}`),
+    layout.legalNote,
+  ].filter((s): s is string => Boolean(s && s.trim()));
+  const text = `${textParts.join("\n\n")}\n\n--\n${footerText.join("\n")}\n`;
+
+  return { subject, preheader, html, text };
+}

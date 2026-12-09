@@ -23,6 +23,7 @@ import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./migrations/17666
 import { Notifications1766700000000 } from "./migrations/1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./migrations/1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./migrations/1766900000000-PlansModuleFlag";
+import { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -79,6 +80,7 @@ export function createTypeOrmOptions(
       Notifications1766700000000,
       SlugRedirects1766800000000,
       PlansModuleFlag1766900000000,
+      EmailTemplates1767000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

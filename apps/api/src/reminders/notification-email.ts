@@ -7,17 +7,7 @@ import {
 } from "@vh/database";
 import type { ModulesService } from "../modules/modules.service";
 import { createMailTransport, mailFrom } from "./mail";
-import { escapeHtml } from "./reminder-email";
-
-/** Plain text → simple HTML: one paragraph per blank-line block, line breaks kept. */
-export function notificationEmailHtml(body: string): string {
-  const paragraphs = body
-    .split(/\n{2,}/)
-    .map((block) => block.trim())
-    .filter(Boolean)
-    .map((block) => `<p>${escapeHtml(block).replace(/\n/g, "<br>")}</p>`);
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111;line-height:1.5">${paragraphs.join("")}</div>`;
-}
+import { renderRequiredEmail } from "../emails/email-registry";
 
 /**
  * Deliver one NotificationRecipient email (BullMQ job). QUEUED/FAILED → SENT, or FAILED
@@ -52,12 +42,17 @@ export async function sendNotificationEmail(
   }
 
   try {
+    // The admin's subject and message, unchanged, inside the club layout (Emails › Notificação).
+    const email = await renderRequiredEmail("notification", {
+      assunto: row.renderedSubject ?? "",
+      mensagem: row.renderedBody,
+    });
     await createMailTransport().sendMail({
       from: mailFrom(),
       to: row.destination,
-      subject: row.renderedSubject ?? "",
-      text: row.renderedBody,
-      html: notificationEmailHtml(row.renderedBody),
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

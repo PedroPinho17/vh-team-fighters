@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChargeKind, MemberStatus, ReminderSendStatus, ReminderType } from "@vh/database";
 import { addDaysUtc, RemindersService } from "./reminders.service";
-import { buildReminderEmail, escapeHtml, formatDatePt, formatEurosPt } from "./reminder-email";
+import { defaultEmailContent } from "@vh/shared";
+import { FALLBACK_EMAIL_LAYOUT, renderTemplateWith } from "../emails/email-registry";
+import { formatDatePt, formatEurosPt, reminderEmailTemplate, type ReminderEmailInput } from "./reminder-email";
+
+/** What the processor sends with the original templates. */
+function buildReminderEmail(input: ReminderEmailInput) {
+  const t = reminderEmailTemplate(input);
+  return { key: t.key, ...renderTemplateWith(t.key, defaultEmailContent(t.key), FALLBACK_EMAIL_LAYOUT, t.vars) };
+}
 import { EMAIL_REMINDERS_QUEUE } from "./reminders.constants";
 import { mockQb } from "../testing/query-builder.mock";
 
@@ -18,17 +26,20 @@ describe("reminder-email", () => {
   it("formats euros and dates in pt-PT", () => {
     expect(formatEurosPt(3050)).toBe("30,50 €");
     expect(formatDatePt("2026-03-08")).toBe("08/03/2026");
-    expect(escapeHtml(`<a href="x">&'`)).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
   });
 
   it("builds BEFORE_DUE, OVERDUE and RECEIPT copy without emojis, escaping HTML", () => {
     const before = buildReminderEmail({ ...base, type: ReminderType.BEFORE_DUE });
-    expect(before.subject).toContain("08/03/2026");
+    expect(before.key).toBe("payment_before_due");
+    expect(before.subject).toBe("Lembrete: mensalidade com vencimento a 08/03/2026");
+    expect(before.text).toContain(
+      "Lembramos que a sua mensalidade (Mensalidade, período março de 2026) no valor de 30,00 € vence a 08/03/2026.",
+    );
     expect(before.text).toContain("vence a 08/03/2026");
     expect(before.html).toContain("Ana &lt;b&gt;");
 
     const overdue = buildReminderEmail({ ...base, type: ReminderType.OVERDUE });
-    expect(overdue.subject).toMatch(/atraso/);
+    expect(overdue.subject).toBe("Pagamento em atraso: mensalidade de março de 2026");
     expect(overdue.text).toContain("em atraso desde 08/03/2026");
 
     const partial = buildReminderEmail({
@@ -38,7 +49,8 @@ describe("reminder-email", () => {
       remainingCents: 2000,
     });
     expect(partial.text).toContain("pagamento de 10,00 €");
-    expect(partial.text).toContain("20,00 €");
+    expect(partial.text).toContain("Ainda se encontra em dívida o valor de 20,00 €, com vencimento a 08/03/2026.");
+    expect(partial.subject).toBe("Recibo de pagamento - Mensalidade (março de 2026)");
 
     const full = buildReminderEmail({
       ...base,
@@ -48,6 +60,23 @@ describe("reminder-email", () => {
     });
     expect(full.text).toContain("quota de sócio");
     expect(full.text).toContain("totalmente regularizada");
+
+    const grouped = buildReminderEmail({
+      ...base,
+      type: ReminderType.RECEIPT,
+      amountCents: 6000,
+      remainingCents: 0,
+      groupedLines: [
+        { label: "Inscrição", amountCents: 2500 },
+        { label: "Mensalidade de março", amountCents: 3500 },
+      ],
+    });
+    expect(grouped.key).toBe("payment_receipt_grouped");
+    expect(grouped.subject).toBe("Recibo de pagamento - VH Team Fighters");
+    expect(grouped.html).toContain("- Inscrição: 25,00 €<br>- Mensalidade de março: 35,00 €");
+
+    const noPlan = buildReminderEmail({ ...base, planName: "", type: ReminderType.OVERDUE });
+    expect(noPlan.text).toContain("A sua mensalidade (Mensalidade, período março de 2026)");
 
     for (const mail of [before, overdue, partial, full]) {
       expect(/\p{Extended_Pictographic}/u.test(mail.text + mail.html)).toBe(false);

@@ -1,18 +1,13 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
-import * as nodemailer from "nodemailer";
 import { Repository } from "typeorm";
 import { Enrollment, EnrollmentStatus } from "@vh/database";
+import { renderRequiredEmail } from "../emails/email-registry";
+import { emailAppBase } from "../emails/email-urls";
+import { createMailTransport, mailFrom } from "../reminders/mail";
 
 export const ENROLLMENT_QUEUE = "enrollment-email";
-
-function smtpSecure(port: number): boolean {
-  const raw = process.env.SMTP_SECURE?.trim().toLowerCase();
-  if (raw === "true" || raw === "1") return true;
-  if (raw === "false" || raw === "0") return false;
-  return port === 465;
-}
 
 @Processor(ENROLLMENT_QUEUE)
 export class EnrollmentEmailProcessor extends WorkerHost {
@@ -34,31 +29,22 @@ export class EnrollmentEmailProcessor extends WorkerHost {
       throw new Error("ENROLLMENT_NOTIFY_TO não está definido — aviso de inscrição não enviado.");
     }
 
-    const port = Number(process.env.SMTP_PORT ?? 587);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST ?? "127.0.0.1",
-      port,
-      secure: smtpSecure(port),
-      auth: process.env.SMTP_USER
-        ? {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-          }
-        : undefined,
-    });
-
     try {
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM ?? "noreply@vhteamfighters.local",
+      // «Emails» › Novo pedido de inscrição (sent to the club inbox).
+      const email = await renderRequiredEmail("enrollment_received", {
+        nome: enrollment.name,
+        email: enrollment.email,
+        telefone: enrollment.phone ?? "-",
+        mensagem: enrollment.message ?? "-",
+        consentimento: enrollment.privacyConsent ? "sim" : "não",
+        link_inscricoes: `${emailAppBase()}/admin/enrollments`,
+      });
+      await createMailTransport().sendMail({
+        from: mailFrom(),
         to: notifyTo,
-        subject: `Nova inscrição: ${enrollment.name}`,
-        text: [
-          `Nome: ${enrollment.name}`,
-          `Email: ${enrollment.email}`,
-          `Telefone: ${enrollment.phone ?? "-"}`,
-          `Mensagem: ${enrollment.message ?? "-"}`,
-          `Consentimento privacidade: ${enrollment.privacyConsent ? "sim" : "não"}`,
-        ].join("\n"),
+        subject: email.subject,
+        text: email.text,
+        html: email.html,
       });
       enrollment.status = EnrollmentStatus.SENT;
       await this.enrollments.save(enrollment);

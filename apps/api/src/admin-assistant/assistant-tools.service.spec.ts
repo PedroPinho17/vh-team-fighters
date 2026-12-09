@@ -110,6 +110,7 @@ describe("AssistantToolsService", () => {
   const registrations = { list: vi.fn() };
   const automation = { getSettings: vi.fn() };
   const notificationsRepo = repo();
+  const emailTemplatesRepo = repo();
 
   let service: AssistantToolsService;
 
@@ -136,7 +137,33 @@ describe("AssistantToolsService", () => {
       registrations as never,
       automation as never,
       notificationsRepo as never,
+      emailTemplatesRepo as never,
     );
+  });
+
+  describe("listEmailTemplates", () => {
+    it("lists every email with its state, read-only, admins only", async () => {
+      emailTemplatesRepo.find.mockResolvedValue([
+        { key: "payment_overdue", enabled: false, updatedAt: new Date("2026-12-08T10:00:00Z"), subject: "Segredo {nome}" },
+      ]);
+      const out = await service.execute("listEmailTemplates", {}, "ADMIN");
+      const items = (out.forLlm as { items: Array<Record<string, unknown>> }).items;
+      expect(items).toHaveLength(9);
+      expect(items.find((i) => i.template === "Pagamento em atraso")).toMatchObject({
+        group: "Pagamentos",
+        state: "Personalizado",
+        enabled: false,
+        updated: "2026-12-08",
+      });
+      expect(items.find((i) => i.template === "Repor palavra-passe")).toMatchObject({ state: "Original", enabled: true });
+      expect(JSON.stringify(out)).not.toContain("Segredo");
+      await expect(service.execute("listEmailTemplates", {}, "EDITOR")).rejects.toThrow();
+      const editorNames = buildAssistantTools({ payments: true, membership: true, enrollments: true, sponsors: true }, "EDITOR").map((t) => t.function.name);
+      expect(editorNames).not.toContain("listEmailTemplates");
+      const adminNames = buildAssistantTools({ payments: false, membership: false, enrollments: false, sponsors: false }, "ADMIN").map((t) => t.function.name);
+      expect(adminNames).toContain("listEmailTemplates");
+      expect(adminNames.filter((n) => /email/i.test(n))).toEqual(["listEmailTemplates"]);
+    });
   });
 
   describe("listRecentNotifications", () => {

@@ -12,6 +12,7 @@ import { EventsModule } from "./events/events.module";
 import { PostsModule } from "./posts/posts.module";
 import { GalleryModule } from "./gallery/gallery.module";
 import { ContactModule } from "./contact/contact.module";
+import { EmailsModule } from "./emails/emails.module";
 import { EnrollmentsModule } from "./enrollments/enrollments.module";
 import { MediaModule } from "./media/media.module";
 import { ModulesModule } from "./modules/modules.module";
@@ -73,6 +74,7 @@ import { NavModule } from "./nav/nav.module";
     PaymentsModule,
     RemindersModule,
     NotificationsModule,
+    EmailsModule,
     AuditModule,
     LlmModule,
     AdminAssistantModule,

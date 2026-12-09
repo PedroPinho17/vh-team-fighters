@@ -150,6 +150,7 @@ describe("grouped admin sidebar", () => {
       "Definições",
       "Traduções",
       "Menu",
+      "Emails",
       "Segurança",
       "Módulos",
       "Utilizadores",
@@ -170,7 +171,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(27);
+    expect(hrefs).toHaveLength(28);
   });
 
   it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {
