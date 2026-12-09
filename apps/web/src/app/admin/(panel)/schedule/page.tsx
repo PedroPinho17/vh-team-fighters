@@ -7,6 +7,7 @@ import { useAdminSave } from "@/hooks/use-admin-save";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, scheduleSlotLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
@@ -542,7 +543,11 @@ export default function AdminSchedulePage() {
     return (
       <li
         key={row.id}
-        className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+        title="Duplo clique para editar"
+        onDoubleClick={(e) => {
+          if (shouldHandleRowDoubleClick(e)) void startEditException(row);
+        }}
+        className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/40 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
       >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -646,7 +651,11 @@ export default function AdminSchedulePage() {
                     return (
                       <li
                         key={s.id}
-                        className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                        title="Duplo clique para editar"
+                        onDoubleClick={(e) => {
+                          if (shouldHandleRowDoubleClick(e)) void startEditSlot(s);
+                        }}
+                        className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/40 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                       >
                         <div className="min-w-0">
                           <p className="font-semibold">

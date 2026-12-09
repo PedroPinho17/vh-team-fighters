@@ -36,6 +36,7 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
 import { ADMIN_DISCARD_CONFIRM } from "@/lib/admin-feedback";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
@@ -977,7 +978,7 @@ export function MembersGrid({
       className: "font-medium",
       cell: (m) => (
         <div className="flex items-center gap-3">
-          {mode === "athlete" && <MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />}
+          <MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />
           <div className="min-w-0">
             {m.fullName}
             <RegistrationDebtBadge
@@ -1187,9 +1188,19 @@ export function MembersGrid({
         rowKey={(m) => m.id}
         columns={listColumns}
         minTableWidth={720}
-        rowProps={(m) => ({ "data-highlighted": flashId === m.id || undefined })}
+        rowProps={(m) => ({
+          "data-highlighted": flashId === m.id || undefined,
+          title: "Duplo clique para editar",
+          onDoubleClick: (e: { target: EventTarget | null; currentTarget: EventTarget }) => {
+            if (shouldHandleRowDoubleClick(e)) void openEdit(m);
+          },
+        })}
         // duration-700 on every row (as before) so the highlight also fades out slowly.
-        rowClassName={(m) => (flashId === m.id ? "bg-amber-400/15 duration-700" : "duration-700")}
+        rowClassName={(m) =>
+          flashId === m.id
+            ? "cursor-pointer bg-amber-400/15 duration-700"
+            : "cursor-pointer duration-700"
+        }
         actions={(m) => (
           <>
             <Button size="sm" variant="outline" onClick={() => openDetail(m.id)}>
