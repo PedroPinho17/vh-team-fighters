@@ -3,6 +3,7 @@ node_modules
 dist
 .next
 .env
+.env.bak
 .env.local
 .env.*.local
 *.log
@@ -11,6 +12,7 @@ coverage
 .vercel
 uploads
 backups
+.dev-snapshots/
 *.tsbuildinfo
 *.apk
 *.sql
