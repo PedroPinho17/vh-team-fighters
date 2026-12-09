@@ -1,9 +1,12 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { BellRing } from "lucide-react";
 import { formatCentsAsEuros, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
-import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import { confirm, confirmDanger, toastSuccess } from "@/lib/admin-dialog";
+import { lastNotifiedLabel, rowNotifyDisabledReason } from "@/lib/notifications";
+import { RowIconAction } from "@/components/admin/row-icon-action";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
@@ -41,6 +44,7 @@ import {
   buildPaymentUpdateBody,
   canDeleteCharge,
   canEditChargeAmount,
+  chargeNotificationContext,
   chargePeriodLabel,
   chargesExportDescriptor,
   exportTruncatedMessage,
@@ -95,6 +99,8 @@ export default function AdminPagamentosPage() {
   const access = useBillingAccess({ requireEither: true });
   const [period, setPeriod] = useState(currentPeriodMonth());
   const [notifyOpen, setNotifyOpen] = useState(false);
+  /** «Enviar notificação» opened from one row: that athlete and that charge. */
+  const [notifyCharge, setNotifyCharge] = useState<ChargeRow | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
   const [kind, setKind] = useState<"" | ChargeKindFilter>("");
   const [status, setStatus] = useState<"" | ChargeStatus>("");
@@ -672,7 +678,15 @@ export default function AdminPagamentosPage() {
       key: "status",
       header: "Estado",
       card: "badge",
-      cell: (c) => <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />,
+      cell: (c) => {
+        const last = lastNotifiedLabel(c.lastNotifiedAt);
+        return (
+          <>
+            <ChargeStatusBadge status={c.status} isOverdue={c.isOverdue} />
+            {last && <p className="mt-1 whitespace-nowrap text-xs font-normal text-muted">{last}</p>}
+          </>
+        );
+      },
     },
   ];
 
@@ -921,6 +935,12 @@ export default function AdminPagamentosPage() {
                   WhatsApp
                 </a>
               )}
+              <RowIconAction
+                label="Enviar notificação"
+                icon={<BellRing className="h-4 w-4" />}
+                disabledReason={rowNotifyDisabledReason(c.member, access.emailReminders)}
+                onClick={() => setNotifyCharge(c)}
+              />
             </>
           )}
         />
@@ -943,6 +963,28 @@ export default function AdminPagamentosPage() {
           defaultPeriod={period.trim().length === 7 ? period.trim() : ""}
           onClose={() => setNotifyOpen(false)}
           onCreated={() => setHistoryKey((k) => k + 1)}
+        />
+      )}
+
+      {notifyCharge?.member && (
+        <SendNotificationModal
+          key={notifyCharge.id}
+          emailAvailable={access.emailReminders}
+          preselected={[{ id: notifyCharge.member.id, fullName: notifyCharge.member.fullName }]}
+          initialTemplateKey="payment_reminder"
+          contacts={{
+            hasEmail: Boolean(notifyCharge.member.hasEmail),
+            hasPhone: Boolean(notifyCharge.member.hasPhone),
+          }}
+          charge={chargeNotificationContext(notifyCharge)}
+          onClose={() => setNotifyCharge(null)}
+          onCreated={() => {
+            void toastSuccess(`Notificação criada para ${notifyCharge.member?.fullName ?? "o atleta"}.`, {
+              link: false,
+            });
+            setHistoryKey((k) => k + 1);
+            void load().catch(() => undefined);
+          }}
         />
       )}
 

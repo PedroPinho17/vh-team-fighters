@@ -63,6 +63,7 @@ import {
   WaiveChargeDto,
 } from "./charges.dto";
 import { buildChargesCsv, renderChargesPdf, type ChargeRow } from "./charges-export";
+import { contactsOf } from "../notifications/notification-contacts";
 
 export type Actor = { id?: string | null; role?: string | null };
 
@@ -109,6 +110,21 @@ export function chargesExportFilename(input: {
   } else slug = "filtradas";
   return `cobrancas-${slug}-${period}.${input.format}`;
 }
+/** Which «Enviar notificação» channels can reach the member (same rules as the modal). */
+export function contactFlags(
+  member: Pick<Member, "id" | "fullName" | "email" | "guardianEmail" | "phone" | "guardianPhone">,
+): { hasEmail: boolean; hasPhone: boolean } {
+  const c = contactsOf({
+    id: member.id,
+    fullName: member.fullName,
+    email: member.email ?? null,
+    guardianEmail: member.guardianEmail ?? null,
+    phone: member.phone ?? null,
+    guardianPhone: member.guardianPhone ?? null,
+  });
+  return { hasEmail: Boolean(c.email), hasPhone: Boolean(c.phone) };
+}
+
 function sumCents(raw: { sum?: string | number | null } | undefined): number {
   return Number(raw?.sum ?? 0);
 }
@@ -1029,6 +1045,7 @@ export class ChargesService {
     const paidMap = new Map<string, number>();
     const pendingConfirm = new Set<string>();
     const modalityNames = new Map<string, string[]>();
+    const lastNotified = new Map<string, string>();
     if (charges.length > 0) {
       const raw = await this.payments
         .createQueryBuilder("p")
@@ -1072,6 +1089,22 @@ export class ChargesService {
         list.push(r.name);
         modalityNames.set(r.memberId, list);
       }
+
+      // Last «Enviar notificação» that went out (or is going out) to each athlete.
+      const notifiedRows: Array<{ memberId: string; lastAt: Date | string | null }> =
+        await this.dataSource.query(
+          `
+          SELECT r."memberId" AS "memberId", MAX(r."createdAt") AS "lastAt"
+          FROM "NotificationRecipient" r
+          WHERE r."memberId" = ANY($1)
+            AND r.status NOT IN ('SKIPPED', 'FAILED')
+          GROUP BY r."memberId"
+          `,
+          [memberIds],
+        );
+      for (const r of notifiedRows ?? []) {
+        if (r?.lastAt) lastNotified.set(r.memberId, new Date(r.lastAt).toISOString());
+      }
     }
     return charges.map((c) =>
       this.toRow(
@@ -1080,6 +1113,7 @@ export class ChargesService {
         today,
         pendingConfirm.has(c.memberId),
         modalityNames.get(c.memberId) ?? [],
+        lastNotified.get(c.memberId) ?? null,
       ),
     );
   }
@@ -1090,6 +1124,7 @@ export class ChargesService {
     today: string,
     amountPendingConfirmation = false,
     modalities: string[] = [],
+    lastNotifiedAt: string | null = null,
   ): ChargeRow {
     const remaining = remainingCents(charge.amountCents, paidCents);
     const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
@@ -1137,10 +1172,12 @@ export class ChargesService {
             phone: member.phone,
             memberNumber: member.memberNumber,
             modalities,
+            ...contactFlags(member),
           }
         : null,
       plan: plan ? { id: plan.id, name: plan.name, kind: plan.kind } : null,
       whatsappUrl,
+      lastNotifiedAt,
     };
   }
 }

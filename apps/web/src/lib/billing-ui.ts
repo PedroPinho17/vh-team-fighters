@@ -1,5 +1,13 @@
-import { formatCentsAsEuros, plural } from "@vh/shared";
-import { eurosInputToCents, type PaymentMethod } from "./billing";
+import { formatCentsAsEuros, periodLabelPt, plural } from "@vh/shared";
+import {
+  CHARGE_KIND_LABEL,
+  CHARGE_STATUS_LABEL,
+  eurosInputToCents,
+  formatDatePt,
+  type ChargeRow,
+  type PaymentMethod,
+} from "./billing";
+import type { NotificationChargeContext } from "./notifications";
 
 /** Lump-sum payment against a member's open charges (oldest first). */
 export function buildMemberPaymentBody(input: {
@@ -72,6 +80,21 @@ export function isOneOffPeriod(period: string): boolean {
 
 export function chargePeriodLabel(period: string): string {
   return isOneOffPeriod(period) ? "Avulsa" : period;
+}
+
+/** What «Enviar notificação» shows about the charge it was opened from (payments row). */
+export function chargeNotificationContext(
+  c: Pick<ChargeRow, "kind" | "period" | "remainingCents" | "dueDate" | "status" | "isOverdue">,
+): NotificationChargeContext {
+  const overdue = c.isOverdue && (c.status === "PENDING" || c.status === "PARTIAL");
+  return {
+    kindLabel: CHARGE_KIND_LABEL[c.kind] ?? c.kind,
+    periodLabel: isOneOffPeriod(c.period) ? "Avulsa" : periodLabelPt(c.period),
+    remainingLabel: formatEuroDisplay(c.remainingCents),
+    dueLabel: formatDatePt(c.dueDate),
+    isOverdue: overdue,
+    statusLabel: overdue ? "Em atraso" : (CHARGE_STATUS_LABEL[c.status] ?? c.status),
+  };
 }
 
 /** Pending or partial charges can change amount through the override endpoint (reason required). */

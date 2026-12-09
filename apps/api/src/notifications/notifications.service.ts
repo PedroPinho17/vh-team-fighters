@@ -27,7 +27,6 @@ import {
   periodsLabelPt,
   plural,
   renderNotificationTemplate,
-  toE164,
   unknownVariablesIn,
   waMeLink,
   waMeShareLink,
@@ -51,6 +50,7 @@ import type {
   NotificationAudienceDto,
   NotificationPreviewDto,
 } from "./notifications.dto";
+import { contactsOf, type AudienceMember, type MemberContactRow } from "./notification-contacts";
 
 export type Actor = { id?: string | null; role?: string | null };
 
@@ -63,34 +63,13 @@ const DEFAULT_CLUB = "VH Team Fighters";
 const PAYMENT_AUDIENCES = [NotificationAudience.UNPAID, NotificationAudience.OVERDUE];
 const PAYMENT_TEMPLATES = ["payment_reminder", "payment_overdue"];
 
-/** One person of the audience, with the contacts this notification would use. */
-export type AudienceMember = {
-  id: string;
-  fullName: string;
-  email: string | null;
-  /** E.164, or null when there is no valid phone. */
-  phone: string | null;
-};
+export { contactsOf, type AudienceMember } from "./notification-contacts";
 
-type MemberRow = {
-  id: string;
-  fullName: string;
-  email: string | null;
-  guardianEmail: string | null;
-  phone: string | null;
-  guardianPhone: string | null;
-};
+type MemberRow = MemberContactRow;
 
 type DebtRow = { memberId: string; period: string; dueDate: string; remainingCents: string | number };
 
 export type MemberDebt = { remainingCents: number; periods: string[]; earliestDue: string | null };
-
-/** Contacts used for a member: own email / phone first, then the guardian's. */
-export function contactsOf(row: MemberRow): AudienceMember {
-  const email = row.email?.trim() || row.guardianEmail?.trim() || null;
-  const phone = toE164(row.phone) ?? toE164(row.guardianPhone);
-  return { id: row.id, fullName: row.fullName, email, phone };
-}
 
 export function channelsOf(channel: NotificationChannel): {
   email: boolean;

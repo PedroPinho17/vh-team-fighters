@@ -17,7 +17,9 @@ import {
   STEPS,
   audienceError,
   audienceSummary,
+  channelUnavailableReason,
   defaultTemplateKey,
+  firstAvailableChannel,
   insertAtCaret,
   isGroup,
   messageErrors,
@@ -30,9 +32,11 @@ import {
   whatsappCountLabel,
   type AudienceInput,
   type NotificationChannel,
+  type NotificationChargeContext,
   type NotificationDetail,
   type NotificationPreview,
   type PersonRef,
+  type RecipientContacts,
   type Step,
 } from "@/lib/notifications";
 
@@ -51,6 +55,12 @@ export type SendNotificationModalProps = {
   defaultPeriod?: string;
   /** Called once the notification is saved (to refresh the history). */
   onCreated?: (detail: NotificationDetail) => void;
+  /** Template picked on open (e.g. «Lembrete de pagamento» from a payments row). */
+  initialTemplateKey?: string;
+  /** Contacts of the one preselected athlete: a channel they cannot get is disabled. */
+  contacts?: RecipientContacts;
+  /** Charge the send is about (payments row): shown on top; the group channel is hidden. */
+  charge?: NotificationChargeContext;
 };
 
 /**
@@ -64,17 +74,24 @@ export function SendNotificationModal({
   preselected,
   defaultPeriod = "",
   onCreated,
+  initialTemplateKey,
+  contacts,
+  charge,
 }: SendNotificationModalProps) {
   const [step, setStep] = useState<Step>(0);
-  const [channel, setChannel] = useState<NotificationChannel>(emailAvailable ? "EMAIL" : "WHATSAPP");
+  const [channel, setChannel] = useState<NotificationChannel>(
+    () => firstAvailableChannel({ emailAvailable, contacts }) ?? (emailAvailable ? "EMAIL" : "WHATSAPP"),
+  );
   const [audience, setAudience] = useState<AudienceInput>(
     preselected?.length
       ? { type: "MEMBERS", memberIds: preselected.map((p) => p.id) }
       : { type: "UNPAID", period: defaultPeriod },
   );
   const [picked, setPicked] = useState<PersonRef[]>(preselected ?? []);
-  const [templateKey, setTemplateKey] = useState(() =>
-    defaultTemplateKey(emailAvailable ? "EMAIL" : "WHATSAPP", preselected?.length ? "MEMBERS" : "UNPAID"),
+  const [templateKey, setTemplateKey] = useState(
+    () =>
+      initialTemplateKey ??
+      defaultTemplateKey(emailAvailable ? "EMAIL" : "WHATSAPP", preselected?.length ? "MEMBERS" : "UNPAID"),
   );
   const [subject, setSubject] = useState(() => notificationTemplate(templateKey)?.subject ?? "");
   const [body, setBody] = useState(() => notificationTemplate(templateKey)?.body ?? "");
@@ -175,7 +192,7 @@ export function SendNotificationModal({
   }
 
   function canGoOn(): boolean {
-    if (step === 0) return group || !usesEmail(channel) || emailAvailable;
+    if (step === 0) return group || channelUnavailableReason(channel, { emailAvailable, contacts }) === null;
     if (step === 1) return !audienceProblem && !previewLoading && (preview?.counts.total ?? 0) > 0;
     if (step === 2) return msgOk;
     return true;
@@ -228,6 +245,8 @@ export function SendNotificationModal({
   }
 
   const steps = visibleSteps(channel);
+  // One athlete about one charge: the club group never carries per-athlete data.
+  const channelOptions = charge ? CHANNEL_OPTIONS.filter((o) => !isGroup(o.value)) : CHANNEL_OPTIONS;
 
   return (
     <AdminModal
@@ -237,6 +256,7 @@ export function SendNotificationModal({
       onClose={onClose}
       size="xl"
     >
+      {charge && <ChargeContext charge={charge} name={preselected?.[0]?.fullName} />}
       <ol className="mb-5 flex flex-wrap gap-2 text-xs" aria-label="Passos">
         {steps.map((s, i) => (
           <li
@@ -255,8 +275,10 @@ export function SendNotificationModal({
       {step === 0 && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm text-cream/80">Por onde queres avisar?</legend>
-          {CHANNEL_OPTIONS.map((opt) => {
-            const disabled = usesEmail(opt.value) && !emailAvailable;
+          {channelOptions.map((opt) => {
+            const reason = isGroup(opt.value) ? null : channelUnavailableReason(opt.value, { emailAvailable, contacts });
+            const moduleOff = usesEmail(opt.value) && !emailAvailable;
+            const disabled = reason !== null;
             return (
               <label
                 key={opt.value}
@@ -272,7 +294,7 @@ export function SendNotificationModal({
                   className="mt-1 h-4 w-4"
                   value={opt.value}
                   aria-label={opt.label}
-                  aria-describedby={`notification-channel-${opt.value}-hint`}
+                  aria-describedby={`notification-channel-${opt.value}-hint${disabled ? ` notification-channel-${opt.value}-reason` : ""}`}
                   checked={channel === opt.value}
                   disabled={disabled}
                   onChange={() => chooseChannel(opt.value)}
@@ -283,11 +305,16 @@ export function SendNotificationModal({
                     {opt.hint}
                   </span>
                   {disabled && (
-                    <span className="mt-1 block text-xs text-amber-200">
-                      O envio de emails está desligado (módulo «Lembretes por email»).{" "}
-                      <Link href="/admin/modulos" className="underline hover:text-cream">
-                        Abrir Módulos
-                      </Link>
+                    <span id={`notification-channel-${opt.value}-reason`} className="mt-1 block text-xs text-amber-200">
+                      {reason}
+                      {moduleOff && (
+                        <>
+                          {" "}
+                          <Link href="/admin/modulos" className="underline hover:text-cream">
+                            Abrir Módulos
+                          </Link>
+                        </>
+                      )}
                     </span>
                   )}
                 </span>
@@ -517,6 +544,39 @@ export function SendNotificationModal({
         )}
       </ModalActions>
     </AdminModal>
+  );
+}
+
+/** The charge a payments-row send is about: what, how much is left and whether it is late. */
+function ChargeContext({ charge, name }: { charge: NotificationChargeContext; name?: string }) {
+  return (
+    <section
+      aria-label="Cobrança"
+      className={cn(
+        "mb-5 rounded-md border p-3 text-sm",
+        charge.isOverdue ? "border-red-400/40 bg-red-500/10" : "border-line bg-ink/40",
+      )}
+    >
+      <p className="text-xs uppercase tracking-widest text-muted">Cobrança{name ? ` de ${name}` : ""}</p>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        <div>
+          <dt className="text-xs text-muted">{charge.kindLabel}</dt>
+          <dd className="font-semibold">{charge.periodLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Em falta</dt>
+          <dd className="font-semibold">{charge.remainingLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Vencimento</dt>
+          <dd>{charge.dueLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Estado</dt>
+          <dd className={cn(charge.isOverdue && "font-semibold text-red-200")}>{charge.statusLabel}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 

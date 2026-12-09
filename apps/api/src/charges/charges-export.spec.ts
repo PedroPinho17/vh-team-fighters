@@ -27,9 +27,12 @@ function row(over: Partial<ChargeRow> = {}): ChargeRow {
       phone: null,
       memberNumber: null,
       modalities: ["Boxe", "Kickboxing"],
+      hasEmail: true,
+      hasPhone: false,
     },
     plan: { id: "plan-old", name: "Mensalidade", kind: "TRAINING" },
     whatsappUrl: null,
+    lastNotifiedAt: null,
     ...over,
   };
 }

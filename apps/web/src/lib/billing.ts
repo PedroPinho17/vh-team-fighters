@@ -86,8 +86,13 @@ export type ChargeRow = {
     memberNumber?: string | null;
     /** Active modality names, shown under the name. */
     modalities?: string[];
+    /** Own or guardian email / valid phone (what «Enviar notificação» can use). */
+    hasEmail?: boolean;
+    hasPhone?: boolean;
   } | null;
   plan?: { id: string; name: string; kind: PlanKind } | null;
+  /** Last «Enviar notificação» that reached this athlete, ISO; null if none. */
+  lastNotifiedAt?: string | null;
 };
 
 export const MEMBER_STATUS_LABEL: Record<MemberStatus, string> = {

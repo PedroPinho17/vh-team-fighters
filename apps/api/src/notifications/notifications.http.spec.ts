@@ -57,9 +57,19 @@ describe("notifications HTTP (roles + DTO validation)", () => {
     asRole(UserRole.ADMIN);
   });
 
+  /** «Enviar notificação» from one row of «Pagamentos»: one athlete, payment reminder. */
+  const singleAthlete = {
+    channel: NotificationChannel.EMAIL_AND_WHATSAPP,
+    audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1"] },
+    templateKey: "payment_reminder",
+    subject: "Pagamento em falta",
+    body: "Olá {nome}",
+  };
+
   const ROUTES = [
     ["post", "/api/admin/notifications/preview", { channel: "EMAIL", audience: { type: "ACTIVE_ATHLETES" } }],
     ["post", "/api/admin/notifications", validCreate],
+    ["post", "/api/admin/notifications", singleAthlete],
     ["get", "/api/admin/notifications", undefined],
     ["get", "/api/admin/notifications/n1", undefined],
     ["patch", "/api/admin/notifications/n1/recipients/r1", { status: "OPENED" }],

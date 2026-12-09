@@ -386,6 +386,51 @@ describe("NotificationsService", () => {
       expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "NOTIFICATION_CREATED" }));
     });
 
+    it("one athlete from the payments row («Ambos»): exactly one email job and one wa.me item", async () => {
+      routeQueries({
+        members: [ANA],
+        debts: [{ memberId: "m1", period: "2026-12", dueDate: "2026-12-08", remainingCents: 3500 }],
+      });
+      recipients.find.mockImplementation(async (opts: { where?: { status?: string } }) =>
+        opts?.where?.status === RS.QUEUED ? [{ id: "r-ana-email" }] : [],
+      );
+      await service.create(
+        { ...base, audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1", "m1"] } },
+        { id: "u1", role: "ADMIN" },
+      );
+
+      const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+      expect(saved.map((r) => [r.memberId, r.channel, r.status])).toEqual([
+        ["m1", RC.EMAIL, RS.QUEUED],
+        ["m1", RC.WHATSAPP, RS.QUEUED],
+      ]);
+      expect(saved[1].renderedBody).toContain("35,00 €");
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      expect(queue.add).toHaveBeenCalledWith(
+        NOTIFICATION_EMAIL_JOB,
+        { recipientId: "r-ana-email" },
+        expect.objectContaining({ jobId: "notification-r-ana-email" }),
+      );
+      const header = txNotifications.save.mock.calls[0][0] as Record<string, unknown>;
+      expect(header).toMatchObject({ emailCount: 1, whatsappCount: 1, skippedCount: 0, audienceParams: { memberIds: ["m1"] } });
+
+      // The WhatsApp item becomes one wa.me link in the detail.
+      recipients.find.mockResolvedValue([
+        {
+          id: "r-ana-wa",
+          memberId: "m1",
+          member: { fullName: "Ana Silva" },
+          channel: RC.WHATSAPP,
+          status: RS.QUEUED,
+          destination: "+351912345678",
+          renderedBody: saved[1].renderedBody,
+        },
+      ]);
+      const out = await service.detail("n1");
+      expect(out.recipients).toHaveLength(1);
+      expect(out.recipients[0].whatsappLink).toMatch(/^https:\/\/wa\.me\/351912345678\?text=/);
+    });
+
     it("WhatsApp only queues no email job", async () => {
       routeQueries({ members: [ANA] });
       await service.create({ ...base, channel: NotificationChannel.WHATSAPP, subject: undefined }, { id: "u1" });
