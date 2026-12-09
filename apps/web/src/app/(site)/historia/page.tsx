@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { publicGet } from "@/lib/api";
+import { getBranding } from "@/lib/branding";
 import { getPublicModules } from "@/lib/modules";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { markdownToHtml } from "@/lib/markdown";
 import { mediaUrl } from "@/lib/utils";
+import { getSiteContent } from "@/lib/site-content";
+import { HistoryPageHeader } from "@/components/history-page-header";
 
 type HistoryPage = {
   title: string;
@@ -52,7 +55,11 @@ export default async function HistoriaPage() {
   const modules = await getPublicModules();
   if (!modules.history) notFound();
 
-  const data = await publicGet<HistoryPayload>("/api/public/history").catch(() => null);
+  const [data, branding, siteContent] = await Promise.all([
+    publicGet<HistoryPayload>("/api/public/history").catch(() => null),
+    getBranding(),
+    getSiteContent(),
+  ]);
 
   const title = data?.page?.title || copy.title;
   const milestones = data?.milestones ?? [];
@@ -61,12 +68,14 @@ export default async function HistoriaPage() {
 
   return (
     <div className="bg-ink text-cream">
-      <div className="mx-auto max-w-4xl px-5 pb-20 pt-10 md:pt-14">
-        <p className="text-xs uppercase tracking-[0.2em] text-accent-bright">{copy.title}</p>
-        <h1 className="mt-3 font-display text-6xl tracking-wide md:text-7xl">{title}</h1>
-        {data?.page?.intro && (
-          <p className="mt-5 max-w-2xl text-lg text-cream/85">{data.page.intro}</p>
-        )}
+      <div className="mx-auto max-w-5xl px-5 pb-20 pt-10 md:pt-14">
+        <HistoryPageHeader
+          locale={locale}
+          logoUrl={branding.logoUrl}
+          title={title}
+          intro={data?.page?.intro}
+          clubName={siteContent.settings?.clubName}
+        />
 
         {data && (data.foundedYear != null || data.founderName) && (
           <dl className="mt-10 grid gap-6 border-y border-line py-6 sm:grid-cols-2">
