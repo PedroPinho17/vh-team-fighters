@@ -35,6 +35,10 @@ export class Modality extends BaseIdEntity {
   @Column({ type: "boolean", default: true })
   published!: boolean;
 
+  /** «Mostrar na página inicial» (at most 3; ordered by `order`). */
+  @Column({ type: "boolean", default: false })
+  featuredOnHome!: boolean;
+
   /** Price group for monthly fee calculation; null → 0 € + admin warning. */
   @Column({ type: "text", nullable: true })
   priceGroupId!: string | null;

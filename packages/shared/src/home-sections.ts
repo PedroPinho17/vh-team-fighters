@@ -64,3 +64,32 @@ export function moveHomeSection(
   [next[index], next[target]] = [next[target], next[index]];
   return next;
 }
+
+/** How many modalities / coaches / fighters the backoffice may feature on the homepage. */
+export const HOME_FEATURED_MAX = 3;
+
+/**
+ * What a homepage block shows, from a list already in display order: the featured items
+ * (at most `max`); when none is featured, the first `max` items.
+ */
+export function pickHomeFeatured<T extends { featuredOnHome?: boolean | null }>(
+  items: readonly T[],
+  max: number = HOME_FEATURED_MAX,
+): T[] {
+  const featured = items.filter((item) => item.featuredOnHome === true);
+  return (featured.length > 0 ? featured : items).slice(0, max);
+}
+
+export type HomeFeaturedKind = "modality" | "COACH" | "FIGHTER";
+
+const HOME_FEATURED_NOUNS: Record<HomeFeaturedKind, { plural: string; other: string; self: string }> = {
+  modality: { plural: "modalidades", other: "outra modalidade", self: "esta" },
+  COACH: { plural: "treinadores", other: "outro treinador", self: "este" },
+  FIGHTER: { plural: "lutadores", other: "outro lutador", self: "este" },
+};
+
+/** pt-PT error when the backoffice tries to feature one more than HOME_FEATURED_MAX. */
+export function homeFeaturedLimitMessage(kind: HomeFeaturedKind): string {
+  const n = HOME_FEATURED_NOUNS[kind];
+  return `Só é possível destacar ${HOME_FEATURED_MAX} ${n.plural} na página inicial. Retira o destaque a ${n.other} antes de destacar ${n.self}.`;
+}

@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  Patch,
   Post,
   Put,
   UseGuards,
@@ -13,7 +14,7 @@ import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { UpsertModalityDto } from "./modalities.dto";
+import { SetHomeFeaturedDto, UpsertModalityDto } from "./modalities.dto";
 import { ModalitiesService } from "./modalities.service";
 
 @Controller()
@@ -52,6 +53,14 @@ export class ModalitiesController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
   update(@Param("id") id: string, @Body() dto: UpsertModalityDto) {
     return this.modalities.update(id, dto);
+  }
+
+  /** «Mostrar na página inicial» toggle from the list (max 3 → 409 with a pt-PT message). */
+  @Patch("api/admin/modalities/:id/home")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.EDITOR)
+  setHomeFeatured(@Param("id") id: string, @Body() dto: SetHomeFeaturedDto) {
+    return this.modalities.setHomeFeatured(id, dto);
   }
 
   @Delete("api/admin/modalities/:id")

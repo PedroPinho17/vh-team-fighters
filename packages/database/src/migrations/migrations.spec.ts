@@ -20,6 +20,7 @@ import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
+import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1009,5 +1010,34 @@ describe("PushSubscription1767100000000", () => {
     expect(alter).toBeGreaterThan(rebuild);
     expect(find(sql, 'DROP TYPE "NotificationRecipientChannel_old"')).toBeGreaterThan(alter);
     expect(sql[sql.length - 1]).toBe('DROP TABLE IF EXISTS "push_subscription"');
+  });
+});
+
+describe("HomeFeaturedModalities1767200000000", () => {
+  const migration = new HomeFeaturedModalities1767200000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HomeFeaturedModalities1767200000000");
+  });
+
+  it("up only adds the flag (default false), touching no rows", async () => {
+    expect(await run(migration, "up")).toEqual([
+      'ALTER TABLE "Modality" ADD COLUMN IF NOT EXISTS "featuredOnHome" BOOLEAN NOT NULL DEFAULT false',
+    ]);
+  });
+
+  it("down drops the column idempotently", async () => {
+    expect(await run(migration, "down")).toEqual([
+      'ALTER TABLE "Modality" DROP COLUMN IF EXISTS "featuredOnHome"',
+    ]);
+  });
+
+  it("is registered in the data source after PushSubscription", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("HomeFeaturedModalities1767200000000")).toBe(
+      names.indexOf("PushSubscription1767100000000") + 1,
+    );
   });
 });

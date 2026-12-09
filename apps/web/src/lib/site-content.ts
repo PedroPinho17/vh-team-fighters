@@ -34,6 +34,8 @@ export type Modality = {
   imageUrl?: string | null;
   order: number;
   published: boolean;
+  /** «Mostrar na página inicial» (at most 3, by order). */
+  featuredOnHome?: boolean;
 };
 
 export type FaqItem = {

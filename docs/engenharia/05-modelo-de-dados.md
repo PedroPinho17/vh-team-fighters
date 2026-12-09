@@ -280,7 +280,7 @@ Morada, mapa, redes, `openingHours` jsonb.
 
 ### Modality (`Modality`)
 
-`slug` único; `priceGroupId` → PriceGroup; publicado.
+`slug` único; `priceGroupId` → PriceGroup; publicado; `featuredOnHome` («Mostrar na página inicial», no máximo 3, pela `order`).
 
 ### Event, Post, GalleryItem, FaqItem
 
@@ -461,6 +461,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766900000000-PlansModuleFlag.ts` | 1766900000000 | ModuleFlag `plans` (desligado): planos de treino opcionais; planos e `Member.trainingPlanId` ficam como estão |
 | `1767000000000-EmailTemplates.ts` | 1767000000000 | Enum `EmailTemplateKey`, EmailLayout (uma linha) e EmailTemplate (emails editados); sem linhas: os modelos originais ficam no código |
 | `1767100000000-PushSubscription.ts` | 1767100000000 | Tabela `push_subscription` (dispositivos com Web Push) e valor `PUSH` em `NotificationRecipientChannel`; o `down` apaga as linhas PUSH e recria o enum sem esse valor |
+| `1767200000000-HomeFeaturedModalities.ts` | 1767200000000 | Coluna `Modality.featuredOnHome` (default false); o `down` remove a coluna |
 
 ---
 

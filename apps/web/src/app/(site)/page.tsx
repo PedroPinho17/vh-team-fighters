@@ -33,6 +33,7 @@ import {
   type HomeSectionKey,
 } from "@/lib/home-sections";
 import { nextTrainingSlot, todayWeekDay, type ScheduleSlot } from "@/lib/schedule-week";
+import { pickHomeFeatured } from "@vh/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -83,7 +84,8 @@ export default async function HomePage() {
   ]);
 
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
-  const modalities = content.modalities.filter((m) => m.published !== false);
+  // Featured modalities (max 3, by order); none featured → the first 3 published.
+  const modalities = pickHomeFeatured(content.modalities.filter((m) => m.published !== false));
   const faq = modules.faq ? content.faq : [];
   const nextSlot = nextTrainingSlot(slots);
   const address = contact?.address?.trim() || content.settings?.associationAddress?.trim() || null;

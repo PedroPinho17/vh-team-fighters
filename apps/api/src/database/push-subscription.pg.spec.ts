@@ -114,7 +114,16 @@ describe("PushSubscription migration against Postgres", () => {
               ('r-push','n1','m1','PUSH','QUEUED','ana@example.com','Olá')`,
     );
 
-    await ds.undoLastMigration({ transaction: "each" });
+    // Migrations after PushSubscription may be on top; undo until that one is reverted.
+    for (;;) {
+      const latest = await ds.query(
+        `SELECT name FROM "migrations" ORDER BY id DESC LIMIT 1`,
+      );
+      const name = String(latest[0]?.name ?? "");
+      await ds.undoLastMigration({ transaction: "each" });
+      if (name.startsWith("PushSubscription")) break;
+      if (!name) throw new Error("migrations table empty before reaching PushSubscription");
+    }
     expect(await enumValues(ds)).toBe("EMAIL,WHATSAPP");
     expect((await ds.query(`SELECT to_regclass('public.push_subscription') AS t`))[0].t).toBeNull();
     const rows = await ds.query(`SELECT id, channel::text AS channel FROM "NotificationRecipient" ORDER BY id`);

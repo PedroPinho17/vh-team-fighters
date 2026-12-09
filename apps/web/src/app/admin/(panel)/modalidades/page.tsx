@@ -9,7 +9,14 @@ import { Input } from "@/components/ui/input";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { parseNonNegativeInt, SLUG_PATTERN, slugify } from "@vh/shared";
+import {
+  HOME_FEATURED_MAX,
+  homeFeaturedLimitMessage,
+  parseNonNegativeInt,
+  SLUG_PATTERN,
+  slugify,
+} from "@vh/shared";
+import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -38,12 +45,15 @@ function emptyForm(nextOrder = 1) {
     description: "",
     order: String(nextOrder),
     published: true,
+    featuredOnHome: false,
   };
 }
 
+const FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
+
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run, showError } = useAdminSave();
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -100,6 +110,7 @@ export default function AdminModalidadesPage() {
       description: item.description ?? "",
       order: String(item.order ?? 0),
       published: item.published,
+      featuredOnHome: item.featuredOnHome === true,
     };
     setEditingId(item.id);
     setForm(next);
@@ -128,6 +139,9 @@ export default function AdminModalidadesPage() {
     if (!orderParsed.ok) {
       nextErrors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
     }
+    if (form.featuredOnHome && featuredCount(editingId) >= HOME_FEATURED_MAX) {
+      nextErrors.featuredOnHome = FEATURED_LIMIT;
+    }
     if (Object.keys(nextErrors).length) {
       setFieldErrors(nextErrors);
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
@@ -141,6 +155,7 @@ export default function AdminModalidadesPage() {
       imageUrl: imageUrl || null,
       order: orderParsed.ok ? orderParsed.value : 0,
       published: form.published,
+      featuredOnHome: form.featuredOnHome,
     };
     const ok = await run(
       () =>
@@ -161,6 +176,34 @@ export default function AdminModalidadesPage() {
         resetForm(data);
       }).catch(console.error);
     }
+  }
+
+  /** Featured modalities other than `exceptId` (the one being edited). */
+  function featuredCount(exceptId: string | null) {
+    return items.filter((i) => i.featuredOnHome && i.id !== exceptId).length;
+  }
+
+  async function toggleHome(item: Modality, next: boolean) {
+    if (next && featuredCount(item.id) >= HOME_FEATURED_MAX) {
+      // Same message the API returns (409), without the round trip.
+      showError(FEATURED_LIMIT);
+      return;
+    }
+    const ok = await run(
+      () =>
+        adminFetch(`/api/admin/modalities/${item.id}/home`, {
+          method: "PATCH",
+          body: JSON.stringify({ featuredOnHome: next }),
+        }),
+      {
+        tags: ADMIN_AREA_TAGS.modalities,
+        message: next
+          ? `«${item.name}» passa a aparecer na página inicial.`
+          : `«${item.name}» deixa de aparecer na página inicial.`,
+      },
+    );
+    // Quiet refresh: the list stays on screen (no skeleton flash for a one-row change).
+    if (ok) await load().catch(console.error);
   }
 
   async function remove(id: string, label: string) {
@@ -299,6 +342,33 @@ export default function AdminModalidadesPage() {
           />
           Publicado no site
         </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:pointer-fine:min-h-0">
+          <input
+            type="checkbox"
+            name="featuredOnHome"
+            checked={form.featuredOnHome}
+            onChange={(e) => {
+              const featuredOnHome = e.target.checked;
+              setFieldErrors((prev) => {
+                const { featuredOnHome: _f, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, featuredOnHome }));
+            }}
+            aria-invalid={fieldErrors.featuredOnHome ? true : undefined}
+            aria-describedby={
+              fieldErrors.featuredOnHome
+                ? "modality-home-err modality-home-hint"
+                : "modality-home-hint"
+            }
+          />
+          Mostrar na página inicial
+        </label>
+        <FieldError id="modality-home-err">{fieldErrors.featuredOnHome}</FieldError>
+        <FieldHint id="modality-home-hint">
+          Até {HOME_FEATURED_MAX} modalidades, pela ordem acima. Sem nenhuma escolhida, a página
+          inicial mostra as {HOME_FEATURED_MAX} primeiras publicadas.
+        </FieldHint>
         <div className="flex gap-2">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
@@ -334,6 +404,10 @@ export default function AdminModalidadesPage() {
         onAction={goToCreate}
         skeletonCols={4}
       >
+        <p className="mb-3 text-sm text-muted" aria-live="polite">
+          Na página inicial: {featuredCount(null)} de {HOME_FEATURED_MAX}
+          {featuredCount(null) === 0 ? " (mostra as primeiras publicadas pela ordem)" : ""}
+        </p>
         <ul className="space-y-2">
           {[...items]
             .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -356,10 +430,22 @@ export default function AdminModalidadesPage() {
                   <p className="text-muted">
                     /{item.slug} · ordem {item.order}
                     {!item.published ? " · rascunho" : ""}
+                    {item.featuredOnHome && !item.published
+                      ? " · destacada, mas só aparece quando publicada"
+                      : ""}
                   </p>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+              <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <HomeFeaturedToggle
+                  name={item.name}
+                  featured={item.featuredOnHome === true}
+                  disabled={saving || editingId === item.id}
+                  disabledReason={
+                    editingId === item.id ? "Altera no formulário acima e guarda." : undefined
+                  }
+                  onToggle={(next) => toggleHome(item, next)}
+                />
                 <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
                   Editar
                 </Button>
