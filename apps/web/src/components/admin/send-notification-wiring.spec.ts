@@ -7,9 +7,12 @@ const root = join(__dirname, "..", "..");
 const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 describe("Enviar notificação wiring", () => {
-  it("Pagamentos: button, modal and history", () => {
+  it("Pagamentos: labelled «Avisar», modal and history (no standalone WhatsApp link)", () => {
     const src = read("app/admin/(panel)/pagamentos/page.tsx");
-    expect(src).toContain("Enviar notificação");
+    expect(src).toContain('visibleLabel="Avisar"');
+    expect(src).toContain("Enviar notificação a ");
+    expect(src).not.toContain("Avisar no WhatsApp");
+    expect(src).not.toContain("isWhatsAppActionVisible");
     expect(src).toMatch(/<SendNotificationModal[\s\S]*emailAvailable=\{access\.emailReminders\}/);
     expect(src).toContain("<NotificationHistory refreshKey={historyKey} />");
   });

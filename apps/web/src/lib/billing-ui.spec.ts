@@ -15,7 +15,6 @@ import {
   formatEuroDisplay,
   isAlreadyConvertedConflict,
   isOneOffPeriod,
-  isWhatsAppActionVisible,
   navShowsEmailReminders,
   pageInfo,
   pageSummaryText,
@@ -87,20 +86,7 @@ describe("exportTruncatedMessage", () => {
   });
 });
 
-describe("WhatsApp / reminders / convert gates", () => {
-  it("shows WhatsApp only for unpaid charges with a url", () => {
-    expect(
-      isWhatsAppActionVisible({ status: "PENDING", whatsappUrl: "https://wa.me/351" }),
-    ).toBe(true);
-    expect(
-      isWhatsAppActionVisible({ status: "PARTIAL", whatsappUrl: "https://wa.me/351" }),
-    ).toBe(true);
-    expect(isWhatsAppActionVisible({ status: "PAID", whatsappUrl: "https://wa.me/351" })).toBe(
-      false,
-    );
-    expect(isWhatsAppActionVisible({ status: "PENDING", whatsappUrl: null })).toBe(false);
-  });
-
+describe("reminders / convert gates", () => {
   it("gates email reminders on module flag", () => {
     expect(navShowsEmailReminders(true)).toBe(true);
     expect(navShowsEmailReminders(false)).toBe(false);

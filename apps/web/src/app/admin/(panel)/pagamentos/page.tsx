@@ -50,7 +50,6 @@ import {
   chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
-  isWhatsAppActionVisible,
   reminderPreviewCopy,
   reminderQueueCount,
   reminderResultMessage,
@@ -924,21 +923,10 @@ export default function AdminPagamentosPage() {
                   Eliminar
                 </Button>
               )}
-              {isWhatsAppActionVisible(c) && c.whatsappUrl && (
-                <a
-                  href={c.whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Avisar no WhatsApp"
-                  title="Avisar no WhatsApp"
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-sm font-semibold text-cream hover:bg-white/5 sm:pointer-fine:h-9"
-                >
-                  WhatsApp
-                </a>
-              )}
               <RowIconAction
-                label="Enviar notificação"
-                icon={<BellRing className="h-4 w-4" />}
+                label={`Enviar notificação a ${c.member?.fullName?.trim() || "atleta"}`}
+                visibleLabel="Avisar"
+                icon={<BellRing className="h-4 w-4" aria-hidden />}
                 disabledReason={rowNotifyDisabledReason(c.member, access.emailReminders)}
                 onClick={() => setNotifyCharge(c)}
               />

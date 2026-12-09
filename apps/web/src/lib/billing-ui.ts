@@ -227,16 +227,6 @@ export function exportTruncatedMessage(truncated: boolean): string | null {
     : null;
 }
 
-export function isWhatsAppActionVisible(charge: {
-  status: string;
-  whatsappUrl?: string | null;
-}): boolean {
-  return (
-    Boolean(charge.whatsappUrl) &&
-    (charge.status === "PENDING" || charge.status === "PARTIAL")
-  );
-}
-
 export function navShowsEmailReminders(emailRemindersEnabled: boolean): boolean {
   return emailRemindersEnabled;
 }

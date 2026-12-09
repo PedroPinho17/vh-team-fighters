@@ -154,6 +154,20 @@ describe("RowIconAction", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a permanent visible label next to the icon («Avisar»)", () => {
+    render(
+      <RowIconAction
+        label="Enviar notificação a Ana Silva"
+        visibleLabel="Avisar"
+        icon={<svg data-testid="bell" />}
+        onClick={vi.fn()}
+      />,
+    );
+    const btn = screen.getByRole("button", { name: "Enviar notificação a Ana Silva" });
+    expect(btn.textContent).toContain("Avisar");
+    expect(btn.querySelector("[data-testid=bell]")).toBeTruthy();
+  });
+
   it("stays focusable when disabled, explains why, and does nothing on click", () => {
     const onClick = vi.fn();
     render(
@@ -285,15 +299,17 @@ describe("Pagamentos page row action", () => {
     const table = await screen.findByRole("table", { name: "Cobranças" });
     expect(within(table).getByText("Último aviso: 08/12/2026")).toBeTruthy();
 
-    const actions = within(table).getAllByRole("button", { name: "Enviar notificação" });
-    expect(actions).toHaveLength(2);
+    const notifyAna = within(table).getByRole("button", { name: "Enviar notificação a Ana Silva" });
+    const notifyZe = within(table).getByRole("button", { name: "Enviar notificação a Zé Sem Contactos" });
+    expect(notifyAna.textContent).toContain("Avisar");
+    expect(within(table).queryByRole("link", { name: "Avisar no WhatsApp" })).toBeNull();
     // Neither email nor phone: off, with the reason.
-    expect(actions[1].getAttribute("aria-disabled")).toBe("true");
-    expect(description(actions[1])).toContain("Sem email nem telemóvel");
-    fireEvent.click(actions[1]);
+    expect(notifyZe.getAttribute("aria-disabled")).toBe("true");
+    expect(description(notifyZe)).toContain("Sem email nem telemóvel");
+    fireEvent.click(notifyZe);
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    fireEvent.click(actions[0]);
+    fireEvent.click(notifyAna);
     const dialog = await screen.findByRole("dialog");
     expect(text(within(dialog).getByRole("region", { name: "Cobrança" }))).toContain("Cobrança de Ana Silva");
     expect((within(dialog).getByRole("radio", { name: "Email" }) as HTMLInputElement).checked).toBe(true);
