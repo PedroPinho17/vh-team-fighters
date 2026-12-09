@@ -19,6 +19,29 @@ export type PublicPerson = {
   modalityName?: string | null;
 };
 
+/** Layout mode for public lutadores / coaches lists (and filter results). */
+export type PeopleLayoutMode = "featured" | "pair" | "grid";
+
+export function peopleLayoutMode(count: number): PeopleLayoutMode {
+  if (count <= 0) return "grid";
+  if (count === 1) return "featured";
+  if (count === 2) return "pair";
+  return "grid";
+}
+
+/** Outer grid / wrapper classes for the roster (equal-height cards when grid). */
+export function peopleRosterClass(count: number): string {
+  const mode = peopleLayoutMode(count);
+  if (mode === "featured") return "mt-12 mx-auto w-full max-w-[880px]";
+  if (mode === "pair") return "mt-12 mx-auto grid w-full max-w-3xl gap-6 sm:grid-cols-2";
+  return "mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3";
+}
+
+/** Fill `{modality}` in empty-filter copy. */
+export function peopleEmptyFiltered(template: string, modalityName: string): string {
+  return template.replaceAll("{modality}", modalityName);
+}
+
 /** Modalities for display: API list (principal first) or legacy single name. */
 export function displayPersonModalities(person: PublicPerson): PublicPersonModality[] {
   if (person.modalities?.length) return person.modalities;
@@ -27,6 +50,38 @@ export function displayPersonModalities(person: PublicPerson): PublicPersonModal
     return [{ id, name: person.modalityName, slug: "" }];
   }
   return [];
+}
+
+/**
+ * Prefer the localized modality name from the site catalog (same as filters /
+ * Modalidades). Falls back to the person payload name (usually pt) when missing.
+ */
+export function localizePersonModalities(
+  person: PublicPerson,
+  catalog: Array<{ id: string; name: string; slug: string }>,
+): PublicPersonModality[] {
+  const byId = new Map(catalog.map((m) => [m.id, m]));
+  const bySlug = new Map(catalog.filter((m) => m.slug).map((m) => [m.slug, m]));
+  return displayPersonModalities(person).map((m) => {
+    const hit = byId.get(m.id) ?? (m.slug ? bySlug.get(m.slug) : undefined);
+    if (!hit) return m;
+    return { id: m.id, name: hit.name, slug: hit.slug || m.slug };
+  });
+}
+
+/** Apply localizePersonModalities to every person (cards + filters stay in sync). */
+export function withLocalizedModalities<T extends PublicPerson>(
+  people: T[],
+  catalog: Array<{ id: string; name: string; slug: string }>,
+): T[] {
+  return people.map((p) => {
+    const modalities = localizePersonModalities(p, catalog);
+    return {
+      ...p,
+      modalities,
+      modalityName: modalities[0]?.name ?? p.modalityName,
+    };
+  });
 }
 
 /** Modalities that have at least one person in the list (for filter chips). */

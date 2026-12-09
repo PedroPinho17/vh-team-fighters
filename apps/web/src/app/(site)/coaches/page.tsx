@@ -1,16 +1,16 @@
 import { publicGet } from "@/lib/api";
-import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { getSiteContent } from "@/lib/site-content";
 import {
-  displayPersonModalities,
   modalitiesWithPeople,
+  peopleEmptyFiltered,
+  withLocalizedModalities,
   type PublicPerson,
 } from "@/lib/people-public";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
-import { PersonModalityTags } from "@/components/person-modality-tags";
+import { PersonRoster } from "@/components/person-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +35,16 @@ export default async function CoachesPage({ searchParams }: PageProps) {
     getSiteContent(),
   ]);
   const catalog = content.modalities.filter((m) => m.published !== false && m.slug);
-  const filterOptions = modalitiesWithPeople(allPeople, catalog);
+  const localizedPeople = withLocalizedModalities(allPeople, catalog);
+  const filterOptions = modalitiesWithPeople(localizedPeople, catalog);
   const people = modalitySlug
-    ? allPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
-    : allPeople;
+    ? localizedPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
+    : localizedPeople;
+  const activeModalityName = modalitySlug
+    ? (filterOptions.find((m) => m.slug === modalitySlug)?.name ??
+      catalog.find((m) => m.slug === modalitySlug)?.name ??
+      modalitySlug)
+    : null;
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
@@ -54,44 +60,21 @@ export default async function CoachesPage({ searchParams }: PageProps) {
           filterLabel={copy.filterLabel}
         />
         {people.length ? (
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            {people.map((p) => {
-              const photo = mediaUrl(p.photoKey);
-              const modalities = displayPersonModalities(p);
-              return (
-                <article
-                  key={p.id}
-                  className="grid gap-0 border border-line bg-panel md:grid-cols-[220px_1fr]"
-                >
-                  <div
-                    className="min-h-52 bg-panel-2 bg-cover bg-center"
-                    style={{
-                      backgroundImage: photo ? `url(${photo})` : "none",
-                    }}
-                    role={photo ? "img" : undefined}
-                    aria-label={photo ? p.name : undefined}
-                  />
-                  <div className="p-6">
-                    <h2 className="font-display text-3xl text-cream">{p.name}</h2>
-                    <PersonModalityTags
-                      modalities={modalities}
-                      label={copy.modalitiesLabel}
-                      moreLabel={(n) => `+${n}`}
-                      className="mt-2"
-                    />
-                    <p className="mt-3 text-sm leading-relaxed text-cream/70">{p.bio}</p>
-                    {!!p.titles?.length && (
-                      <p className="mt-4 text-xs uppercase tracking-widest text-accent-bright">
-                        {p.titles.join(" · ")}
-                      </p>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <PersonRoster
+            people={people}
+            copy={{
+              modalitiesLabel: copy.modalitiesLabel,
+              moreLabel: (n) => `+${n}`,
+              readMore: copy.readMore,
+              readLess: copy.readLess,
+            }}
+          />
         ) : (
-          <p className="mt-12 text-muted">{copy.empty}</p>
+          <p className="mt-12 text-muted">
+            {activeModalityName
+              ? peopleEmptyFiltered(copy.emptyFiltered, activeModalityName)
+              : copy.empty}
+          </p>
         )}
       </div>
     </div>

@@ -437,6 +437,12 @@ export const UI_COPY = {
       "Pronto: perfiles de los atletas del equipo.",
       "Bientôt : les profils des athlètes de l'équipe.",
     ),
+    emptyFiltered: pack(
+      "Ainda não há lutadores de {modality}.",
+      "There are no fighters for {modality} yet.",
+      "Todavía no hay luchadores de {modality}.",
+      "Il n'y a pas encore de combattants de {modality}.",
+    ),
     modalitiesLabel: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
     filterAll: pack("Todas", "All", "Todas", "Toutes"),
     filterLabel: pack(
@@ -445,6 +451,8 @@ export const UI_COPY = {
       "Filtrar por modalidad",
       "Filtrer par discipline",
     ),
+    readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
+    readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
   },
   coaches: {
     title: pack("Coaches", "Coaches", "Entrenadores", "Coaches"),
@@ -466,6 +474,12 @@ export const UI_COPY = {
       "Pronto: conoce a los entrenadores del equipo.",
       "Bientôt : découvre les coaches de l'équipe.",
     ),
+    emptyFiltered: pack(
+      "Ainda não há treinadores de {modality}.",
+      "There are no coaches for {modality} yet.",
+      "Todavía no hay entrenadores de {modality}.",
+      "Il n'y a pas encore d'entraîneurs de {modality}.",
+    ),
     modalitiesLabel: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
     filterAll: pack("Todas", "All", "Todas", "Toutes"),
     filterLabel: pack(
@@ -474,6 +488,8 @@ export const UI_COPY = {
       "Filtrar por modalidad",
       "Filtrer par discipline",
     ),
+    readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
+    readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
   },
   events: {
     title: pack("Eventos", "Events", "Eventos", "Événements"),

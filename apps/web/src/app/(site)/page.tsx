@@ -34,6 +34,7 @@ import {
 } from "@/lib/home-sections";
 import { nextTrainingSlot, todayWeekDay, type ScheduleSlot } from "@/lib/schedule-week";
 import { pickHomeFeatured } from "@vh/shared";
+import { withLocalizedModalities } from "@/lib/people-public";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -86,21 +87,13 @@ export default async function HomePage() {
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   // Featured modalities (max 3, by order); none featured → the first 3 published.
   const modalities = pickHomeFeatured(content.modalities.filter((m) => m.published !== false));
-  const modalityNameById = new Map(
-    content.modalities.map((m) => [m.id, m.name] as const),
-  );
-  /** Prefer API modalities; keep a legacy modalityName when only modalityId is present. */
-  const withModalities = (people: HomePerson[]): HomePerson[] =>
-    people.map((p) => ({
-      ...p,
-      modalityName:
-        p.modalities?.[0]?.name ??
-        (p.modalityId && modalityNameById.get(p.modalityId)) ??
-        null,
-    }));
+  const modalityCatalog = content.modalities
+    .filter((m) => m.published !== false)
+    .map((m) => ({ id: m.id, name: m.name, slug: m.slug }));
   // Featured coaches / fighters (max 3 each); none featured → first 3 published by order.
-  const homeCoaches = pickHomeFeatured(withModalities(coaches));
-  const homeFighters = pickHomeFeatured(withModalities(fighters));
+  // Catalog names are already localized (same as filters / Modalidades).
+  const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog));
+  const homeFighters = pickHomeFeatured(withLocalizedModalities(fighters, modalityCatalog));
   const faq = modules.faq ? content.faq : [];
   const nextSlot = nextTrainingSlot(slots);
   const address = contact?.address?.trim() || content.settings?.associationAddress?.trim() || null;

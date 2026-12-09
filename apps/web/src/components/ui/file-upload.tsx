@@ -19,16 +19,16 @@ export type FileUploadProps = {
   value?: string | null;
   onChange: (key: string | null) => void;
   optional?: boolean;
-  /** Fixed preview frame: square for logos, wide for hero/cover. */
-  preview?: "square" | "wide" | "auto";
+  /** Fixed preview frame: square for logos, wide for hero/cover, portrait for people. */
+  preview?: "square" | "wide" | "portrait" | "auto";
   hint?: string;
   className?: string;
   /** Marks the file control invalid and points aria-describedby at the error. */
   invalid?: boolean;
   describedBy?: string;
   /**
-   * Crop aspect after pick. `1` square, `16/9` wide, `null` free (no crop modal).
-   * Defaults from preview: square→1, wide→16/9, else null.
+   * Crop aspect after pick. `1` square, `16/9` wide, `4/5` portrait, `null` free (no crop modal).
+   * Defaults from preview: square→1, wide→16/9, portrait→4/5, else null.
    */
   aspect?: number | null;
   /** UI language; admin defaults to Portuguese. Use the site locale on public pages. */
@@ -36,6 +36,8 @@ export type FileUploadProps = {
 };
 
 export const ASPECT_WIDE = 16 / 9;
+/** Portrait crop used for lutadores / treinadores (matches public cards). */
+export const ASPECT_PORTRAIT = 4 / 5;
 
 function resolveAspect(
   aspect: FileUploadProps["aspect"],
@@ -44,6 +46,7 @@ function resolveAspect(
   if (aspect !== undefined) return aspect;
   if (preview === "square") return 1;
   if (preview === "wide") return ASPECT_WIDE;
+  if (preview === "portrait") return ASPECT_PORTRAIT;
   return null;
 }
 
@@ -289,7 +292,9 @@ export function FileUpload({
       ? "aspect-square w-full max-w-[9.5rem]"
       : preview === "wide"
         ? "aspect-[16/9] w-full"
-        : "min-h-[7.5rem] w-full";
+        : preview === "portrait"
+          ? "aspect-[4/5] w-full max-w-[12rem]"
+          : "min-h-[7.5rem] w-full";
 
   const described = [describedBy, error ? errorId : null].filter(Boolean).join(" ") || undefined;
 
