@@ -73,6 +73,19 @@ export function todayWeekDay(now: Date = new Date()): WeekDayCode {
   return lisbonTimeParts(now).weekday;
 }
 
+/** Calendar date `YYYY-MM-DD` on the wall clock in Europe/Lisbon. */
+export function lisbonTodayYmd(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SCHEDULE_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
 export function groupSlotsByDay(slots: ScheduleSlot[]): Array<{ day: WeekDayCode; items: ScheduleSlot[] }> {
   const sorted = [...slots].sort(
     (a, b) =>

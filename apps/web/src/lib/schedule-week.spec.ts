@@ -3,6 +3,7 @@ import {
   groupSlotsByDay,
   isSlotToday,
   lisbonTimeParts,
+  lisbonTodayYmd,
   nextTrainingSlot,
   relativeDayLabel,
   SCHEDULE_TIMEZONE,
@@ -44,6 +45,12 @@ describe("schedule-week grouping", () => {
 describe("Europe/Lisbon wall clock", () => {
   it("names the timezone", () => {
     expect(SCHEDULE_TIMEZONE).toBe("Europe/Lisbon");
+  });
+
+  it("lisbonTodayYmd follows the Lisbon calendar date", () => {
+    expect(lisbonTodayYmd(new Date("2026-01-05T09:05:00Z"))).toBe("2026-01-05");
+    // 23:30 UTC Monday in summer = Tuesday 00:30 in Lisbon.
+    expect(lisbonTodayYmd(new Date("2026-07-06T23:30:00Z"))).toBe("2026-07-07");
   });
 
   it("winter (WET): Lisbon equals UTC", () => {
