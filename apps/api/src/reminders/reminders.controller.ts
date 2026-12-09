@@ -1,7 +1,6 @@
 import { Body, Controller, Inject, Post, UseGuards } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { RequireModule } from "../modules/module.decorator";

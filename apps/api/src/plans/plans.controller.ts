@@ -12,7 +12,7 @@ import {
 } from "@nestjs/common";
 import { PlanKind } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { PatchPlanDto, UpsertPlanDto } from "./plans.dto";
 import { PlansService } from "./plans.service";

@@ -14,7 +14,7 @@ import {
 import { PersonRole } from "@vh/database";
 import { PeopleService } from "./people.service";
 import { SetPersonHomeFeaturedDto, UpsertPersonDto } from "./people.dto";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { AdminGuard } from "../auth/auth.guard";
 

@@ -1,9 +1,8 @@
 import { Body, Controller, Get, Put, UseGuards } from "@nestjs/common";
 import { HomeService } from "./home.service";
 import { UpdateHomeDto } from "./home.dto";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 
 @Controller()

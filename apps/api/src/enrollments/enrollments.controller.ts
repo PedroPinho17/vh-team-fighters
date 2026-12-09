@@ -13,7 +13,6 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
-import { UserRole } from "@vh/database";
 import { EnrollmentsService } from "./enrollments.service";
 import {
   AdminCreateEnrollmentDto,
@@ -22,7 +21,7 @@ import {
   UpdateEnrollmentStatusDto,
 } from "./enrollments.dto";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";

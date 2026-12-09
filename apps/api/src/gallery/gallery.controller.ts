@@ -10,9 +10,8 @@ import {
 } from "@nestjs/common";
 import { GalleryService } from "./gallery.service";
 import { UpsertGalleryDto } from "./gallery.dto";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { RequireModule } from "../modules/module.decorator";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";

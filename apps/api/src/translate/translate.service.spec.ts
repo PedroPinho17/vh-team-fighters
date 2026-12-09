@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { PERMISSION_KEY } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";

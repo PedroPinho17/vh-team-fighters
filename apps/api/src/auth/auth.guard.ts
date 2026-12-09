@@ -7,13 +7,12 @@ import {
   createParamDecorator,
 } from "@nestjs/common";
 import { fromNodeHeaders } from "better-auth/node";
-import { BACKOFFICE_ROLES as SHARED_BACKOFFICE_ROLES, isBackofficeRole } from "@vh/shared";
+import { isBackofficeRole } from "@vh/shared";
 import { auth, type SessionUser } from "./auth";
 import { DEACTIVATED_ACCOUNT_MESSAGE } from "./reject-deactivated-session";
 
 export type { SessionUser };
 
-const BACKOFFICE_ROLES = new Set<string>(SHARED_BACKOFFICE_ROLES);
 
 @Injectable()
 export class AuthGuard implements CanActivate {

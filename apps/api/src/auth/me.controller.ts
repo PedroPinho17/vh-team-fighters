@@ -23,7 +23,6 @@ import {
   CREDENTIAL_PROVIDER_ID,
   Passkey,
   User,
-  UserRole,
 } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
 import { isMediaKey } from "../media/media-folders";

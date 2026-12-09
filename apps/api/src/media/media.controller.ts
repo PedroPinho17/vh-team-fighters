@@ -2,7 +2,7 @@ import { Body, Controller, Post, UseGuards } from "@nestjs/common";
 import { MediaService } from "./media.service";
 import { PresignDto } from "./media.dto";
 import { AdminGuard } from "../auth/auth.guard";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequireBackoffice } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 
 @Controller("api/admin/media")

@@ -10,9 +10,8 @@ import {
   Put,
   UseGuards,
 } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import {
   PatchModalityPriceGroupDto,

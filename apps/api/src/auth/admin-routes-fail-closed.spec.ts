@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { RequestMethod } from "@nestjs/common";
-import { UserRole } from "@vh/database";
 import { AdminGuard, AuthGuard } from "./auth.guard";
 import { PermissionGuard } from "./permission.guard";
 import { BACKOFFICE_ACCESS_KEY, PERMISSION_KEY } from "./require-permission.decorator";

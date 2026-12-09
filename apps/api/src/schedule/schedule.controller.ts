@@ -11,9 +11,8 @@ import {
 } from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
 import { BulkCreateSlotsDto, UpsertSlotDto } from "./schedule.dto";
-import { RequirePermission, RequireBackoffice } from "../auth/require-permission.decorator";
+import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
-import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 
 @Controller()
