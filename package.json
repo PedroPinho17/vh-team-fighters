@@ -22,7 +22,8 @@
     "db:deploy": "pnpm env:sync && pnpm --filter @vh/shared build && pnpm --filter @vh/database build && pnpm --filter @vh/database migrate:deploy",
     "db:seed": "pnpm --filter @vh/shared build && pnpm --filter @vh/database seed",
     "db:promote-super-admin": "pnpm --filter @vh/shared build && pnpm --filter @vh/database promote-super-admin",
-    "dev:snapshot": "node scripts/dev-snapshot.mjs"
+    "dev:snapshot": "node scripts/dev-snapshot.mjs",
+    "dev:restore": "node scripts/dev-restore.mjs"
   },
   "devDependencies": {
     "turbo": "^2.5.4",
