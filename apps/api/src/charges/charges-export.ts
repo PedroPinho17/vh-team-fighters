@@ -30,9 +30,14 @@ export type ChargeRow = {
     memberNumber: string | null;
     /** Active modality names (athletes), in the site order. */
     modalities: string[];
+    /** Own or guardian email / valid phone, as «Enviar notificação» resolves them. */
+    hasEmail: boolean;
+    hasPhone: boolean;
   } | null;
   plan: { id: string; name: string; kind: string } | null;
   whatsappUrl: string | null;
+  /** Last «Enviar notificação» that reached this athlete (any channel), ISO; null if none. */
+  lastNotifiedAt: string | null;
 };
 
 const STATUS_LABEL: Record<ChargeStatus, string> = {

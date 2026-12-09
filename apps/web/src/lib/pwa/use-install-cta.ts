@@ -1,11 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  isIosSafari,
-  isStandaloneDisplay,
-  shouldShowInstallCta,
-} from "@/lib/pwa/install-visibility";
+import { isStandaloneDisplay, shouldShowInstallCta } from "@/lib/pwa/install-visibility";
 
 function readStandalone(): boolean {
   if (typeof window === "undefined") return false;
@@ -18,19 +14,16 @@ function readStandalone(): boolean {
   return isStandaloneDisplay({ displayModeStandalone, navigatorStandalone });
 }
 
-/** Visibility for «Instalar aplicação» entry points (sidebar, footer, mobile menu). */
+/** Visibility of «Instalar aplicação» in the admin sidebar: only once beforeinstallprompt fired. */
 export function useInstallCtaVisible(): boolean {
   const [visible, setVisible] = useState(false);
 
   const refresh = useCallback(() => {
     if (typeof window === "undefined") return;
-    const ios = isIosSafari(navigator.userAgent, navigator.maxTouchPoints || 0);
-    const installed = readStandalone();
     setVisible(
       shouldShowInstallCta({
-        standalone: installed,
+        standalone: readStandalone(),
         installAvailable: Boolean(window.__vhDeferredPwaPrompt),
-        iosSafari: ios,
       }),
     );
   }, []);

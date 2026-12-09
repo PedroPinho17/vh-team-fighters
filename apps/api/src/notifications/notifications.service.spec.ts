@@ -9,6 +9,7 @@ import {
   NotificationRecipientStatus as RS,
 } from "@vh/database";
 import { NOTIFICATION_EMAIL_JOB, REMINDER_JOB_OPTIONS } from "../reminders/reminders.constants";
+import { PUSH_NOTIFICATION_JOB } from "../push/push.constants";
 import {
   assertGroupMessageAllowed,
   audienceCounts,
@@ -127,6 +128,8 @@ describe("NotificationsService", () => {
     transaction: vi.fn(async (cb: (m: unknown) => unknown) => cb(manager)),
   };
   const queue = { add: vi.fn() };
+  const pushQueue = { add: vi.fn() };
+  const push = { isEnabled: vi.fn(), usersWithDevicesByEmail: vi.fn() };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
   const redis = { client: null };
@@ -151,6 +154,8 @@ describe("NotificationsService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     modules.isEnabled.mockResolvedValue(true);
+    push.isEnabled.mockReturnValue(false);
+    push.usersWithDevicesByEmail.mockResolvedValue(new Map());
     recipients.find.mockResolvedValue([]);
     notifications.findOne.mockResolvedValue({
       id: "n1",
@@ -175,6 +180,8 @@ describe("NotificationsService", () => {
       modules as never,
       audit as never,
       redis as never,
+      pushQueue as never,
+      push as never,
     );
     service.onModuleInit();
   });
@@ -386,12 +393,117 @@ describe("NotificationsService", () => {
       expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "NOTIFICATION_CREATED" }));
     });
 
+    it("one athlete from the payments row («Ambos»): exactly one email job and one wa.me item", async () => {
+      routeQueries({
+        members: [ANA],
+        debts: [{ memberId: "m1", period: "2026-12", dueDate: "2026-12-08", remainingCents: 3500 }],
+      });
+      recipients.find.mockImplementation(async (opts: { where?: { status?: string } }) =>
+        opts?.where?.status === RS.QUEUED ? [{ id: "r-ana-email" }] : [],
+      );
+      await service.create(
+        { ...base, audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1", "m1"] } },
+        { id: "u1", role: "ADMIN" },
+      );
+
+      const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+      expect(saved.map((r) => [r.memberId, r.channel, r.status])).toEqual([
+        ["m1", RC.EMAIL, RS.QUEUED],
+        ["m1", RC.WHATSAPP, RS.QUEUED],
+      ]);
+      expect(saved[1].renderedBody).toContain("35,00 €");
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      expect(queue.add).toHaveBeenCalledWith(
+        NOTIFICATION_EMAIL_JOB,
+        { recipientId: "r-ana-email" },
+        expect.objectContaining({ jobId: "notification-r-ana-email" }),
+      );
+      const header = txNotifications.save.mock.calls[0][0] as Record<string, unknown>;
+      expect(header).toMatchObject({ emailCount: 1, whatsappCount: 1, skippedCount: 0, audienceParams: { memberIds: ["m1"] } });
+
+      // The WhatsApp item becomes one wa.me link in the detail.
+      recipients.find.mockResolvedValue([
+        {
+          id: "r-ana-wa",
+          memberId: "m1",
+          member: { fullName: "Ana Silva" },
+          channel: RC.WHATSAPP,
+          status: RS.QUEUED,
+          destination: "+351912345678",
+          renderedBody: saved[1].renderedBody,
+        },
+      ]);
+      const out = await service.detail("n1");
+      expect(out.recipients).toHaveLength(1);
+      expect(out.recipients[0].whatsappLink).toMatch(/^https:\/\/wa\.me\/351912345678\?text=/);
+    });
+
     it("WhatsApp only queues no email job", async () => {
       routeQueries({ members: [ANA] });
       await service.create({ ...base, channel: NotificationChannel.WHATSAPP, subject: undefined }, { id: "u1" });
       expect(queue.add).not.toHaveBeenCalled();
       const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
       expect(saved.map((r) => r.channel)).toEqual([RC.WHATSAPP]);
+    });
+
+    describe("«Notificação na app»", () => {
+      beforeEach(() => {
+        push.isEnabled.mockReturnValue(true);
+        push.usersWithDevicesByEmail.mockResolvedValue(new Map([["ana@example.com", ["u-ana"]]]));
+      });
+
+      it("preview counts only members whose contact email has a device", async () => {
+        routeQueries({ members: [ANA, RUI] });
+        const out = await service.preview({ ...base, push: true });
+        expect(out.pushAvailable).toBe(true);
+        expect(out.counts.push).toBe(1);
+        expect(out.recipients.map((r) => [r.id, r.hasPush])).toEqual([
+          ["m1", true],
+          ["m2", false],
+        ]);
+        expect(push.usersWithDevicesByEmail).toHaveBeenCalledWith(["ana@example.com", "mae.rui@example.com"]);
+        const unticked = await service.preview(base);
+        expect(unticked.counts.push).toBe(0);
+        expect(unticked.pushReachable).toBe(1);
+      });
+
+      it("adds one push row and one push job per reachable member, never a skip", async () => {
+        routeQueries({ members: [ANA, RUI] });
+        recipients.find.mockImplementation(async (opts: { where?: { channel?: string } }) =>
+          opts?.where?.channel === RC.PUSH ? [{ id: "r-ana-push" }] : [],
+        );
+        await service.create({ ...base, channel: NotificationChannel.WHATSAPP, subject: undefined, push: true }, { id: "u1" });
+        const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+        expect(saved.map((r) => [r.memberId, r.channel, r.status])).toEqual([
+          ["m1", RC.WHATSAPP, RS.QUEUED],
+          ["m1", RC.PUSH, RS.QUEUED],
+          ["m2", RC.WHATSAPP, RS.QUEUED],
+        ]);
+        expect(saved[1]).toMatchObject({ destination: "ana@example.com", renderedSubject: "Lembrete de pagamento" });
+        expect(pushQueue.add).toHaveBeenCalledTimes(1);
+        expect(pushQueue.add).toHaveBeenCalledWith(
+          PUSH_NOTIFICATION_JOB,
+          { recipientId: "r-ana-push" },
+          expect.objectContaining({ jobId: "push-r-ana-push" }),
+        );
+        expect(queue.add).not.toHaveBeenCalled();
+        expect(txNotifications.save.mock.calls[0][0]).toMatchObject({ skippedCount: 0 });
+      });
+
+      it("without the option, or for the group, nothing goes to the push queue", async () => {
+        routeQueries({ members: [ANA] });
+        await service.create({ ...base, channel: NotificationChannel.WHATSAPP, subject: undefined }, { id: "u1" });
+        expect(push.usersWithDevicesByEmail).not.toHaveBeenCalled();
+        expect(pushQueue.add).not.toHaveBeenCalled();
+      });
+
+      it("refuses the option when push is not configured", async () => {
+        push.isEnabled.mockReturnValue(false);
+        routeQueries({ members: [ANA] });
+        await expect(
+          service.create({ ...base, channel: NotificationChannel.WHATSAPP, subject: undefined, push: true }, { id: "u1" }),
+        ).rejects.toThrow(/não estão configuradas/);
+      });
     });
 
     it("refuses email while email sending is off", async () => {

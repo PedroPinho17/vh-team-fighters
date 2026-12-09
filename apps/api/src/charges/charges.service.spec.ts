@@ -302,6 +302,38 @@ describe("ChargesService", () => {
       expect(sql).toContain('mm."endedAt" IS NULL');
     });
 
+    it("tells the row which notification channels can reach the athlete and when it was last notified", async () => {
+      charges.createQueryBuilder.mockReturnValue(
+        mockQb({
+          getManyAndCount: [
+            [
+              makeCharge({ id: "c1" }),
+              makeCharge({
+                id: "c2",
+                memberId: "m2",
+                member: { id: "m2", fullName: "Rui", email: null, guardianEmail: "mae@example.com", phone: "123", guardianPhone: null, memberNumber: null },
+              }),
+            ],
+            2,
+          ],
+        }),
+      );
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getRawMany: [] }));
+      dataSource.query
+        .mockResolvedValueOnce([]) // price groups pending confirmation
+        .mockResolvedValueOnce([]) // modalities
+        .mockResolvedValueOnce([{ memberId: "m1", lastAt: new Date("2026-12-08T10:00:00.000Z") }]);
+      const res = await service.list({});
+      expect(res.items[0].member).toMatchObject({ hasEmail: true, hasPhone: true });
+      expect(res.items[0].lastNotifiedAt).toBe("2026-12-08T10:00:00.000Z");
+      // Guardian email counts; "123" is not a valid phone.
+      expect(res.items[1].member).toMatchObject({ hasEmail: true, hasPhone: false });
+      expect(res.items[1].lastNotifiedAt).toBeNull();
+      const sql = String((dataSource.query.mock.calls[2] as unknown[])[0]);
+      expect(sql).toContain('"NotificationRecipient"');
+      expect(sql).toContain("NOT IN ('SKIPPED', 'FAILED')");
+    });
+
     it("applies the overdueOnly filter", async () => {
       const qb = mockQb({ getManyAndCount: [[], 0] });
       charges.createQueryBuilder.mockReturnValue(qb);

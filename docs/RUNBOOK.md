@@ -144,6 +144,39 @@ O seed **não** é só aditivo. Em cada execução:
 Conteúdo (home, pessoas, horários, eventos, posts) só é criado se a tabela estiver vazia.
 Em produção, correr o seed apenas no primeiro arranque ou para recuperar o acesso admin, sabendo que o contacto será reposto.
 
+## App instalável (PWA) e notificações no dispositivo
+
+- **Instalação (só a área de administração):** o manifest (`apps/web/src/lib/pwa/manifest.ts`, servido em `/admin/manifest.webmanifest`) só é ligado pelo layout de `/admin`: «VH Team Fighters» / «VHTF», abre em `/admin`, âmbito `/admin`, ecrã inteiro. O site público não oferece instalação. «Instalar aplicação» aparece na barra lateral do backoffice só quando o browser dispara `beforeinstallprompt`. Ícones em `apps/web/public/icons/` (192, 512, maskable) e `apple-touch-icon.png`.
+- **Service worker** (`apps/web/public/sw.js`, escrito à mão): ficheiros estáticos (`/_next/static`, ícones, letra) ficam em cache; `/api`, `/api/auth`, `/admin` e `/media` vão sempre à rede e **nunca** ficam em cache (dados pessoais / RGPD). Sem rede, as páginas mostram `/offline` («Sem ligação à internet», botão «Tentar novamente»).
+- **Atualizações:** cada versão nova do `sw.js` muda `CACHE_VERSION`; as caches antigas apagam-se ao ativar. A versão nova só entra quando o utilizador carrega em «Atualizar» na faixa «Nova versão disponível».
+- **Só em produção:** o service worker regista-se em builds de produção. Para testar localmente: `NEXT_PUBLIC_ENABLE_SW_DEV=true` no `.env` e reiniciar o `pnpm dev` (em `http://127.0.0.1:3000`). Para o desligar: DevTools › Application › Service workers › Unregister.
+
+### Notificações no dispositivo (Web Push)
+
+- Só para quem entra no backoffice (SUPER_ADMIN, ADMIN, EDITOR): os atletas não têm conta. No perfil (`/admin/perfil`), «Notificações no dispositivo» pede a permissão ao browser **só quando o utilizador liga o interruptor**, nunca ao abrir a página. «Enviar teste» manda uma notificação para os próprios dispositivos.
+- «Enviar notificação» ganha a opção extra «Notificação na app» quando há pelo menos uma pessoa cujo email de contacto (do atleta ou do encarregado) é o de um utilizador com dispositivo. Os envios passam pela fila BullMQ `push-notifications`; dispositivos que respondem 404/410 são apagados.
+- **Chaves VAPID** (gratuitas, geradas localmente):
+
+  ```bash
+  pnpm vapid:generate   # imprime VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT
+  ```
+
+  Copiar as três linhas para o `.env` (local) ou para as variáveis da API no Coolify e reiniciar a API. `VAPID_SUBJECT` tem de ser `mailto:` com um email do clube. Sem as três chaves a funcionalidade fica escondida e o resto da app funciona igual. Trocar as chaves invalida os dispositivos já ligados (cada pessoa volta a ligar no perfil).
+- **iPhone / iPad:** o push só funciona com a app adicionada ao ecrã principal (Safari › Partilhar › Adicionar ao ecrã principal) e aberta a partir desse ícone (iOS 16.4 ou mais recente).
+- **HTTPS:** em produção o push exige https. Localmente, `http://127.0.0.1:3000` conta como seguro para o browser (usar sempre 127.0.0.1).
+
+## Instalar sem internet (`plugin/`)
+
+A pasta `plugin/` guarda uma cópia local das dependências para instalar e arrancar o projeto sem ligação. Só `plugin/README.md` e `plugin/.gitkeep` vão para o git; a store e os `.tar` ficam fora (`.gitignore`).
+
+| Comando | Quando | O que faz |
+| --- | --- | --- |
+| `pnpm plugin:sync` | Com internet, depois de mudar dependências ou imagens | `pnpm fetch` numa cópia temporária do lockfile para `plugin/pnpm-store` (com `--store-dir` na linha de comandos; o `.npmrc` e as instalações normais não mudam) e `docker save` de cada imagem para `plugin/docker-images/` com `images.txt` (`nome:tag@digest`); mostra o tamanho total. `--pull` atualiza as imagens |
+| `pnpm plugin:check` | Antes de ficar sem rede | Instalação de teste `pnpm install --offline` numa pasta temporária e verificação dos `.tar`, do `images.txt` e das imagens carregadas no Docker; código 1 se faltar algo |
+| `pnpm plugin:install-offline` | Sem internet | `pnpm install --offline --frozen-lockfile --store-dir ./plugin/pnpm-store` e `docker load` de cada `.tar`. Parar o `pnpm dev` antes; se o `node_modules` veio da store global, repetir com `--purge` |
+
+Limites: a store só tem os pacotes do sistema onde o `plugin:sync` correu (Windows x64 neste momento), e os `docker compose build` da API e do site precisam de internet (sem rede, usar `pnpm docker:up` + `pnpm dev`). Detalhes em [plugin/README.md](../plugin/README.md).
+
 ## Auth e papéis
 
 - Registo público **desativado** (`disableSignUp`).

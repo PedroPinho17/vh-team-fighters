@@ -73,7 +73,7 @@ describe("SlugRedirects migration against Postgres", () => {
     await ds?.destroy();
     await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB}" WITH (FORCE)`);
     await admin.destroy();
-  });
+  }, 60_000);
 
   it("needs exactly one target", async () => {
     if (!available) return;

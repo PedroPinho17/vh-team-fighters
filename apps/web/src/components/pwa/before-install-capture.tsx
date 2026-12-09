@@ -1,2 +1,2 @@
-/** Inline capture of beforeinstallprompt for the root layout (no next/script). */
+/** Inline capture of beforeinstallprompt for the admin layout (no next/script). */
 export const BEFORE_INSTALL_CAPTURE_SCRIPT = `(function(){try{window.__vhDeferredPwaPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();window.__vhDeferredPwaPrompt=e;window.dispatchEvent(new Event("vh:pwa-prompt-ready"));});}catch(_){}})();`;

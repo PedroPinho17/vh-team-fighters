@@ -27,7 +27,6 @@ import {
   periodsLabelPt,
   plural,
   renderNotificationTemplate,
-  toE164,
   unknownVariablesIn,
   waMeLink,
   waMeShareLink,
@@ -46,11 +45,14 @@ import {
   REMINDER_JOB_OPTIONS,
   type NotificationEmailJobData,
 } from "../reminders/reminders.constants";
+import { PUSH_JOB_OPTIONS, PUSH_NOTIFICATION_JOB, PUSH_QUEUE, type PushNotificationJobData } from "../push/push.constants";
+import { PushService } from "../push/push.service";
 import type {
   CreateNotificationDto,
   NotificationAudienceDto,
   NotificationPreviewDto,
 } from "./notifications.dto";
+import { contactsOf, type AudienceMember, type MemberContactRow } from "./notification-contacts";
 
 export type Actor = { id?: string | null; role?: string | null };
 
@@ -63,34 +65,13 @@ const DEFAULT_CLUB = "VH Team Fighters";
 const PAYMENT_AUDIENCES = [NotificationAudience.UNPAID, NotificationAudience.OVERDUE];
 const PAYMENT_TEMPLATES = ["payment_reminder", "payment_overdue"];
 
-/** One person of the audience, with the contacts this notification would use. */
-export type AudienceMember = {
-  id: string;
-  fullName: string;
-  email: string | null;
-  /** E.164, or null when there is no valid phone. */
-  phone: string | null;
-};
+export { contactsOf, type AudienceMember } from "./notification-contacts";
 
-type MemberRow = {
-  id: string;
-  fullName: string;
-  email: string | null;
-  guardianEmail: string | null;
-  phone: string | null;
-  guardianPhone: string | null;
-};
+type MemberRow = MemberContactRow;
 
 type DebtRow = { memberId: string; period: string; dueDate: string; remainingCents: string | number };
 
 export type MemberDebt = { remainingCents: number; periods: string[]; earliestDue: string | null };
-
-/** Contacts used for a member: own email / phone first, then the guardian's. */
-export function contactsOf(row: MemberRow): AudienceMember {
-  const email = row.email?.trim() || row.guardianEmail?.trim() || null;
-  const phone = toE164(row.phone) ?? toE164(row.guardianPhone);
-  return { id: row.id, fullName: row.fullName, email, phone };
-}
 
 export function channelsOf(channel: NotificationChannel): {
   email: boolean;
@@ -184,7 +165,23 @@ export class NotificationsService implements OnModuleInit {
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RedisService) private readonly redis: RedisService,
+    @InjectQueue(PUSH_QUEUE) private readonly pushQueue: Queue,
+    @Inject(PushService) private readonly push: PushService,
   ) {}
+
+  /**
+   * Members reachable with «Notificação na app»: their contact email belongs to an active
+   * backoffice user with a device. Empty when push is off (no VAPID keys).
+   */
+  private async pushReachable(members: AudienceMember[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    if (!this.push.isEnabled() || !members.length) return out;
+    const users = await this.push.usersWithDevicesByEmail(members.map((m) => m.email ?? "").filter(Boolean));
+    for (const m of members) {
+      if (m.email && users.has(m.email.trim().toLowerCase())) out.add(m.id);
+    }
+    return out;
+  }
 
   onModuleInit(): void {
     this.limiter = new RedisRateLimiter(
@@ -199,6 +196,7 @@ export class NotificationsService implements OnModuleInit {
   async preview(dto: NotificationPreviewDto) {
     const flags = await assertBillingEnabled(this.modules);
     const emailAvailable = await this.modules.isEnabled("email_reminders");
+    const pushAvailable = this.push.isEnabled();
     const ch = channelsOf(dto.channel);
     const groupName = await this.whatsappGroupName();
     if (ch.group) {
@@ -206,8 +204,9 @@ export class NotificationsService implements OnModuleInit {
       const body = dto.body ?? "";
       return {
         emailAvailable,
+        pushAvailable,
         whatsappGroupName: groupName,
-        counts: { total: 0, email: 0, whatsapp: 0, skippedNoEmail: [], skippedNoPhone: [] },
+        counts: { total: 0, email: 0, whatsapp: 0, push: 0, skippedNoEmail: [], skippedNoPhone: [] },
         recipients: [],
         duplicates: [],
         perAthleteVariables: perAthleteVariablesIn(dto.subject, body),
@@ -216,7 +215,8 @@ export class NotificationsService implements OnModuleInit {
       };
     }
     const members = await this.resolveAudience(dto.audience, flags);
-    const counts = audienceCounts(members, dto.channel);
+    const reachable = await this.pushReachable(members);
+    const counts = { ...audienceCounts(members, dto.channel), push: dto.push ? reachable.size : 0 };
     const duplicates = await this.recentPaymentNotices(members, dto.audience, dto.templateKey);
     let sample: { fullName: string; subject: string | null; body: string } | null = null;
     if (members.length && (dto.body || dto.subject)) {
@@ -231,13 +231,17 @@ export class NotificationsService implements OnModuleInit {
     }
     return {
       emailAvailable,
+      pushAvailable,
       whatsappGroupName: groupName,
       counts,
+      /** Members with a device, whether or not the extra channel is ticked. */
+      pushReachable: reachable.size,
       recipients: members.map((m) => ({
         id: m.id,
         fullName: m.fullName,
         hasEmail: Boolean(m.email),
         hasPhone: Boolean(m.phone),
+        hasPush: reachable.has(m.id),
       })),
       duplicates,
       perAthleteVariables: [],
@@ -302,7 +306,14 @@ export class NotificationsService implements OnModuleInit {
       flags,
     );
 
+    // «Notificação na app» is an extra: only for members with a device, never a reason to skip.
+    const reachable = dto.push ? await this.pushReachable(members) : new Set<string>();
+    if (dto.push && !this.push.isEnabled()) {
+      throw new BadRequestException("As notificações no dispositivo não estão configuradas neste servidor.");
+    }
+    const pushTitle = template.label;
     const rows: Array<Partial<NotificationRecipient>> = [];
+    let pushCount = 0;
     let emailCount = 0;
     let whatsappCount = 0;
     let skippedCount = 0;
@@ -337,6 +348,18 @@ export class NotificationsService implements OnModuleInit {
           error: ok ? null : "Sem telefone válido",
         });
       }
+      if (reachable.has(m.id) && m.email) {
+        pushCount += 1;
+        rows.push({
+          memberId: m.id,
+          channel: NotificationRecipientChannel.PUSH,
+          status: NotificationRecipientStatus.QUEUED,
+          destination: m.email.trim().toLowerCase(),
+          renderedSubject: (subject ? renderNotificationTemplate(subject, vars) : pushTitle).slice(0, 300),
+          renderedBody,
+          error: null,
+        });
+      }
     }
 
     const saved = await this.dataSource.transaction(async (manager) => {
@@ -362,7 +385,7 @@ export class NotificationsService implements OnModuleInit {
       return notification;
     });
 
-    // One job per email recipient, after the commit (the worker reads the row).
+    // One job per email / push recipient, after the commit (the workers read the row).
     const queued = await this.recipients.find({
       where: {
         notificationId: saved.id,
@@ -371,6 +394,20 @@ export class NotificationsService implements OnModuleInit {
       },
       select: ["id"],
     });
+    if (pushCount) {
+      const pushRows = await this.recipients.find({
+        where: {
+          notificationId: saved.id,
+          channel: NotificationRecipientChannel.PUSH,
+          status: NotificationRecipientStatus.QUEUED,
+        },
+        select: ["id"],
+      });
+      for (const r of pushRows) {
+        const data: PushNotificationJobData = { recipientId: r.id };
+        await this.pushQueue.add(PUSH_NOTIFICATION_JOB, data, { ...PUSH_JOB_OPTIONS, jobId: `push-${r.id}` });
+      }
+    }
     for (const r of queued) {
       const data: NotificationEmailJobData = { recipientId: r.id };
       await this.queue.add(NOTIFICATION_EMAIL_JOB, data, {
@@ -378,7 +415,7 @@ export class NotificationsService implements OnModuleInit {
         jobId: `notification-${r.id}`,
       });
     }
-    await this.recordAudit(saved, actor, { emailCount, whatsappCount, skippedCount });
+    await this.recordAudit(saved, actor, { emailCount, whatsappCount, pushCount, skippedCount });
     return this.detail(saved.id);
   }
 

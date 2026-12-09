@@ -19,6 +19,7 @@ import { Notifications1766700000000 } from "./1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
+import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -976,5 +977,37 @@ describe("EmailTemplates1767000000000", () => {
       'DROP TABLE IF EXISTS "EmailLayout"',
       'DROP TYPE IF EXISTS "EmailTemplateKey"',
     ]);
+  });
+});
+
+describe("PushSubscription1767100000000", () => {
+  const migration = new PushSubscription1767100000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PushSubscription1767100000000");
+  });
+
+  it("up creates push_subscription (unique endpoint, user FK cascade) and adds PUSH, touching no rows", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^(DROP|DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+    const table = sql[find(sql, 'CREATE TABLE "push_subscription"')];
+    for (const col of ['"userId" TEXT NOT NULL', '"endpoint" TEXT NOT NULL', '"p256dh" TEXT NOT NULL', '"auth" TEXT NOT NULL', '"userAgent" VARCHAR(300)', '"lastUsedAt" TIMESTAMP(3)']) {
+      expect(table).toContain(col);
+    }
+    expect(table).toContain('REFERENCES "user"("id") ON DELETE CASCADE');
+    expect(sql).toContain('CREATE UNIQUE INDEX "push_subscription_endpoint_key" ON "push_subscription" ("endpoint")');
+    expect(sql[sql.length - 1]).toBe(`ALTER TYPE "NotificationRecipientChannel" ADD VALUE IF NOT EXISTS 'PUSH'`);
+  });
+
+  it("down removes PUSH rows before rebuilding the enum, then drops the table", async () => {
+    const sql = await run(migration, "down");
+    const del = find(sql, `DELETE FROM "NotificationRecipient" WHERE "channel"::text = 'PUSH'`);
+    const rebuild = find(sql, `CREATE TYPE "NotificationRecipientChannel" AS ENUM ('EMAIL', 'WHATSAPP')`);
+    const alter = find(sql, 'ALTER COLUMN "channel" TYPE "NotificationRecipientChannel"');
+    expect(del).toBe(0);
+    expect(rebuild).toBeGreaterThan(del);
+    expect(alter).toBeGreaterThan(rebuild);
+    expect(find(sql, 'DROP TYPE "NotificationRecipientChannel_old"')).toBeGreaterThan(alter);
+    expect(sql[sql.length - 1]).toBe('DROP TABLE IF EXISTS "push_subscription"');
   });
 });

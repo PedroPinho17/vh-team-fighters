@@ -348,7 +348,7 @@ Uma ação «Enviar notificação»: `NotificationChannel` (EMAIL, WHATSAPP, EMA
 
 ### NotificationRecipient (`NotificationRecipient`)
 
-Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `memberId` → `Member` CASCADE, `NotificationRecipientChannel` (EMAIL, WHATSAPP), `NotificationRecipientStatus` (QUEUED, SENT, FAILED, OPENED, MARKED_SENT, SKIPPED), `destination` (*snapshot* do email ou telefone E.164), `renderedSubject` / `renderedBody` (mensagem personalizada), `error`, `sentAt`, `openedAt`. UK (`notificationId`,`memberId`,`channel`); índice (`memberId`,`createdAt`) para o aviso de duplicados nas últimas 24 h.
+Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `memberId` → `Member` CASCADE, `NotificationRecipientChannel` (EMAIL, WHATSAPP, PUSH), `NotificationRecipientStatus` (QUEUED, SENT, FAILED, OPENED, MARKED_SENT, SKIPPED), `destination` (*snapshot* do email ou telefone E.164; em PUSH, o email de contacto que corresponde a um utilizador com dispositivo), `renderedSubject` / `renderedBody` (mensagem personalizada), `error`, `sentAt`, `openedAt`. UK (`notificationId`,`memberId`,`channel`); índice (`memberId`,`createdAt`) para o aviso de duplicados nas últimas 24 h.
 
 ### SlugRedirect (`SlugRedirect`)
 
@@ -361,6 +361,10 @@ Aparência comum a todos os emails (página «Emails» › Aparência). Uma só 
 ### EmailTemplate (`EmailTemplate`)
 
 Email editado. PK `key` (`EmailTemplateKey`); `subject`, `preheader`, `blocks` JSONB (CHECK array; blocos validados: título, parágrafo, imagem, botão, separador, caixa de destaque — nunca HTML), `signature`, `enabled` (CHECK: só os emails de pagamentos podem ficar desligados), FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Os modelos originais vivem no código (`@vh/shared` `EMAIL_TEMPLATE_DEFINITIONS`): a linha só existe depois de editar e «Repor original» apaga-a.
+
+### PushSubscription (`push_subscription`)
+
+Um dispositivo de um utilizador do backoffice com «Notificações no dispositivo» ligadas (Web Push / VAPID): FK `userId` → `user` CASCADE, `endpoint` (UK `push_subscription_endpoint_key`; só serviços de push conhecidos), chaves `p256dh` e `auth`, `userAgent` (para o nome do dispositivo), `createdAt`, `lastUsedAt`; índice por `userId`. No máximo 10 por utilizador (os mais antigos saem). Linhas apagadas quando o serviço de push responde 404/410. Os atletas não entram no backoffice: só recebem «Notificação na app» se o email de contacto for o de um utilizador com dispositivo.
 
 ### ContentTranslation (`ContentTranslation`)
 
@@ -456,6 +460,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1766800000000-SlugRedirects.ts` | 1766800000000 | SlugRedirect (slugs antigos de modalidades e notícias → redirecionamento permanente); só esquema, sem alterar conteúdos |
 | `1766900000000-PlansModuleFlag.ts` | 1766900000000 | ModuleFlag `plans` (desligado): planos de treino opcionais; planos e `Member.trainingPlanId` ficam como estão |
 | `1767000000000-EmailTemplates.ts` | 1767000000000 | Enum `EmailTemplateKey`, EmailLayout (uma linha) e EmailTemplate (emails editados); sem linhas: os modelos originais ficam no código |
+| `1767100000000-PushSubscription.ts` | 1767100000000 | Tabela `push_subscription` (dispositivos com Web Push) e valor `PUSH` em `NotificationRecipientChannel`; o `down` apaga as linhas PUSH e recria o enum sem esse valor |
 
 ---
 

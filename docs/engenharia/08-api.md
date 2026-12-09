@@ -24,6 +24,10 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 | PATCH | `/api/admin/me/passkeys/:id` | idem | RenamePasskeyDto | Renomear |
 | DELETE | `/api/admin/me/passkeys/:id` | idem | — | Apagar passkey |
 | POST | `/api/admin/me/change-password` | AuthGuard + roles | ChangePasswordDto | Alterar palavra-passe |
+| GET | `/api/admin/me/push` | AdminGuard; SA/ADMIN/EDITOR | — | «Notificações no dispositivo»: ligado no servidor (chaves VAPID), chave pública e os meus dispositivos |
+| POST | `/api/admin/me/push/subscribe` | idem | PushSubscribeDto | Guarda o dispositivo (só serviços de push conhecidos; máx. 10 por utilizador) |
+| POST | `/api/admin/me/push/unsubscribe` | idem | PushUnsubscribeDto | Remove um dispositivo meu |
+| POST | `/api/admin/me/push/test` | idem | — | Notificação de teste para os meus dispositivos; 5 por 10 min; 503 sem chaves VAPID |
 
 ## 3. Utilizadores e módulos (admin)
 
@@ -115,8 +119,8 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | POST | `/api/admin/charges/:id/payments` | RecordPaymentDto | Pagamento |
 | GET/PATCH/DELETE | `/api/admin/payments` | UpdatePaymentDto | Lista / editar / anular |
 | POST | `/api/admin/reminders/run` | RunRemindersDto | Lembretes manuais (módulo `email_reminders`) |
-| POST | `/api/admin/notifications/preview` | NotificationPreviewDto | «Enviar notificação»: contagens, quem fica de fora, duplicados (24 h) e exemplo; não envia nada |
-| POST | `/api/admin/notifications` | CreateNotificationDto | Cria a notificação: emails para a fila BullMQ, lista do WhatsApp (wa.me) ou mensagem do grupo; 10 por 10 min |
+| POST | `/api/admin/notifications/preview` | NotificationPreviewDto | «Enviar notificação»: contagens, quem fica de fora, duplicados (24 h) e exemplo; não envia nada. `pushAvailable` / `pushReachable` dizem se há «Notificação na app» |
+| POST | `/api/admin/notifications` | CreateNotificationDto | Cria a notificação: emails para a fila BullMQ, lista do WhatsApp (wa.me) ou mensagem do grupo; com `push: true`, também «Notificação na app» (fila `push-notifications`) para quem tem dispositivo; 10 por 10 min |
 | GET | `/api/admin/notifications` | `page`, `limit` | Histórico (com WhatsApp por enviar) |
 | GET | `/api/admin/notifications/:id` | | Detalhe com destinatários e ligações wa.me |
 | PATCH | `/api/admin/notifications/:id/recipients/:recipientId` | UpdateRecipientStatusDto | WhatsApp: Aberto / Enviado / de volta à fila |

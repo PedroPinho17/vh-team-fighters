@@ -14,3 +14,7 @@ backups
 *.tsbuildinfo
 *.apk
 *.sql
+# Cópia offline das dependências (pnpm plugin:sync): só o README e o .gitkeep vão para o git
+plugin/*
+!plugin/README.md
+!plugin/.gitkeep

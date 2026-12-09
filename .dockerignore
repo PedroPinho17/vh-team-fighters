@@ -7,3 +7,12 @@ dist
 .env.local
 *.log
 coverage
+
+# Subpastas do monorepo (node_modules, builds e coverage de apps/* e packages/*)
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+# Cópia offline (pnpm plugin:sync, ~1 GB): nunca vai para as imagens
+plugin

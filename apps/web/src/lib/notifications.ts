@@ -14,7 +14,7 @@ export type NotificationAudienceType =
   | "ACTIVE_ATHLETES"
   | "MODALITIES"
   | "WHATSAPP_GROUP";
-export type RecipientChannel = "EMAIL" | "WHATSAPP";
+export type RecipientChannel = "EMAIL" | "WHATSAPP" | "PUSH";
 export type RecipientStatus = "QUEUED" | "SENT" | "FAILED" | "OPENED" | "MARKED_SENT" | "SKIPPED";
 
 export type AudienceInput = {
@@ -28,15 +28,21 @@ export type PersonRef = { id: string; fullName: string };
 
 export type NotificationPreview = {
   emailAvailable: boolean;
+  /** Web Push configured on the server (VAPID keys). */
+  pushAvailable?: boolean;
+  /** Members whose contact email has a device with notifications on. */
+  pushReachable?: number;
   whatsappGroupName: string | null;
   counts: {
     total: number;
     email: number;
     whatsapp: number;
+    /** «Notificação na app» rows that will be created (0 unless ticked). */
+    push?: number;
     skippedNoEmail: PersonRef[];
     skippedNoPhone: PersonRef[];
   };
-  recipients: Array<{ id: string; fullName: string; hasEmail: boolean; hasPhone: boolean }>;
+  recipients: Array<{ id: string; fullName: string; hasEmail: boolean; hasPhone: boolean; hasPush?: boolean }>;
   duplicates: Array<{ memberId: string; fullName: string; sentAt: string }>;
   perAthleteVariables: string[];
   unknownVariables: string[];
@@ -308,4 +314,79 @@ export function formatDateTimePt(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(d);
+}
+
+/** Contacts the athlete has (own or guardian's), as the API resolves them. */
+export type RecipientContacts = { hasEmail: boolean; hasPhone: boolean };
+
+/** One charge shown on top of «Enviar notificação» when it is opened from a payments row. */
+export type NotificationChargeContext = {
+  kindLabel: string;
+  /** «dezembro de 2026», «2026» or «Avulsa». */
+  periodLabel: string;
+  /** What is left to pay, «35,00 €». */
+  remainingLabel: string;
+  /** «08/12/2026». */
+  dueLabel: string;
+  isOverdue: boolean;
+  /** «Pendente», «Parcial», «Em atraso». */
+  statusLabel: string;
+};
+
+export const NO_EMAIL_REASON = "Este atleta não tem email (nem o encarregado de educação).";
+export const NO_PHONE_REASON = "Este atleta não tem telemóvel válido (nem o encarregado de educação).";
+
+/**
+ * Why a channel cannot be picked for this send, or null. `contacts` is only known when the
+ * modal is opened for one athlete (payments row); the email module rule always applies.
+ */
+export function channelUnavailableReason(
+  channel: NotificationChannel,
+  opts: { emailAvailable: boolean; contacts?: RecipientContacts | null },
+): string | null {
+  if (usesEmail(channel) && !opts.emailAvailable) {
+    return "O envio de emails está desligado (módulo «Lembretes por email»).";
+  }
+  if (opts.contacts) {
+    if (usesEmail(channel) && !opts.contacts.hasEmail) return NO_EMAIL_REASON;
+    if (usesWhatsapp(channel) && !opts.contacts.hasPhone) return NO_PHONE_REASON;
+  }
+  return null;
+}
+
+/** First channel that can be used (email, then WhatsApp, then both); null if none. */
+export function firstAvailableChannel(opts: {
+  emailAvailable: boolean;
+  contacts?: RecipientContacts | null;
+}): NotificationChannel | null {
+  const order: NotificationChannel[] = ["EMAIL", "WHATSAPP", "EMAIL_AND_WHATSAPP"];
+  return order.find((c) => channelUnavailableReason(c, opts) === null) ?? null;
+}
+
+/** Why the «Enviar notificação» row action is off for an athlete, or null when it can be used. */
+export function rowNotifyDisabledReason(
+  member: Partial<RecipientContacts> | null | undefined,
+  emailAvailable: boolean,
+): string | null {
+  if (!member) return "Esta cobrança não tem atleta associado.";
+  if (member.hasPhone) return null;
+  if (!member.hasEmail) return "Sem email nem telemóvel na ficha do atleta.";
+  if (!emailAvailable) {
+    return "Sem telemóvel, e o envio de emails está desligado (módulo «Lembretes por email»).";
+  }
+  return null;
+}
+
+/** «Último aviso: 08/12/2026» (Lisbon date of the last notification), or null. */
+export function lastNotifiedLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const date = new Intl.DateTimeFormat("pt-PT", {
+    timeZone: "Europe/Lisbon",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(d);
+  return `Último aviso: ${date}`;
 }

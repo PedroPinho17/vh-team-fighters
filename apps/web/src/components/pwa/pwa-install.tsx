@@ -93,7 +93,7 @@ function PwaInstallDialog({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-safe pb-safe pt-4 sm:px-5 sm:pb-5">
           <p className="text-sm text-cream/80">
-            Instala a app no teu dispositivo para veres horários, novidades e contactos com um toque.
+            Instala a área de administração no teu dispositivo para abrires atletas, pagamentos e notificações com um toque.
           </p>
 
           {ios ? (

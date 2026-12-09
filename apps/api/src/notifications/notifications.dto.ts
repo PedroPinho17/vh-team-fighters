@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsOptional,
@@ -70,6 +71,11 @@ export class NotificationPreviewDto {
   @IsString()
   @MaxLength(NOTIFICATION_LIMITS.body, { message: "A mensagem tem no máximo 4000 caracteres." })
   body?: string;
+
+  /** Also «Notificação na app» for members whose contact email has a device. */
+  @IsOptional()
+  @IsBoolean({ message: "Opção de notificação na app inválida." })
+  push?: boolean;
 }
 
 export class CreateNotificationDto {
@@ -91,6 +97,11 @@ export class CreateNotificationDto {
   @IsString()
   @MaxLength(NOTIFICATION_LIMITS.body, { message: "A mensagem tem no máximo 4000 caracteres." })
   body!: string;
+
+  /** Also «Notificação na app» for members whose contact email has a device. */
+  @IsOptional()
+  @IsBoolean({ message: "Opção de notificação na app inválida." })
+  push?: boolean;
 }
 
 /** WhatsApp queue actions; email statuses come only from the mail worker. */

@@ -1,3 +1,24 @@
+import type { Metadata } from "next";
+import { BEFORE_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/before-install-capture";
+import { PwaInstallLoader } from "@/components/pwa/pwa-install-loader";
+import { ADMIN_MANIFEST_PATH } from "@/lib/pwa/manifest";
+
+/** The installable app is the back office only: the manifest is linked here, not on the public site. */
+export const metadata: Metadata = {
+  manifest: ADMIN_MANIFEST_PATH,
+  appleWebApp: {
+    capable: true,
+    title: "VHTF",
+    statusBarStyle: "black-translucent",
+  },
+};
+
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: BEFORE_INSTALL_CAPTURE_SCRIPT }} />
+      {children}
+      <PwaInstallLoader />
+    </>
+  );
 }

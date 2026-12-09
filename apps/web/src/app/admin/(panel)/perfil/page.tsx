@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError, uploadImage } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { useAdminToast } from "@/components/admin/admin-toast";
+import { DeviceNotifications } from "@/components/admin/device-notifications";
 import {
   canRemovePasskey,
   formatPasskeyDate,
@@ -640,6 +641,8 @@ export default function AdminProfilePage() {
           )}
         </ul>
       </section>
+
+      <DeviceNotifications className="scroll-mt-24" />
     </div>
   );
 }

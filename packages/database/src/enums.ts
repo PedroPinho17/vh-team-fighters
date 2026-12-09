@@ -203,6 +203,8 @@ export enum NotificationAudience {
 export enum NotificationRecipientChannel {
   EMAIL = "EMAIL",
   WHATSAPP = "WHATSAPP",
+  /** «Notificação na app» (Web Push) to the signed-in user whose email matches the athlete. */
+  PUSH = "PUSH",
 }
 
 /**

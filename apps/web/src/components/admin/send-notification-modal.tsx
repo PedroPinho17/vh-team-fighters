@@ -17,7 +17,9 @@ import {
   STEPS,
   audienceError,
   audienceSummary,
+  channelUnavailableReason,
   defaultTemplateKey,
+  firstAvailableChannel,
   insertAtCaret,
   isGroup,
   messageErrors,
@@ -30,9 +32,11 @@ import {
   whatsappCountLabel,
   type AudienceInput,
   type NotificationChannel,
+  type NotificationChargeContext,
   type NotificationDetail,
   type NotificationPreview,
   type PersonRef,
+  type RecipientContacts,
   type Step,
 } from "@/lib/notifications";
 
@@ -51,6 +55,12 @@ export type SendNotificationModalProps = {
   defaultPeriod?: string;
   /** Called once the notification is saved (to refresh the history). */
   onCreated?: (detail: NotificationDetail) => void;
+  /** Template picked on open (e.g. «Lembrete de pagamento» from a payments row). */
+  initialTemplateKey?: string;
+  /** Contacts of the one preselected athlete: a channel they cannot get is disabled. */
+  contacts?: RecipientContacts;
+  /** Charge the send is about (payments row): shown on top; the group channel is hidden. */
+  charge?: NotificationChargeContext;
 };
 
 /**
@@ -64,21 +74,29 @@ export function SendNotificationModal({
   preselected,
   defaultPeriod = "",
   onCreated,
+  initialTemplateKey,
+  contacts,
+  charge,
 }: SendNotificationModalProps) {
   const [step, setStep] = useState<Step>(0);
-  const [channel, setChannel] = useState<NotificationChannel>(emailAvailable ? "EMAIL" : "WHATSAPP");
+  const [channel, setChannel] = useState<NotificationChannel>(
+    () => firstAvailableChannel({ emailAvailable, contacts }) ?? (emailAvailable ? "EMAIL" : "WHATSAPP"),
+  );
   const [audience, setAudience] = useState<AudienceInput>(
     preselected?.length
       ? { type: "MEMBERS", memberIds: preselected.map((p) => p.id) }
       : { type: "UNPAID", period: defaultPeriod },
   );
   const [picked, setPicked] = useState<PersonRef[]>(preselected ?? []);
-  const [templateKey, setTemplateKey] = useState(() =>
-    defaultTemplateKey(emailAvailable ? "EMAIL" : "WHATSAPP", preselected?.length ? "MEMBERS" : "UNPAID"),
+  const [templateKey, setTemplateKey] = useState(
+    () =>
+      initialTemplateKey ??
+      defaultTemplateKey(emailAvailable ? "EMAIL" : "WHATSAPP", preselected?.length ? "MEMBERS" : "UNPAID"),
   );
   const [subject, setSubject] = useState(() => notificationTemplate(templateKey)?.subject ?? "");
   const [body, setBody] = useState(() => notificationTemplate(templateKey)?.body ?? "");
   const [touchedMessage, setTouchedMessage] = useState(false);
+  const [pushToo, setPushToo] = useState(false);
   const [preview, setPreview] = useState<NotificationPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState("");
@@ -100,7 +118,7 @@ export function SendNotificationModal({
   }, []);
 
   // Live counts and sample: debounced, from the recipients step on. Sends nothing.
-  const previewKey = JSON.stringify({ channel, audience, templateKey, subject, body, step: step > 0 });
+  const previewKey = JSON.stringify({ channel, audience, templateKey, subject, body, pushToo, step: step > 0 });
   useEffect(() => {
     if (step === 0 || created) return;
     if (!group && audienceProblem) {
@@ -118,6 +136,7 @@ export function SendNotificationModal({
           templateKey,
           subject: usesEmail(channel) ? subject : undefined,
           body,
+          push: pushOn || undefined,
         }),
       })
         .then((data) => {
@@ -175,11 +194,15 @@ export function SendNotificationModal({
   }
 
   function canGoOn(): boolean {
-    if (step === 0) return group || !usesEmail(channel) || emailAvailable;
+    if (step === 0) return group || channelUnavailableReason(channel, { emailAvailable, contacts }) === null;
     if (step === 1) return !audienceProblem && !previewLoading && (preview?.counts.total ?? 0) > 0;
     if (step === 2) return msgOk;
     return true;
   }
+
+  // «Notificação na app» only exists when the server has push and someone has a device.
+  const pushOffer = !group && Boolean(preview?.pushAvailable) && (preview?.pushReachable ?? 0) > 0;
+  const pushOn = !group && pushToo;
 
   async function submit() {
     setBusy(true);
@@ -193,6 +216,7 @@ export function SendNotificationModal({
           templateKey,
           subject: usesEmail(channel) ? subject.trim() : undefined,
           body: body.trim(),
+          push: pushOn || undefined,
         }),
       });
       setCreated(detail);
@@ -228,6 +252,8 @@ export function SendNotificationModal({
   }
 
   const steps = visibleSteps(channel);
+  // One athlete about one charge: the club group never carries per-athlete data.
+  const channelOptions = charge ? CHANNEL_OPTIONS.filter((o) => !isGroup(o.value)) : CHANNEL_OPTIONS;
 
   return (
     <AdminModal
@@ -237,6 +263,7 @@ export function SendNotificationModal({
       onClose={onClose}
       size="xl"
     >
+      {charge && <ChargeContext charge={charge} name={preselected?.[0]?.fullName} />}
       <ol className="mb-5 flex flex-wrap gap-2 text-xs" aria-label="Passos">
         {steps.map((s, i) => (
           <li
@@ -255,8 +282,10 @@ export function SendNotificationModal({
       {step === 0 && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm text-cream/80">Por onde queres avisar?</legend>
-          {CHANNEL_OPTIONS.map((opt) => {
-            const disabled = usesEmail(opt.value) && !emailAvailable;
+          {channelOptions.map((opt) => {
+            const reason = isGroup(opt.value) ? null : channelUnavailableReason(opt.value, { emailAvailable, contacts });
+            const moduleOff = usesEmail(opt.value) && !emailAvailable;
+            const disabled = reason !== null;
             return (
               <label
                 key={opt.value}
@@ -272,7 +301,7 @@ export function SendNotificationModal({
                   className="mt-1 h-4 w-4"
                   value={opt.value}
                   aria-label={opt.label}
-                  aria-describedby={`notification-channel-${opt.value}-hint`}
+                  aria-describedby={`notification-channel-${opt.value}-hint${disabled ? ` notification-channel-${opt.value}-reason` : ""}`}
                   checked={channel === opt.value}
                   disabled={disabled}
                   onChange={() => chooseChannel(opt.value)}
@@ -283,11 +312,16 @@ export function SendNotificationModal({
                     {opt.hint}
                   </span>
                   {disabled && (
-                    <span className="mt-1 block text-xs text-amber-200">
-                      O envio de emails está desligado (módulo «Lembretes por email»).{" "}
-                      <Link href="/admin/modulos" className="underline hover:text-cream">
-                        Abrir Módulos
-                      </Link>
+                    <span id={`notification-channel-${opt.value}-reason`} className="mt-1 block text-xs text-amber-200">
+                      {reason}
+                      {moduleOff && (
+                        <>
+                          {" "}
+                          <Link href="/admin/modulos" className="underline hover:text-cream">
+                            Abrir Módulos
+                          </Link>
+                        </>
+                      )}
                     </span>
                   )}
                 </span>
@@ -478,6 +512,13 @@ export function SendNotificationModal({
               </>
             )}
           </dl>
+          {(pushOffer || pushToo) && (
+            <PushOption
+              checked={pushToo}
+              reachable={preview?.pushReachable ?? 0}
+              onChange={setPushToo}
+            />
+          )}
           {!group && <AudienceCounts preview={preview} loading={previewLoading} channel={channel} />}
           {!!preview?.duplicates.length && (
             <div className="rounded-md border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">
@@ -520,6 +561,39 @@ export function SendNotificationModal({
   );
 }
 
+/** The charge a payments-row send is about: what, how much is left and whether it is late. */
+function ChargeContext({ charge, name }: { charge: NotificationChargeContext; name?: string }) {
+  return (
+    <section
+      aria-label="Cobrança"
+      className={cn(
+        "mb-5 rounded-md border p-3 text-sm",
+        charge.isOverdue ? "border-red-400/40 bg-red-500/10" : "border-line bg-ink/40",
+      )}
+    >
+      <p className="text-xs uppercase tracking-widest text-muted">Cobrança{name ? ` de ${name}` : ""}</p>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        <div>
+          <dt className="text-xs text-muted">{charge.kindLabel}</dt>
+          <dd className="font-semibold">{charge.periodLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Em falta</dt>
+          <dd className="font-semibold">{charge.remainingLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Vencimento</dt>
+          <dd>{charge.dueLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Estado</dt>
+          <dd className={cn(charge.isOverdue && "font-semibold text-red-200")}>{charge.statusLabel}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function cleanAudience(a: AudienceInput): AudienceInput {
   const out: AudienceInput = { type: a.type };
   if (a.type === "MEMBERS") out.memberIds = a.memberIds ?? [];
@@ -532,9 +606,45 @@ export function confirmLabel(channel: NotificationChannel, preview: Notification
   if (isGroup(channel)) return "Guardar e abrir mensagem";
   const email = preview?.counts.email ?? 0;
   const wa = preview?.counts.whatsapp ?? 0;
-  if (channel === "EMAIL") return `Enviar ${plural(email, "email", "emails")}`;
-  if (channel === "WHATSAPP") return `Criar lista do WhatsApp (${wa})`;
-  return `Enviar ${plural(email, "email", "emails")} e criar lista do WhatsApp (${wa})`;
+  const app = preview?.counts.push ?? 0;
+  const extra = app > 0 ? ` + ${app} na app` : "";
+  if (channel === "EMAIL") return `Enviar ${plural(email, "email", "emails")}${extra}`;
+  if (channel === "WHATSAPP") return `Criar lista do WhatsApp (${wa})${extra}`;
+  return `Enviar ${plural(email, "email", "emails")} e criar lista do WhatsApp (${wa})${extra}`;
+}
+
+/** Extra channel, never a replacement: only people whose contact email has a device. */
+function PushOption({
+  checked,
+  reachable,
+  onChange,
+}: {
+  checked: boolean;
+  reachable: number;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="rounded-md border border-line p-3">
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--accent)]"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-describedby="notification-push-hint"
+        />
+        <span>
+          <span className="font-medium">Notificação na app</span>
+          <span id="notification-push-hint" className="mt-0.5 block text-xs text-muted">
+            {reachable === 1
+              ? "Também como notificação no dispositivo para 1 pessoa que tem as notificações da app ligadas."
+              : `Também como notificação no dispositivo para ${reachable} pessoas que têm as notificações da app ligadas.`}{" "}
+            Não substitui o email nem o WhatsApp.
+          </span>
+        </span>
+      </label>
+    </div>
+  );
 }
 
 function createdDescription(d: NotificationDetail): string {
@@ -542,6 +652,8 @@ function createdDescription(d: NotificationDetail): string {
   const parts: string[] = [];
   if (d.emailCount) parts.push(`${plural(d.emailCount, "email", "emails")} na fila de envio`);
   if (d.whatsappCount) parts.push(`${d.whatsappCount} na lista do WhatsApp`);
+  const app = d.recipients?.filter((r) => r.channel === "PUSH").length ?? 0;
+  if (app) parts.push(`${app} na app`);
   return parts.length ? `${parts.join(", ")}.` : "Ninguém tinha contacto para este canal.";
 }
 
@@ -579,6 +691,12 @@ function AudienceCounts({
           <li className="rounded-md border border-line p-3">
             <p className="text-xs uppercase tracking-widest text-muted">WhatsApp</p>
             <p className="mt-1 font-display text-2xl">{c.whatsapp}</p>
+          </li>
+        )}
+        {(c.push ?? 0) > 0 && (
+          <li className="rounded-md border border-line p-3">
+            <p className="text-xs uppercase tracking-widest text-muted">App</p>
+            <p className="mt-1 font-display text-2xl">{c.push}</p>
           </li>
         )}
       </ul>
