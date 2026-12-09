@@ -227,7 +227,38 @@ describe("layout appearance", () => {
       logoSize: "large",
     });
     expect(out.html).toContain('align="right"');
-    expect(out.html).toContain("height:72px");
+    expect(out.html).toContain('height="80"');
+    expect(out.html).toContain("max-height:80px");
+  });
+
+  it("bounds the header logo (medium) and keeps the footer logo smaller", () => {
+    const footerUrl = emailMediaUrl("branding/selo.png", ENV)!;
+    const out = render("payment_overdue", minimal, undefined, {
+      ...LAYOUT,
+      logoSize: "medium",
+      footerImageUrl: footerUrl,
+    });
+    expect(out.html).toContain('height="68"');
+    expect(out.html).toContain("max-height:68px");
+    expect(out.html).toContain('height="40"');
+    expect(out.html).toContain("max-height:40px");
+    const headerIdx = out.html.indexOf('height="68"');
+    const footerIdx = out.html.indexOf('height="40"');
+    expect(headerIdx).toBeGreaterThan(-1);
+    expect(footerIdx).toBeGreaterThan(headerIdx);
+  });
+
+  it("renders the CTA button in its own full-width centered row", () => {
+    const out = render("enrollment_received");
+    expect(out.html).toMatch(
+      /<table role="presentation" width="100%" cellspacing="0" cellpadding="0"[^>]*>[\s\S]*?<td align="center" style="padding:20px 0">[\s\S]*?Ver inscrições<\/a>/,
+    );
+    const buttonBlockEnd = out.html.indexOf("Ver inscrições</a>");
+    const signatureStart = out.html.indexOf("Cumprimentos,<br>VH Team Fighters");
+    expect(buttonBlockEnd).toBeGreaterThan(-1);
+    expect(signatureStart).toBeGreaterThan(buttonBlockEnd);
+    // Closing the full-width CTA row before the signature paragraph.
+    expect(out.html.slice(buttonBlockEnd, signatureStart)).toContain("</table></td></tr></table>");
   });
 
   it("renders a linked footer image", () => {
@@ -241,6 +272,7 @@ describe("layout appearance", () => {
     expect(out.html).toContain(footerUrl);
     expect(out.html).toContain('href="https://vhteamfighters.pt/patrocinadores"');
     expect(out.html).toContain('align="left"');
+    expect(out.html).toContain("max-height:40px");
   });
 });
 

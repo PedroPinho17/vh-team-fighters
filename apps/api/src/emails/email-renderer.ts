@@ -45,7 +45,10 @@ export type RenderedEmail = { subject: string; preheader: string; html: string; 
 const CONTENT_WIDTH = 536; // 600 − 2 × 32 padding
 const FONT = "Arial,Helvetica,sans-serif";
 
-const LOGO_HEIGHT: Record<EmailLayoutLogoSize, number> = { small: 44, medium: 56, large: 72 };
+/** Header logo heights — medium is the balanced default; never smaller than the footer logo. */
+const LOGO_HEIGHT: Record<EmailLayoutLogoSize, number> = { small: 52, medium: 68, large: 80 };
+/** Footer logo stays discreet and always smaller than any header size. */
+const FOOTER_LOGO_HEIGHT = 40;
 
 type ThemePalette = {
   pageBg: string;
@@ -179,11 +182,14 @@ function blockHtml(block: EmailBlock, input: RenderEmailInput, colors: ThemePale
       const href = resolveHref(block.href, input);
       if (!href) return "";
       const label = fill(block.label, input.vars, true);
-      const wrapAlign = input.layout.textAlign === "center" ? "center" : "left";
+      // Full-width row so the CTA never sits beside the signature in Gmail/Outlook/Apple Mail.
       return (
-        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${wrapAlign}" style="margin:8px 0 24px;border-collapse:separate">` +
+        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse">` +
+        `<tr><td align="center" style="padding:20px 0">` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate">` +
         `<tr><td bgcolor="${color}" style="background:${color};border-radius:6px">` +
         `<a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:16px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px">${label}</a>` +
+        `</td></tr></table>` +
         `</td></tr></table>`
       );
     }
@@ -217,14 +223,20 @@ function logoHtml(layout: ResolvedEmailLayout, club: string, colors: ThemePalett
   const height = LOGO_HEIGHT[layout.logoSize];
   const maxW = layout.logoSize === "large" ? 280 : layout.logoSize === "small" ? 200 : 240;
   if (layout.logoUrl) {
-    return `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:${maxW}px;border:0;outline:none">`;
+    return (
+      `<img src="${escapeHtml(layout.logoUrl)}" alt="${club}" height="${height}" ` +
+      `style="display:block;max-height:${height}px;width:auto;height:auto;max-width:${maxW}px;margin:0 auto;border:0;outline:none">`
+    );
   }
   return `<span class="vh-text" style="font-family:${FONT};font-size:20px;font-weight:700;color:${colors.text}">${club}</span>`;
 }
 
 function footerImageHtml(layout: ResolvedEmailLayout): string {
   if (!layout.footerImageUrl) return "";
-  const img = `<img src="${escapeHtml(layout.footerImageUrl)}" alt="" width="200" style="display:block;width:100%;max-width:200px;height:auto;border:0;margin:0 auto">`;
+  const h = FOOTER_LOGO_HEIGHT;
+  const img =
+    `<img src="${escapeHtml(layout.footerImageUrl)}" alt="" height="${h}" ` +
+    `style="display:block;max-height:${h}px;width:auto;height:auto;max-width:160px;margin:0 auto;border:0;outline:none">`;
   const inner =
     layout.footerImageLinkUrl && isSafeEmailLink(layout.footerImageLinkUrl)
       ? `<a href="${escapeHtml(layout.footerImageLinkUrl)}" style="text-decoration:none">${img}</a>`
