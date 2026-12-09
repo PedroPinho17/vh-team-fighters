@@ -11,6 +11,9 @@ describe("SW route classification", () => {
     ["/api/admin/members", "cors", "bypass"],
     ["/entrar", "navigate", "network-only-nav"],
     ["/registo", "navigate", "network-only-nav"],
+    ["/api/auth/get-session", "cors", "bypass"],
+    ["/media/members/ana.jpg", "no-cors", "bypass"],
+    ["/media/gallery/x.webp", "navigate", "network-only-nav"],
   ] as const)("%s (%s) → %s", (pathname, mode, strategy) => {
     expect(
       classifySwRequest({
@@ -43,21 +46,18 @@ describe("SW route classification", () => {
     ).toBe("cache-first");
   });
 
-  it("stale-while-revalidate for same-origin images and fonts", () => {
-    expect(
-      classifySwRequest({
-        method: "GET",
-        url: `${origin}/icons/icon-192.png`,
-        origin,
-      }),
-    ).toBe("stale-while-revalidate");
-    expect(
-      classifySwRequest({
-        method: "GET",
-        url: `${origin}/fonts/display.woff2`,
-        origin,
-      }),
-    ).toBe("stale-while-revalidate");
+  it("cache-first for app icons and fonts; stale-while-revalidate for other images", () => {
+    const at = (p: string) => classifySwRequest({ method: "GET", url: `${origin}${p}`, origin });
+    expect(at("/icons/icon-192.png")).toBe("cache-first");
+    expect(at("/fonts/display.woff2")).toBe("cache-first");
+    expect(at("/_next/static/media/font.ttf")).toBe("cache-first");
+    expect(at("/logo.png")).toBe("stale-while-revalidate");
+  });
+
+  it("never lets /media (athlete photos, uploads) reach a cache", () => {
+    for (const p of ["/media/members/ana.jpg", "/media/avatars/x.png", "/media"]) {
+      expect(classifySwRequest({ method: "GET", url: `${origin}${p}`, origin })).toBe("bypass");
+    }
   });
 
   it("bypasses cross-origin, non-GET and unrelated paths", () => {

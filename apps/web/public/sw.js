@@ -1,10 +1,17 @@
 /*
- * VH Team Fighters service worker.
+ * VH Team Fighters service worker (hand-written, no dependencies).
  * Classification mirrors apps/web/src/lib/pwa/sw-routes.ts (keep in sync; covered by tests).
  *
- * CACHE_VERSION bump drops every vh-* cache on activate.
+ * - cache-first: hashed build assets (/_next/static), /icons/ and fonts;
+ * - stale-while-revalidate: other same-origin images of the public site;
+ * - network-only, never cached: /api (auth included), /admin, auth pages and /media
+ *   (athlete photos and other uploads) — no personal data is ever stored here;
+ * - navigations go to the network and fall back to the precached /offline page.
+ *
+ * Updates: a new worker waits until the page asks it to take over («Nova versão
+ * disponível — Atualizar»); CACHE_VERSION bump drops every older vh-* cache on activate.
  */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const OFFLINE_CACHE = `vh-offline-v${CACHE_VERSION}`;
 const STATIC_CACHE = `vh-static-v${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -16,10 +23,12 @@ const PRECACHE = [
   "/icons/apple-touch-icon.png",
 ];
 const SWR_MAX_ENTRIES = 60;
+const DEFAULT_NOTIFICATION_URL = "/admin";
 
 function isSensitivePath(pathname) {
   if (pathname === "/api" || pathname.startsWith("/api/")) return true;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname === "/media" || pathname.startsWith("/media/")) return true;
   const authExact = new Set([
     "/entrar",
     "/registo",
@@ -44,9 +53,13 @@ function isNextStaticAsset(pathname) {
   return pathname.startsWith("/_next/static/");
 }
 
-function isSameOriginImageOrFont(pathname) {
+function isIconOrFont(pathname) {
   if (pathname.startsWith("/icons/")) return true;
-  return /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i.test(pathname);
+  return /\.(?:woff2?|ttf|otf)$/i.test(pathname);
+}
+
+function isSameOriginImage(pathname) {
+  return /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i.test(pathname);
 }
 
 function classify(method, url, origin, mode) {
@@ -63,8 +76,8 @@ function classify(method, url, origin, mode) {
   const isNavigate = mode === "navigate";
   if (isSensitivePath(pathname)) return isNavigate ? "network-only-nav" : "bypass";
   if (isNavigate) return "network-first-nav";
-  if (isNextStaticAsset(pathname)) return "cache-first";
-  if (isSameOriginImageOrFont(pathname)) return "stale-while-revalidate";
+  if (isNextStaticAsset(pathname) || isIconOrFont(pathname)) return "cache-first";
+  if (isSameOriginImage(pathname)) return "stale-while-revalidate";
   return "bypass";
 }
 
@@ -72,7 +85,7 @@ function isCacheableResponse(response) {
   if (!response || !response.ok || response.type !== "basic") return false;
   if (response.headers.get("Set-Cookie")) return false;
   const cc = (response.headers.get("Cache-Control") || "").toLowerCase();
-  if (cc.includes("no-store")) return false;
+  if (cc.includes("no-store") || cc.includes("private")) return false;
   return true;
 }
 
@@ -88,8 +101,7 @@ async function trimCache(cacheName, maxEntries) {
 
 async function networkFirstNavigation(request) {
   try {
-    const response = await fetch(request);
-    return response;
+    return await fetch(request);
   } catch {
     const offline = await caches.match(OFFLINE_URL);
     return offline || Response.error();
@@ -128,13 +140,15 @@ async function staleWhileRevalidate(request) {
   return fresh || Response.error();
 }
 
+/** Only same-origin paths open from a notification (never an URL from the payload host). */
+function notificationUrl(value) {
+  if (typeof value === "string" && value.startsWith("/") && !value.startsWith("//")) return value;
+  return DEFAULT_NOTIFICATION_URL;
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(OFFLINE_CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting()),
-  );
+  // No skipWaiting here: an update waits for «Atualizar» (message SKIP_WAITING below).
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((cache) => cache.addAll(PRECACHE)));
 });
 
 self.addEventListener("activate", (event) => {
@@ -177,4 +191,51 @@ self.addEventListener("fetch", (event) => {
   if (strategy === "stale-while-revalidate") {
     event.respondWith(staleWhileRevalidate(request));
   }
+});
+
+// «Notificações no dispositivo» (Web Push). The payload is shown, never stored.
+self.addEventListener("push", (event) => {
+  let data = {};
+  if (event.data) {
+    try {
+      data = event.data.json() || {};
+    } catch {
+      data = { body: event.data.text() };
+    }
+  }
+  const title = typeof data.title === "string" && data.title ? data.title : "VH Team Fighters";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      lang: "pt-PT",
+      tag: typeof data.tag === "string" && data.tag ? data.tag : undefined,
+      data: { url: notificationUrl(data.url) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = notificationUrl(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        let sameOrigin = false;
+        try {
+          sameOrigin = new URL(client.url).origin === self.location.origin;
+        } catch {
+          sameOrigin = false;
+        }
+        if (sameOrigin && "focus" in client) {
+          return client.focus().then((focused) => {
+            const target = focused || client;
+            return typeof target.navigate === "function" ? target.navigate(url).catch(() => target) : target;
+          });
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

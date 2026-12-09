@@ -79,7 +79,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: clubName,
     appleWebApp: {
       capable: true,
-      title: "VH Team",
+      title: "VHTF",
       statusBarStyle: "black-translucent",
     },
     formatDetection: { telephone: false },

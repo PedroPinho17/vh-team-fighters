@@ -13,6 +13,7 @@
     "test:cov": "pnpm --filter @vh/api test:cov && pnpm --filter web test && pnpm --filter @vh/database test",
     "typecheck": "pnpm --filter @vh/api typecheck && pnpm --filter web typecheck",
     "env:sync": "node scripts/env-sync.mjs",
+    "vapid:generate": "node scripts/vapid-generate.mjs",
     "db:generate": "pnpm --filter @vh/shared build && pnpm --filter @vh/database generate",
     "db:migrate": "pnpm env:sync && pnpm --filter @vh/shared build && pnpm --filter @vh/database migrate:dev",
     "db:deploy": "pnpm env:sync && pnpm --filter @vh/shared build && pnpm --filter @vh/database build && pnpm --filter @vh/database migrate:deploy",

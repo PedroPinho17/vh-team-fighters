@@ -53,6 +53,14 @@ describe("PWA install visibility", () => {
     ).toBe(false);
   });
 
+  it("NEXT_PUBLIC_ENABLE_SW_DEV=true registers it locally and in development", () => {
+    expect(shouldRegisterServiceWorker({ nodeEnv: "development", hostname: "127.0.0.1", pwaDevFlag: "true" })).toBe(true);
+    expect(shouldRegisterServiceWorker({ nodeEnv: "development", hostname: "127.0.0.1", pwaDevFlag: "TRUE " })).toBe(true);
+    expect(shouldRegisterServiceWorker({ nodeEnv: "development", hostname: "127.0.0.1", pwaDevFlag: "false" })).toBe(false);
+    expect(shouldRegisterServiceWorker({ nodeEnv: "development", hostname: "127.0.0.1" })).toBe(false);
+    expect(shouldRegisterServiceWorker({ nodeEnv: "development", hostname: "vh.example" })).toBe(false);
+  });
+
   it("registers the service worker only off localhost unless PWA_DEV=1", () => {
     expect(
       shouldRegisterServiceWorker({

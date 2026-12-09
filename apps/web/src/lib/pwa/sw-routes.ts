@@ -10,10 +10,14 @@ export type SwStrategy =
   | "cache-first"
   | "stale-while-revalidate";
 
-/** Paths that must never be served from cache (admin, API, auth). */
+/**
+ * Paths that must never be served from cache: admin, API (auth included), auth pages and
+ * /media (athlete photos and other uploads). RGPD: no personal data in the SW caches.
+ */
 export function isSensitivePath(pathname: string): boolean {
   if (pathname === "/api" || pathname.startsWith("/api/")) return true;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname === "/media" || pathname.startsWith("/media/")) return true;
   // Reserved public auth URLs (not used today; keep network-only if added later).
   const authExact = new Set([
     "/entrar",
@@ -39,9 +43,15 @@ export function isNextStaticAsset(pathname: string): boolean {
   return pathname.startsWith("/_next/static/");
 }
 
-export function isSameOriginImageOrFont(pathname: string): boolean {
+/** App icons and fonts never change under the same URL: cache-first. */
+export function isIconOrFont(pathname: string): boolean {
   if (pathname.startsWith("/icons/")) return true;
-  return /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i.test(pathname);
+  return /\.(?:woff2?|ttf|otf)$/i.test(pathname);
+}
+
+/** Other same-origin images of the public site: stale-while-revalidate. */
+export function isSameOriginImage(pathname: string): boolean {
+  return /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i.test(pathname);
 }
 
 export function classifySwRequest(input: {
@@ -69,7 +79,7 @@ export function classifySwRequest(input: {
   }
 
   if (isNavigate) return "network-first-nav";
-  if (isNextStaticAsset(pathname)) return "cache-first";
-  if (isSameOriginImageOrFont(pathname)) return "stale-while-revalidate";
+  if (isNextStaticAsset(pathname) || isIconOrFont(pathname)) return "cache-first";
+  if (isSameOriginImage(pathname)) return "stale-while-revalidate";
   return "bypass";
 }

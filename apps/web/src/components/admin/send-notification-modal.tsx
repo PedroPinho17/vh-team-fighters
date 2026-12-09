@@ -96,6 +96,7 @@ export function SendNotificationModal({
   const [subject, setSubject] = useState(() => notificationTemplate(templateKey)?.subject ?? "");
   const [body, setBody] = useState(() => notificationTemplate(templateKey)?.body ?? "");
   const [touchedMessage, setTouchedMessage] = useState(false);
+  const [pushToo, setPushToo] = useState(false);
   const [preview, setPreview] = useState<NotificationPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState("");
@@ -117,7 +118,7 @@ export function SendNotificationModal({
   }, []);
 
   // Live counts and sample: debounced, from the recipients step on. Sends nothing.
-  const previewKey = JSON.stringify({ channel, audience, templateKey, subject, body, step: step > 0 });
+  const previewKey = JSON.stringify({ channel, audience, templateKey, subject, body, pushToo, step: step > 0 });
   useEffect(() => {
     if (step === 0 || created) return;
     if (!group && audienceProblem) {
@@ -135,6 +136,7 @@ export function SendNotificationModal({
           templateKey,
           subject: usesEmail(channel) ? subject : undefined,
           body,
+          push: pushOn || undefined,
         }),
       })
         .then((data) => {
@@ -198,6 +200,10 @@ export function SendNotificationModal({
     return true;
   }
 
+  // «Notificação na app» only exists when the server has push and someone has a device.
+  const pushOffer = !group && Boolean(preview?.pushAvailable) && (preview?.pushReachable ?? 0) > 0;
+  const pushOn = !group && pushToo;
+
   async function submit() {
     setBusy(true);
     setError("");
@@ -210,6 +216,7 @@ export function SendNotificationModal({
           templateKey,
           subject: usesEmail(channel) ? subject.trim() : undefined,
           body: body.trim(),
+          push: pushOn || undefined,
         }),
       });
       setCreated(detail);
@@ -505,6 +512,13 @@ export function SendNotificationModal({
               </>
             )}
           </dl>
+          {(pushOffer || pushToo) && (
+            <PushOption
+              checked={pushToo}
+              reachable={preview?.pushReachable ?? 0}
+              onChange={setPushToo}
+            />
+          )}
           {!group && <AudienceCounts preview={preview} loading={previewLoading} channel={channel} />}
           {!!preview?.duplicates.length && (
             <div className="rounded-md border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">
@@ -592,9 +606,45 @@ export function confirmLabel(channel: NotificationChannel, preview: Notification
   if (isGroup(channel)) return "Guardar e abrir mensagem";
   const email = preview?.counts.email ?? 0;
   const wa = preview?.counts.whatsapp ?? 0;
-  if (channel === "EMAIL") return `Enviar ${plural(email, "email", "emails")}`;
-  if (channel === "WHATSAPP") return `Criar lista do WhatsApp (${wa})`;
-  return `Enviar ${plural(email, "email", "emails")} e criar lista do WhatsApp (${wa})`;
+  const app = preview?.counts.push ?? 0;
+  const extra = app > 0 ? ` + ${app} na app` : "";
+  if (channel === "EMAIL") return `Enviar ${plural(email, "email", "emails")}${extra}`;
+  if (channel === "WHATSAPP") return `Criar lista do WhatsApp (${wa})${extra}`;
+  return `Enviar ${plural(email, "email", "emails")} e criar lista do WhatsApp (${wa})${extra}`;
+}
+
+/** Extra channel, never a replacement: only people whose contact email has a device. */
+function PushOption({
+  checked,
+  reachable,
+  onChange,
+}: {
+  checked: boolean;
+  reachable: number;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="rounded-md border border-line p-3">
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--accent)]"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-describedby="notification-push-hint"
+        />
+        <span>
+          <span className="font-medium">Notificação na app</span>
+          <span id="notification-push-hint" className="mt-0.5 block text-xs text-muted">
+            {reachable === 1
+              ? "Também como notificação no dispositivo para 1 pessoa que tem as notificações da app ligadas."
+              : `Também como notificação no dispositivo para ${reachable} pessoas que têm as notificações da app ligadas.`}{" "}
+            Não substitui o email nem o WhatsApp.
+          </span>
+        </span>
+      </label>
+    </div>
+  );
 }
 
 function createdDescription(d: NotificationDetail): string {
@@ -602,6 +652,8 @@ function createdDescription(d: NotificationDetail): string {
   const parts: string[] = [];
   if (d.emailCount) parts.push(`${plural(d.emailCount, "email", "emails")} na fila de envio`);
   if (d.whatsappCount) parts.push(`${d.whatsappCount} na lista do WhatsApp`);
+  const app = d.recipients?.filter((r) => r.channel === "PUSH").length ?? 0;
+  if (app) parts.push(`${app} na app`);
   return parts.length ? `${parts.join(", ")}.` : "Ninguém tinha contacto para este canal.";
 }
 
@@ -639,6 +691,12 @@ function AudienceCounts({
           <li className="rounded-md border border-line p-3">
             <p className="text-xs uppercase tracking-widest text-muted">WhatsApp</p>
             <p className="mt-1 font-display text-2xl">{c.whatsapp}</p>
+          </li>
+        )}
+        {(c.push ?? 0) > 0 && (
+          <li className="rounded-md border border-line p-3">
+            <p className="text-xs uppercase tracking-widest text-muted">App</p>
+            <p className="mt-1 font-display text-2xl">{c.push}</p>
           </li>
         )}
       </ul>

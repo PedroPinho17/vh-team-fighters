@@ -49,15 +49,17 @@ export function shouldShowInstallCta(opts: {
   return opts.installAvailable || opts.iosSafari;
 }
 
-/** Register SW in production (and non-local hosts), or locally when NEXT_PUBLIC_PWA_DEV=1. */
+/** Register SW in production builds on a real host, or anywhere when NEXT_PUBLIC_ENABLE_SW_DEV=true. */
 export function shouldRegisterServiceWorker(opts: {
   nodeEnv: string;
   hostname: string;
+  /** NEXT_PUBLIC_ENABLE_SW_DEV ("true"); the older NEXT_PUBLIC_PWA_DEV=1 still works. */
   pwaDevFlag?: string | undefined;
 }): boolean {
   const host = opts.hostname.toLowerCase();
   const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-  const devOverride = opts.pwaDevFlag === "1";
+  const flag = opts.pwaDevFlag?.trim().toLowerCase();
+  const devOverride = flag === "true" || flag === "1";
   if (isLocal && !devOverride) return false;
   if (opts.nodeEnv === "production") return true;
   return devOverride;

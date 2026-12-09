@@ -86,6 +86,7 @@ export function NotificationQueue({
 
   const whatsapp = detail.recipients.filter((r) => r.channel === "WHATSAPP");
   const email = detail.recipients.filter((r) => r.channel === "EMAIL");
+  const push = detail.recipients.filter((r) => r.channel === "PUSH");
   const progress = whatsappProgress(detail.recipients);
 
   async function setStatus(row: NotificationRecipientRow, status: RecipientStatus) {
@@ -196,29 +197,63 @@ export function NotificationQueue({
       )}
 
       {email.length > 0 && (
-        <section aria-labelledby="email-list-title" className="space-y-2">
-          <h3 id="email-list-title" className="text-sm font-semibold uppercase tracking-widest text-muted">
-            Emails
-          </h3>
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {email.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{r.fullName}</p>
-                  <p className="text-xs text-muted">
-                    {r.destination ?? r.error ?? "Sem email"}
-                    {r.sentAt ? ` · ${formatDateTimePt(r.sentAt)}` : ""}
-                    {r.status === "FAILED" && r.error ? ` · ${r.error}` : ""}
-                  </p>
-                </div>
-                <StatusBadge status={r.status} />
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-muted">Os emails saem pela fila de envio; o estado atualiza ao reabrir.</p>
-        </section>
+        <SentList
+          id="email-list-title"
+          title="Emails"
+          rows={email}
+          missing="Sem email"
+          note="Os emails saem pela fila de envio; o estado atualiza ao reabrir."
+        />
+      )}
+      {push.length > 0 && (
+        <SentList
+          id="push-list-title"
+          title="Notificações na app"
+          rows={push}
+          missing="Sem dispositivo"
+          note="Chegam aos dispositivos onde a conta ligou as notificações; o estado atualiza ao reabrir."
+        />
       )}
     </div>
+  );
+}
+
+/** Rows sent by a worker (email, app): read-only, with status and error. */
+function SentList({
+  id,
+  title,
+  rows,
+  missing,
+  note,
+}: {
+  id: string;
+  title: string;
+  rows: NotificationRecipientRow[];
+  missing: string;
+  note: string;
+}) {
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <h3 id={id} className="text-sm font-semibold uppercase tracking-widest text-muted">
+        {title}
+      </h3>
+      <ul className="divide-y divide-line rounded-md border border-line">
+        {rows.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{r.fullName}</p>
+              <p className="text-xs text-muted">
+                {r.destination ?? r.error ?? missing}
+                {r.sentAt ? ` · ${formatDateTimePt(r.sentAt)}` : ""}
+                {r.status === "FAILED" && r.error ? ` · ${r.error}` : ""}
+              </p>
+            </div>
+            <StatusBadge status={r.status} />
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted">{note}</p>
+    </section>
   );
 }
 

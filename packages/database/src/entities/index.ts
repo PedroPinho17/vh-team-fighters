@@ -37,6 +37,7 @@ export { NotificationRecipient } from "./notification-recipient.entity";
 export { SlugRedirect } from "./slug-redirect.entity";
 export { EmailLayout, EMAIL_LAYOUT_ID } from "./email-layout.entity";
 export { EmailTemplate } from "./email-template.entity";
+export { PushSubscription } from "./push-subscription.entity";
 export type { ContentTranslationSource } from "./content-translation.entity";
 
 import { User } from "./user.entity";
@@ -77,6 +78,7 @@ import { NotificationRecipient } from "./notification-recipient.entity";
 import { SlugRedirect } from "./slug-redirect.entity";
 import { EmailLayout } from "./email-layout.entity";
 import { EmailTemplate } from "./email-template.entity";
+import { PushSubscription } from "./push-subscription.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -118,4 +120,5 @@ export const entities = [
   SlugRedirect,
   EmailLayout,
   EmailTemplate,
+  PushSubscription,
 ] as const;

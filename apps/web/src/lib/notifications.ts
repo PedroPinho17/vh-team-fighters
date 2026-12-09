@@ -14,7 +14,7 @@ export type NotificationAudienceType =
   | "ACTIVE_ATHLETES"
   | "MODALITIES"
   | "WHATSAPP_GROUP";
-export type RecipientChannel = "EMAIL" | "WHATSAPP";
+export type RecipientChannel = "EMAIL" | "WHATSAPP" | "PUSH";
 export type RecipientStatus = "QUEUED" | "SENT" | "FAILED" | "OPENED" | "MARKED_SENT" | "SKIPPED";
 
 export type AudienceInput = {
@@ -28,15 +28,21 @@ export type PersonRef = { id: string; fullName: string };
 
 export type NotificationPreview = {
   emailAvailable: boolean;
+  /** Web Push configured on the server (VAPID keys). */
+  pushAvailable?: boolean;
+  /** Members whose contact email has a device with notifications on. */
+  pushReachable?: number;
   whatsappGroupName: string | null;
   counts: {
     total: number;
     email: number;
     whatsapp: number;
+    /** «Notificação na app» rows that will be created (0 unless ticked). */
+    push?: number;
     skippedNoEmail: PersonRef[];
     skippedNoPhone: PersonRef[];
   };
-  recipients: Array<{ id: string; fullName: string; hasEmail: boolean; hasPhone: boolean }>;
+  recipients: Array<{ id: string; fullName: string; hasEmail: boolean; hasPhone: boolean; hasPush?: boolean }>;
   duplicates: Array<{ memberId: string; fullName: string; sentAt: string }>;
   perAthleteVariables: string[];
   unknownVariables: string[];

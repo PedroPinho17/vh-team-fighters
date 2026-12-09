@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
@@ -14,12 +14,12 @@ describe("web app manifest", () => {
   it("has the club identity, lang, start_url and dark theme", () => {
     expect(m).toMatchObject({
       name: "VH Team Fighters",
-      short_name: "VH Team",
+      short_name: "VHTF",
       lang: "pt-PT",
       display: "standalone",
       background_color: "#0d0f12",
       theme_color: "#0d0f12",
-      start_url: "/?source=pwa",
+      start_url: "/admin",
       scope: "/",
     });
   });
@@ -37,9 +37,22 @@ describe("web app manifest", () => {
     expect(existsSync(path.join(publicDir, "icons/apple-touch-icon.png"))).toBe(true);
   });
 
-  it("exposes Horários and Contactos shortcuts", () => {
+  it("theme and background colours come from the --ink design token", () => {
+    const css = readFileSync(path.resolve(__dirname, "../app/globals.css"), "utf8");
+    const ink = /--ink:\s*(#[0-9a-fA-F]{6})/.exec(css)?.[1]?.toLowerCase();
+    expect(ink).toBe(m.theme_color);
+    expect(m.background_color).toBe(m.theme_color);
+  });
+
+  it("keeps the icons small", () => {
+    for (const icon of m.icons ?? []) {
+      expect(statSync(path.join(publicDir, icon.src)).size).toBeLessThan(40 * 1024);
+    }
+  });
+
+  it("exposes backoffice shortcuts", () => {
     const urls = (m.shortcuts ?? []).map((s) => s.url);
-    expect(urls).toEqual(expect.arrayContaining(["/horarios", "/contactos"]));
+    expect(urls).toEqual(["/admin/pagamentos", "/admin/atletas"]);
   });
 });
 
@@ -97,7 +110,12 @@ function loadServiceWorker() {
       listeners[type] = fn;
     },
     skipWaiting: vi.fn(),
-    clients: { claim: vi.fn() },
+    clients: {
+      claim: vi.fn(),
+      matchAll: vi.fn(async (): Promise<unknown[]> => []),
+      openWindow: vi.fn(async () => null),
+    },
+    registration: { showNotification: vi.fn(async () => undefined) },
   };
   const source = readFileSync(path.join(publicDir, "sw.js"), "utf8");
   vm.runInNewContext(source, {
@@ -114,7 +132,7 @@ function loadServiceWorker() {
       }
     },
   });
-  return { fetchHandler: listeners.fetch, caches, cache, fetchMock, offline, listeners };
+  return { fetchHandler: listeners.fetch, caches, cache, fetchMock, offline, listeners, self };
 }
 
 function dispatch(
@@ -212,3 +230,93 @@ describe("service worker (public/sw.js)", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 });
+
+describe("service worker lifecycle and push (public/sw.js)", () => {
+  type AnyHandler = (event: Record<string, unknown>) => void;
+  const fire = (listeners: Record<string, unknown>, type: string, event: Record<string, unknown>) =>
+    (listeners[type] as AnyHandler)(event);
+
+  it("precaches /offline on install but waits for «Atualizar» before taking over", async () => {
+    const { listeners, cache, self } = loadServiceWorker();
+    const waits: Promise<unknown>[] = [];
+    fire(listeners, "install", { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    expect(cache.addAll).toHaveBeenCalledWith(expect.arrayContaining(["/offline", "/icons/icon-192.png"]));
+    expect(self.skipWaiting).not.toHaveBeenCalled();
+    fire(listeners, "message", { data: { type: "SKIP_WAITING" } });
+    expect(self.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops older vh-* caches on activate and keeps the current ones", async () => {
+    const { listeners, caches } = loadServiceWorker();
+    caches.keys.mockResolvedValue(["vh-offline-v2", "vh-static-v2", "vh-offline-v3", "vh-static-v3", "other-app"]);
+    const waits: Promise<unknown>[] = [];
+    fire(listeners, "activate", { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    const deleted = caches.delete.mock.calls.map((c: unknown[]) => c[0]);
+    expect(deleted.sort()).toEqual(["vh-offline-v2", "vh-static-v2"]);
+  });
+
+  it("never caches /media (athlete photos)", async () => {
+    const { fetchHandler, cache } = loadServiceWorker();
+    expect(dispatch(fetchHandler, `${origin}/media/members/ana.jpg`)).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("shows a push with the club icon and only opens same-origin paths", async () => {
+    const { listeners, self } = loadServiceWorker();
+    const waits: Promise<unknown>[] = [];
+    const payload = { title: "Pagamento em falta", body: "Olá Ana", url: "https://evil.example/x", tag: "t1" };
+    fire(listeners, "push", { data: { json: () => payload, text: () => "" }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    expect(self.registration.showNotification).toHaveBeenCalledWith("Pagamento em falta", {
+      body: "Olá Ana",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      lang: "pt-PT",
+      tag: "t1",
+      data: { url: "/admin" },
+    });
+  });
+
+  it("falls back to the club name and plain text when the payload is not JSON", async () => {
+    const { listeners, self } = loadServiceWorker();
+    const waits: Promise<unknown>[] = [];
+    fire(listeners, "push", {
+      data: { json: () => { throw new SyntaxError("x"); }, text: () => "Olá" },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    await Promise.all(waits);
+    expect(self.registration.showNotification).toHaveBeenCalledWith(
+      "VH Team Fighters",
+      expect.objectContaining({ body: "Olá", data: { url: "/admin" } }),
+    );
+  });
+
+  it("a click focuses an open app window and goes to the path, or opens a new one", async () => {
+    const { listeners, self } = loadServiceWorker();
+    const close = vi.fn();
+    const client = { url: `${origin}/admin`, focus: vi.fn(async () => client), navigate: vi.fn(async () => client) };
+    self.clients.matchAll.mockResolvedValue([client]);
+    let waits: Promise<unknown>[] = [];
+    fire(listeners, "notificationclick", {
+      notification: { close, data: { url: "/admin/perfil" } },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    await Promise.all(waits);
+    expect(close).toHaveBeenCalled();
+    expect(client.focus).toHaveBeenCalled();
+    expect(client.navigate).toHaveBeenCalledWith("/admin/perfil");
+    expect(self.clients.openWindow).not.toHaveBeenCalled();
+
+    self.clients.matchAll.mockResolvedValue([]);
+    waits = [];
+    fire(listeners, "notificationclick", {
+      notification: { close, data: { url: "//evil.example" } },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    await Promise.all(waits);
+    expect(self.clients.openWindow).toHaveBeenCalledWith("/admin");
+  });
+});
+

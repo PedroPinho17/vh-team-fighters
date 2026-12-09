@@ -255,7 +255,69 @@ describe("SendNotificationModal", () => {
     expect((screen.getByRole("button", { name: "Seguinte" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("offers «Notificação na app» only when someone has a device, and sends it as an extra", async () => {
+    const onCreated = vi.fn();
+    adminFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/admin/modalities") return [];
+      if (path === "/api/admin/notifications/preview") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        posts.push({ path, body });
+        return {
+          ...PREVIEW,
+          pushAvailable: true,
+          pushReachable: 1,
+          counts: { ...PREVIEW.counts, push: body.push ? 1 : 0 },
+        };
+      }
+      if (path === "/api/admin/notifications" && init?.method === "POST") {
+        posts.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        return detail();
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    render(
+      <SendNotificationModal
+        emailAvailable={false}
+        preselected={[{ id: "a", fullName: "Ana Silva" }]}
+        onClose={vi.fn()}
+        onCreated={onCreated}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    await flushPreview();
+    await screen.findByText("Pessoas");
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    fireEvent.change(screen.getByLabelText(/^Mensagem/), { target: { value: "Treino às 19h." } });
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    await flushPreview();
+    const option = (await screen.findByRole("checkbox", { name: /Notificação na app/ })) as HTMLInputElement;
+    expect(option.checked).toBe(false);
+    expect(document.getElementById("notification-push-hint")?.textContent).toContain("para 1 pessoa");
+    fireEvent.click(option);
+    await flushPreview();
+    fireEvent.click(await screen.findByRole("button", { name: "Criar lista do WhatsApp (2) + 1 na app" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    const create = posts.find((p) => p.path === "/api/admin/notifications");
+    expect(create?.body).toMatchObject({ channel: "WHATSAPP", push: true });
+  });
+
+  it("hides «Notificação na app» when push is off on the server", async () => {
+    routes({ preview: { pushAvailable: false, pushReachable: 3 } });
+    render(<SendNotificationModal emailAvailable={false} preselected={[{ id: "a", fullName: "Ana Silva" }]} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    await flushPreview();
+    await screen.findByText("Pessoas");
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    fireEvent.change(screen.getByLabelText(/^Mensagem/), { target: { value: "Treino às 19h." } });
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    await flushPreview();
+    await screen.findByRole("button", { name: "Criar lista do WhatsApp (2)" });
+    expect(screen.queryByRole("checkbox", { name: /Notificação na app/ })).toBeNull();
+    expect(posts.every((p) => p.body.push === undefined)).toBe(true);
+  });
+
   it("labels the confirm button per channel", () => {
+    expect(confirmLabel("EMAIL", { ...PREVIEW, counts: { ...PREVIEW.counts, push: 2 } })).toBe("Enviar 2 emails + 2 na app");
     expect(confirmLabel("EMAIL", PREVIEW)).toBe("Enviar 2 emails");
     expect(confirmLabel("WHATSAPP", PREVIEW)).toBe("Criar lista do WhatsApp (2)");
     expect(confirmLabel("WHATSAPP_GROUP", null)).toBe("Guardar e abrir mensagem");
