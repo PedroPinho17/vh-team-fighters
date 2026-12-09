@@ -16,6 +16,7 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
+import { DateField } from "@/components/ui/date-field";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
@@ -369,18 +370,20 @@ export default function AdminPatrocinadoresPage() {
               rows={3}
             />
             <FieldLabel htmlFor="sponsor-starts">Data início</FieldLabel>
-            <Input
+            <DateField
               id="sponsor-starts"
-              type="date"
-              value={form.startsAt}
-              onChange={(e) => setForm((f) => ({ ...f, startsAt: e.target.value }))}
+              value={form.startsAt || null}
+              onChange={(iso) => setForm((f) => ({ ...f, startsAt: iso ?? "" }))}
+              max={form.endsAt || null}
+              clearable
             />
             <FieldLabel htmlFor="sponsor-ends">Data fim</FieldLabel>
-            <Input
+            <DateField
               id="sponsor-ends"
-              type="date"
-              value={form.endsAt}
-              onChange={(e) => setForm((f) => ({ ...f, endsAt: e.target.value }))}
+              value={form.endsAt || null}
+              onChange={(iso) => setForm((f) => ({ ...f, endsAt: iso ?? "" }))}
+              min={form.startsAt || null}
+              clearable
             />
           </div>
         )}
