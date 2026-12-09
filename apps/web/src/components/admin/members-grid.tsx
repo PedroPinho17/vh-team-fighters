@@ -300,7 +300,8 @@ export function MembersGrid({
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
   const { data: session } = authClient.useSession();
-  const canPermanentDelete = mode === "athlete" && isSuperAdmin(session?.user?.role);
+  const canPermanentDelete =
+    mode === "athlete" && isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
   const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
   /** «Enviar notificação» (athletes only); a person when opened from the drawer. */

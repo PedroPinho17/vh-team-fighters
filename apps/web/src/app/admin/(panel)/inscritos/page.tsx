@@ -65,7 +65,7 @@ export default function AdminInscritosPage() {
 
 function InscritosView() {
   const { data: session } = authClient.useSession();
-  const canPermanentDelete = isSuperAdmin(session?.user?.role);
+  const canPermanentDelete = isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
   const [tab, setTab] = useState<RegistrationFilter>("all");
   const [search, setSearch] = useState("");
   const [modalityId, setModalityId] = useState("");

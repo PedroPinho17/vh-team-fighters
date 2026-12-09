@@ -32,7 +32,7 @@ export function parseMemberEstadoParam(raw: string | null | undefined): "" | Mem
   const key = (raw ?? "").trim().toLowerCase();
   if (key === "todos") return "";
   if (key === "ativo" || key === "pausa" || key === "saiu") return ESTADO_TO_STATUS[key];
-  return ESTADO_TO_STATUS[DEFAULT_MEMBER_ESTADO];
+  return ESTADO_TO_STATUS.ativo;
 }
 
 /** Encode the select value back to the URL slug. */
@@ -79,7 +79,7 @@ export function syncMemberEstadoInUrl(status: "" | MemberStatus): void {
 
 /** Initial status for Atletas / Inscritos from the current URL (client only). */
 export function initialMemberStatusFromUrl(): "" | MemberStatus {
-  if (typeof window === "undefined") return ESTADO_TO_STATUS[DEFAULT_MEMBER_ESTADO];
+  if (typeof window === "undefined") return ESTADO_TO_STATUS.ativo;
   return parseMemberEstadoParam(new URLSearchParams(window.location.search).get("estado"));
 }
 
