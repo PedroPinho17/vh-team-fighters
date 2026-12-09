@@ -256,7 +256,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
     optional: false,
     variables: [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
-      { key: "link", label: "Link para repor a palavra-passe", sample: "https://vhteamfighters.pt/admin/reset-password?token=exemplo", link: true },
+      { key: "link", label: "Ligação para repor a palavra-passe", sample: "https://vhteamfighters.pt/admin/reset-password?token=exemplo", link: true },
       CLUB,
       SITE,
     ],
@@ -267,7 +267,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       blocks: [
         para("Olá {nome},"),
         para("Recebemos um pedido para repor a palavra-passe da tua conta no backoffice do {clube}."),
-        para("Se foste tu, usa o botão abaixo (o link é válido durante cerca de uma hora)."),
+        para("Se foste tu, usa o botão abaixo (a ligação é válida durante cerca de uma hora)."),
         { type: "button", label: "Repor palavra-passe", href: "{link}" },
         para("Se não pediste esta alteração, podes ignorar este email."),
       ],
@@ -284,7 +284,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
       { key: "email", label: "Email da conta", sample: "marta@exemplo.pt" },
       { key: "palavra_passe", label: "Palavra-passe temporária", sample: "Exemplo-Temporaria-42" },
-      { key: "link", label: "Link de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
+      { key: "link", label: "Ligação de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
       CLUB,
       SITE,
     ],
@@ -312,7 +312,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
       { key: "email", label: "Email da conta", sample: "marta@exemplo.pt" },
       { key: "palavra_passe", label: "Palavra-passe temporária", sample: "Exemplo-Temporaria-42" },
-      { key: "link", label: "Link de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
+      { key: "link", label: "Ligação de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
       CLUB,
       SITE,
     ],
@@ -567,10 +567,10 @@ export function validateEmailTemplate(key: EmailTemplateKey, input: unknown): Em
         const v = linkVariableName(node.target);
         if (v) {
           if (!linkVars.includes(v)) {
-            errors.push(`O link «${node.text}» no bloco ${n} usa {${v}}, que não é um endereço neste email.`);
+            errors.push(`A ligação «${node.text}» no bloco ${n} usa {${v}}, que não é um endereço neste email.`);
           }
         } else if (!isSafeEmailLink(node.target)) {
-          errors.push(`O link «${node.text}» no bloco ${n} tem de começar por https://, mailto: ou tel:.`);
+          errors.push(`A ligação «${node.text}» no bloco ${n} tem de começar por https://, mailto: ou tel:.`);
         }
       }
     } else if (block.type === "image") {

@@ -141,7 +141,7 @@ describe("emails HTTP", () => {
       const res = await http().get("/api/admin/emails/templates/password_reset");
       expect(res.body.content).toEqual(defaultEmailContent("password_reset"));
       expect(res.body.required).toEqual(["link"]);
-      expect(res.body.variables).toContainEqual({ key: "link", label: "Link para repor a palavra-passe", link: true });
+      expect(res.body.variables).toContainEqual({ key: "link", label: "Ligação para repor a palavra-passe", link: true });
       expect(res.body.optional).toBe(false);
     });
 

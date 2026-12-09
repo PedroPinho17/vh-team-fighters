@@ -210,9 +210,9 @@ describe("validation (shared, enforced by the API on save)", () => {
       ],
     };
     expect(validateEmailTemplate("payment_overdue", content).errors).toEqual([
-      "O link «x» no bloco 1 tem de começar por https://, mailto: ou tel:.",
-      "O link «y» no bloco 1 tem de começar por https://, mailto: ou tel:.",
-      "O link «z» no bloco 1 usa {nome}, que não é um endereço neste email.",
+      "A ligação «x» no bloco 1 tem de começar por https://, mailto: ou tel:.",
+      "A ligação «y» no bloco 1 tem de começar por https://, mailto: ou tel:.",
+      "A ligação «z» no bloco 1 usa {nome}, que não é um endereço neste email.",
       "O botão do bloco 2 só pode abrir {link_site} ou um endereço https://.",
       "Escreve o texto alternativo da imagem no bloco 3.",
       "A largura da imagem no bloco 3 tem de estar entre 80 e 600 píxeis.",
