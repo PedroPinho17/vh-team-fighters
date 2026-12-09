@@ -11,6 +11,8 @@ export type WeekDay =
   | "SATURDAY"
   | "SUNDAY";
 
+export type ScheduleExceptionKind = "CLOSED" | "SPECIAL_HOURS";
+
 export interface CtaLink {
   label: string;
   href: string;

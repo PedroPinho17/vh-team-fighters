@@ -8,6 +8,7 @@ export { Person } from "./person.entity";
 export { PersonModality } from "./person-modality.entity";
 export { TrainingSlot } from "./training-slot.entity";
 export { TrainingSlotModality } from "./training-slot-modality.entity";
+export { ScheduleException } from "./schedule-exception.entity";
 export { Event } from "./event.entity";
 export { Post } from "./post.entity";
 export { GalleryItem } from "./gallery-item.entity";
@@ -52,6 +53,7 @@ import { Person } from "./person.entity";
 import { PersonModality } from "./person-modality.entity";
 import { TrainingSlot } from "./training-slot.entity";
 import { TrainingSlotModality } from "./training-slot-modality.entity";
+import { ScheduleException } from "./schedule-exception.entity";
 import { Event } from "./event.entity";
 import { Post } from "./post.entity";
 import { GalleryItem } from "./gallery-item.entity";
@@ -96,6 +98,7 @@ export const entities = [
   PersonModality,
   TrainingSlot,
   TrainingSlotModality,
+  ScheduleException,
   Event,
   Post,
   GalleryItem,
