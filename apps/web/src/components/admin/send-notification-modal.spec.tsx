@@ -238,6 +238,10 @@ describe("SendNotificationModal", () => {
     expect(within(screen.getByRole("list", { name: "Escolhidos" })).getByText("Ana Silva")).toBeTruthy();
     await flushPreview();
     await screen.findByText("Pessoas");
+    const memberSearch = adminFetch.mock.calls.find(
+      (c) => typeof c[0] === "string" && String(c[0]).startsWith("/api/admin/members?"),
+    );
+    expect(String(memberSearch?.[0])).toContain("status=ACTIVE");
     fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
     // «Aviso geral» starts empty: the admin writes the notice.
     expect((screen.getByRole("button", { name: "Seguinte" }) as HTMLButtonElement).disabled).toBe(true);
@@ -250,6 +254,91 @@ describe("SendNotificationModal", () => {
     expect(create?.body).toMatchObject({ channel: "WHATSAPP", audience: { type: "MEMBERS", memberIds: ["a"] } });
     expect(create?.body.subject).toBeUndefined();
     expect(await screen.findByText("1 de 2")).toBeTruthy();
+  });
+
+  it("MemberPicker requests only ACTIVE athletes and shows the empty copy", async () => {
+    adminFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/admin/modalities") return [];
+      if (path.startsWith("/api/admin/members?")) return { items: [] };
+      if (path === "/api/admin/notifications/preview") {
+        posts.push({ path, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return {
+          ...PREVIEW,
+          counts: { ...PREVIEW.counts, total: 0, email: 0, whatsapp: 0, skippedNoEmail: [], skippedNoPhone: [] },
+        };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    render(<SendNotificationModal emailAvailable={false} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    fireEvent.change(screen.getByLabelText("Quem recebe"), { target: { value: "MEMBERS" } });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    const memberCall = adminFetch.mock.calls.find(
+      (c) => typeof c[0] === "string" && String(c[0]).startsWith("/api/admin/members?"),
+    );
+    expect(String(memberCall?.[0])).toContain("status=ACTIVE");
+    expect(await screen.findByText("Nenhum atleta ativo encontrado.")).toBeTruthy();
+  });
+
+  it("removes archived preselected recipients and shows the notice", async () => {
+    adminFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/admin/modalities") return [];
+      if (path.startsWith("/api/admin/members?")) return { items: [] };
+      if (path === "/api/admin/notifications/preview") {
+        posts.push({ path, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return {
+          ...PREVIEW,
+          excludedArchivedCount: 1,
+          counts: { ...PREVIEW.counts, total: 0, email: 0, whatsapp: 0, skippedNoEmail: [], skippedNoPhone: [] },
+          recipients: [],
+        };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    render(
+      <SendNotificationModal
+        emailAvailable={false}
+        preselected={[{ id: "left-1", fullName: "Ex Arquivado" }]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    expect(within(screen.getByRole("list", { name: "Escolhidos" })).getByText("Ex Arquivado")).toBeTruthy();
+    await flushPreview();
+    expect(await screen.findByText("1 atleta arquivado foi retirado dos destinatários.")).toBeTruthy();
+    expect(screen.queryByText("Ex Arquivado")).toBeNull();
+  });
+
+  it("shows the plural archived-removed notice", async () => {
+    adminFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/admin/modalities") return [];
+      if (path.startsWith("/api/admin/members?")) return { items: [] };
+      if (path === "/api/admin/notifications/preview") {
+        return {
+          ...PREVIEW,
+          excludedArchivedCount: 3,
+          counts: { ...PREVIEW.counts, total: 0, email: 0, whatsapp: 0, skippedNoEmail: [], skippedNoPhone: [] },
+          recipients: [],
+        };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    render(
+      <SendNotificationModal
+        emailAvailable={false}
+        preselected={[
+          { id: "l1", fullName: "A" },
+          { id: "l2", fullName: "B" },
+          { id: "l3", fullName: "C" },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    await flushPreview();
+    expect(await screen.findByText("3 atletas arquivados foram retirados dos destinatários.")).toBeTruthy();
   });
 
   it("club group: only «Aviso geral», no per-athlete variables, no recipients step", async () => {

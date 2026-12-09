@@ -207,6 +207,7 @@ export class NotificationsService implements OnModuleInit {
         pushAvailable,
         whatsappGroupName: groupName,
         counts: { total: 0, email: 0, whatsapp: 0, push: 0, skippedNoEmail: [], skippedNoPhone: [] },
+        excludedArchivedCount: 0,
         recipients: [],
         duplicates: [],
         perAthleteVariables: perAthleteVariablesIn(dto.subject, body),
@@ -214,7 +215,7 @@ export class NotificationsService implements OnModuleInit {
         sample: body ? { fullName: null, subject: null, body: renderNotificationTemplate(body, { clube: club }) } : null,
       };
     }
-    const members = await this.resolveAudience(dto.audience, flags);
+    const { members, excludedArchivedCount } = await this.resolveAudience(dto.audience, flags);
     const reachable = await this.pushReachable(members);
     const counts = { ...audienceCounts(members, dto.channel), push: dto.push ? reachable.size : 0 };
     const duplicates = await this.recentPaymentNotices(members, dto.audience, dto.templateKey);
@@ -236,6 +237,8 @@ export class NotificationsService implements OnModuleInit {
       counts,
       /** Members with a device, whether or not the extra channel is ticked. */
       pushReachable: reachable.size,
+      /** Explicit memberIds with status LEFT that were dropped (never notified). */
+      excludedArchivedCount,
       recipients: members.map((m) => ({
         id: m.id,
         fullName: m.fullName,
@@ -292,13 +295,13 @@ export class NotificationsService implements OnModuleInit {
         }),
       );
       await this.recordAudit(saved, actor, { group: true });
-      return this.detail(saved.id);
+      return { ...(await this.detail(saved.id)), excludedArchivedCount: 0 };
     }
 
     if (dto.audience.type === NotificationAudience.WHATSAPP_GROUP) {
       throw new BadRequestException("Este público só existe para o grupo do WhatsApp.");
     }
-    const members = await this.resolveAudience(dto.audience, flags);
+    const { members, excludedArchivedCount } = await this.resolveAudience(dto.audience, flags);
     if (!members.length) throw new BadRequestException("Não há destinatários para este público.");
     const debts = await this.debtsFor(
       members.map((m) => m.id),
@@ -415,8 +418,14 @@ export class NotificationsService implements OnModuleInit {
         jobId: `notification-${r.id}`,
       });
     }
-    await this.recordAudit(saved, actor, { emailCount, whatsappCount, pushCount, skippedCount });
-    return this.detail(saved.id);
+    await this.recordAudit(saved, actor, {
+      emailCount,
+      whatsappCount,
+      pushCount,
+      skippedCount,
+      excludedArchivedCount,
+    });
+    return { ...(await this.detail(saved.id)), excludedArchivedCount };
   }
 
   async list(page = 1, limit = 20) {
@@ -607,19 +616,37 @@ export class NotificationsService implements OnModuleInit {
     return enabledChargeKinds(flags);
   }
 
-  /** People of an audience, with their contacts, sorted by name. */
+  /**
+   * People of an audience, with their contacts, sorted by name.
+   * Broadcast targets and explicit memberIds only include ACTIVE athletes
+   * (PAUSED and LEFT are never notified). LEFT among explicit IDs are counted
+   * in excludedArchivedCount so the UI can warn the admin.
+   */
   async resolveAudience(
     audience: NotificationAudienceDto,
     flags: { payments: boolean; membership: boolean },
-  ): Promise<AudienceMember[]> {
+  ): Promise<{ members: AudienceMember[]; excludedArchivedCount: number }> {
     const select = `SELECT m.id, m."fullName", m.email, m."guardianEmail", m.phone, m."guardianPhone" FROM "Member" m`;
     const order = `ORDER BY m."fullName" ASC LIMIT ${MAX_AUDIENCE + 1}`;
     let rows: MemberRow[];
+    let excludedArchivedCount = 0;
     switch (audience.type) {
       case NotificationAudience.MEMBERS: {
         const ids = this.uniq(audience.memberIds);
         if (!ids.length) throw new BadRequestException("Escolhe pelo menos um atleta.");
-        rows = await this.dataSource.query(`${select} WHERE m.id = ANY($1) ${order}`, [ids]);
+        // Same ACTIVE-only rule as the other audiences; count LEFT separately for the UI.
+        const [activeRows, leftRows]: [MemberRow[], Array<{ count: string | number }>] = await Promise.all([
+          this.dataSource.query(
+            `${select} WHERE m.id = ANY($1) AND m.status = 'ACTIVE' ${order}`,
+            [ids],
+          ),
+          this.dataSource.query(
+            `SELECT COUNT(*)::int AS count FROM "Member" m WHERE m.id = ANY($1) AND m.status = 'LEFT'`,
+            [ids],
+          ),
+        ]);
+        rows = activeRows;
+        excludedArchivedCount = Number(leftRows?.[0]?.count ?? 0);
         break;
       }
       case NotificationAudience.ACTIVE_ATHLETES:
@@ -667,7 +694,7 @@ export class NotificationsService implements OnModuleInit {
         `O público tem mais de ${plural(MAX_AUDIENCE, "pessoa", "pessoas")}. Escolhe um público mais pequeno.`,
       );
     }
-    return rows.map(contactsOf);
+    return { members: rows.map(contactsOf), excludedArchivedCount };
   }
 
   /**

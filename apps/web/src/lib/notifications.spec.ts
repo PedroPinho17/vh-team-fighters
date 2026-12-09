@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  archivedRemovedNotice,
   audienceError,
   audienceSummary,
   defaultTemplateKey,
@@ -14,6 +15,14 @@ import {
   whatsappCountLabel,
   whatsappProgress,
 } from "./notifications";
+
+describe("archivedRemovedNotice", () => {
+  it("is empty for zero, singular for one, plural otherwise", () => {
+    expect(archivedRemovedNotice(0)).toBe("");
+    expect(archivedRemovedNotice(1)).toBe("1 atleta arquivado foi retirado dos destinatários.");
+    expect(archivedRemovedNotice(3)).toBe("3 atletas arquivados foram retirados dos destinatários.");
+  });
+});
 
 describe("notification steps", () => {
   it("goes through the four steps for email / WhatsApp", () => {

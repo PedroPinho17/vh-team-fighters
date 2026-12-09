@@ -146,11 +146,16 @@ describe("NotificationsService", () => {
     debts?: unknown[];
     recent?: unknown[];
     groupName?: string | null;
+    /** COUNT of LEFT members for explicit memberIds (MEMBERS audience). */
+    leftCount?: number;
   }) {
     dataSource.query.mockImplementation(async (sql: string) => {
       if (sql.includes('FROM "BillingSettings"')) return [{ whatsappGroupName: opts.groupName ?? null }];
       if (sql.includes('FROM "NotificationRecipient"')) return opts.recent ?? [];
       if (sql.includes('LEFT JOIN "Payment"')) return opts.debts ?? [];
+      if (sql.includes("COUNT(*)") && sql.includes(`m.status = 'LEFT'`)) {
+        return [{ count: opts.leftCount ?? 0 }];
+      }
       if (sql.includes('FROM "Member" m')) return opts.members ?? [];
       return [];
     });
@@ -198,7 +203,8 @@ describe("NotificationsService", () => {
         { type: NotificationAudience.UNPAID, period: "2026-12" },
         { payments: true, membership: false },
       );
-      expect(out).toHaveLength(1);
+      expect(out.members).toHaveLength(1);
+      expect(out.excludedArchivedCount).toBe(0);
       const [sql, params] = dataSource.query.mock.calls[0] as [string, unknown[]];
       expect(sql).toContain(`m.status = 'ACTIVE'`);
       expect(sql).toContain(`c.status IN ('PENDING', 'PARTIAL')`);
@@ -217,17 +223,44 @@ describe("NotificationsService", () => {
       expect(params[1]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it("MEMBERS needs at least one id and de-duplicates them", async () => {
+    it("MEMBERS needs at least one id, de-duplicates them, and only keeps ACTIVE", async () => {
       routeQueries({ members: [ANA] });
       await expect(
         service.resolveAudience({ type: NotificationAudience.MEMBERS, memberIds: [] }, { payments: true, membership: false }),
       ).rejects.toThrow(/pelo menos um atleta/);
-      await service.resolveAudience(
+      const out = await service.resolveAudience(
         { type: NotificationAudience.MEMBERS, memberIds: ["m1", " m1 ", "m2"] },
         { payments: true, membership: false },
       );
-      const [, params] = dataSource.query.mock.calls[0] as [string, unknown[]];
-      expect(params).toEqual([["m1", "m2"]]);
+      expect(out.members).toHaveLength(1);
+      expect(out.excludedArchivedCount).toBe(0);
+      const activeCall = dataSource.query.mock.calls.find(
+        (c) => String(c[0]).includes(`m.status = 'ACTIVE'`) && String(c[0]).includes("ANY($1)"),
+      ) as [string, unknown[]];
+      expect(activeCall[0]).toContain(`m.status = 'ACTIVE'`);
+      expect(activeCall[1]).toEqual([["m1", "m2"]]);
+    });
+
+    it("MEMBERS drops LEFT athletes and reports excludedArchivedCount", async () => {
+      routeQueries({ members: [ANA], leftCount: 2 });
+      const out = await service.resolveAudience(
+        { type: NotificationAudience.MEMBERS, memberIds: ["m1", "left-1", "left-2"] },
+        { payments: true, membership: false },
+      );
+      expect(out.members.map((m) => m.id)).toEqual(["m1"]);
+      expect(out.excludedArchivedCount).toBe(2);
+      const leftCall = dataSource.query.mock.calls.find((c) => String(c[0]).includes(`m.status = 'LEFT'`));
+      expect(leftCall?.[1]).toEqual([["m1", "left-1", "left-2"]]);
+    });
+
+    it("MEMBERS with only LEFT athletes yields an empty audience and the archived count", async () => {
+      routeQueries({ members: [], leftCount: 1 });
+      const out = await service.resolveAudience(
+        { type: NotificationAudience.MEMBERS, memberIds: ["left-1"] },
+        { payments: true, membership: false },
+      );
+      expect(out.members).toEqual([]);
+      expect(out.excludedArchivedCount).toBe(1);
     });
 
     it("MODALITIES only takes active athletes with an active enrolment in those modalities", async () => {
@@ -238,6 +271,7 @@ describe("NotificationsService", () => {
       );
       const [sql] = dataSource.query.mock.calls[0] as [string];
       expect(sql).toContain('m."isAthlete" = true');
+      expect(sql).toContain(`m.status = 'ACTIVE'`);
       expect(sql).toContain('mm."endedAt" IS NULL');
       await expect(
         service.resolveAudience({ type: NotificationAudience.MODALITIES }, { payments: true, membership: false }),
@@ -287,6 +321,17 @@ describe("NotificationsService", () => {
       expect(out.sample?.body).toMatch(/Olá Ana Silva, faltam 35,00\s*€ de dezembro de 2026\./);
       expect(out.emailAvailable).toBe(true);
       expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it("preview reports excludedArchivedCount when explicit IDs include LEFT athletes", async () => {
+      routeQueries({ members: [ANA], leftCount: 1 });
+      const out = await service.preview({
+        channel: NotificationChannel.WHATSAPP,
+        audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1", "left-1"] },
+      });
+      expect(out.excludedArchivedCount).toBe(1);
+      expect(out.counts.total).toBe(1);
+      expect(out.recipients.map((r) => r.id)).toEqual(["m1"]);
     });
 
     it("warns about people who got a payment notice for the same period in the last 24 h", async () => {
@@ -408,10 +453,11 @@ describe("NotificationsService", () => {
       recipients.find.mockImplementation(async (opts: { where?: { status?: string } }) =>
         opts?.where?.status === RS.QUEUED ? [{ id: "r-ana-email" }] : [],
       );
-      await service.create(
+      const created = await service.create(
         { ...base, audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1", "m1"] } },
         { id: "u1", role: "ADMIN" },
       );
+      expect(created.excludedArchivedCount).toBe(0);
 
       const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
       expect(saved.map((r) => [r.memberId, r.channel, r.status])).toEqual([
@@ -443,6 +489,43 @@ describe("NotificationsService", () => {
       const out = await service.detail("n1");
       expect(out.recipients).toHaveLength(1);
       expect(out.recipients[0].whatsappLink).toMatch(/^https:\/\/wa\.me\/351912345678\?text=/);
+    });
+
+    it("create skips LEFT among explicit memberIds and still notifies ACTIVE ones", async () => {
+      routeQueries({
+        members: [ANA],
+        leftCount: 1,
+        debts: [{ memberId: "m1", period: "2026-12", dueDate: "2026-12-08", remainingCents: 3500 }],
+      });
+      recipients.find.mockImplementation(async (opts: { where?: { status?: string } }) =>
+        opts?.where?.status === RS.QUEUED ? [{ id: "r-ana-email" }] : [],
+      );
+      const created = await service.create(
+        {
+          ...base,
+          audience: { type: NotificationAudience.MEMBERS, memberIds: ["m1", "left-1"] },
+        },
+        { id: "u1", role: "ADMIN" },
+      );
+      expect(created.excludedArchivedCount).toBe(1);
+      const saved = txRecipients.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+      expect(saved.every((r) => r.memberId === "m1")).toBe(true);
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ excludedArchivedCount: 1 }),
+        }),
+      );
+    });
+
+    it("create refuses when every explicit memberId is LEFT", async () => {
+      routeQueries({ members: [], leftCount: 2 });
+      await expect(
+        service.create(
+          { ...base, audience: { type: NotificationAudience.MEMBERS, memberIds: ["left-1", "left-2"] } },
+          { id: "u1", role: "ADMIN" },
+        ),
+      ).rejects.toThrow(/Não há destinatários/);
+      expect(txNotifications.save).not.toHaveBeenCalled();
     });
 
     it("WhatsApp only queues no email job", async () => {

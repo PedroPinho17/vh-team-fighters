@@ -15,6 +15,7 @@ import {
   AUDIENCE_OPTIONS,
   CHANNEL_OPTIONS,
   STEPS,
+  archivedRemovedNotice,
   audienceError,
   audienceSummary,
   channelUnavailableReason,
@@ -103,6 +104,8 @@ export function SendNotificationModal({
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<NotificationDetail | null>(null);
   const [modalities, setModalities] = useState<ModalityOption[]>([]);
+  /** Archived (LEFT) athletes removed from prefilled / selected recipients (sticky notice). */
+  const [archivedRemovedCount, setArchivedRemovedCount] = useState(0);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const group = isGroup(channel);
@@ -143,6 +146,17 @@ export function SendNotificationModal({
           if (!cancelled) {
             setPreview(data);
             setError("");
+            const removed = data.excludedArchivedCount ?? 0;
+            if (removed > 0 && !group && audience.type === "MEMBERS") {
+              setArchivedRemovedCount(removed);
+              const keep = new Set(data.recipients.map((r) => r.id));
+              setPicked((prev) => {
+                const next = prev.filter((p) => keep.has(p.id));
+                if (next.length === prev.length) return prev;
+                setAudience((a) => ({ ...a, memberIds: next.map((p) => p.id) }));
+                return next;
+              });
+            }
           }
         })
         .catch((err) => {
@@ -372,6 +386,12 @@ export function SendNotificationModal({
                 setAudience((a) => ({ ...a, memberIds: next.map((p) => p.id) }));
               }}
             />
+          )}
+
+          {archivedRemovedCount > 0 && (
+            <p className="text-sm text-muted" role="status">
+              {archivedRemovedNotice(archivedRemovedCount)}
+            </p>
           )}
 
           {audience.type === "MODALITIES" && (
@@ -768,22 +788,27 @@ function MessageSample({
   );
 }
 
-/** Multi-select of athletes / sócios with a debounced server search. */
+/** Multi-select of active athletes with a debounced server search (never LEFT / PAUSED). */
 function MemberPicker({ picked, onChange }: { picked: PersonRef[]; onChange: (next: PersonRef[]) => void }) {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<PersonRef[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const handle = setTimeout(() => {
-      const qs = new URLSearchParams({ limit: "20" });
+      const qs = new URLSearchParams({ limit: "20", status: "ACTIVE" });
       if (search.trim()) qs.set("search", search.trim());
+      setLoading(true);
       adminFetch<{ items: PersonRef[] }>(`/api/admin/members?${qs}`)
         .then((data) => {
           if (!cancelled) setResults((data.items ?? []).map((m) => ({ id: m.id, fullName: m.fullName })));
         })
         .catch(() => {
           if (!cancelled) setResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
         });
     }, 300);
     return () => {
@@ -818,11 +843,14 @@ function MemberPicker({ picked, onChange }: { picked: PersonRef[]; onChange: (ne
         type="search"
         value={search}
         placeholder="Nome, email ou telefone"
+        aria-busy={loading}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <ul className="max-h-56 overflow-y-auto rounded-md border border-line" aria-label="Resultados">
+      <ul className="max-h-56 overflow-y-auto rounded-md border border-line" aria-label="Resultados" aria-busy={loading}>
         {results.length === 0 ? (
-          <li className="p-3 text-sm text-muted">Sem resultados.</li>
+          <li className="p-3 text-sm text-muted">
+            {loading ? "A procurar..." : "Nenhum atleta ativo encontrado."}
+          </li>
         ) : (
           results.map((m) => (
             <li key={m.id} className="border-b border-line last:border-b-0">
