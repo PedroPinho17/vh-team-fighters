@@ -165,6 +165,18 @@ Em produção, correr o seed apenas no primeiro arranque ou para recuperar o ace
 - **iPhone / iPad:** o push só funciona com a app adicionada ao ecrã principal (Safari › Partilhar › Adicionar ao ecrã principal) e aberta a partir desse ícone (iOS 16.4 ou mais recente).
 - **HTTPS:** em produção o push exige https. Localmente, `http://127.0.0.1:3000` conta como seguro para o browser (usar sempre 127.0.0.1).
 
+## Instalar sem internet (`plugin/`)
+
+A pasta `plugin/` guarda uma cópia local das dependências para instalar e arrancar o projeto sem ligação. Só `plugin/README.md` e `plugin/.gitkeep` vão para o git; a store e os `.tar` ficam fora (`.gitignore`).
+
+| Comando | Quando | O que faz |
+| --- | --- | --- |
+| `pnpm plugin:sync` | Com internet, depois de mudar dependências ou imagens | `pnpm fetch` numa cópia temporária do lockfile para `plugin/pnpm-store` (com `--store-dir` na linha de comandos; o `.npmrc` e as instalações normais não mudam) e `docker save` de cada imagem para `plugin/docker-images/` com `images.txt` (`nome:tag@digest`); mostra o tamanho total. `--pull` atualiza as imagens |
+| `pnpm plugin:check` | Antes de ficar sem rede | Instalação de teste `pnpm install --offline` numa pasta temporária e verificação dos `.tar`, do `images.txt` e das imagens carregadas no Docker; código 1 se faltar algo |
+| `pnpm plugin:install-offline` | Sem internet | `pnpm install --offline --frozen-lockfile --store-dir ./plugin/pnpm-store` e `docker load` de cada `.tar`. Parar o `pnpm dev` antes; se o `node_modules` veio da store global, repetir com `--purge` |
+
+Limites: a store só tem os pacotes do sistema onde o `plugin:sync` correu (Windows x64 neste momento), e os `docker compose build` da API e do site precisam de internet (sem rede, usar `pnpm docker:up` + `pnpm dev`). Detalhes em [plugin/README.md](../plugin/README.md).
+
 ## Auth e papéis
 
 - Registo público **desativado** (`disableSignUp`).

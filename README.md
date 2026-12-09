@@ -120,7 +120,8 @@ vh-team-fighters/
 ├── docker/               # Entrypoints, config Garage e notas Coolify
 ├── docs/
 │   └── RUNBOOK.md        # Operação, backups e procedimentos
-├── scripts/              # env-sync e smoke-check
+├── scripts/              # env-sync, smoke-check, vapid:generate e plugin:*
+├── plugin/               # Cópia offline das dependências (só o README vai para o git)
 ├── docker-compose.yml    # Serviços locais (Postgres, Redis, Garage, Mailpit)
 ├── turbo.json
 └── pnpm-workspace.yaml
@@ -164,6 +165,10 @@ pnpm dev
 
 > **Imagens em desenvolvimento:** não é preciso editar o ficheiro `hosts`. Com `pnpm dev`, o site serve as imagens do Garage local a partir de `/media/...` (o Next encaminha para `127.0.0.1:3902`). Se as imagens não aparecerem, ver «Imagens não aparecem em dev» no [RUNBOOK](docs/RUNBOOK.md).
 
+### Sem internet
+
+Com internet, `pnpm plugin:sync` guarda em `plugin/` todos os pacotes do `pnpm-lock.yaml` e as imagens Docker do projeto. Mais tarde, sem rede, `pnpm plugin:install-offline` instala tudo a partir daí. Ver [plugin/README.md](plugin/README.md) e o [RUNBOOK](docs/RUNBOOK.md).
+
 ### Endereços locais
 
 | Serviço | URL |
@@ -193,6 +198,10 @@ Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
 | `pnpm db:migrate` | Cria e aplica migrações (desenvolvimento) |
 | `pnpm db:deploy` | Aplica migrações (produção) |
 | `pnpm db:seed` | Popula a base de dados |
+| `pnpm vapid:generate` | Gera chaves VAPID para as notificações no dispositivo (imprime no terminal) |
+| `pnpm plugin:sync` | Copia pacotes (pnpm) e imagens Docker para `plugin/` (precisa de internet) |
+| `pnpm plugin:check` | Confirma que `plugin/` chega para instalar sem internet |
+| `pnpm plugin:install-offline` | Instala o projeto e carrega as imagens a partir de `plugin/`, sem internet |
 
 ## Testes e qualidade
 
