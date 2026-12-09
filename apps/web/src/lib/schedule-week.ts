@@ -179,3 +179,169 @@ export function relativeDayLabel(slotDay: string, todayDay: WeekDayCode): Relati
 export function isSlotToday(slot: ScheduleSlot, todayDay: WeekDayCode): boolean {
   return slot.day === todayDay;
 }
+
+export type ScheduleExceptionKind = "CLOSED" | "SPECIAL_HOURS";
+
+export type ScheduleException = {
+  id: string;
+  startDate: string;
+  endDate: string;
+  kind: ScheduleExceptionKind;
+  title: string;
+  note?: string | null;
+  specialStartTime?: string | null;
+  specialEndTime?: string | null;
+  published?: boolean;
+};
+
+export type WeekDayColumn = {
+  day: WeekDayCode;
+  ymd: string;
+};
+
+/** Add calendar days to an ISO `YYYY-MM-DD` (UTC noon trick avoids DST edge cases). */
+export function addDaysYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days, 12, 0, 0));
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Monday–Sunday of the week containing `ymd` (Monday-first, Europe/Lisbon calendar). */
+export function weekColumnsForYmd(ymd: string, todayWeekday: WeekDayCode): WeekDayColumn[] {
+  const todayIndex = WEEK_DAY_ORDER.indexOf(todayWeekday);
+  const mondayYmd = addDaysYmd(ymd, -todayIndex);
+  return WEEK_DAY_ORDER.map((day, i) => ({
+    day,
+    ymd: addDaysYmd(mondayYmd, i),
+  }));
+}
+
+export function exceptionCoversDate(
+  exception: ScheduleException,
+  ymd: string,
+): boolean {
+  return exception.startDate <= ymd && exception.endDate >= ymd;
+}
+
+/** Prefer CLOSED over SPECIAL_HOURS when both somehow overlap. */
+export function exceptionForDate(
+  exceptions: ScheduleException[],
+  ymd: string,
+): ScheduleException | null {
+  const hits = exceptions.filter((e) => exceptionCoversDate(e, ymd));
+  if (!hits.length) return null;
+  return hits.find((e) => e.kind === "CLOSED") ?? hits[0];
+}
+
+/**
+ * Mon–Sat always; Sunday only when there is a Sunday class or a Sunday exception
+ * in the current week.
+ */
+export function visibleWeekDays(
+  columns: WeekDayColumn[],
+  slots: ScheduleSlot[],
+  exceptions: ScheduleException[],
+): WeekDayColumn[] {
+  const hasSundaySlot = slots.some((s) => s.day === "SUNDAY");
+  const sundayCol = columns.find((c) => c.day === "SUNDAY");
+  const hasSundayException = sundayCol
+    ? Boolean(exceptionForDate(exceptions, sundayCol.ymd))
+    : false;
+  return columns.filter(
+    (c) => c.day !== "SUNDAY" || hasSundaySlot || hasSundayException,
+  );
+}
+
+/** Replace slot modality names with localized catalogue names (fallback: keep API name). */
+export function withLocalizedSlotModalities(
+  slots: ScheduleSlot[],
+  catalog: Array<{ id: string; name: string; slug: string }>,
+): ScheduleSlot[] {
+  const byId = new Map(catalog.map((m) => [m.id, m]));
+  const bySlug = new Map(catalog.filter((m) => m.slug).map((m) => [m.slug, m]));
+  return slots.map((slot) => {
+    if (!slot.modalities?.length) return slot;
+    const modalities = slot.modalities.map((m) => {
+      const hit = byId.get(m.id) ?? (m.slug ? bySlug.get(m.slug) : undefined);
+      if (!hit) return m;
+      return { id: m.id, name: hit.name, slug: hit.slug || m.slug };
+    });
+    return {
+      ...slot,
+      modalities,
+      modality: modalities.map((m) => m.name).join(", "),
+    };
+  });
+}
+
+/** Unique catalogue modalities present on slots (for filter chips). */
+export function uniqueSlotModalityFilters(
+  slots: ScheduleSlot[],
+): Array<{ id: string; name: string; slug: string }> {
+  const map = new Map<string, { id: string; name: string; slug: string }>();
+  for (const slot of slots) {
+    for (const m of slot.modalities ?? []) {
+      if (!map.has(m.id)) map.set(m.id, { id: m.id, name: m.name, slug: m.slug });
+    }
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+}
+
+export function filterSlotsByModalityId(
+  slots: ScheduleSlot[],
+  modalityId: string | null,
+): ScheduleSlot[] {
+  if (!modalityId) return slots;
+  return slots.filter((s) => s.modalities?.some((m) => m.id === modalityId));
+}
+
+const DEFAULT_LEVEL_RE =
+  /^(todos os n[ií]veis|all levels|todos los niveles|tous les niveaux)$/i;
+
+/**
+ * Hide per-slot level badges when every visible slot shares the same level
+ * (including empty / default “All levels” wording).
+ */
+export function shouldShowLevelBadges(slots: ScheduleSlot[]): boolean {
+  if (slots.length <= 1) return false;
+  const norms = slots.map((s) => {
+    const raw = (s.level ?? "").trim();
+    if (!raw || DEFAULT_LEVEL_RE.test(raw)) return "";
+    return raw.toLowerCase();
+  });
+  const first = norms[0];
+  return norms.some((n) => n !== first);
+}
+
+/** First published exception starting after `weekEndYmd` within `withinDays`. */
+export function upcomingExceptionNotice(
+  exceptions: ScheduleException[],
+  weekEndYmd: string,
+  withinDays = 14,
+): ScheduleException | null {
+  const limit = addDaysYmd(weekEndYmd, withinDays);
+  const upcoming = exceptions
+    .filter((e) => e.startDate > weekEndYmd && e.startDate <= limit)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return upcoming[0] ?? null;
+}
+
+/** Public fetch window: Monday of current week → today+30 days. */
+export function scheduleExceptionQueryRange(now: Date = new Date()): {
+  from: string;
+  to: string;
+  todayYmd: string;
+  todayWeekday: WeekDayCode;
+  week: WeekDayColumn[];
+} {
+  const todayYmd = lisbonTodayYmd(now);
+  const todayWeekday = todayWeekDay(now);
+  const week = weekColumnsForYmd(todayYmd, todayWeekday);
+  return {
+    from: week[0].ymd,
+    to: addDaysYmd(todayYmd, 30),
+    todayYmd,
+    todayWeekday,
+    week,
+  };
+}

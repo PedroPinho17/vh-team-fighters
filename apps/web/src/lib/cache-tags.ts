@@ -54,6 +54,7 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   ["/api/public/gallery", ["gallery"]],
   // Slots show modality names.
   ["/api/public/schedule", ["schedule", "modalities"]],
+  ["/api/public/schedule-exceptions", ["schedule"]],
   ["/api/public/history", ["history"]],
   // The menu also depends on modules and on whether pages have content: those saves
   // refresh it through their own tags (people/events/posts/gallery/sponsors/history/modules).

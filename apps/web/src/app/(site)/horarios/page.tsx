@@ -1,14 +1,16 @@
 import { publicGet } from "@/lib/api";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
-import { getFormat } from "@/lib/format";
 import {
-  formatSlotModalities,
   groupSlotsByDay,
+  scheduleExceptionQueryRange,
+  withLocalizedSlotModalities,
+  type ScheduleException,
   type ScheduleSlot,
 } from "@/lib/schedule-week";
 import type { Metadata } from "next";
 import { getSiteContent } from "@/lib/site-content";
+import { WeeklySchedule } from "@/components/weekly-schedule";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).schedule;
@@ -17,15 +19,20 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HorariosPage() {
   const locale = await getRequestLocale();
-  const copy = t(locale).schedule;
-  const { formatList } = getFormat(locale);
-  const [slots, content] = await Promise.all([
+  const copy = t(locale);
+  const scheduleCopy = copy.schedule;
+  const exceptionRange = scheduleExceptionQueryRange();
+  const [rawSlots, exceptions, content] = await Promise.all([
     publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]),
+    publicGet<ScheduleException[]>(
+      `/api/public/schedule-exceptions?from=${exceptionRange.from}&to=${exceptionRange.to}`,
+    ).catch(() => [] as ScheduleException[]),
     getSiteContent(),
   ]);
-  const byDay = groupSlotsByDay(slots);
-  const sorted = byDay.flatMap((g) => g.items);
-  const catalog = content.modalities.filter((m) => m.published !== false && m.slug);
+  const catalog = content.modalities
+    .filter((m) => m.published !== false && m.slug)
+    .map((m) => ({ id: m.id, name: m.name, slug: m.slug }));
+  const slots = withLocalizedSlotModalities(rawSlots, catalog);
   const modalityBlocks = catalog
     .map((m) => {
       const items = slots.filter((s) =>
@@ -39,62 +46,34 @@ export default async function HorariosPage() {
     <div className="bg-ink text-cream">
       <div className="mx-auto max-w-6xl px-5 pb-20 pt-10 md:pt-14">
         <h1 id="top" className="scroll-mt-24 font-display text-6xl tracking-wide">
-          {copy.title}
+          {scheduleCopy.title}
         </h1>
-        <p className="mt-3 max-w-2xl text-cream/85">{copy.intro}</p>
+        <p className="mt-3 max-w-2xl text-cream/85">{scheduleCopy.intro}</p>
 
-        {/* Mobile: cards por dia */}
-        <div className="mt-12 space-y-6 md:hidden">
-          {byDay.map((group) => (
-            <section key={group.day} className="border border-line bg-panel">
-              <h2 className="bg-ink px-4 py-3 font-display text-2xl tracking-wide text-cream">
-                {weekdayLabel(group.day, locale)}
-              </h2>
-              <ul className="divide-y divide-line">
-                {group.items.map((s) => (
-                  <li key={s.id} className="px-4 py-4">
-                    <p className="font-semibold">
-                      {s.startTime} – {s.endTime}
-                    </p>
-                    <p className="mt-1 text-sm">{formatSlotModalities(s, formatList)}</p>
-                    {s.level && <p className="mt-1 text-sm text-muted">{s.level}</p>}
-                    {s.note && <p className="mt-1 text-xs text-muted">{s.note}</p>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {!slots.length && (
-            <p className="border border-line bg-panel p-6 text-muted">{copy.empty}</p>
-          )}
-        </div>
-
-        {/* Desktop: tabela */}
-        <div className="mt-12 hidden overflow-hidden border border-line md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-panel-2 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">{copy.day}</th>
-                <th className="px-4 py-3 font-medium">{copy.time}</th>
-                <th className="px-4 py-3 font-medium">{copy.modality}</th>
-                <th className="px-4 py-3 font-medium">{copy.level}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((s) => (
-                <tr key={s.id} className="border-t border-line">
-                  <td className="px-4 py-4 font-semibold">{weekdayLabel(s.day, locale)}</td>
-                  <td className="px-4 py-4">
-                    {s.startTime} – {s.endTime}
-                  </td>
-                  <td className="px-4 py-4">{formatSlotModalities(s, formatList)}</td>
-                  <td className="px-4 py-4 text-cream/85">{s.level ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!slots.length && <p className="p-6 text-muted">{copy.empty}</p>}
-        </div>
+        {!slots.length && !exceptions.length ? (
+          <p className="mt-12 border border-line bg-panel p-6 text-muted">
+            {scheduleCopy.empty}
+          </p>
+        ) : (
+          <WeeklySchedule
+            className="mt-12"
+            slots={slots}
+            exceptions={exceptions}
+            week={exceptionRange.week}
+            todayYmd={exceptionRange.todayYmd}
+            todayWeekday={exceptionRange.todayWeekday}
+            locale={locale}
+            copy={{
+              todayLabel: copy.home.today,
+              filterAll: scheduleCopy.filterAll,
+              closed: scheduleCopy.closed,
+              specialHours: scheduleCopy.specialHours,
+              noClasses: scheduleCopy.noClasses,
+              upcomingNotice: scheduleCopy.upcomingNotice,
+              dayPickerLabel: scheduleCopy.dayPickerLabel,
+            }}
+          />
+        )}
 
         {/* Anchors for /horarios#slug (only modalities with published slots). */}
         {modalityBlocks.length > 0 ? (

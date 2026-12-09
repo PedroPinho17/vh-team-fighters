@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  addDaysYmd,
+  exceptionForDate,
+  filterSlotsByModalityId,
   groupSlotsByDay,
   isSlotToday,
   lisbonTimeParts,
@@ -7,8 +10,14 @@ import {
   nextTrainingSlot,
   relativeDayLabel,
   SCHEDULE_TIMEZONE,
+  shouldShowLevelBadges,
   todayWeekDay,
   uniqueModalities,
+  upcomingExceptionNotice,
+  visibleWeekDays,
+  weekColumnsForYmd,
+  withLocalizedSlotModalities,
+  type ScheduleException,
   type ScheduleSlot,
 } from "./schedule-week";
 
@@ -234,5 +243,110 @@ describe("relativeDayLabel / isSlotToday", () => {
     expect(isSlotToday(slots[0], "MONDAY")).toBe(true);
     expect(isSlotToday(slots[2], "MONDAY")).toBe(false);
     expect(isSlotToday(slots[2], "WEDNESDAY")).toBe(true);
+  });
+});
+
+describe("schedule exceptions helpers", () => {
+  const week = weekColumnsForYmd("2026-04-22", "WEDNESDAY");
+
+  it("builds Mon–Sun columns for the Lisbon week", () => {
+    expect(week.map((c) => c.day)).toEqual([
+      "MONDAY",
+      "TUESDAY",
+      "WEDNESDAY",
+      "THURSDAY",
+      "FRIDAY",
+      "SATURDAY",
+      "SUNDAY",
+    ]);
+    expect(week[0].ymd).toBe("2026-04-20");
+    expect(week[6].ymd).toBe("2026-04-26");
+    expect(addDaysYmd("2026-04-20", 5)).toBe("2026-04-25");
+  });
+
+  it("hides Sunday unless there is a Sunday slot or exception", () => {
+    const without = visibleWeekDays(week, slots, []);
+    expect(without.map((c) => c.day)).not.toContain("SUNDAY");
+    const withSlot = visibleWeekDays(week, [slot("sun", "SUNDAY", "10:00")], []);
+    expect(withSlot.map((c) => c.day)).toContain("SUNDAY");
+    const closed: ScheduleException = {
+      id: "e",
+      startDate: "2026-04-26",
+      endDate: "2026-04-26",
+      kind: "CLOSED",
+      title: "Domingo",
+    };
+    expect(visibleWeekDays(week, slots, [closed]).map((c) => c.day)).toContain("SUNDAY");
+  });
+
+  it("picks CLOSED over SPECIAL_HOURS for the same day", () => {
+    const rows: ScheduleException[] = [
+      {
+        id: "a",
+        startDate: "2026-04-25",
+        endDate: "2026-04-25",
+        kind: "SPECIAL_HOURS",
+        title: "Especial",
+      },
+      {
+        id: "b",
+        startDate: "2026-04-25",
+        endDate: "2026-04-25",
+        kind: "CLOSED",
+        title: "Feriado",
+      },
+    ];
+    expect(exceptionForDate(rows, "2026-04-25")?.kind).toBe("CLOSED");
+  });
+
+  it("localizes modality names from the catalogue", () => {
+    const localized = withLocalizedSlotModalities(
+      [
+        {
+          id: "1",
+          day: "MONDAY",
+          startTime: "18:00",
+          endTime: "19:00",
+          modality: "Boxe",
+          modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
+        },
+      ],
+      [{ id: "m1", name: "Boxing", slug: "boxe" }],
+    );
+    expect(localized[0].modalities?.[0].name).toBe("Boxing");
+    expect(filterSlotsByModalityId(localized, "m1")).toHaveLength(1);
+  });
+
+  it("hides level badges when every slot shares the default level", () => {
+    expect(
+      shouldShowLevelBadges([
+        { ...slots[0], level: "All levels" },
+        { ...slots[1], level: "Todos os níveis" },
+      ]),
+    ).toBe(false);
+    expect(
+      shouldShowLevelBadges([
+        { ...slots[0], level: "Iniciados" },
+        { ...slots[1], level: "Avançados" },
+      ]),
+    ).toBe(true);
+  });
+
+  it("finds an upcoming exception after the current week", () => {
+    const notice = upcomingExceptionNotice(
+      [
+        {
+          id: "e",
+          startDate: "2026-05-01",
+          endDate: "2026-05-01",
+          kind: "CLOSED",
+          title: "1 de Maio",
+        },
+      ],
+      "2026-04-26",
+      14,
+    );
+    expect(notice?.title).toBe("1 de Maio");
+    expect(upcomingExceptionNotice([], "2026-04-26")).toBeNull();
   });
 });

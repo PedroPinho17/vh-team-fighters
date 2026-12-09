@@ -18,6 +18,7 @@ const PUBLIC_PATHS = [
   "/api/public/associacao",
   "/api/public/gallery",
   "/api/public/schedule",
+  "/api/public/schedule-exceptions",
   "/api/public/history",
   "/api/public/nav",
 ];
