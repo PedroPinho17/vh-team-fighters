@@ -5,8 +5,9 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { Not, Repository } from "typeorm";
 import { MemberModality, Modality, SlugRedirect, TrainingSlot } from "@vh/database";
+import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { findSlugRedirect, rememberSlugChange } from "../common/slug-redirects";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -14,10 +15,12 @@ import { isForeignKeyViolation, isUniqueViolation } from "../common/db-errors";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { SiteContentService } from "../site-content/site-content.service";
-import { UpsertModalityDto } from "./modalities.dto";
+import { SetHomeFeaturedDto, UpsertModalityDto } from "./modalities.dto";
 
 export const MODALITY_IN_USE =
   "Não é possível eliminar uma modalidade com atletas associados. Despublica-a em vez de eliminar.";
+
+export const MODALITY_FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
 
 /** Same key ScheduleService caches the public timetable under. */
 const SCHEDULE_CACHE_KEY = "public:schedule";
@@ -63,6 +66,7 @@ export class ModalitiesService {
 
   async create(dto: UpsertModalityDto) {
     try {
+      if (dto.featuredOnHome) await this.assertCanFeature(null);
       const order = dto.order ?? (await nextSortOrder(this.modalities, "order"));
       const saved = await this.modalities.save(this.modalities.create({ ...dto, order }));
       await this.siteContent.invalidatePublic();
@@ -80,6 +84,7 @@ export class ModalitiesService {
     if (!existing) throw new NotFoundException("Modalidade não encontrada");
     const previousName = existing.name;
     const previousSlug = existing.slug;
+    if (dto.featuredOnHome && !existing.featuredOnHome) await this.assertCanFeature(id);
     try {
       const saved = await this.modalities.save(
         Object.assign(existing, stripUndefined(dto)),
@@ -113,6 +118,26 @@ export class ModalitiesService {
     await this.translations.deleteForEntity("modality", id);
     await this.siteContent.invalidatePublic();
     return { ok: true };
+  }
+
+  /** Backoffice list toggle «Mostrar na página inicial». */
+  async setHomeFeatured(id: string, dto: SetHomeFeaturedDto) {
+    const existing = await this.modalities.findOneBy({ id });
+    if (!existing) throw new NotFoundException("Modalidade não encontrada");
+    if (existing.featuredOnHome === dto.featuredOnHome) return existing;
+    if (dto.featuredOnHome) await this.assertCanFeature(id);
+    existing.featuredOnHome = dto.featuredOnHome;
+    const saved = await this.modalities.save(existing);
+    await this.siteContent.invalidatePublic();
+    return saved;
+  }
+
+  /** At most HOME_FEATURED_MAX featured modalities (published or not: each holds a slot). */
+  private async assertCanFeature(selfId: string | null) {
+    const featured = await this.modalities.count({
+      where: { featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
+    });
+    if (featured >= HOME_FEATURED_MAX) throw new ConflictException(MODALITY_FEATURED_LIMIT);
   }
 
   /** Keeps the legacy TrainingSlot.modality text equal to the catalogue name. */

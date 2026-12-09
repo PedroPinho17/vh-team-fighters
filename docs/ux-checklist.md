@@ -57,13 +57,13 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Definições de pagamentos | Parcial | `EuroInput`; FieldLabel; empty groups. Sem `aria-invalid` por campo |
 | Planos | Parcial | `EuroInput` + FieldLabel; empty/skeleton. Sem `aria-invalid` por campo |
 | Pedidos de inscrição (`/admin/enrollments`) | Parcial | Sem «Nova inscrição»: «Converter em atleta» abre o formulário «Novo atleta» preenchido; `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
-| Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome |
+| Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome. «Mostrar na página inicial» (máx. 3): `FieldError` + `aria-invalid` no formulário, alternador `HomeFeaturedToggle` (`aria-pressed`, 44 px) na lista e contador «Na página inicial: N de 3» |
 | Eventos | OK | Idem CMS list |
 | Notícias / posts | OK | Idem |
 | FAQ | OK | Idem |
 | Galeria | OK | `aria-invalid` + `FieldError` na imagem e na ordem; `galleryItemLabel` |
 | Horários | OK | Idem + `scheduleSlotLabel` |
-| Pessoas (lutadores / coaches) | OK | Idem |
+| Pessoas (lutadores / coaches) | OK | Idem CMS list. «Autorização para publicação» (obrigatória para publicar); «Mostrar na página inicial» (máx. 3 por função): `FieldError` + `aria-invalid`, alternador `HomeFeaturedToggle` na lista e contador por função |
 | Patrocinadores | OK | `EuroInput` + FieldError no valor |
 | Associação | OK | Idem CMS |
 | História | OK | `buildDeleteConfirm` no marco |

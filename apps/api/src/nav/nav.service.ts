@@ -43,6 +43,7 @@ import {
   type NavRow,
   type PublicNavNode,
 } from "./nav.tree";
+import { PUBLIC_PERSON_WHERE } from "../people/people.public";
 
 const CACHE_TTL = 120;
 /** The public header renders one dropdown level: top-level items and their children. */
@@ -225,9 +226,9 @@ export class NavService {
   private async isContentEmpty(content: NavContentKey): Promise<boolean> {
     switch (content) {
       case "coaches":
-        return !(await this.people.exists({ where: { published: true, role: PersonRole.COACH } }));
+        return !(await this.people.exists({ where: { ...PUBLIC_PERSON_WHERE, role: PersonRole.COACH } }));
       case "fighters":
-        return !(await this.people.exists({ where: { published: true, role: PersonRole.FIGHTER } }));
+        return !(await this.people.exists({ where: { ...PUBLIC_PERSON_WHERE, role: PersonRole.FIGHTER } }));
       case "sponsors":
         return !(await this.sponsors.exists({ where: { active: true } }));
       case "posts":

@@ -53,4 +53,15 @@ export class UpsertModalityDto {
   @IsOptional()
   @IsBoolean()
   published?: boolean;
+
+  /** «Mostrar na página inicial» — at most HOME_FEATURED_MAX modalities. */
+  @IsOptional()
+  @IsBoolean()
+  featuredOnHome?: boolean;
+}
+
+/** Quick toggle from the backoffice list. */
+export class SetHomeFeaturedDto {
+  @IsBoolean()
+  featuredOnHome!: boolean;
 }

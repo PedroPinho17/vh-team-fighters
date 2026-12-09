@@ -4,8 +4,8 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { QueryFailedError } from "typeorm";
-import { MODALITY_IN_USE, ModalitiesService } from "./modalities.service";
-import { UpsertModalityDto } from "./modalities.dto";
+import { MODALITY_FEATURED_LIMIT, MODALITY_IN_USE, ModalitiesService } from "./modalities.service";
+import { SetHomeFeaturedDto, UpsertModalityDto } from "./modalities.dto";
 import { fakeSlugRedirects } from "../testing/fake-slug-redirects";
 
 function uniqueViolation() {
@@ -25,6 +25,7 @@ describe("ModalitiesService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
+    count: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
   const siteContent = { invalidatePublic: vi.fn() };
@@ -39,6 +40,7 @@ describe("ModalitiesService", () => {
     vi.clearAllMocks();
     slugRedirects = fakeSlugRedirects();
     memberModalities.count.mockResolvedValue(0);
+    repo.count.mockResolvedValue(0);
     slots.update.mockResolvedValue({ affected: 0 });
     redis.del.mockResolvedValue(undefined);
     repo.createQueryBuilder.mockReturnValue({
@@ -188,6 +190,112 @@ describe("ModalitiesService", () => {
     await expect(service.update("x", { slug: "a", name: "A" } as never)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+  describe("«Mostrar na página inicial» (max 3)", () => {
+    it("the limit message is clear pt-PT and names the maximum", () => {
+      expect(MODALITY_FEATURED_LIMIT).toBe(
+        "Só é possível destacar 3 modalidades na página inicial. Retira o destaque a outra modalidade antes de destacar esta.",
+      );
+    });
+
+    it("create featuring a 4th modality → 409 and nothing is saved", async () => {
+      repo.count.mockResolvedValue(3);
+      const err = await service
+        .create({ slug: "boxe", name: "Boxe", featuredOnHome: true } as never)
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err.message).toBe(MODALITY_FEATURED_LIMIT);
+      expect(repo.count).toHaveBeenCalledWith({ where: { featuredOnHome: true } });
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it("create featuring the 3rd modality is allowed", async () => {
+      repo.count.mockResolvedValue(2);
+      repo.save.mockImplementation(async (x) => x);
+      await expect(
+        service.create({ slug: "boxe", name: "Boxe", featuredOnHome: true } as never),
+      ).resolves.toMatchObject({ featuredOnHome: true });
+      expect(siteContent.invalidatePublic).toHaveBeenCalled();
+    });
+
+    it("create without the flag never counts", async () => {
+      repo.save.mockImplementation(async (x) => x);
+      await service.create({ slug: "boxe", name: "Boxe" } as never);
+      expect(repo.count).not.toHaveBeenCalled();
+    });
+
+    it("update turning the flag on counts the others (not itself)", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe", featuredOnHome: false });
+      repo.count.mockResolvedValue(3);
+      await expect(
+        service.update("m1", { slug: "boxe", name: "Boxe", featuredOnHome: true } as never),
+      ).rejects.toBeInstanceOf(ConflictException);
+      const where = repo.count.mock.calls[0][0].where;
+      expect(where.featuredOnHome).toBe(true);
+      expect(where.id).toMatchObject({ _type: "not", _value: "m1" });
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it("update of an already featured modality does not re-check the limit", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m1", slug: "boxe", name: "Boxe", featuredOnHome: true });
+      repo.save.mockImplementation(async (x) => x);
+      repo.count.mockResolvedValue(5);
+      await service.update("m1", { slug: "boxe", name: "Boxe 2", featuredOnHome: true } as never);
+      expect(repo.count).not.toHaveBeenCalled();
+      expect(repo.save).toHaveBeenCalled();
+    });
+
+    it("setHomeFeatured turns the flag on, saves and invalidates the public bundle", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m1", featuredOnHome: false });
+      repo.save.mockImplementation(async (x) => x);
+      await expect(service.setHomeFeatured("m1", { featuredOnHome: true })).resolves.toMatchObject({
+        featuredOnHome: true,
+      });
+      expect(siteContent.invalidatePublic).toHaveBeenCalled();
+    });
+
+    it("setHomeFeatured refuses a 4th with the pt-PT message", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m4", featuredOnHome: false });
+      repo.count.mockResolvedValue(3);
+      await expect(service.setHomeFeatured("m4", { featuredOnHome: true })).rejects.toThrow(
+        MODALITY_FEATURED_LIMIT,
+      );
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it("setHomeFeatured turning it off never counts", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m1", featuredOnHome: true });
+      repo.save.mockImplementation(async (x) => x);
+      repo.count.mockResolvedValue(9);
+      await expect(service.setHomeFeatured("m1", { featuredOnHome: false })).resolves.toMatchObject({
+        featuredOnHome: false,
+      });
+      expect(repo.count).not.toHaveBeenCalled();
+    });
+
+    it("setHomeFeatured with no change does not write", async () => {
+      repo.findOneBy.mockResolvedValue({ id: "m1", featuredOnHome: true });
+      await service.setHomeFeatured("m1", { featuredOnHome: true });
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(siteContent.invalidatePublic).not.toHaveBeenCalled();
+    });
+
+    it("setHomeFeatured of an unknown id → 404", async () => {
+      repo.findOneBy.mockResolvedValue(null);
+      await expect(service.setHomeFeatured("x", { featuredOnHome: true })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+});
+
+describe("SetHomeFeaturedDto", () => {
+  it("requires a boolean", async () => {
+    expect(await validate(plainToInstance(SetHomeFeaturedDto, { featuredOnHome: true }))).toHaveLength(0);
+    expect(await validate(plainToInstance(SetHomeFeaturedDto, {}))).not.toHaveLength(0);
+    expect(
+      await validate(plainToInstance(SetHomeFeaturedDto, { featuredOnHome: "sim" })),
+    ).not.toHaveLength(0);
   });
 });
 

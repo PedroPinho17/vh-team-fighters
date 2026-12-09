@@ -26,8 +26,12 @@ export interface EnrollmentInput {
 export {
   DEFAULT_HOME_SECTION_ORDER,
   DEFAULT_HOME_SECTION_VISIBILITY,
+  HOME_FEATURED_MAX,
   HOME_SECTION_KEYS,
+  homeFeaturedLimitMessage,
   moveHomeSection,
+  pickHomeFeatured,
+  type HomeFeaturedKind,
   normalizeHomeSectionOrder,
   normalizeHomeSectionVisibility,
   type HomeSectionKey,
