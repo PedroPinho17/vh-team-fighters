@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pickHomeFeatured } from "@vh/shared";
 import { HomePeopleSection } from "./home-people-section";
 import type { HomePerson } from "./types";
+
+vi.mock("next/image", () => ({
+  default: (props: { alt: string; className?: string; src: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt={props.alt} className={props.className} src={props.src} />
+  ),
+}));
 
 afterEach(cleanup);
 

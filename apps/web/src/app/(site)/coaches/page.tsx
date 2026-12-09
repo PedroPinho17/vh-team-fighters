@@ -11,6 +11,7 @@ import {
 } from "@/lib/people-public";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
 import { PersonModalityTags } from "@/components/person-modality-tags";
+import { PersonPhoto } from "@/components/person-photo";
 
 export const dynamic = "force-dynamic";
 
@@ -61,15 +62,12 @@ export default async function CoachesPage({ searchParams }: PageProps) {
               return (
                 <article
                   key={p.id}
-                  className="grid gap-0 border border-line bg-panel md:grid-cols-[220px_1fr]"
+                  className="grid gap-0 border border-line bg-panel md:grid-cols-[minmax(0,14rem)_1fr]"
                 >
-                  <div
-                    className="min-h-52 bg-panel-2 bg-cover bg-center"
-                    style={{
-                      backgroundImage: photo ? `url(${photo})` : "none",
-                    }}
-                    role={photo ? "img" : undefined}
-                    aria-label={photo ? p.name : undefined}
+                  <PersonPhoto
+                    src={photo}
+                    alt={p.name}
+                    sizes="(max-width: 768px) 100vw, 14rem"
                   />
                   <div className="p-6">
                     <h2 className="font-display text-3xl text-cream">{p.name}</h2>

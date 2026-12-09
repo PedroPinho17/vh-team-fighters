@@ -11,6 +11,7 @@ import {
 } from "@/lib/people-public";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
 import { PersonModalityTags } from "@/components/person-modality-tags";
+import { PersonPhoto } from "@/components/person-photo";
 
 export const dynamic = "force-dynamic";
 
@@ -62,13 +63,10 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
               const modalities = displayPersonModalities(p);
               return (
                 <article key={p.id} className="overflow-hidden border border-line bg-panel">
-                  <div
-                    className="h-56 bg-panel-2 bg-cover bg-center"
-                    style={{
-                      backgroundImage: photo ? `url(${photo})` : "none",
-                    }}
-                    role={photo ? "img" : undefined}
-                    aria-label={photo ? p.name : undefined}
+                  <PersonPhoto
+                    src={photo}
+                    alt={p.name}
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                   />
                   <div className="p-5">
                     <h2 className="font-display text-3xl text-cream">{p.name}</h2>

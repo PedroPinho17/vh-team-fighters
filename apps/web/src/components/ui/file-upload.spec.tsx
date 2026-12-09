@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileUpload, cropImageToWebpFile } from "./file-upload";
+import { FileUpload, ASPECT_PORTRAIT, cropImageToWebpFile } from "./file-upload";
 
 vi.mock("@/lib/admin-api", () => ({
   uploadImage: vi.fn(async (file: File) => ({ key: `modalities/${file.name}` })),
@@ -213,5 +213,17 @@ describe("FileUpload crop", () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
     expect(await screen.findByRole("dialog", { name: "Recortar imagem" })).toBeTruthy();
+  });
+
+  it("portrait preview defaults to 4:5 crop aspect", async () => {
+    expect(ASPECT_PORTRAIT).toBeCloseTo(4 / 5);
+    render(<FileUpload label="Foto" value={null} onChange={() => undefined} preview="portrait" />);
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["x"], "face.png", { type: "image/png" });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    expect(await screen.findByRole("dialog", { name: "Recortar imagem" })).toBeTruthy();
+    expect(document.querySelector('[data-testid="mock-crop"]')).toBeTruthy();
   });
 });

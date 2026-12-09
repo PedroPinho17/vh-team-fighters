@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { mediaUrl } from "@/lib/utils";
 import { displayPersonModalities } from "@/lib/people-public";
 import { PersonModalityTags } from "@/components/person-modality-tags";
+import { PersonPhoto } from "@/components/person-photo";
 import type { HomePerson } from "./types";
 
 type Props = {
@@ -41,11 +42,11 @@ function PersonCard({
         className="grid overflow-hidden border border-line bg-panel md:grid-cols-[minmax(0,18rem)_1fr]"
         data-testid="home-person-featured"
       >
-        <div
-          className="aspect-[4/5] bg-panel-2 bg-cover bg-center md:aspect-auto md:min-h-[22rem]"
-          style={photo ? { backgroundImage: `url(${photo})` } : undefined}
-          role={photo ? "img" : undefined}
-          aria-label={photo ? person.name : undefined}
+        <PersonPhoto
+          src={photo}
+          alt={person.name}
+          sizes="(max-width: 768px) 100vw, 18rem"
+          priority
         />
         <div className="flex flex-col justify-center p-6 md:p-8">
           <h3 className="font-display text-3xl text-cream md:text-4xl">{person.name}</h3>
@@ -60,12 +61,7 @@ function PersonCard({
 
   return (
     <article className="overflow-hidden border border-line bg-panel" data-testid="home-person-card">
-      <div
-        className="aspect-[4/5] bg-panel-2 bg-cover bg-center"
-        style={photo ? { backgroundImage: `url(${photo})` } : undefined}
-        role={photo ? "img" : undefined}
-        aria-label={photo ? person.name : undefined}
-      />
+      <PersonPhoto src={photo} alt={person.name} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" />
       <div className="p-4">
         <h3 className="font-display text-2xl text-cream">{person.name}</h3>
         {tags}

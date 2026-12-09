@@ -451,8 +451,9 @@ export default function AdminPeoplePage() {
           folder="people"
           value={photoKey}
           onChange={setPhotoKey}
-          preview="square"
+          preview="portrait"
           optional
+          hint="Recorte vertical 4:5 — o mesmo formato dos cartões no site."
         />
         <FieldLabel htmlFor="people-sort">Ordem</FieldLabel>
         <Input
