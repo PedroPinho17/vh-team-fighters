@@ -1,4 +1,5 @@
-import { formatCentsAsEuros } from "@vh/shared";
+import { formatCurrency } from "@vh/shared";
+import { formatDateTime } from "@/lib/format";
 
 /** Mirrors `GET /api/admin/members/:id/history` (apps/api/src/members/member-history.ts). */
 export type MemberHistoryType =
@@ -64,25 +65,14 @@ export function historyTypeLabel(type: string): string {
   return HISTORY_TYPE_LABEL[type as MemberHistoryType] ?? "Evento";
 }
 
-const DATE_TIME = new Intl.DateTimeFormat("pt-PT", {
-  timeZone: "Europe/Lisbon",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 /** "2026-02-05T10:00:00.000Z" → "05/02/2026, 10:00" (Lisbon time). */
 export function formatHistoryDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return DATE_TIME.format(date);
+  return formatDateTime(iso);
 }
 
 /** Euro amount for the entry, negative for a voided payment; null when it has none. */
 export function historyAmountLabel(entry: Pick<MemberHistoryEntry, "type" | "amountCents">): string | null {
   if (typeof entry.amountCents !== "number") return null;
-  const euros = `${formatCentsAsEuros(entry.amountCents)} €`;
+  const euros = formatCurrency(entry.amountCents);
   return entry.type === "PAYMENT_VOIDED" ? `−${euros}` : euros;
 }

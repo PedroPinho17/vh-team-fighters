@@ -50,16 +50,21 @@ describe("pure helpers", () => {
   });
 
   it("variablesFor formats money, periods and due dates in pt-PT", () => {
-    expect(
-      variablesFor({ fullName: "Ana" }, { remainingCents: 3500, periods: ["2026-12"], earliestDue: "2026-12-08" }, "VH"),
-    ).toEqual({ nome: "Ana", valor_em_falta: "35,00 €", periodo: "dezembro de 2026", vencimento: "08/12/2026", clube: "VH" });
-    expect(variablesFor({ fullName: "Rui" }, undefined, "VH")).toEqual({
-      nome: "Rui",
-      valor_em_falta: "0,00 €",
-      periodo: "",
-      vencimento: "",
+    const ana = variablesFor(
+      { fullName: "Ana" },
+      { remainingCents: 3500, periods: ["2026-12"], earliestDue: "2026-12-08" },
+      "VH",
+    );
+    expect(ana).toMatchObject({
+      nome: "Ana",
+      periodo: "dezembro de 2026",
+      vencimento: "08/12/2026",
       clube: "VH",
     });
+    expect(ana.valor_em_falta).toMatch(/35,00\s*€/);
+    const rui = variablesFor({ fullName: "Rui" }, undefined, "VH");
+    expect(rui).toMatchObject({ nome: "Rui", periodo: "", vencimento: "", clube: "VH" });
+    expect(rui.valor_em_falta).toMatch(/0,00\s*€/);
   });
 
   describe("canTransition (recipient status)", () => {
@@ -275,11 +280,11 @@ describe("NotificationsService", () => {
       });
       expect(out.counts).toMatchObject({ total: 2, email: 1, whatsapp: 1 });
       expect(out.counts.skippedNoEmail).toEqual([{ id: "m3", fullName: "Zé Sem Contactos" }]);
-      expect(out.sample).toEqual({
+      expect(out.sample).toMatchObject({
         fullName: "Ana Silva",
         subject: "Lembrete VH Team Fighters",
-        body: "Olá Ana Silva, faltam 35,00 € de dezembro de 2026.",
       });
+      expect(out.sample?.body).toMatch(/Olá Ana Silva, faltam 35,00\s*€ de dezembro de 2026\./);
       expect(out.emailAvailable).toBe(true);
       expect(queue.add).not.toHaveBeenCalled();
     });
@@ -365,7 +370,9 @@ describe("NotificationsService", () => {
         [RC.EMAIL, RS.QUEUED, "ana@example.com"],
         [RC.WHATSAPP, RS.QUEUED, "+351912345678"],
       ]);
-      expect(ana[0].renderedBody).toBe("Olá Ana Silva, tem 35,00 € por pagar (dezembro de 2026, vence a 08/12/2026).");
+      expect(ana[0].renderedBody).toMatch(
+        /Olá Ana Silva, tem 35,00\s*€ por pagar \(dezembro de 2026, vence a 08\/12\/2026\)\./,
+      );
       expect(ana[0].renderedSubject).toBe("Lembrete - VH Team Fighters");
       expect(ana[1].renderedSubject).toBeNull();
       const ze = saved.filter((r) => r.memberId === "m3");
@@ -411,7 +418,7 @@ describe("NotificationsService", () => {
         ["m1", RC.EMAIL, RS.QUEUED],
         ["m1", RC.WHATSAPP, RS.QUEUED],
       ]);
-      expect(saved[1].renderedBody).toContain("35,00 €");
+      expect(String(saved[1].renderedBody)).toMatch(/35,00\s*€/);
       expect(queue.add).toHaveBeenCalledTimes(1);
       expect(queue.add).toHaveBeenCalledWith(
         NOTIFICATION_EMAIL_JOB,

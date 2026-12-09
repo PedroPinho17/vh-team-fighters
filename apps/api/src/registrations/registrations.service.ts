@@ -17,6 +17,7 @@ import {
   Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
+import { formatDate } from "@vh/shared";
 import { DataSource, type EntityManager } from "typeorm";
 import { AuditService } from "../billing/audit.service";
 import {
@@ -134,8 +135,7 @@ function isoDateTime(value: string | Date | null): string | null {
 }
 
 function formatDatePt(iso: string | null): string {
-  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : "—";
+  return formatDate(iso);
 }
 
 /** «8 de dezembro de 2026, 18:45» in Europe/Lisbon. */

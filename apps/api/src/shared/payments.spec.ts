@@ -73,7 +73,7 @@ describe("buildPaymentReminderMessage", () => {
       overdue: false,
     });
     expect(msg).toContain("mensalidade");
-    expect(msg).toContain("35,00 €");
+    expect(msg).toMatch(/35,00\s*€/);
     expect(msg).toContain("08/03/2026");
     expect(msg).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });

@@ -11,6 +11,7 @@ import {
   type EmailTemplateGroup,
   type EmailTemplateKey,
 } from "@vh/shared";
+import { formatDateTime } from "@/lib/format";
 
 export type EmailTemplateSummary = {
   key: EmailTemplateKey;
@@ -136,16 +137,8 @@ export function groupTemplates(list: EmailTemplateSummary[]) {
 }
 
 export function formatEditDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("pt-PT", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Lisbon",
-  }).format(d);
+  const formatted = formatDateTime(iso);
+  return formatted === "—" ? "" : formatted;
 }
 
 /** «Editado a 08/12/2026, 22:00 por Marta» / «Texto original». */

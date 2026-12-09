@@ -5,6 +5,7 @@ import {
   plural,
   type NotificationTemplate,
 } from "@vh/shared";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 export type NotificationChannel = "EMAIL" | "WHATSAPP" | "EMAIL_AND_WHATSAPP" | "WHATSAPP_GROUP";
 export type NotificationAudienceType =
@@ -304,16 +305,7 @@ export function historyTotalsLabel(n: Pick<NotificationSummary, "channel" | "ema
 }
 
 export function formatDateTimePt(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("pt-PT", {
-    timeZone: "Europe/Lisbon",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(d);
+  return formatDateTime(iso);
 }
 
 /** Contacts the athlete has (own or guardian's), as the API resolves them. */
@@ -380,13 +372,7 @@ export function rowNotifyDisabledReason(
 /** «Último aviso: 08/12/2026» (Lisbon date of the last notification), or null. */
 export function lastNotifiedLabel(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const date = new Intl.DateTimeFormat("pt-PT", {
-    timeZone: "Europe/Lisbon",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(d);
+  const date = formatDate(iso);
+  if (date === "—") return null;
   return `Último aviso: ${date}`;
 }

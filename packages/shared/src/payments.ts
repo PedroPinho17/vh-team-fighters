@@ -1,3 +1,5 @@
+import { formatCurrency, formatDate } from "./format";
+
 export type PlanKind = "TRAINING" | "MEMBERSHIP";
 export type ChargeKind = "REGISTRATION" | "MONTHLY" | "MEMBERSHIP";
 export type BillingCycle = "MONTHLY" | "ANNUAL";
@@ -65,18 +67,6 @@ export type ReminderMessageInput = {
   clubName?: string;
 };
 
-function formatEurosPt(cents: number): string {
-  const whole = Math.trunc(cents / 100);
-  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${frac} €`;
-}
-
-function formatDatePt(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
-  if (!match) return isoDate;
-  return `${match[3]}/${match[2]}/${match[1]}`;
-}
-
 /**
  * Clean pt-PT WhatsApp / SMS reminder copy (no emojis).
  */
@@ -88,8 +78,8 @@ export function buildPaymentReminderMessage(input: ReminderMessageInput): string
       : input.kind === "REGISTRATION"
         ? "inscrição"
         : "mensalidade";
-  const amount = formatEurosPt(input.amountCents);
-  const due = formatDatePt(input.dueDate);
+  const amount = formatCurrency(input.amountCents);
+  const due = formatDate(input.dueDate);
 
   if (input.overdue) {
     return [

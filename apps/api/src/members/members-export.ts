@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { plural } from "@vh/shared";
+import { formatDate, plural } from "@vh/shared";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 import { PERIOD_PAYMENT_LABEL, type PeriodPaymentStatus } from "./period-payment";
 
@@ -28,8 +28,7 @@ const COLUMNS = [
 
 function formatDatePt(iso: string | null): string {
   if (!iso) return "";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso.slice(0, 10);
+  return formatDate(iso);
 }
 
 export function buildMembersCsv(rows: MemberExportRow[]): string {

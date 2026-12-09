@@ -6,6 +6,7 @@ import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { DATE_LOCALE } from "@/lib/locale";
+import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -54,7 +55,7 @@ export default async function NoticiasPage() {
                   />
                   <div className="p-6">
                     <p className="text-xs uppercase tracking-widest text-muted">
-                      {p.publishedAt ? new Date(p.publishedAt).toLocaleDateString(DATE_LOCALE[locale]) : ""}
+                      {p.publishedAt ? formatDate(p.publishedAt, { locale: DATE_LOCALE[locale] }) : ""}
                     </p>
                     <h2 className="mt-2 font-display text-3xl">{p.title}</h2>
                     {p.excerpt && <p className="mt-3 text-sm text-cream/85">{p.excerpt}</p>}

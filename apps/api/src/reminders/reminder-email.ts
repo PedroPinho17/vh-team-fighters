@@ -1,5 +1,5 @@
 import { ChargeKind, ReminderType } from "@vh/database";
-import { periodLabelPt, type EmailTemplateKey } from "@vh/shared";
+import { formatCurrency, formatDate, periodLabelPt, type EmailTemplateKey } from "@vh/shared";
 
 export type ReminderEmailInput = {
   type: ReminderType;
@@ -18,14 +18,11 @@ export type ReminderEmailInput = {
 };
 
 export function formatEurosPt(cents: number): string {
-  const whole = Math.trunc(cents / 100);
-  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${frac} €`;
+  return formatCurrency(cents);
 }
 
 export function formatDatePt(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : isoDate;
+  return formatDate(isoDate);
 }
 
 /** Which editable email (Emails) a billing reminder uses, and its variable values. */

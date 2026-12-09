@@ -20,6 +20,25 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", ignoreRestSiblings: true },
       ],
       "@typescript-eslint/no-require-imports": "off",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='toLocaleString']",
+          message: "Usa formatNumber / formatCurrency / formatDateTime de @vh/shared.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='toLocaleDateString']",
+          message: "Usa formatDate de @vh/shared.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='toLocaleTimeString']",
+          message: "Usa formatTime de @vh/shared.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='toFixed']",
+          message: "Usa formatNumber / formatCentsAsEuros de @vh/shared para valores apresentados.",
+        },
+      ],
     },
   },
 );

@@ -17,8 +17,8 @@ describe("member history timeline helpers", () => {
   });
 
   it("shows euro amounts, negative for voided payments, none when absent", () => {
-    expect(historyAmountLabel({ type: "PAYMENT", amountCents: 3000 })).toBe("30,00 €");
-    expect(historyAmountLabel({ type: "PAYMENT_VOIDED", amountCents: 1550 })).toBe("−15,50 €");
+    expect(historyAmountLabel({ type: "PAYMENT", amountCents: 3000 })).toMatch(/30,00\s*€/);
+    expect(historyAmountLabel({ type: "PAYMENT_VOIDED", amountCents: 1550 })).toMatch(/−15,50\s*€/);
     expect(historyAmountLabel({ type: "UPDATED" })).toBeNull();
   });
 

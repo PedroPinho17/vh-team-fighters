@@ -26,8 +26,8 @@ import {
 
 describe("formatEuroDisplay", () => {
   it("appends euro symbol for KPI amounts", () => {
-    expect(formatEuroDisplay(3500)).toBe("35,00 €");
-    expect(formatEuroDisplay(0)).toBe("0,00 €");
+    expect(formatEuroDisplay(3500)).toMatch(/35,00\s*€/);
+    expect(formatEuroDisplay(0)).toMatch(/0,00\s*€/);
   });
 });
 

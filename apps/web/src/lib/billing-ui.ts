@@ -1,4 +1,4 @@
-import { formatCentsAsEuros, periodLabelPt, plural } from "@vh/shared";
+import { formatCurrency, periodLabelPt, plural } from "@vh/shared";
 import {
   CHARGE_KIND_LABEL,
   CHARGE_STATUS_LABEL,
@@ -44,7 +44,7 @@ export function buildMemberPaymentBody(input: {
 }
 
 export function formatEuroDisplay(cents: number): string {
-  return `${formatCentsAsEuros(cents)} €`;
+  return formatCurrency(cents);
 }
 
 export function buildPaymentBody(input: {

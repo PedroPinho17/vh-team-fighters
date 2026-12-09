@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { plural } from "@vh/shared";
+import { formatDate, plural } from "@vh/shared";
 import { ChargeKind, ChargeStatus } from "@vh/database";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 
@@ -54,8 +54,7 @@ const KIND_LABEL: Record<ChargeKind, string> = {
 };
 
 function formatDatePt(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+  return formatDate(iso);
 }
 
 /** Athlete's active modalities («Boxe, Kickboxing»); `empty` when there are none. */

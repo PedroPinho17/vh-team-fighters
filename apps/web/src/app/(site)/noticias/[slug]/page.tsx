@@ -6,6 +6,7 @@ import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
 import { getRequestLocale } from "@/lib/locale-server";
 import { DATE_LOCALE } from "@/lib/locale";
+import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { movedPostPath } from "@/lib/slug-redirect";
 
@@ -75,7 +76,7 @@ export default async function NoticiaDetailPage({
         <h1 className="mt-6 font-display text-6xl tracking-wide">{post.title}</h1>
         {post.publishedAt && (
           <p className="mt-3 text-sm text-muted">
-            {new Date(post.publishedAt).toLocaleDateString(DATE_LOCALE[locale])}
+            {formatDate(post.publishedAt, { locale: DATE_LOCALE[locale] })}
           </p>
         )}
         <div

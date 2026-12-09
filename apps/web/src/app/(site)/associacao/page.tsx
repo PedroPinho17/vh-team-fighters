@@ -13,6 +13,7 @@ import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
 import { getRequestLocale } from "@/lib/locale-server";
 import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
+import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
@@ -43,11 +44,7 @@ function PostCard({
     ? whatsappReserveUrl(whatsapp, post.title, copy.whatsappMessage)
     : null;
   const dateLabel = post.eventDate
-    ? new Date(post.eventDate).toLocaleDateString(DATE_LOCALE[locale], {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+    ? formatDate(post.eventDate, { locale: DATE_LOCALE[locale] })
     : null;
 
   return (
