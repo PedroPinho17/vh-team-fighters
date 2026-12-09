@@ -3,7 +3,6 @@
 import { useRef, useState, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react";
 import { EMAIL_LIMITS, type EmailBlockType } from "@vh/shared";
-import { uploadImage } from "@/lib/admin-api";
 import {
   EMAIL_BLOCK_LABEL,
   EMAIL_BLOCK_TYPES,
@@ -15,10 +14,9 @@ import {
   type EditorBlock,
 } from "@/lib/emails";
 import { insertAtCaret } from "@/lib/notifications";
-import { UPLOAD_ACCEPT } from "@/lib/upload";
-import { mediaUrl } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { FileUpload } from "@/components/ui/file-upload";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -77,8 +75,6 @@ export function EmailContentEditor({
 }) {
   const lastField = useRef<{ el: TextTarget; apply: (value: string) => void } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<Record<string, string>>({});
   const linkVars = variables.filter((v) => v.link).map((v) => v.key);
 
   const set = (patch: Partial<EmailEditorContent>) => onChange({ ...content, ...patch });
@@ -140,20 +136,6 @@ export function EmailContentEditor({
     e.preventDefault();
     if (dragFrom !== null) setBlocks(moveBlock(content.blocks, dragFrom, to));
     setDragFrom(null);
-  }
-
-  async function onImage(index: number, block: EditorBlock, file: File | undefined) {
-    if (!file) return;
-    setUploading(block.id);
-    setUploadError((e) => ({ ...e, [block.id]: "" }));
-    try {
-      const { key } = await uploadImage(file, "uploads");
-      updateBlock(index, { key } as Partial<EditorBlock>);
-    } catch (err) {
-      setUploadError((e) => ({ ...e, [block.id]: err instanceof Error ? err.message : "Não foi possível carregar a imagem." }));
-    } finally {
-      setUploading(null);
-    }
   }
 
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
@@ -323,67 +305,47 @@ export function EmailContentEditor({
                 )}
 
                 {block.type === "image" && (
-                  <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
-                    <div className="flex h-24 w-32 items-center justify-center overflow-hidden rounded-md border border-line bg-panel-2">
-                      {block.key ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={mediaUrl(block.key) ?? ""} alt="" className="max-h-full max-w-full object-contain" />
-                      ) : (
-                        <span className="text-xs text-muted">Sem imagem</span>
-                      )}
+                  <div className="space-y-3">
+                    <FileUpload
+                      key={block.id}
+                      label={block.key ? "Trocar imagem" : "Imagem"}
+                      folder="uploads"
+                      value={block.key || null}
+                      onChange={(key) => updateBlock(index, { key: key ?? "" } as Partial<EditorBlock>)}
+                      preview="auto"
+                      aspect={null}
+                      optional={false}
+                    />
+                    <div className="space-y-1">
+                      <FieldLabel htmlFor={`${fieldId}-alt`} required>
+                        Texto alternativo
+                      </FieldLabel>
+                      <Input
+                        id={`${fieldId}-alt`}
+                        value={block.alt}
+                        maxLength={EMAIL_LIMITS.alt}
+                        required
+                        aria-describedby={`${fieldId}-alt-hint`}
+                        onChange={(e) => updateBlock(index, { alt: e.target.value })}
+                        {...track((alt) => updateBlock(index, { alt }))}
+                      />
+                      <FieldHint id={`${fieldId}-alt-hint`}>
+                        Descreve a imagem para quem não a vê (leitores de ecrã, imagens bloqueadas).
+                      </FieldHint>
                     </div>
-                    <div className="space-y-2">
-                      <div className="space-y-1">
-                        <FieldLabel htmlFor={`${fieldId}-file`} required>
-                          {block.key ? "Trocar imagem" : "Imagem"}
-                        </FieldLabel>
-                        <input
-                          id={`${fieldId}-file`}
-                          type="file"
-                          accept={UPLOAD_ACCEPT}
-                          disabled={uploading === block.id}
-                          aria-describedby={`${fieldId}-file-error`}
-                          onChange={(e) => void onImage(index, block, e.target.files?.[0])}
-                          className="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border file:border-line-strong file:bg-panel-2 file:px-3 file:py-2 file:text-cream"
-                        />
-                        {uploading === block.id && <p className="text-xs text-muted" role="status">A carregar a imagem…</p>}
-                        {uploadError[block.id] && (
-                          <p id={`${fieldId}-file-error`} className="text-sm text-red-300" role="alert">
-                            {uploadError[block.id]}
-                          </p>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        <FieldLabel htmlFor={`${fieldId}-alt`} required>
-                          Texto alternativo
-                        </FieldLabel>
-                        <Input
-                          id={`${fieldId}-alt`}
-                          value={block.alt}
-                          maxLength={EMAIL_LIMITS.alt}
-                          required
-                          aria-describedby={`${fieldId}-alt-hint`}
-                          onChange={(e) => updateBlock(index, { alt: e.target.value })}
-                          {...track((alt) => updateBlock(index, { alt }))}
-                        />
-                        <FieldHint id={`${fieldId}-alt-hint`}>
-                          Descreve a imagem para quem não a vê (leitores de ecrã, imagens bloqueadas).
-                        </FieldHint>
-                      </div>
-                      <div className="space-y-1">
-                        <FieldLabel htmlFor={`${fieldId}-width`}>Largura máxima (píxeis)</FieldLabel>
-                        <Input
-                          id={`${fieldId}-width`}
-                          type="number"
-                          inputMode="numeric"
-                          min={EMAIL_LIMITS.minImageWidth}
-                          max={EMAIL_LIMITS.maxImageWidth}
-                          step={10}
-                          value={block.maxWidth}
-                          className="sm:max-w-40"
-                          onChange={(e) => updateBlock(index, { maxWidth: Number(e.target.value) || 0 })}
-                        />
-                      </div>
+                    <div className="space-y-1">
+                      <FieldLabel htmlFor={`${fieldId}-width`}>Largura máxima (píxeis)</FieldLabel>
+                      <Input
+                        id={`${fieldId}-width`}
+                        type="number"
+                        inputMode="numeric"
+                        min={EMAIL_LIMITS.minImageWidth}
+                        max={EMAIL_LIMITS.maxImageWidth}
+                        step={10}
+                        value={block.maxWidth}
+                        className="sm:max-w-40"
+                        onChange={(e) => updateBlock(index, { maxWidth: Number(e.target.value) || 0 })}
+                      />
                     </div>
                   </div>
                 )}

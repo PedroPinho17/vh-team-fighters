@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { adminFetch, ApiError, uploadImage } from "@/lib/admin-api";
+import { adminFetch, ApiError } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { useAdminToast } from "@/components/admin/admin-toast";
 import { DeviceNotifications } from "@/components/admin/device-notifications";
@@ -14,11 +14,11 @@ import {
   validateProfilePasswordChange,
 } from "@/lib/admin-profile";
 import { roleLabel } from "@/lib/roles";
-import { mediaUrl } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { FileUpload } from "@/components/ui/file-upload";
 import { PasswordInput } from "@/components/ui/password-input";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
@@ -75,7 +75,7 @@ export default function AdminProfilePage() {
 
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [avatarRemount, setAvatarRemount] = useState(0);
 
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -170,36 +170,26 @@ export default function AdminProfilePage() {
     }
   }
 
-  async function onAvatarFile(file: File | undefined) {
-    if (!file) return;
+  async function onAvatarChange(key: string | null) {
+    if (key === null && profile?.image) {
+      const ok = await confirmDanger({
+        title: "Remover foto de perfil",
+        text: "Queres remover a tua foto de perfil?",
+        confirmText: "Remover",
+      });
+      if (!ok) {
+        setAvatarRemount((n) => n + 1);
+        return;
+      }
+    }
     setAvatarBusy(true);
     setAvatarError("");
     try {
-      const { key } = await uploadImage(file, "avatars");
       await patchProfile({ image: key });
-      showSuccess("Foto de perfil atualizada.", { link: false });
+      showSuccess(key ? "Foto de perfil atualizada." : "Foto de perfil removida.", { link: false });
     } catch (err) {
       setAvatarError(errorText(err, "Não foi possível atualizar a foto."));
-    } finally {
-      setAvatarBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  }
-
-  async function onRemoveAvatar() {
-    const ok = await confirmDanger({
-      title: "Remover foto de perfil",
-      text: "Queres remover a tua foto de perfil?",
-      confirmText: "Remover",
-    });
-    if (!ok) return;
-    setAvatarBusy(true);
-    setAvatarError("");
-    try {
-      await patchProfile({ image: null });
-      showSuccess("Foto de perfil removida.", { link: false });
-    } catch (err) {
-      setAvatarError(errorText(err, "Não foi possível remover a foto."));
+      setAvatarRemount((n) => n + 1);
     } finally {
       setAvatarBusy(false);
     }
@@ -335,7 +325,6 @@ export default function AdminProfilePage() {
     );
   }
 
-  const avatar = mediaUrl(profile.image, profile.updatedAt);
   const removable = methods ? canRemovePasskey(methods.hasPassword, passkeys.length) : false;
 
   return (
@@ -350,60 +339,27 @@ export default function AdminProfilePage() {
           Identidade
         </h2>
 
-        <div className="flex items-center gap-4">
-          {avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={avatar}
-              alt=""
-              className="h-20 w-20 rounded-full border border-line object-cover"
-            />
-          ) : (
-            <div
-              className="flex h-20 w-20 items-center justify-center rounded-full border border-line bg-ink font-display text-3xl text-muted"
-              aria-hidden
-            >
-              {(profile.name || profile.email).charAt(0).toUpperCase()}
-            </div>
-          )}
-          <div className="space-y-2">
-            <input
-              ref={fileRef}
-              id="perfil-avatar"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
-              className="sr-only"
-              onChange={(e) => void onAvatarFile(e.target.files?.[0])}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={avatarBusy}
-                onClick={() => fileRef.current?.click()}
-              >
-                {avatarBusy ? "A enviar..." : profile.image ? "Mudar foto" : "Carregar foto"}
-              </Button>
-              {profile.image && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={avatarBusy}
-                  onClick={() => void onRemoveAvatar()}
-                >
-                  Remover foto
-                </Button>
-              )}
-            </div>
-            {avatarError && (
-              <p className="text-sm text-red-300" role="alert">
-                {avatarError}
-              </p>
-            )}
-          </div>
-        </div>
+        <FileUpload
+          key={`${profile.image ?? "none"}-${avatarRemount}`}
+          label="Foto de perfil"
+          folder="avatars"
+          value={profile.image}
+          onChange={(key) => void onAvatarChange(key)}
+          preview="square"
+          aspect={1}
+          optional
+          hint="JPEG, PNG, WebP ou AVIF. Máximo 10 MB."
+        />
+        {avatarBusy ? (
+          <p className="text-xs text-muted" role="status">
+            A atualizar a foto…
+          </p>
+        ) : null}
+        {avatarError ? (
+          <p className="text-sm text-red-300" role="alert">
+            {avatarError}
+          </p>
+        ) : null}
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
