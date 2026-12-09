@@ -1,17 +1,45 @@
 /**
- * Locale formatting for the site and backoffice.
- * Defaults: BCP 47 `pt-PT`, calendar/clock in `Europe/Lisbon`.
+ * Locale-aware formatting for the site and backoffice.
+ * Time zone is always Europe/Lisbon; currency is always EUR.
+ * Display locale follows the active app language (pt/en/es/fr → BCP 47).
  */
 
-export const FORMAT_LOCALE = "pt-PT";
 export const FORMAT_TIME_ZONE = "Europe/Lisbon";
+export const FORMAT_CURRENCY = "EUR";
+/** Default / admin / CSV / email fallback. */
+export const FORMAT_LOCALE = "pt-PT";
+
+export const APP_LANGS = ["pt", "en", "es", "fr"] as const;
+export type AppLang = (typeof APP_LANGS)[number];
+
+/** App language code → BCP 47 tag (same map as web DATE_LOCALE / HTML_LANG). */
+export const FORMAT_BCP47: Record<AppLang, string> = {
+  pt: "pt-PT",
+  en: "en-GB",
+  es: "es-ES",
+  fr: "fr-FR",
+};
 
 export type FormatLocaleOptions = {
-  /** BCP 47 tag; default `pt-PT`. */
+  /** BCP 47 tag; default `pt-PT`. Prefer `getFormat(lang)` over passing this. */
   locale?: string;
   /** IANA time zone; default `Europe/Lisbon`. */
   timeZone?: string;
 };
+
+/** Resolve pt|en|es|fr (or a known BCP 47 tag) to an app language; unknown → pt. */
+export function resolveAppLang(lang?: string | null): AppLang {
+  if (lang == null || lang === "") return "pt";
+  const raw = lang.trim().toLowerCase();
+  if ((APP_LANGS as readonly string[]).includes(raw)) return raw as AppLang;
+  for (const code of APP_LANGS) {
+    if (FORMAT_BCP47[code].toLowerCase() === raw) return code;
+  }
+  // "en-us" / "pt-br" style → primary subtag when it matches an app lang.
+  const primary = raw.split(/[-_]/)[0];
+  if ((APP_LANGS as readonly string[]).includes(primary)) return primary as AppLang;
+  return "pt";
+}
 
 function opts(options?: FormatLocaleOptions) {
   return {
@@ -37,7 +65,12 @@ export function toValidDate(input: Date | string | number | null | undefined): D
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** `09/12/2026` */
+/** Replace Intl grouping / currency NBSPs with a plain space for stable UI/email copy. */
+function normalizeIntlSpaces(value: string): string {
+  return value.replace(/[\u00a0\u202f]/g, " ");
+}
+
+/** `09/12/2026` (order follows the BCP 47 locale; pt/en-GB/es/fr are day/month/year). */
 export function formatDate(
   input: Date | string | number | null | undefined,
   options?: FormatLocaleOptions,
@@ -53,7 +86,7 @@ export function formatDate(
   }).format(d);
 }
 
-/** `09/12/2026, 19:00` */
+/** `09/12/2026, 19:00` (24h, Lisbon). */
 export function formatDateTime(
   input: Date | string | number | null | undefined,
   options?: FormatLocaleOptions,
@@ -72,7 +105,7 @@ export function formatDateTime(
   }).format(d);
 }
 
-/** `19:00` (24h) */
+/** `19:00` (24h, Lisbon). */
 export function formatTime(
   input: Date | string | number | null | undefined,
   options?: FormatLocaleOptions,
@@ -88,7 +121,7 @@ export function formatTime(
   }).format(d);
 }
 
-/** `dezembro de 2026` */
+/** Long month + year, e.g. `dezembro de 2026` / `December 2026`. */
 export function formatMonth(
   input: Date | string | number | null | undefined,
   options?: FormatLocaleOptions,
@@ -103,7 +136,7 @@ export function formatMonth(
   }).format(d);
 }
 
-/** Weekday name, e.g. `segunda-feira`. */
+/** Weekday name. */
 export function formatWeekday(
   input: Date | string | number | null | undefined,
   options?: FormatLocaleOptions & { style?: "long" | "short" | "narrow" },
@@ -117,26 +150,21 @@ export function formatWeekday(
   }).format(d);
 }
 
-/** Replace Intl grouping / currency NBSPs with a plain space for stable UI/email copy. */
-function normalizeIntlSpaces(value: string): string {
-  return value.replace(/[\u00a0\u202f]/g, " ");
-}
-
-/** Integer cents → `35,00 €`. */
+/** Integer cents → EUR string in the given locale. */
 export function formatCurrency(cents: number, options?: FormatLocaleOptions): string {
   const { locale } = opts(options);
   const euros = cents / 100;
   return normalizeIntlSpaces(
     new Intl.NumberFormat(locale, {
       style: "currency",
-      currency: "EUR",
+      currency: FORMAT_CURRENCY,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(euros),
   );
 }
 
-/** General number, e.g. `1 234,5`. */
+/** General number. */
 export function formatNumber(
   value: number,
   options?: FormatLocaleOptions & { maximumFractionDigits?: number; minimumFractionDigits?: number },
@@ -151,7 +179,8 @@ export function formatNumber(
 }
 
 /**
- * Ratio or already-scaled percent: `0.155` → `15,5 %`, `15.5` with `{ alreadyPercent: true }` → `15,5 %`.
+ * Ratio or already-scaled percent: `0.155` → locale percent string;
+ * `15.5` with `{ alreadyPercent: true }` → same.
  */
 export function formatPercent(
   value: number,
@@ -177,7 +206,7 @@ const RELATIVE_DIVISIONS: Array<{ amount: number; unit: Intl.RelativeTimeFormatU
   { amount: Number.POSITIVE_INFINITY, unit: "year" },
 ];
 
-/** `há 2 dias` / `daqui a 3 horas` relative to `now` (default: current instant). */
+/** Relative time vs `now` (default: current instant). */
 export function formatRelativeTime(
   input: Date | string | number | null | undefined,
   now: Date | string | number = new Date(),
@@ -198,6 +227,21 @@ export function formatRelativeTime(
     duration /= division.amount;
   }
   return "—";
+}
+
+/**
+ * Cents → form input string with the locale decimal separator, no grouping
+ * (`35,00` pt / `35.00` en-GB). Pair with `parseEurosToCents` (accepts `,` and `.`).
+ */
+export function formatCentsInput(cents: number, options?: FormatLocaleOptions): string {
+  const { locale } = opts(options);
+  return normalizeIntlSpaces(
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    }).format(cents / 100),
+  );
 }
 
 /**
@@ -229,4 +273,57 @@ export function zonedDateParts(
   const minute = Number(get("minute"));
   const ymd = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return { year, month, day, hour, minute, ymd, yearMonth: ymd.slice(0, 7) };
+}
+
+export type Formatters = {
+  lang: AppLang;
+  locale: string;
+  timeZone: typeof FORMAT_TIME_ZONE;
+  formatDate: (input: Date | string | number | null | undefined) => string;
+  formatDateTime: (input: Date | string | number | null | undefined) => string;
+  formatTime: (input: Date | string | number | null | undefined) => string;
+  formatMonth: (input: Date | string | number | null | undefined) => string;
+  formatWeekday: (
+    input: Date | string | number | null | undefined,
+    style?: "long" | "short" | "narrow",
+  ) => string;
+  formatCurrency: (cents: number) => string;
+  formatNumber: (
+    value: number,
+    options?: { maximumFractionDigits?: number; minimumFractionDigits?: number },
+  ) => string;
+  formatPercent: (
+    value: number,
+    options?: { alreadyPercent?: boolean; maximumFractionDigits?: number },
+  ) => string;
+  formatRelativeTime: (
+    input: Date | string | number | null | undefined,
+    now?: Date | string | number,
+  ) => string;
+  formatCentsInput: (cents: number) => string;
+};
+
+/**
+ * Bound formatters for an app language (`pt`/`en`/`es`/`fr`) or BCP 47 tag.
+ * Unknown languages fall back to Portuguese (`pt-PT`). Time zone stays Lisbon; currency EUR.
+ */
+export function getFormat(lang?: string | null): Formatters {
+  const appLang = resolveAppLang(lang);
+  const locale = FORMAT_BCP47[appLang];
+  const base: FormatLocaleOptions = { locale, timeZone: FORMAT_TIME_ZONE };
+  return {
+    lang: appLang,
+    locale,
+    timeZone: FORMAT_TIME_ZONE,
+    formatDate: (input) => formatDate(input, base),
+    formatDateTime: (input) => formatDateTime(input, base),
+    formatTime: (input) => formatTime(input, base),
+    formatMonth: (input) => formatMonth(input, base),
+    formatWeekday: (input, style) => formatWeekday(input, { ...base, style }),
+    formatCurrency: (cents) => formatCurrency(cents, base),
+    formatNumber: (value, options) => formatNumber(value, { ...base, ...options }),
+    formatPercent: (value, options) => formatPercent(value, { ...base, ...options }),
+    formatRelativeTime: (input, now) => formatRelativeTime(input, now ?? new Date(), base),
+    formatCentsInput: (cents) => formatCentsInput(cents, base),
+  };
 }

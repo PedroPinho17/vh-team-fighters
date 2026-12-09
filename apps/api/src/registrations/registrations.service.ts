@@ -17,7 +17,7 @@ import {
   Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
-import { formatDate } from "@vh/shared";
+import { getFormat } from "@vh/shared";
 import { DataSource, type EntityManager } from "typeorm";
 import { AuditService } from "../billing/audit.service";
 import {
@@ -134,11 +134,14 @@ function isoDateTime(value: string | Date | null): string | null {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
+/** CSV/PDF exports stay Portuguese regardless of the public site language. */
+const pt = getFormat("pt");
+
 function formatDatePt(iso: string | null): string {
-  return formatDate(iso);
+  return pt.formatDate(iso);
 }
 
-/** «8 de dezembro de 2026, 18:45» in Europe/Lisbon. */
+/** «8 de dezembro de 2026, 18:45» in Europe/Lisbon (always pt-PT for exports). */
 export function lisbonDateTimeLabel(now = new Date()): string {
   return new Intl.DateTimeFormat("pt-PT", {
     timeZone: "Europe/Lisbon",

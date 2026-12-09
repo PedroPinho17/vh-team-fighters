@@ -28,6 +28,9 @@ describe("parseDisplayDate", () => {
   it("rejects invalid calendar dates", () => {
     expect(parseDisplayDate("31/02/2024")).toEqual({ ok: false, error: "Data inválida" });
     expect(parseDisplayDate("abc")).toEqual({ ok: false, error: "Data inválida" });
+    expect(
+      parseDisplayDate("abc", { messages: { invalid: "Invalid date", notFuture: "The date cannot be in the future" } }),
+    ).toEqual({ ok: false, error: "Invalid date" });
   });
 
   it("treats empty as null", () => {

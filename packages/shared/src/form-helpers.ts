@@ -1,3 +1,5 @@
+import { FORMAT_BCP47, formatCentsInput, resolveAppLang } from "./format";
+
 /** Postgres INTEGER upper bound (amountCents, order). */
 export const PG_INT_MAX = 2_147_483_647;
 
@@ -61,12 +63,16 @@ export function parseEurosToCents(input: string): ParseResult<number | null> {
   return Number.isSafeInteger(cents) && cents <= PG_INT_MAX ? { ok: true, value: cents } : { ok: false };
 }
 
-/** 123456 → "1234,56" (pt-PT, for form inputs). */
-export function formatCentsAsEuros(cents: number | null | undefined): string {
+/**
+ * 123456 → form input string with the active locale decimal separator
+ * (`1234,56` pt / `1234.56` en). Accepts optional app lang (`pt`/`en`/`es`/`fr`).
+ */
+export function formatCentsAsEuros(
+  cents: number | null | undefined,
+  lang?: string | null,
+): string {
   if (cents == null) return "";
-  const whole = Math.trunc(cents / 100);
-  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${frac}`;
+  return formatCentsInput(cents, { locale: FORMAT_BCP47[resolveAppLang(lang)] });
 }
 
 /**

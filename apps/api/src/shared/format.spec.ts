@@ -1,17 +1,50 @@
 import { describe, expect, it } from "vitest";
 import {
+  APP_LANGS,
+  FORMAT_BCP47,
   formatCurrency,
   formatDate,
   formatDateTime,
-  formatMonth,
-  formatNumber,
   formatPercent,
   formatRelativeTime,
   formatTime,
   formatWeekday,
+  getFormat,
+  resolveAppLang,
   toValidDate,
   zonedDateParts,
+  parseEurosToCents,
+  formatCentsAsEuros,
 } from "@vh/shared";
+
+describe("resolveAppLang / getFormat", () => {
+  it("maps app langs to BCP 47 tags", () => {
+    expect(FORMAT_BCP47).toEqual({
+      pt: "pt-PT",
+      en: "en-GB",
+      es: "es-ES",
+      fr: "fr-FR",
+    });
+    for (const lang of APP_LANGS) {
+      expect(getFormat(lang).locale).toBe(FORMAT_BCP47[lang]);
+      expect(getFormat(lang).lang).toBe(lang);
+      expect(getFormat(lang).timeZone).toBe("Europe/Lisbon");
+    }
+  });
+
+  it("falls back to Portuguese for unknown languages", () => {
+    expect(resolveAppLang("de")).toBe("pt");
+    expect(resolveAppLang("xx")).toBe("pt");
+    expect(resolveAppLang(null)).toBe("pt");
+    expect(getFormat("klingon").locale).toBe("pt-PT");
+  });
+
+  it("accepts BCP 47 tags", () => {
+    expect(resolveAppLang("en-GB")).toBe("en");
+    expect(resolveAppLang("pt-PT")).toBe("pt");
+    expect(resolveAppLang("fr-fr")).toBe("fr");
+  });
+});
 
 describe("toValidDate", () => {
   it("parses ISO calendar days at noon UTC", () => {
@@ -27,23 +60,27 @@ describe("toValidDate", () => {
 });
 
 describe("formatDate / formatDateTime / formatTime (Europe/Lisbon)", () => {
-  it("formats a civil day as dd/mm/yyyy", () => {
-    expect(formatDate("2026-12-09")).toBe("09/12/2026");
+  it("formats a civil day as day/month/year in every language", () => {
+    for (const lang of APP_LANGS) {
+      const { formatDate: fd } = getFormat(lang);
+      expect(fd("2026-12-09")).toMatch(/09[/.-]12[/.-]2026/);
+    }
   });
 
   it("formats date+time in 24h (Lisbon = UTC in winter)", () => {
-    // Mainland Portugal is WET (UTC+0) in winter.
     const winter = new Date("2026-01-15T18:00:00.000Z");
-    expect(formatDateTime(winter)).toMatch(/15\/01\/2026/);
+    expect(formatDateTime(winter)).toMatch(/15[/.-]01[/.-]2026/);
     expect(formatDateTime(winter)).toMatch(/18:00/);
     expect(formatTime(winter)).toBe("18:00");
+    expect(getFormat("en").formatTime(winter)).toBe("18:00");
   });
 
   it("formats date+time with WEST offset in summer", () => {
-    // 18:00 UTC = 19:00 Lisbon in summer (WEST).
     const summer = new Date("2026-07-15T18:00:00.000Z");
-    expect(formatDateTime(summer)).toMatch(/15\/07\/2026/);
-    expect(formatTime(summer)).toBe("19:00");
+    expect(getFormat("pt").formatTime(summer)).toBe("19:00");
+    expect(getFormat("en").formatTime(summer)).toBe("19:00");
+    expect(getFormat("es").formatTime(summer)).toBe("19:00");
+    expect(getFormat("fr").formatTime(summer)).toBe("19:00");
   });
 
   it("respects DST: spring forward 29 Mar 2026", () => {
@@ -64,48 +101,64 @@ describe("formatDate / formatDateTime / formatTime (Europe/Lisbon)", () => {
   });
 });
 
-describe("formatMonth / formatWeekday", () => {
-  it("formats month long in pt-PT", () => {
-    expect(formatMonth("2026-12-09").toLowerCase()).toContain("dezembro");
-    expect(formatMonth("2026-12-09")).toContain("2026");
+describe("formatMonth / formatWeekday in four languages", () => {
+  it("formats December 2026", () => {
+    expect(getFormat("pt").formatMonth("2026-12-09").toLowerCase()).toContain("dezembro");
+    expect(getFormat("en").formatMonth("2026-12-09").toLowerCase()).toContain("december");
+    expect(getFormat("es").formatMonth("2026-12-09").toLowerCase()).toContain("diciembre");
+    expect(getFormat("fr").formatMonth("2026-12-09").toLowerCase()).toContain("décembre");
   });
 
   it("formats weekday", () => {
+    expect(getFormat("pt").formatWeekday("2026-12-09").toLowerCase()).toContain("quarta");
+    expect(getFormat("en").formatWeekday("2026-12-09").toLowerCase()).toContain("wednesday");
     expect(formatWeekday("2026-12-09").toLowerCase()).toContain("quarta");
   });
 });
 
 describe("formatCurrency / formatNumber / formatPercent", () => {
-  it("formats cents as EUR with a decimal comma and plain space", () => {
-    expect(formatCurrency(3500)).toBe("35,00 €");
+  it("formats cents as EUR in pt and en", () => {
+    expect(getFormat("pt").formatCurrency(3500)).toBe("35,00 €");
+    expect(getFormat("en").formatCurrency(3500)).toBe("€35.00");
+    expect(getFormat("es").formatCurrency(3500)).toBe("35,00 €");
+    expect(getFormat("fr").formatCurrency(3500)).toBe("35,00 €");
     expect(formatCurrency(5)).toBe("0,05 €");
   });
 
-  it("formats numbers with pt grouping", () => {
-    expect(formatNumber(1234.5)).toMatch(/^1[\s.]?234,5$/);
+  it("formats numbers with locale decimals", () => {
+    expect(getFormat("pt").formatNumber(1234.5)).toMatch(/1[\s.]?234,5/);
+    expect(getFormat("en").formatNumber(1234.5)).toMatch(/1[,]?234\.5/);
   });
 
   it("formats percentages", () => {
-    // pt-PT Intl emits `15,5%` (no space before %).
-    expect(formatPercent(0.155)).toBe("15,5%");
+    expect(getFormat("pt").formatPercent(0.155)).toBe("15,5%");
+    expect(getFormat("en").formatPercent(0.155)).toMatch(/15\.5%/);
     expect(formatPercent(15.5, { alreadyPercent: true })).toBe("15,5%");
+  });
+
+  it("formatCentsInput / formatCentsAsEuros follow the language", () => {
+    expect(getFormat("pt").formatCentsInput(3550)).toBe("35,50");
+    expect(getFormat("en").formatCentsInput(3550)).toBe("35.50");
+    expect(formatCentsAsEuros(3550, "pt")).toBe("35,50");
+    expect(formatCentsAsEuros(3550, "en")).toBe("35.50");
   });
 });
 
 describe("formatRelativeTime", () => {
   const now = new Date("2026-06-15T12:00:00.000Z");
 
-  it("describes the past in pt-PT", () => {
+  it("describes the past", () => {
     const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
-    const label = formatRelativeTime(twoDaysAgo, now).toLowerCase();
-    // Engine may say «anteontem» (numeric:auto) or «há 2 dias».
-    expect(label).toMatch(/anteontem|há 2 dias|2 days ago/);
+    const pt = getFormat("pt").formatRelativeTime(twoDaysAgo, now).toLowerCase();
+    const en = getFormat("en").formatRelativeTime(twoDaysAgo, now).toLowerCase();
+    expect(pt).toMatch(/anteontem|há 2 dias/);
+    expect(en).toMatch(/yesterday|2 days ago|day before yesterday/);
   });
 
-  it("describes the near future in pt-PT", () => {
+  it("describes the near future", () => {
     const inThreeHours = new Date(now.getTime() + 3 * 60 * 60 * 1000);
     const label = formatRelativeTime(inThreeHours, now).toLowerCase();
-    expect(label).toMatch(/dentro de 3 horas|daqui a 3 horas|in 3 hours/);
+    expect(label).toMatch(/dentro de 3 horas|daqui a 3 horas/);
   });
 });
 
@@ -118,11 +171,10 @@ describe("zonedDateParts", () => {
   });
 });
 
-describe("parseEurosToCents (comma decimals)", () => {
-  // Re-exported coverage lives in form-helpers.spec; keep a smoke here for the Part 1 brief.
-  it("accepts 35,50 and 35.50", async () => {
-    const { parseEurosToCents } = await import("@vh/shared");
+describe("parseEurosToCents (comma and dot)", () => {
+  it("accepts 35,50 and 35.50 in every language context", () => {
     expect(parseEurosToCents("35,50")).toEqual({ ok: true, value: 3550 });
     expect(parseEurosToCents("35.50")).toEqual({ ok: true, value: 3550 });
+    expect(parseEurosToCents("1.234,56")).toEqual({ ok: true, value: 123456 });
   });
 });

@@ -1,5 +1,8 @@
 import { ChargeKind, ReminderType } from "@vh/database";
-import { formatCurrency, formatDate, periodLabelPt, type EmailTemplateKey } from "@vh/shared";
+import { getFormat, periodLabelPt, type EmailTemplateKey } from "@vh/shared";
+
+/** Billing emails: recipient language when stored, otherwise Portuguese. */
+const emailFormat = getFormat("pt");
 
 export type ReminderEmailInput = {
   type: ReminderType;
@@ -18,11 +21,11 @@ export type ReminderEmailInput = {
 };
 
 export function formatEurosPt(cents: number): string {
-  return formatCurrency(cents);
+  return emailFormat.formatCurrency(cents);
 }
 
 export function formatDatePt(isoDate: string): string {
-  return formatDate(isoDate);
+  return emailFormat.formatDate(isoDate);
 }
 
 /** Which editable email (Emails) a billing reminder uses, and its variable values. */

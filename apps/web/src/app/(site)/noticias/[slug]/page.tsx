@@ -5,8 +5,7 @@ import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
 import { getRequestLocale } from "@/lib/locale-server";
-import { DATE_LOCALE } from "@/lib/locale";
-import { formatDate } from "@/lib/format";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { movedPostPath } from "@/lib/slug-redirect";
 
@@ -59,6 +58,7 @@ export default async function NoticiaDetailPage({
   if (moved) permanentRedirect(moved);
 
   const locale = await getRequestLocale();
+  const { formatDate } = getFormat(locale);
   const copy = t(locale).news;
   const cover = mediaUrl(post.coverKey);
   const html = markdownToHtml(post.body);
@@ -76,7 +76,7 @@ export default async function NoticiaDetailPage({
         <h1 className="mt-6 font-display text-6xl tracking-wide">{post.title}</h1>
         {post.publishedAt && (
           <p className="mt-3 text-sm text-muted">
-            {formatDate(post.publishedAt, { locale: DATE_LOCALE[locale] })}
+            {formatDate(post.publishedAt)}
           </p>
         )}
         <div

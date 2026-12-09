@@ -5,8 +5,7 @@ import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
-import { DATE_LOCALE } from "@/lib/locale";
-import { formatDate } from "@/lib/format";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,6 +25,7 @@ type Event = {
 export default async function EventosPage() {
   if (!(await getPublicModules()).events) notFound();
   const locale = await getRequestLocale();
+  const { formatDate } = getFormat(locale);
   const copy = t(locale).events;
   const events = await publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]);
 
@@ -56,7 +56,7 @@ export default async function EventosPage() {
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <h2 className="font-display text-3xl text-cream">{e.title}</h2>
                     <p className="text-sm text-muted">
-                      {formatDate(e.date, { locale: DATE_LOCALE[locale] })}
+                      {formatDate(e.date)}
                     </p>
                   </div>
                   {e.location && <p className="mt-2 text-sm text-accent-bright">{e.location}</p>}

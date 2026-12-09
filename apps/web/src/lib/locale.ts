@@ -25,6 +25,7 @@ export function localeCookieValue(locale: PublicLocale): string {
   return `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=${LOCALE_MAX_AGE}; SameSite=Lax`;
 }
 
+/** BCP 47 tags for dates / `<html lang>` — same map as `@vh/shared` FORMAT_BCP47. */
 export const DATE_LOCALE: Record<PublicLocale, string> = {
   pt: "pt-PT",
   en: "en-GB",

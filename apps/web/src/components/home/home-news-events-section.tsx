@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { PublicLocale } from "@/lib/locale";
-import { DATE_LOCALE } from "@/lib/locale";
-import { formatDate } from "@/lib/format";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import type { PageContent } from "@/lib/site-content";
 import type { HomeEvent, HomePost } from "./types";
@@ -25,7 +24,7 @@ export function HomeNewsEventsSection({
   eventsPage,
 }: Props) {
   const copy = t(locale);
-  const dateLocale = { locale: DATE_LOCALE[locale] };
+  const { formatDate } = getFormat(locale);
   return (
     <section className="border-t border-line bg-ink text-cream">
       <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 md:grid-cols-2 md:py-24">
@@ -48,7 +47,7 @@ export function HomeNewsEventsSection({
                 >
                   <span className="font-display text-2xl">{e.title}</span>
                   <span className="text-sm text-muted">
-                    {formatDate(e.date, dateLocale)}
+                    {formatDate(e.date)}
                     {e.location ? ` · ${e.location}` : ""}
                   </span>
                 </Link>
@@ -79,7 +78,7 @@ export function HomeNewsEventsSection({
                   <span className="font-display text-2xl">{p.title}</span>
                   {p.publishedAt && (
                     <span className="mt-1 block text-sm text-muted">
-                      {formatDate(p.publishedAt, dateLocale)}
+                      {formatDate(p.publishedAt)}
                     </span>
                   )}
                   {p.excerpt && <p className="mt-2 line-clamp-2 text-sm text-cream/75">{p.excerpt}</p>}

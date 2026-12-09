@@ -6,7 +6,9 @@ import Cropper, { type Area } from "react-easy-crop";
 import { ImagePlus, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { uploadImage } from "@/lib/admin-api";
 import { imageUploadError, UPLOAD_ACCEPT } from "@/lib/upload";
-import { formatNumber } from "@/lib/format";
+import { getFormat } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import type { PublicLocale } from "@/lib/locale";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { cn, mediaUrl } from "@/lib/utils";
@@ -29,6 +31,8 @@ export type FileUploadProps = {
    * Defaults from preview: square→1, wide→16/9, else null.
    */
   aspect?: number | null;
+  /** UI language; admin defaults to Portuguese. Use the site locale on public pages. */
+  locale?: PublicLocale;
 };
 
 export const ASPECT_WIDE = 16 / 9;
@@ -43,11 +47,11 @@ function resolveAspect(
   return null;
 }
 
-async function loadImage(src: string): Promise<HTMLImageElement> {
+async function loadImage(src: string, readFailed: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.addEventListener("load", () => resolve(img));
-    img.addEventListener("error", () => reject(new Error("Não foi possível ler a imagem.")));
+    img.addEventListener("error", () => reject(new Error(readFailed)));
     img.src = src;
   });
 }
@@ -57,13 +61,19 @@ export async function cropImageToWebpFile(
   imageSrc: string,
   crop: Area,
   fileName = "crop.webp",
+  messages?: { readFailed: string; cropFailed: string; exportFailed: string },
 ): Promise<File> {
-  const image = await loadImage(imageSrc);
+  const copy = messages ?? {
+    readFailed: "Não foi possível ler a imagem.",
+    cropFailed: "Não foi possível recortar a imagem.",
+    exportFailed: "Não foi possível exportar a imagem.",
+  };
+  const image = await loadImage(imageSrc, copy.readFailed);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(crop.width));
   canvas.height = Math.max(1, Math.round(crop.height));
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Não foi possível recortar a imagem.");
+  if (!ctx) throw new Error(copy.cropFailed);
   ctx.drawImage(
     image,
     crop.x,
@@ -77,7 +87,7 @@ export async function cropImageToWebpFile(
   );
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Não foi possível exportar a imagem."))),
+      (b) => (b ? resolve(b) : reject(new Error(copy.exportFailed))),
       "image/webp",
       0.92,
     );
@@ -106,9 +116,17 @@ export function FileUpload({
   invalid = false,
   describedBy,
   aspect: aspectProp,
+  locale = "pt",
 }: FileUploadProps) {
   const inputId = useId();
   const errorId = `${inputId}-err`;
+  const copy = t(locale).fileUpload;
+  const { formatNumber } = getFormat(locale);
+  const uploadErrors = {
+    unsupported: copy.unsupported,
+    empty: copy.empty,
+    tooLarge: copy.tooLarge,
+  };
   const [previewName, setPreviewName] = useState<string | null>(null);
   const [previewSize, setPreviewSize] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
@@ -163,7 +181,7 @@ export function FileUpload({
     async (file: File) => {
       setRemoteBroken(false);
       setError("");
-      const clientError = imageUploadError(file);
+      const clientError = imageUploadError(file, uploadErrors);
       if (clientError) {
         setError(clientError);
         return;
@@ -180,7 +198,7 @@ export function FileUpload({
         emit(key);
       } catch (err) {
         console.error(err);
-        setError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
+        setError(err instanceof Error ? err.message : copy.uploadFailed);
         setLocalPreview((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return null;
@@ -194,12 +212,12 @@ export function FileUpload({
     },
     // emit closes over onChange/folder; intentional per-render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [folder, onChange],
+    [folder, onChange, locale],
   );
 
   async function onPicked(file: File | undefined) {
     if (!file) return;
-    const clientError = imageUploadError(file);
+    const clientError = imageUploadError(file, uploadErrors);
     if (clientError) {
       setError(clientError);
       return;
@@ -218,12 +236,16 @@ export function FileUpload({
   async function confirmCrop() {
     if (!cropState || !croppedArea) return;
     try {
-      const file = await cropImageToWebpFile(cropState.src, croppedArea, cropState.name);
+      const file = await cropImageToWebpFile(cropState.src, croppedArea, cropState.name, {
+        readFailed: copy.readFailed,
+        cropFailed: copy.cropFailed,
+        exportFailed: copy.exportFailed,
+      });
       URL.revokeObjectURL(cropState.src);
       setCropState(null);
       await uploadFile(file);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível recortar a imagem.");
+      setError(err instanceof Error ? err.message : copy.cropFailed);
       URL.revokeObjectURL(cropState.src);
       setCropState(null);
     }
@@ -275,7 +297,7 @@ export function FileUpload({
     <div className={cn("space-y-2", className)}>
       <FieldLabel htmlFor={inputId}>
         {label}
-        {optional ? <span className="ml-1 font-normal text-muted">opcional</span> : null}
+        {optional ? <span className="ml-1 font-normal text-muted">{copy.optional}</span> : null}
       </FieldLabel>
 
       {!displayUrl ? (
@@ -299,7 +321,7 @@ export function FileUpload({
           />
           <ImagePlus className="h-7 w-7 text-muted transition group-hover:text-accent-bright" />
           <span className="text-sm text-muted">
-            {isDragActive ? "Larga o ficheiro aqui" : "Arrasta uma imagem ou"}
+            {isDragActive ? copy.dropHere : copy.dragOr}
           </span>
           <Button
             type="button"
@@ -311,9 +333,9 @@ export function FileUpload({
               open();
             }}
           >
-            Escolher ficheiro
+            {copy.choose}
           </Button>
-          <span className="text-xs text-muted">JPG · PNG · WEBP · AVIF</span>
+          <span className="text-xs text-muted">{copy.formats}</span>
         </div>
       ) : (
         <div className="overflow-hidden rounded-md border border-line bg-panel">
@@ -337,7 +359,7 @@ export function FileUpload({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={displayUrl}
-              alt={previewName ?? "Preview"}
+              alt={previewName ?? copy.preview}
               className={cn(
                 "object-contain",
                 preview === "auto" ? "max-h-44 max-w-full p-3" : "h-full w-full p-3",
@@ -349,7 +371,7 @@ export function FileUpload({
             {uploading && (
               <div className="absolute inset-0 flex items-center justify-center bg-panel/80">
                 <Loader2 className="h-6 w-6 animate-spin text-accent-bright" aria-hidden />
-                <span className="sr-only">A carregar…</span>
+                <span className="sr-only">{copy.uploading}</span>
               </div>
             )}
           </div>
@@ -366,14 +388,14 @@ export function FileUpload({
               disabled={uploading}
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Trocar
+              {copy.replace}
             </button>
             <button
               type="button"
               className="inline-flex h-11 w-11 items-center justify-center rounded text-muted transition hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50 sm:pointer-fine:h-8 sm:pointer-fine:w-8"
               onClick={clear}
               disabled={uploading}
-              aria-label="Remover imagem"
+              aria-label={copy.remove}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -393,10 +415,10 @@ export function FileUpload({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Recortar imagem"
+            aria-label={copy.cropTitle}
             className="flex w-full max-w-lg flex-col gap-3 rounded-md border border-line bg-panel p-4 text-cream shadow-xl"
           >
-            <p className="text-sm font-medium">Recortar imagem</p>
+            <p className="text-sm font-medium">{copy.cropTitle}</p>
             <div className="relative h-64 w-full overflow-hidden rounded-md bg-ink">
               <Cropper
                 image={cropState.src}
@@ -409,7 +431,7 @@ export function FileUpload({
               />
             </div>
             <label className="flex items-center gap-3 text-xs text-muted">
-              Zoom
+              {copy.zoom}
               <input
                 type="range"
                 min={1}
@@ -422,10 +444,10 @@ export function FileUpload({
             </label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={cancelCrop}>
-                Cancelar
+                {copy.cancel}
               </Button>
               <Button type="button" onClick={() => void confirmCrop()} disabled={!croppedArea}>
-                Aplicar
+                {copy.apply}
               </Button>
             </div>
           </div>

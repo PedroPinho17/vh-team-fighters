@@ -1,7 +1,10 @@
 import PDFDocument from "pdfkit";
-import { formatDate, plural } from "@vh/shared";
+import { getFormat, plural } from "@vh/shared";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
 import { PERIOD_PAYMENT_LABEL, type PeriodPaymentStatus } from "./period-payment";
+
+/** CSV/PDF exports stay Portuguese regardless of the public site language. */
+const pt = getFormat("pt");
 
 /** One exported athlete/member. Citizen-card numbers are never a field here. */
 export type MemberExportRow = {
@@ -28,7 +31,7 @@ const COLUMNS = [
 
 function formatDatePt(iso: string | null): string {
   if (!iso) return "";
-  return formatDate(iso);
+  return pt.formatDate(iso);
 }
 
 export function buildMembersCsv(rows: MemberExportRow[]): string {
