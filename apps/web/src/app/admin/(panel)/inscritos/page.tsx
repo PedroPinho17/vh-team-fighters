@@ -34,6 +34,11 @@ import {
   toggleAllSelection,
   toggleSelection,
 } from "@/lib/registrations";
+import {
+  initialMemberStatusFromUrl,
+  memberEstadoEmptyTitle,
+  syncMemberEstadoInUrl,
+} from "@/lib/members-list";
 
 const PAGE_SIZE = 50;
 
@@ -55,7 +60,7 @@ function InscritosView() {
   const [tab, setTab] = useState<RegistrationFilter>("all");
   const [search, setSearch] = useState("");
   const [modalityId, setModalityId] = useState("");
-  const [memberStatus, setMemberStatus] = useState<"" | MemberStatus>("");
+  const [memberStatus, setMemberStatus] = useState<"" | MemberStatus>(() => initialMemberStatusFromUrl());
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RegistrationListResponse | null>(null);
   const [modalities, setModalities] = useState<ModalityOption[]>([]);
@@ -80,6 +85,10 @@ function InscritosView() {
     setPage(1);
     setSelected(new Set());
   }, [filters]);
+
+  useEffect(() => {
+    syncMemberEstadoInUrl(memberStatus);
+  }, [memberStatus]);
 
   useEffect(() => {
     void runLoad(() =>
@@ -372,7 +381,7 @@ function InscritosView() {
       <AdminListBody
         loading={loading}
         empty={!loading && !rows.length}
-        emptyTitle="Nenhum atleta com estes filtros."
+        emptyTitle={memberEstadoEmptyTitle(memberStatus, "inscritos")}
         skeletonRows={8}
         skeletonCols={7}
       >

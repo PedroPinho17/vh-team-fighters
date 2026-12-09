@@ -87,12 +87,15 @@ import {
   type PaymentListFilter,
   asDetailList,
   asOpenDebtCents,
+  initialMemberStatusFromUrl,
+  memberEstadoEmptyTitle,
   memberExportFallbackName,
   memberExportPath,
   memberListQuery,
   pageAfterRemoval,
   removalOutcome,
   savedMessage,
+  syncMemberEstadoInUrl,
   toggleModalityId,
   withHighlightedRow,
 } from "@/lib/members-list";
@@ -302,7 +305,10 @@ export function MembersGrid({
   const [items, setItems] = useState<MemberListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | MemberStatus>("");
+  /** Atletas: default «Ativo» from ?estado= (sócios keep «Todos»). */
+  const [statusFilter, setStatusFilter] = useState<"" | MemberStatus>(() =>
+    mode === "athlete" ? initialMemberStatusFromUrl() : "",
+  );
   const [planFilter, setPlanFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentListFilter>("all");
   const [period, setPeriod] = useState(() => currentLisbonMonth());
@@ -446,6 +452,12 @@ export function MembersGrid({
     // Only on the first render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep ?estado= in sync for Atletas (refresh / shared links).
+  useEffect(() => {
+    if (mode !== "athlete") return;
+    syncMemberEstadoInUrl(statusFilter);
+  }, [mode, statusFilter]);
 
   async function loadDetail(id: string) {
     // Charges come from the charges API so each row has paid / remaining amounts.
@@ -1119,7 +1131,9 @@ export function MembersGrid({
       <AdminListBody
         loading={listLoading}
         empty={!listLoading && !rows.length}
-        emptyTitle="Sem registos."
+        emptyTitle={
+          mode === "athlete" ? memberEstadoEmptyTitle(statusFilter, "atletas") : "Sem registos."
+        }
         skeletonRows={8}
         skeletonCols={mode === "member" ? 8 : 6}
       >
