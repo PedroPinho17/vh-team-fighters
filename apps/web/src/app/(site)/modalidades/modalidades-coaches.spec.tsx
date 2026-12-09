@@ -30,7 +30,11 @@ vi.mock("@/lib/site-content", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-  publicGet: vi.fn(),
+  publicGet: vi.fn(async (path: string) => {
+    if (String(path).includes("people")) return [];
+    if (String(path).includes("schedule")) return [];
+    return [];
+  }),
 }));
 
 afterEach(() => {
@@ -38,23 +42,54 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("ModalidadesPage coaches block", () => {
+describe("ModalidadesPage coaches and schedule", () => {
   it("lists coaches of that modality and hides the block when empty", async () => {
     const { publicGet } = await import("@/lib/api");
-    vi.mocked(publicGet).mockResolvedValue([
-      {
-        id: "c1",
-        name: "Ana",
-        bio: "Bio",
-        modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
-      },
-    ]);
+    vi.mocked(publicGet).mockImplementation(async (path: string) => {
+      if (String(path).includes("people")) {
+        return [
+          {
+            id: "c1",
+            name: "Ana",
+            bio: "Bio",
+            modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
+          },
+        ];
+      }
+      return [];
+    });
     const { default: ModalidadesPage } = await import("./page");
     const ui = await ModalidadesPage();
     render(ui);
     expect(screen.getByText("Treinadores desta modalidade")).toBeTruthy();
     expect(screen.getByText("Ana")).toBeTruthy();
     expect(screen.getAllByTestId("modality-coaches")).toHaveLength(1);
+    expect(screen.queryByTestId("modality-schedule")).toBeNull();
+  });
+
+  it("shows schedule grouped by day and hides when empty", async () => {
+    const { publicGet } = await import("@/lib/api");
+    vi.mocked(publicGet).mockImplementation(async (path: string) => {
+      if (String(path).includes("schedule")) {
+        return [
+          {
+            id: "s1",
+            day: "MONDAY",
+            startTime: "19:00",
+            endTime: "20:30",
+            modality: "Boxe",
+            modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
+          },
+        ];
+      }
+      return [];
+    });
+    const { default: ModalidadesPage } = await import("./page");
+    const ui = await ModalidadesPage();
+    render(ui);
+    expect(screen.getByTestId("modality-schedule")).toBeTruthy();
+    expect(screen.getByText("Horário")).toBeTruthy();
+    expect(screen.getByText(/19:00–20:30/)).toBeTruthy();
   });
 
   it("hides the coaches heading when nobody teaches that modality", async () => {
@@ -65,5 +100,6 @@ describe("ModalidadesPage coaches block", () => {
     render(ui);
     expect(screen.queryByText("Treinadores desta modalidade")).toBeNull();
     expect(screen.queryByTestId("modality-coaches")).toBeNull();
+    expect(screen.queryByTestId("modality-schedule")).toBeNull();
   });
 });

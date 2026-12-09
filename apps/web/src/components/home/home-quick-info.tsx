@@ -3,7 +3,13 @@ import type { ReactNode } from "react";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel } from "@/lib/i18n";
 import { mapsSearchUrl } from "@/lib/maps";
-import { relativeDayLabel, type ScheduleSlot, type WeekDayCode } from "@/lib/schedule-week";
+import { getFormat } from "@/lib/format";
+import {
+  formatSlotModalities,
+  relativeDayLabel,
+  type ScheduleSlot,
+  type WeekDayCode,
+} from "@/lib/schedule-week";
 
 type Props = {
   locale: PublicLocale;
@@ -44,6 +50,7 @@ function InfoColumn({
 
 export function HomeQuickInfo({ locale, today, nextSlot, address, phone, waDigits, trialLabel }: Props) {
   const copy = t(locale);
+  const { formatList } = getFormat(locale);
   const relative = nextSlot ? relativeDayLabel(nextSlot.day, today) : null;
   const dayLabel =
     nextSlot && relative === "today"
@@ -60,7 +67,11 @@ export function HomeQuickInfo({ locale, today, nextSlot, address, phone, waDigit
         {nextSlot && (
           <InfoColumn
             label={`${dayLabel} · ${copy.home.nextTraining}`}
-            secondary={<span className="text-cream/80">{nextSlot.modality}</span>}
+            secondary={
+              <span className="text-cream/80">
+                {formatSlotModalities(nextSlot, formatList)}
+              </span>
+            }
           >
             {relative !== "weekday" && `${weekdayLabel(nextSlot.day, locale)} `}
             {nextSlot.startTime}–{nextSlot.endTime}
