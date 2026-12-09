@@ -3,11 +3,39 @@ import { BadRequestException, ConflictException, NotFoundException } from "@nest
 import { homeFeaturedLimitMessage } from "@vh/shared";
 import {
   PERSON_CONSENT_REQUIRED,
+  PERSON_MODALITY_INVALID,
+  PERSON_PRIMARY_NOT_IN_SELECTION,
+  PERSON_PRIMARY_REQUIRED,
   PeopleService,
 } from "./people.service";
-import { PUBLIC_PERSON_SELECT, PUBLIC_PERSON_WHERE } from "./people.public";
+import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 const ALL_PEOPLE_KEYS = ["public:people:all", "public:people:FIGHTER", "public:people:COACH"];
+
+function makeListPublicQb(rows: unknown[]) {
+  const qb = {
+    select: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    getMany: vi.fn().mockResolvedValue(rows),
+  };
+  return qb;
+}
+
+function mockModalityQuery(raw: Array<{ personId: string; id: string; name: string; slug: string }>) {
+  return {
+    innerJoin: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    getRawMany: vi.fn().mockResolvedValue(raw),
+  };
+}
 
 describe("PeopleService", () => {
   const people = {
@@ -18,51 +46,116 @@ describe("PeopleService", () => {
     remove: vi.fn(),
     count: vi.fn(),
     createQueryBuilder: vi.fn(),
+    update: vi.fn(),
   };
-  const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const personModalities = {
+    createQueryBuilder: vi.fn(),
+    delete: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+  };
+  const modalities = { find: vi.fn() };
+  const dataSource = {
+    transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
+      cb({ withRepository: (repo: unknown) => repo }),
+    ),
+  };
+  const redis = {
+    getJson: vi.fn(),
+    setJson: vi.fn(),
+    del: vi.fn(),
+    client: { keys: vi.fn().mockResolvedValue(ALL_PEOPLE_KEYS) },
+  };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: PeopleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     people.count.mockResolvedValue(0);
-    people.createQueryBuilder.mockReturnValue({
-      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    personModalities.createQueryBuilder.mockReturnValue(mockModalityQuery([]));
+    personModalities.delete.mockResolvedValue({});
+    personModalities.save.mockResolvedValue([]);
+    people.createQueryBuilder.mockImplementation((alias?: string) => {
+      if (alias === "p") return makeListPublicQb([]);
+      return {
+        select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+      };
     });
-    service = new PeopleService(people as never, redis as never, translations as never);
-  });
-
-  it("listPublic returns cached data on hit", async () => {
-    const cached = [{ id: "p1", name: "Ana" }];
-    redis.getJson.mockResolvedValue(cached);
-    await expect(service.listPublic()).resolves.toEqual(cached);
-    expect(people.find).not.toHaveBeenCalled();
-  });
-
-  it("listPublic loads published+consent rows and caches on miss", async () => {
-    redis.getJson.mockResolvedValue(null);
-    const rows = [{ id: "p1" }];
-    people.find.mockResolvedValue(rows);
-    await expect(service.listPublic()).resolves.toEqual(rows);
-    expect(people.find).toHaveBeenCalledWith({
-      select: PUBLIC_PERSON_SELECT,
-      where: { ...PUBLIC_PERSON_WHERE },
-      order: { sortOrder: "ASC", name: "ASC" },
-    });
-    expect(redis.setJson).toHaveBeenCalledWith("public:people:all", rows, 120);
-  });
-
-  it("listPublic by role uses the role cache key and PUBLIC_PERSON_WHERE", async () => {
-    redis.getJson.mockResolvedValue(null);
-    people.find.mockResolvedValue([]);
-    await service.listPublic("COACH" as never);
-    expect(people.find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        select: PUBLIC_PERSON_SELECT,
-        where: { ...PUBLIC_PERSON_WHERE, role: "COACH" },
-      }),
+    service = new PeopleService(
+      people as never,
+      personModalities as never,
+      modalities as never,
+      dataSource as never,
+      redis as never,
+      translations as never,
     );
-    expect(redis.setJson).toHaveBeenCalledWith("public:people:COACH", [], 120);
+  });
+
+  describe("listPublic", () => {
+    it("returns cached data on hit", async () => {
+      const cached = [{ id: "p1", name: "Ana", modalityIds: [], primaryModalityId: null, modalities: [] }];
+      redis.getJson.mockResolvedValue(cached);
+      await expect(service.listPublic()).resolves.toEqual(cached);
+      expect(people.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it("loads published+consent rows, enriches modalities, and caches on miss", async () => {
+      redis.getJson.mockResolvedValue(null);
+      const rows = [{ id: "p1", modalityId: "m1", name: "Ana" }];
+      people.createQueryBuilder.mockReturnValue(makeListPublicQb(rows));
+      personModalities.createQueryBuilder.mockReturnValue(
+        mockModalityQuery([{ personId: "p1", id: "m1", name: "Boxe", slug: "boxe" }]),
+      );
+      const result = await service.listPublic();
+      expect(result[0]).toMatchObject({
+        id: "p1",
+        modalityIds: ["m1"],
+        primaryModalityId: "m1",
+        modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
+      });
+      const qb = people.createQueryBuilder.mock.results[0].value;
+      expect(qb.where).toHaveBeenCalledWith("p.published = :published", {
+        published: PUBLIC_PERSON_WHERE.published,
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith("p.publicationConsent = :consent", {
+        consent: PUBLIC_PERSON_WHERE.publicationConsent,
+      });
+      expect(redis.setJson).toHaveBeenCalledWith("public:people:all", result, 120);
+    });
+
+    it("by role uses the role cache key", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(makeListPublicQb([]));
+      await service.listPublic("COACH" as never);
+      const qb = people.createQueryBuilder.mock.results[0].value;
+      expect(qb.andWhere).toHaveBeenCalledWith("p.role = :role", { role: "COACH" });
+      expect(redis.setJson).toHaveBeenCalledWith("public:people:COACH", [], 120);
+    });
+
+    it("filters by modality slug and includes it in the cache key", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(makeListPublicQb([]));
+      await service.listPublic("FIGHTER" as never, "boxe");
+      const qb = people.createQueryBuilder.mock.results[0].value;
+      expect(qb.innerJoin).toHaveBeenCalled();
+      expect(redis.setJson).toHaveBeenCalledWith("public:people:FIGHTER:boxe", [], 120);
+    });
+
+    it("orders modalities with the principal first", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(
+        makeListPublicQb([{ id: "p1", modalityId: "m2", name: "Eva" }]),
+      );
+      personModalities.createQueryBuilder.mockReturnValue(
+        mockModalityQuery([
+          { personId: "p1", id: "m1", name: "Muay Thai", slug: "muay-thai" },
+          { personId: "p1", id: "m2", name: "Boxe", slug: "boxe" },
+        ]),
+      );
+      const [row] = await service.listPublic();
+      expect(row.modalities.map((m) => m.id)).toEqual(["m2", "m1"]);
+      expect(row.modalityIds).toEqual(["m2", "m1"]);
+    });
   });
 
   it("get throws NotFoundException when missing", async () => {
@@ -74,11 +167,12 @@ describe("PeopleService", () => {
     await expect(
       service.create({ name: "Ana", published: true, publicationConsent: false } as never),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(people.save).not.toHaveBeenCalled();
+    expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
-  it("create with consent invalidates public caches", async () => {
+  it("create with consent invalidates all public people cache keys", async () => {
     people.save.mockResolvedValue({ id: "p1" });
+    people.findOneBy.mockResolvedValue({ id: "p1", modalityId: null });
     await service.create({
       name: "Ana",
       role: "COACH",
@@ -86,7 +180,106 @@ describe("PeopleService", () => {
       published: true,
       publicationConsent: true,
     } as never);
+    expect(redis.client.keys).toHaveBeenCalledWith("public:people:*");
     expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+  });
+
+  describe("modalities on create/update", () => {
+    beforeEach(() => {
+      modalities.find.mockResolvedValue([
+        { id: "m1", name: "Boxe", slug: "boxe", order: 1 },
+        { id: "m2", name: "Muay Thai", slug: "muay-thai", order: 2 },
+      ]);
+    });
+
+    it("requires principal when several modalities are selected", async () => {
+      await expect(
+        service.create({
+          role: "FIGHTER",
+          name: "Ana",
+          bio: "Bio",
+          published: false,
+          publicationConsent: false,
+          modalityIds: ["m1", "m2"],
+        } as never),
+      ).rejects.toThrow(PERSON_PRIMARY_REQUIRED);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it("rejects principal outside the selection", async () => {
+      await expect(
+        service.create({
+          role: "FIGHTER",
+          name: "Ana",
+          bio: "Bio",
+          published: false,
+          publicationConsent: false,
+          modalityIds: ["m1", "m2"],
+          primaryModalityId: "m9",
+        } as never),
+      ).rejects.toThrow(PERSON_PRIMARY_NOT_IN_SELECTION);
+    });
+
+    it("auto-sets principal when only one modality is selected", async () => {
+      modalities.find.mockResolvedValue([{ id: "m1", name: "Boxe", slug: "boxe", order: 1 }]);
+      people.save.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", modalityId: "m1" });
+      personModalities.createQueryBuilder.mockReturnValue(
+        mockModalityQuery([{ personId: "p1", id: "m1", name: "Boxe", slug: "boxe" }]),
+      );
+      await service.create({
+        role: "COACH",
+        name: "Ana",
+        bio: "Bio",
+        published: false,
+        publicationConsent: false,
+        modalityIds: ["m1"],
+      } as never);
+      expect(personModalities.delete).toHaveBeenCalledWith({ personId: "p1" });
+      expect(personModalities.save).toHaveBeenCalled();
+      expect(people.update).toHaveBeenCalledWith("p1", { modalityId: "m1" });
+    });
+
+    it("rejects unpublished or unknown modalities", async () => {
+      modalities.find.mockResolvedValue([{ id: "m1", name: "Boxe", slug: "boxe", order: 1 }]);
+      people.save.mockResolvedValue({ id: "p1" });
+      await expect(
+        service.create({
+          role: "COACH",
+          name: "Ana",
+          bio: "Bio",
+          published: false,
+          publicationConsent: false,
+          modalityIds: ["m1", "m2"],
+          primaryModalityId: "m1",
+        } as never),
+      ).rejects.toThrow(PERSON_MODALITY_INVALID);
+    });
+
+    it("sync replaces join rows (no duplicate pairs on re-save)", async () => {
+      people.save.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", modalityId: "m2" });
+      personModalities.createQueryBuilder.mockReturnValue(
+        mockModalityQuery([
+          { personId: "p1", id: "m2", name: "Muay Thai", slug: "muay-thai" },
+          { personId: "p1", id: "m1", name: "Boxe", slug: "boxe" },
+        ]),
+      );
+      await service.create({
+        role: "FIGHTER",
+        name: "Ana",
+        bio: "Bio",
+        published: false,
+        publicationConsent: false,
+        modalityIds: ["m1", "m2"],
+        primaryModalityId: "m2",
+      } as never);
+      expect(personModalities.delete).toHaveBeenCalledWith({ personId: "p1" });
+      expect(personModalities.save).toHaveBeenCalledWith([
+        { personId: "p1", modalityId: "m1" },
+        { personId: "p1", modalityId: "m2" },
+      ]);
+    });
   });
 
   it("update preserves omitted optional fields in the PUT response", async () => {
@@ -102,6 +295,7 @@ describe("PeopleService", () => {
       published: true,
       publicationConsent: true,
       featuredOnHome: false,
+      modalityId: null,
     });
     people.save.mockImplementation(async (entity) => entity);
     const result = await service.update("p1", {
@@ -115,7 +309,7 @@ describe("PeopleService", () => {
       published: undefined,
       publicationConsent: undefined,
     } as never);
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       id: "p1",
       role: "FIGHTER",
       name: "Ana Silva",
@@ -127,6 +321,9 @@ describe("PeopleService", () => {
       published: true,
       publicationConsent: true,
       featuredOnHome: false,
+      modalityIds: [],
+      primaryModalityId: null,
+      modalities: [],
     });
     expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
   });
@@ -137,6 +334,7 @@ describe("PeopleService", () => {
       photoKey: "people/ana.jpg",
       published: false,
       publicationConsent: false,
+      modalityId: null,
     });
     people.save.mockImplementation(async (entity) => entity);
     const result = await service.update("p1", { photoKey: null } as never);
@@ -150,6 +348,7 @@ describe("PeopleService", () => {
       publicationConsent: false,
       featuredOnHome: false,
       role: "COACH",
+      modalityId: null,
     });
     await expect(
       service.update("p1", { published: true, publicationConsent: false } as never),
@@ -180,16 +379,21 @@ describe("PeopleService", () => {
       publicationConsent: true,
       featuredOnHome: false,
       role: "COACH",
+      modalityId: null,
     });
     people.save.mockImplementation(async (entity) => entity);
     await service.update("p1", { bio: "Nova bio" } as never);
     expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("person", "p1");
   });
 
-  it("listAdmin orders by role then sortOrder", async () => {
-    people.find.mockResolvedValue([]);
-    await service.listAdmin();
+  it("listAdmin orders by role then sortOrder and enriches modalities", async () => {
+    people.find.mockResolvedValue([{ id: "p1", modalityId: "m1" }]);
+    personModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([{ personId: "p1", id: "m1", name: "Boxe", slug: "boxe" }]),
+    );
+    const rows = await service.listAdmin();
     expect(people.find).toHaveBeenCalledWith({ order: { role: "ASC", sortOrder: "ASC" } });
+    expect(rows[0].modalities).toEqual([{ id: "m1", name: "Boxe", slug: "boxe" }]);
   });
 
   describe("«Mostrar na página inicial» (max 3 per role)", () => {
@@ -210,12 +414,13 @@ describe("PeopleService", () => {
       expect(people.count).toHaveBeenCalledWith({
         where: { role: "COACH", featuredOnHome: true },
       });
-      expect(people.save).not.toHaveBeenCalled();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it("fighters and coaches are counted apart", async () => {
       people.count.mockResolvedValue(0);
-      people.save.mockImplementation(async (x) => x);
+      people.save.mockImplementation(async (x) => ({ ...x, id: "p-new" }));
+      people.findOneBy.mockResolvedValue({ id: "p-new", modalityId: null });
       await service.create({
         role: "FIGHTER",
         name: "Eva",
@@ -230,7 +435,7 @@ describe("PeopleService", () => {
     });
 
     it("setHomeFeatured refuses a 4th with the pt-PT message", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p4", role: "FIGHTER", featuredOnHome: false });
+      people.findOneBy.mockResolvedValue({ id: "p4", role: "FIGHTER", featuredOnHome: false, modalityId: null });
       people.count.mockResolvedValue(3);
       await expect(service.setHomeFeatured("p4", { featuredOnHome: true })).rejects.toThrow(
         homeFeaturedLimitMessage("FIGHTER"),
@@ -239,16 +444,17 @@ describe("PeopleService", () => {
     });
 
     it("setHomeFeatured turns the flag on and invalidates", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: false });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: false, modalityId: null });
       people.save.mockImplementation(async (x) => x);
       await expect(service.setHomeFeatured("p1", { featuredOnHome: true })).resolves.toMatchObject({
         featuredOnHome: true,
+        modalityIds: [],
       });
       expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
     });
 
     it("setHomeFeatured with no change does not write", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: true });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: true, modalityId: null });
       await service.setHomeFeatured("p1", { featuredOnHome: true });
       expect(people.save).not.toHaveBeenCalled();
       expect(redis.del).not.toHaveBeenCalled();
@@ -263,6 +469,7 @@ describe("PeopleService", () => {
         publicationConsent: true,
         name: "Ana",
         bio: "Bio",
+        modalityId: null,
       });
       people.count.mockResolvedValue(3);
       await expect(
@@ -278,7 +485,7 @@ describe("PeopleService", () => {
       expect(people.count).toHaveBeenCalledWith({
         where: expect.objectContaining({ role: "FIGHTER", featuredOnHome: true }),
       });
-      expect(people.save).not.toHaveBeenCalled();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
   });
 });

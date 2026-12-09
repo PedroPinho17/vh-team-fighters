@@ -54,6 +54,8 @@ erDiagram
   Modality }o--o| PriceGroup : priceGroupId
   TrainingSlot }o--o| Modality : modalityId
   Person }o--o| Modality : modalityId
+  Person ||--o{ PersonModality : personId
+  PersonModality }o--|| Modality : modalityId
   NavItem }o--o| NavItem : parentId
   SiteHome {
     text id PK
@@ -273,7 +275,11 @@ Morada, mapa, redes, `openingHours` jsonb.
 
 ### Person (`Person`)
 
-`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», no máximo 3 por função, pela `sortOrder`); `modalityId` FK opcional → Modality.
+`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», no máximo 3 por função, pela `sortOrder`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer).
+
+### PersonModality (`PersonModality`)
+
+N:N Person–Modality (UK `personId`+`modalityId`); FK Person CASCADE; FK Modality RESTRICT. A principal em `Person.modalityId` tem de ser uma das linhas desta tabela quando existem modalidades.
 
 ### TrainingSlot (`TrainingSlot`)
 
@@ -464,6 +470,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767100000000-PushSubscription.ts` | 1767100000000 | Tabela `push_subscription` (dispositivos com Web Push) e valor `PUSH` em `NotificationRecipientChannel`; o `down` apaga as linhas PUSH e recria o enum sem esse valor |
 | `1767200000000-HomeFeaturedModalities.ts` | 1767200000000 | Coluna `Modality.featuredOnHome` (default false); o `down` remove a coluna |
 | `1767300000000-HomeFeaturedPeople.ts` | 1767300000000 | Colunas `Person.featuredOnHome`, `Person.publicationConsent` (default false) e `Person.modalityId` FK → Modality; o `down` remove índice, FK e colunas |
+| `1767400000000-PersonModalities.ts` | 1767400000000 | Tabela `PersonModality` (N:N Person–Modality, UK do par, CASCADE na pessoa, RESTRICT na modalidade); o `up` copia `Person.modalityId` existente; o `down` repõe a principal vazia a partir do join e remove a tabela |
 
 ---
 
