@@ -25,6 +25,7 @@ import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
+import { MediaService } from "../media/media.service";
 import { ModulesService } from "../modules/modules.service";
 import { mockQb } from "../testing/query-builder.mock";
 import { MembersController } from "./members.controller";
@@ -118,6 +119,10 @@ describe("GET /api/admin/members/:id/history", () => {
             recomputeCurrentMonthly: vi.fn(),
             ensureBillingForActiveAthlete: vi.fn(),
           },
+        },
+        {
+          provide: MediaService,
+          useValue: { tryDeleteMemberPhoto: vi.fn(), tryDeleteAvatar: vi.fn(), deleteObject: vi.fn() },
         },
       ],
     }).compile();
