@@ -11,6 +11,8 @@ import {
 import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import { authClient } from "@/lib/auth-client";
+import { isSuperAdmin } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -19,6 +21,10 @@ import { AdminDrawer } from "@/components/admin/admin-drawer";
 import { MemberAvatar } from "@/components/admin/member-avatar";
 import { TrainingPlanSelect, useTrainingPlans } from "@/components/admin/training-plan-select";
 import { SendNotificationModal } from "@/components/admin/send-notification-modal";
+import {
+  PermanentDeleteMemberDialog,
+  type PermanentDeleteTarget,
+} from "@/components/admin/permanent-delete-member-dialog";
 import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
@@ -87,12 +93,15 @@ import {
   type PaymentListFilter,
   asDetailList,
   asOpenDebtCents,
+  initialMemberStatusFromUrl,
+  memberEstadoEmptyTitle,
   memberExportFallbackName,
   memberExportPath,
   memberListQuery,
   pageAfterRemoval,
   removalOutcome,
   savedMessage,
+  syncMemberEstadoInUrl,
   toggleModalityId,
   withHighlightedRow,
 } from "@/lib/members-list";
@@ -290,6 +299,10 @@ export function MembersGrid({
 }) {
   const planKind: PlanKind = mode === "athlete" ? "TRAINING" : "MEMBERSHIP";
   const listType = mode;
+  const { data: session } = authClient.useSession();
+  const canPermanentDelete =
+    mode === "athlete" && isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
+  const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
   /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
   const [notify, setNotify] = useState<{ preselected?: PersonRef[] } | null>(null);
@@ -302,7 +315,10 @@ export function MembersGrid({
   const [items, setItems] = useState<MemberListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | MemberStatus>("");
+  /** Atletas: default «Ativo» from ?estado= (sócios keep «Todos»). */
+  const [statusFilter, setStatusFilter] = useState<"" | MemberStatus>(() =>
+    mode === "athlete" ? initialMemberStatusFromUrl() : "",
+  );
   const [planFilter, setPlanFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentListFilter>("all");
   const [period, setPeriod] = useState(() => currentLisbonMonth());
@@ -446,6 +462,12 @@ export function MembersGrid({
     // Only on the first render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep ?estado= in sync for Atletas (refresh / shared links).
+  useEffect(() => {
+    if (mode !== "athlete") return;
+    syncMemberEstadoInUrl(statusFilter);
+  }, [mode, statusFilter]);
 
   async function loadDetail(id: string) {
     // Charges come from the charges API so each row has paid / remaining amounts.
@@ -719,6 +741,14 @@ export function MembersGrid({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onPermanentDeleted(fullName: string) {
+    setPermanentDelete(null);
+    closeDetail();
+    setNotice(savedMessage(mode, "permanentlyDeleted", fullName));
+    const nextPage = pageAfterRemoval(page, items.length - 1);
+    await refreshList(nextPage);
   }
 
   async function archiveMember(m: MemberListItem) {
@@ -1119,7 +1149,9 @@ export function MembersGrid({
       <AdminListBody
         loading={listLoading}
         empty={!listLoading && !rows.length}
-        emptyTitle="Sem registos."
+        emptyTitle={
+          mode === "athlete" ? memberEstadoEmptyTitle(statusFilter, "atletas") : "Sem registos."
+        }
         skeletonRows={8}
         skeletonCols={mode === "member" ? 8 : 6}
       >
@@ -1140,9 +1172,20 @@ export function MembersGrid({
             <Button size="sm" variant="outline" onClick={() => openEdit(m)}>
               Editar
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => archiveMember(m)}>
-              Arquivar
-            </Button>
+            {m.status !== "LEFT" && (
+              <Button size="sm" variant="destructive" onClick={() => archiveMember(m)}>
+                Arquivar
+              </Button>
+            )}
+            {canPermanentDelete && m.status === "LEFT" && (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setPermanentDelete({ id: m.id, fullName: m.fullName })}
+              >
+                Eliminar definitivamente
+              </Button>
+            )}
           </>
         )}
       />
@@ -1500,7 +1543,7 @@ export function MembersGrid({
         <AdminDrawer
           title={detail.fullName}
           onClose={closeDetail}
-          active={!formOpen && !overrideCharge && !genOpen && !notify}
+          active={!formOpen && !overrideCharge && !genOpen && !notify && !permanentDelete}
           footer={
             <>
               {canNotify && (
@@ -1515,9 +1558,20 @@ export function MembersGrid({
               <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
                 Editar
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => archiveMember(detail)}>
-                Arquivar
-              </Button>
+              {detail.status !== "LEFT" && (
+                <Button size="sm" variant="destructive" onClick={() => archiveMember(detail)}>
+                  Arquivar
+                </Button>
+              )}
+              {canPermanentDelete && detail.status === "LEFT" && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setPermanentDelete({ id: detail.id, fullName: detail.fullName })}
+                >
+                  Eliminar definitivamente
+                </Button>
+              )}
             </>
           }
         >
@@ -1737,6 +1791,14 @@ export function MembersGrid({
           plansEnabled={withPlans}
           onClose={() => setNewAthleteOpen(false)}
           onDone={onNewAthleteDone}
+        />
+      )}
+
+      {permanentDelete && (
+        <PermanentDeleteMemberDialog
+          target={permanentDelete}
+          onClose={() => setPermanentDelete(null)}
+          onDeleted={onPermanentDeleted}
         />
       )}
 

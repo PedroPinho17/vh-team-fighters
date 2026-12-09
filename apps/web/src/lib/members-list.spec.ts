@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   asDetailList,
   asOpenDebtCents,
+  memberEstadoEmptyTitle,
+  memberEstadoToParam,
   memberExportFallbackName,
   memberExportPath,
   memberListQuery,
+  parseMemberEstadoParam,
   pageAfterRemoval,
   removalOutcome,
   savedMessage,
@@ -41,11 +44,65 @@ describe("instant list refresh", () => {
     expect(savedMessage("member", "updated", "Rui")).toBe("Alterações a «Rui» guardadas.");
     expect(savedMessage("athlete", "archived", "Ana")).toMatch(/arquivado/);
     expect(savedMessage("athlete", "deleted", "Ana")).toBe("«Ana» removido.");
+    expect(savedMessage("athlete", "permanentlyDeleted", "Ana")).toBe(
+      "«Ana» foi eliminado definitivamente.",
+    );
   });
 
   it("tells archive from delete by the DELETE response", () => {
     expect(removalOutcome({ ok: true })).toBe("deleted");
     expect(removalOutcome({ id: "a", status: "LEFT" })).toBe("archived");
+  });
+});
+
+describe("estado URL filter (Atletas / Inscritos)", () => {
+  it("defaults to Ativo when the param is missing or unknown", () => {
+    expect(parseMemberEstadoParam(null)).toBe("ACTIVE");
+    expect(parseMemberEstadoParam(undefined)).toBe("ACTIVE");
+    expect(parseMemberEstadoParam("")).toBe("ACTIVE");
+    expect(parseMemberEstadoParam("xyz")).toBe("ACTIVE");
+  });
+
+  it("maps ativo / pausa / saiu / todos", () => {
+    expect(parseMemberEstadoParam("ativo")).toBe("ACTIVE");
+    expect(parseMemberEstadoParam("PAUSA")).toBe("PAUSED");
+    expect(parseMemberEstadoParam("saiu")).toBe("LEFT");
+    expect(parseMemberEstadoParam("todos")).toBe("");
+  });
+
+  it("round-trips the select value into the URL slug", () => {
+    expect(memberEstadoToParam("ACTIVE")).toBe("ativo");
+    expect(memberEstadoToParam("PAUSED")).toBe("pausa");
+    expect(memberEstadoToParam("LEFT")).toBe("saiu");
+    expect(memberEstadoToParam("")).toBe("todos");
+  });
+
+  it("puts status in list and export queries when Ativo is selected", () => {
+    expect(
+      memberListQuery({
+        type: "athlete",
+        page: 1,
+        limit: 50,
+        period: "2026-12",
+        paymentStatus: "all",
+        status: "ACTIVE",
+      }),
+    ).toContain("status=ACTIVE");
+    expect(
+      memberExportPath({
+        format: "csv",
+        type: "athlete",
+        period: "2026-12",
+        paymentStatus: "all",
+        status: "ACTIVE",
+      }),
+    ).toContain("status=ACTIVE");
+  });
+
+  it("explains an empty Ativo list in pt-PT", () => {
+    expect(memberEstadoEmptyTitle("ACTIVE", "atletas")).toMatch(/Não há atletas ativos/);
+    expect(memberEstadoEmptyTitle("ACTIVE", "inscritos")).toMatch(/Estado do atleta/);
+    expect(memberEstadoEmptyTitle("", "inscritos")).toBe("Nenhum atleta com estes filtros.");
   });
 });
 

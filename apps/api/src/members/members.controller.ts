@@ -17,7 +17,7 @@ import { UserRole } from "@vh/database";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { PatchMemberDto, UpsertMemberDto } from "./members.dto";
+import { PatchMemberDto, PermanentDeleteMemberDto, UpsertMemberDto } from "./members.dto";
 import { MembersService } from "./members.service";
 
 @Controller()
@@ -103,6 +103,19 @@ export class MembersController {
     @CurrentUser() user: SessionUser,
   ) {
     return this.members.patch(id, dto, { id: user.id, role: user.role });
+  }
+
+  /** Permanent erase of an archived (LEFT) athlete — SUPER_ADMIN only; body must confirm the name.
+   * Declared before `DELETE :id` so Nest does not treat `…/permanent` as an id. */
+  @Delete("api/admin/members/:id/permanent")
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN)
+  removePermanently(
+    @Param("id") id: string,
+    @Body() dto: PermanentDeleteMemberDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.members.removePermanently(id, dto, { id: user.id, role: user.role });
   }
 
   @Delete("api/admin/members/:id")

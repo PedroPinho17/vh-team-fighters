@@ -4,10 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import { authClient } from "@/lib/auth-client";
+import { isSuperAdmin } from "@/lib/roles";
 import { BillingAccessGate, MemberStatusBadge, useBillingAccess } from "@/components/admin/billing-access";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { Pager } from "@/components/admin/pager";
+import {
+  PermanentDeleteMemberDialog,
+  type PermanentDeleteTarget,
+} from "@/components/admin/permanent-delete-member-dialog";
 import { RegistrationBadge } from "@/components/admin/registration-badge";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
@@ -34,6 +40,12 @@ import {
   toggleAllSelection,
   toggleSelection,
 } from "@/lib/registrations";
+import {
+  initialMemberStatusFromUrl,
+  memberEstadoEmptyTitle,
+  savedMessage,
+  syncMemberEstadoInUrl,
+} from "@/lib/members-list";
 
 const PAGE_SIZE = 50;
 
@@ -52,10 +64,12 @@ export default function AdminInscritosPage() {
 }
 
 function InscritosView() {
+  const { data: session } = authClient.useSession();
+  const canPermanentDelete = isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
   const [tab, setTab] = useState<RegistrationFilter>("all");
   const [search, setSearch] = useState("");
   const [modalityId, setModalityId] = useState("");
-  const [memberStatus, setMemberStatus] = useState<"" | MemberStatus>("");
+  const [memberStatus, setMemberStatus] = useState<"" | MemberStatus>(() => initialMemberStatusFromUrl());
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RegistrationListResponse | null>(null);
   const [modalities, setModalities] = useState<ModalityOption[]>([]);
@@ -64,6 +78,7 @@ function InscritosView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [skippedLines, setSkippedLines] = useState<string[]>([]);
+  const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
   const { loading, runLoad } = useListLoading();
 
   const filters = useMemo(
@@ -80,6 +95,10 @@ function InscritosView() {
     setPage(1);
     setSelected(new Set());
   }, [filters]);
+
+  useEffect(() => {
+    syncMemberEstadoInUrl(memberStatus);
+  }, [memberStatus]);
 
   useEffect(() => {
     void runLoad(() =>
@@ -372,7 +391,7 @@ function InscritosView() {
       <AdminListBody
         loading={loading}
         empty={!loading && !rows.length}
-        emptyTitle="Nenhum atleta com estes filtros."
+        emptyTitle={memberEstadoEmptyTitle(memberStatus, "inscritos")}
         skeletonRows={8}
         skeletonCols={7}
       >
@@ -401,6 +420,16 @@ function InscritosView() {
               >
                 Ver atleta
               </Link>
+              {canPermanentDelete && r.memberStatus === "LEFT" && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => setPermanentDelete({ id: r.memberId, fullName: r.fullName })}
+                >
+                  Eliminar definitivamente
+                </Button>
+              )}
             </>
           )}
         />
@@ -417,6 +446,23 @@ function InscritosView() {
           setPage(next);
         }}
       />
+
+      {permanentDelete && (
+        <PermanentDeleteMemberDialog
+          target={permanentDelete}
+          onClose={() => setPermanentDelete(null)}
+          onDeleted={async (fullName) => {
+            setPermanentDelete(null);
+            setNotice(savedMessage("athlete", "permanentlyDeleted", fullName));
+            setSelected((prev) => {
+              const next = new Set(prev);
+              next.delete(permanentDelete.id);
+              return next;
+            });
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }

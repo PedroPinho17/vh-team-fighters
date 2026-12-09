@@ -1,8 +1,87 @@
 /** List-refresh helpers for /admin/atletas and /admin/socios (MembersGrid). */
 
+import type { MemberStatus } from "@/lib/billing";
+
 export type MembersGridMode = "athlete" | "member";
 
 export type PaymentListFilter = "all" | "paid" | "unpaid";
+
+/** URL `estado` values for athlete status filters (Atletas / Inscritos). */
+export type MemberEstadoParam = "ativo" | "pausa" | "saiu" | "todos";
+
+/** Default when the URL has no `estado` (or an unknown value). */
+export const DEFAULT_MEMBER_ESTADO: MemberEstadoParam = "ativo";
+
+const ESTADO_TO_STATUS: Record<Exclude<MemberEstadoParam, "todos">, MemberStatus> = {
+  ativo: "ACTIVE",
+  pausa: "PAUSED",
+  saiu: "LEFT",
+};
+
+const STATUS_TO_ESTADO: Record<MemberStatus, Exclude<MemberEstadoParam, "todos">> = {
+  ACTIVE: "ativo",
+  PAUSED: "pausa",
+  LEFT: "saiu",
+};
+
+/**
+ * Parse `?estado=` into the API status filter.
+ * Missing / invalid → Ativo; `todos` → no status filter (all states).
+ */
+export function parseMemberEstadoParam(raw: string | null | undefined): "" | MemberStatus {
+  const key = (raw ?? "").trim().toLowerCase();
+  if (key === "todos") return "";
+  if (key === "ativo" || key === "pausa" || key === "saiu") return ESTADO_TO_STATUS[key];
+  return ESTADO_TO_STATUS.ativo;
+}
+
+/** Encode the select value back to the URL slug. */
+export function memberEstadoToParam(status: "" | MemberStatus): MemberEstadoParam {
+  if (!status) return "todos";
+  return STATUS_TO_ESTADO[status] ?? DEFAULT_MEMBER_ESTADO;
+}
+
+/** Empty-list copy when the Estado filter hides every row. */
+export function memberEstadoEmptyTitle(
+  status: "" | MemberStatus,
+  who: "atletas" | "inscritos" = "atletas",
+): string {
+  if (status === "ACTIVE") {
+    return who === "inscritos"
+      ? "Não há atletas ativos. Mude o filtro Estado do atleta para ver os arquivados."
+      : "Não há atletas ativos. Mude o filtro Estado para ver os arquivados.";
+  }
+  if (status === "LEFT") {
+    return who === "inscritos"
+      ? "Não há atletas arquivados com estes filtros."
+      : "Não há atletas arquivados.";
+  }
+  if (status === "PAUSED") {
+    return who === "inscritos"
+      ? "Não há atletas em pausa com estes filtros."
+      : "Não há atletas em pausa.";
+  }
+  return who === "inscritos" ? "Nenhum atleta com estes filtros." : "Sem registos.";
+}
+
+/**
+ * Keep `estado` in the address bar (replaceState) without a Next navigation.
+ * Preserves other query keys such as `registo`.
+ */
+export function syncMemberEstadoInUrl(status: "" | MemberStatus): void {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  params.set("estado", memberEstadoToParam(status));
+  const qs = params.toString();
+  const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+  window.history.replaceState(window.history.state, "", next);
+}
+
+/** Initial status for Atletas / Inscritos from the current URL (client only). */
+export function initialMemberStatusFromUrl(): "" | MemberStatus {
+  if (typeof window === "undefined") return ESTADO_TO_STATUS.ativo;
+  return parseMemberEstadoParam(new URLSearchParams(window.location.search).get("estado"));
+}
 
 export const PAYMENT_FILTERS: Array<{ id: PaymentListFilter; label: string }> = [
   { id: "all", label: "Todos" },
@@ -85,7 +164,7 @@ export function pageAfterRemoval(page: number, rowsLeftOnPage: number): number {
 /** pt-PT confirmation banner text. */
 export function savedMessage(
   mode: MembersGridMode,
-  action: "created" | "updated" | "archived" | "deleted",
+  action: "created" | "updated" | "archived" | "deleted" | "permanentlyDeleted",
   fullName: string,
 ): string {
   const noun = mode === "athlete" ? "Atleta" : "Sócio";
@@ -98,6 +177,8 @@ export function savedMessage(
       return `«${fullName}» arquivado (estado «Saiu»), porque tem histórico financeiro.`;
     case "deleted":
       return `«${fullName}» removido.`;
+    case "permanentlyDeleted":
+      return `«${fullName}» foi eliminado definitivamente.`;
   }
 }
 

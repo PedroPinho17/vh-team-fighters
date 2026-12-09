@@ -108,7 +108,7 @@ describe("MediaService", () => {
     },
   );
 
-  it("deleteObject removes avatars/ keys only", async () => {
+  it("deleteObject removes avatars/ and members/ keys only", async () => {
     const service = new MediaService();
     await service.deleteObject("avatars/00000000-0000-4000-8000-000000000001.jpg");
     expect(send).toHaveBeenCalledWith(
@@ -119,8 +119,9 @@ describe("MediaService", () => {
         }),
       }),
     );
-    await expect(service.deleteObject("people/x.jpg")).rejects.toThrow(/avatars/i);
-    await expect(service.deleteObject("../avatars/x.jpg")).rejects.toThrow(/avatars/i);
+    await service.deleteObject("members/00000000-0000-4000-8000-000000000002.jpg");
+    await expect(service.deleteObject("people/x.jpg")).rejects.toThrow(/avatars\/ ou members\//i);
+    await expect(service.deleteObject("../avatars/x.jpg")).rejects.toThrow(/avatars\/ ou members\//i);
   });
 
   it.each(["image/svg+xml", "text/html", "application/xhtml+xml", "image/gif", "text/javascript"])(
