@@ -93,7 +93,8 @@ export type AdminNavIcon =
   | "security"
   | "modules"
   | "users"
-  | "menu";
+  | "menu"
+  | "emails";
 
 /** Every backoffice section, in sidebar order (visibility still goes through filterAdminSections). */
 export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
@@ -156,6 +157,7 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
   { href: "/admin/definicoes", label: "Definições", icon: "settings", group: "system" },
   { href: "/admin/traducoes", label: "Traduções", icon: "translations", group: "system" },
   { href: "/admin/menu", label: "Menu", icon: "menu", group: "system", adminOnly: true },
+  { href: "/admin/emails", label: "Emails", icon: "emails", group: "system", adminOnly: true },
   { href: "/admin/security", label: "Segurança", icon: "security", group: "system", adminOnly: true },
   { href: "/admin/modulos", label: "Módulos", icon: "modules", group: "system", superAdminOnly: true },
   { href: "/admin/utilizadores", label: "Utilizadores", icon: "users", group: "system", superAdminOnly: true },

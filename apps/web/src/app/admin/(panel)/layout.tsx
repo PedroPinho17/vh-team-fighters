@@ -27,6 +27,7 @@ import {
   Lock,
   ListTree,
   LogOut,
+  Mail,
   Menu,
   Newspaper,
   ScrollText,
@@ -88,6 +89,7 @@ const ICONS: Record<AdminNavIcon, typeof Home> = {
   modules: SlidersHorizontal,
   users: UserCog,
   menu: ListTree,
+  emails: Mail,
 };
 
 function ProfileAvatar({
