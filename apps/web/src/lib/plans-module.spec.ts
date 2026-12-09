@@ -78,8 +78,8 @@ describe("new athlete with a plan", () => {
   });
 
   it("«Primeiro pagamento» names the plan", () => {
-    expect(firstPaymentSummary(form, pricing, "Mensalidade")).toBe(
-      "Primeiro pagamento: 25,00 € (inscrição) + 28,00 € (mensalidade de dezembro, plano «Mensalidade») = 53,00 €.",
+    expect(firstPaymentSummary(form, pricing, "Mensalidade")).toMatch(
+      /Primeiro pagamento: 25,00\s*€ \(inscrição\) \+ 28,00\s*€ \(mensalidade de dezembro, plano «Mensalidade»\) = 53,00\s*€\./,
     );
     expect(firstPaymentSummary(form, { ...pricing, feeSource: "modalities" }, "Mensalidade")).not.toMatch(/plano/);
   });

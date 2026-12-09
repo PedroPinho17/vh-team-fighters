@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withIds } from "@/lib/emails";
 import { EmailContentEditor, wrapSelection, type EmailEditorContent } from "./email-content-editor";
 
@@ -11,6 +11,11 @@ vi.mock("@/lib/admin-api", async (importOriginal) => ({
   uploadImage: vi.fn(async () => ({ key: "uploads/cartaz.png", publicUrl: "x" })),
 }));
 
+beforeEach(() => {
+  let n = 0;
+  URL.createObjectURL = vi.fn(() => `blob:local-${++n}`);
+  URL.revokeObjectURL = vi.fn();
+});
 afterEach(() => cleanup());
 
 const VARS = [

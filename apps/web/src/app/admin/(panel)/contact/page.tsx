@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TimeField } from "@/components/ui/time-field";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { extractGoogleMapsEmbedSrc } from "@/lib/maps";
 import { dayLabels } from "@/lib/utils";
@@ -227,18 +228,16 @@ export default function AdminContactPage() {
                 className="grid gap-2 border-b border-line pb-3 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-center"
               >
                 <span className="font-semibold">{dayLabels[h.day] ?? h.day}</span>
-                <Input
-                  type="time"
+                <TimeField
                   value={h.open ?? ""}
                   disabled={!!h.closed}
-                  onChange={(e) => updateHour(h.day, { open: e.target.value })}
+                  onChange={(hhmm) => updateHour(h.day, { open: hhmm })}
                   aria-label={`Abertura ${dayLabels[h.day] ?? h.day}`}
                 />
-                <Input
-                  type="time"
+                <TimeField
                   value={h.close ?? ""}
                   disabled={!!h.closed}
-                  onChange={(e) => updateHour(h.day, { close: e.target.value })}
+                  onChange={(hhmm) => updateHour(h.day, { close: hhmm })}
                   aria-label={`Fecho ${dayLabels[h.day] ?? h.day}`}
                 />
                 <label className="flex items-center gap-2 text-sm">

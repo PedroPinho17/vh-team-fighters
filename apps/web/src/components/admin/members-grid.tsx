@@ -24,6 +24,7 @@ import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
+import { DateField } from "@/components/ui/date-field";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
@@ -1035,6 +1036,7 @@ export function MembersGrid({
           <Input
             id="member-period"
             type="month"
+            lang="pt-PT"
             className="mt-1 w-full border-line-strong bg-ink text-cream sm:w-44"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
@@ -1217,11 +1219,12 @@ export function MembersGrid({
                 </div>
                 <div>
                   <FieldLabel htmlFor="member-birth">Data de nascimento</FieldLabel>
-                  <Input
+                  <DateField
                     id="member-birth"
-                    type="date"
-                    value={form.birthDate}
-                    onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}
+                    value={form.birthDate || null}
+                    onChange={(iso) => setForm((f) => ({ ...f, birthDate: iso ?? "" }))}
+                    birthDate
+                    clearable
                   />
                 </div>
               </div>
@@ -1245,11 +1248,11 @@ export function MembersGrid({
                 </div>
                 <div>
                   <FieldLabel htmlFor="member-joined">Data de entrada</FieldLabel>
-                  <Input
+                  <DateField
                     id="member-joined"
-                    type="date"
-                    value={form.joinedAt}
-                    onChange={(e) => setForm((f) => ({ ...f, joinedAt: e.target.value }))}
+                    value={form.joinedAt || null}
+                    onChange={(iso) => setForm((f) => ({ ...f, joinedAt: iso ?? "" }))}
+                    clearable
                   />
                 </div>
               </div>

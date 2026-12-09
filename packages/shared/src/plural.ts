@@ -1,3 +1,5 @@
+import { formatNumber } from "./format";
+
 /**
  * pt-PT counts: "1 email", "0 emails", "2 atletas". Portuguese uses the singular only for
  * exactly one (zero takes the plural, unlike French). Numbers use the pt-PT grouping
@@ -9,5 +11,5 @@ export function pluralWord(n: number, singular: string, pluralForm: string): str
 
 export function plural(n: number, singular: string, pluralForm: string): string {
   const count = Number.isFinite(n) ? n : 0;
-  return `${count.toLocaleString("pt-PT")} ${pluralWord(count, singular, pluralForm)}`;
+  return `${formatNumber(count, { maximumFractionDigits: 0 })} ${pluralWord(count, singular, pluralForm)}`;
 }

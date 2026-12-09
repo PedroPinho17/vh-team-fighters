@@ -24,7 +24,7 @@ describe("reminder-email", () => {
   };
 
   it("formats euros and dates in pt-PT", () => {
-    expect(formatEurosPt(3050)).toBe("30,50 €");
+    expect(formatEurosPt(3050)).toMatch(/30,50\s*€/);
     expect(formatDatePt("2026-03-08")).toBe("08/03/2026");
   });
 
@@ -32,8 +32,8 @@ describe("reminder-email", () => {
     const before = buildReminderEmail({ ...base, type: ReminderType.BEFORE_DUE });
     expect(before.key).toBe("payment_before_due");
     expect(before.subject).toBe("Lembrete: mensalidade com vencimento a 08/03/2026");
-    expect(before.text).toContain(
-      "Lembramos que a sua mensalidade (Mensalidade, período março de 2026) no valor de 30,00 € vence a 08/03/2026.",
+    expect(before.text).toMatch(
+      /Lembramos que a sua mensalidade \(Mensalidade, período março de 2026\) no valor de 30,00\s*€ vence a 08\/03\/2026\./,
     );
     expect(before.text).toContain("vence a 08/03/2026");
     expect(before.html).toContain("Ana &lt;b&gt;");
@@ -48,8 +48,10 @@ describe("reminder-email", () => {
       amountCents: 1000,
       remainingCents: 2000,
     });
-    expect(partial.text).toContain("pagamento de 10,00 €");
-    expect(partial.text).toContain("Ainda se encontra em dívida o valor de 20,00 €, com vencimento a 08/03/2026.");
+    expect(partial.text).toMatch(/pagamento de 10,00\s*€/);
+    expect(partial.text).toMatch(
+      /Ainda se encontra em dívida o valor de 20,00\s*€, com vencimento a 08\/03\/2026\./,
+    );
     expect(partial.subject).toBe("Recibo de pagamento - Mensalidade (março de 2026)");
 
     const full = buildReminderEmail({
@@ -73,7 +75,7 @@ describe("reminder-email", () => {
     });
     expect(grouped.key).toBe("payment_receipt_grouped");
     expect(grouped.subject).toBe("Recibo de pagamento - VH Team Fighters");
-    expect(grouped.html).toContain("- Inscrição: 25,00 €<br>- Mensalidade de março: 35,00 €");
+    expect(grouped.html).toMatch(/- Inscrição: 25,00\s*€<br>- Mensalidade de março: 35,00\s*€/);
 
     const noPlan = buildReminderEmail({ ...base, planName: "", type: ReminderType.OVERDUE });
     expect(noPlan.text).toContain("A sua mensalidade (Mensalidade, período março de 2026)");

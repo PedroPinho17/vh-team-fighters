@@ -7,9 +7,12 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DateField } from "@/components/ui/date-field";
+import { TimeField } from "@/components/ui/time-field";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import {
@@ -36,15 +39,19 @@ type EventItem = {
   published?: boolean;
 };
 
-function toLocalInput(iso: string) {
+function toLocalParts(iso: string): { date: string; time: string } {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return {
+    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
 }
 
 const empty = {
   title: "",
   date: "",
+  time: "",
   location: "",
   description: "",
   opponent: "",
@@ -96,9 +103,11 @@ export default function AdminEventsPage() {
 
   async function startEdit(e: EventItem) {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    const parts = toLocalParts(e.date);
     const next = {
       title: e.title,
-      date: toLocalInput(e.date),
+      date: parts.date,
+      time: parts.time,
       location: e.location ?? "",
       description: e.description ?? "",
       opponent: e.opponent ?? "",
@@ -124,7 +133,7 @@ export default function AdminEventsPage() {
     }
     const payload = {
       title: normalizeTextInput(form.title),
-      date: new Date(form.date).toISOString(),
+      date: new Date(`${form.date}T${form.time || "00:00"}`).toISOString(),
       location: normalizeTextInput(form.location) || null,
       description: normalizeTextInput(form.description) || null,
       opponent: normalizeTextInput(form.opponent) || null,
@@ -194,18 +203,34 @@ export default function AdminEventsPage() {
           aria-describedby={fieldErrors.title ? "event-title-err" : undefined}
         />
         <FieldError id="event-title-err">{fieldErrors.title}</FieldError>
-        <FieldLabel htmlFor="event-date" required>
-          Data
-        </FieldLabel>
-        <Input
-          id="event-date"
-          type="datetime-local"
-          value={form.date}
-          onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-          required
-          aria-invalid={fieldErrors.date ? true : undefined}
-          aria-describedby={fieldErrors.date ? "event-date-err" : undefined}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <FieldLabel htmlFor="event-date" required>
+              Data
+            </FieldLabel>
+            <DateField
+              id="event-date"
+              value={form.date || null}
+              onChange={(iso) => setForm((f) => ({ ...f, date: iso ?? "" }))}
+              required
+              invalid={Boolean(fieldErrors.date)}
+              aria-describedby={fieldErrors.date ? "event-date-err" : undefined}
+            />
+          </div>
+          <div className="space-y-1">
+            <FieldLabel htmlFor="event-time" required>
+              Hora
+            </FieldLabel>
+            <TimeField
+              id="event-time"
+              value={form.time}
+              onChange={(hhmm) => setForm((f) => ({ ...f, time: hhmm }))}
+              required
+              optional={false}
+              invalid={Boolean(fieldErrors.date)}
+            />
+          </div>
+        </div>
         <FieldError id="event-date-err">{fieldErrors.date}</FieldError>
         <FieldLabel htmlFor="event-location">Local</FieldLabel>
         <Input
@@ -237,6 +262,7 @@ export default function AdminEventsPage() {
           folder="events"
           value={imageKey}
           onChange={setImageKey}
+          preview="wide"
           optional
         />
         <label className="flex items-center gap-2 text-sm">
@@ -295,7 +321,7 @@ export default function AdminEventsPage() {
                   <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
                 ) : null}
                 <span className="min-w-0 break-words">
-                  {e.title} · {new Date(e.date).toLocaleString("pt-PT")}
+                  {e.title} · {formatDateTime(e.date)}
                   {e.published === false && (
                     <span className="ml-2 text-xs text-muted">rascunho</span>
                   )}

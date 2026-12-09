@@ -1,7 +1,10 @@
 import PDFDocument from "pdfkit";
-import { plural } from "@vh/shared";
+import { getFormat, plural } from "@vh/shared";
 import { ChargeKind, ChargeStatus } from "@vh/database";
 import { buildCsv, formatEurosCsv } from "../billing/billing.utils";
+
+/** CSV/PDF exports stay Portuguese regardless of the public site language. */
+const pt = getFormat("pt");
 
 /** Flattened charge row used for list responses and exports. */
 export type ChargeRow = {
@@ -54,8 +57,7 @@ const KIND_LABEL: Record<ChargeKind, string> = {
 };
 
 function formatDatePt(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+  return pt.formatDate(iso);
 }
 
 /** Athlete's active modalities («Boxe, Kickboxing»); `empty` when there are none. */

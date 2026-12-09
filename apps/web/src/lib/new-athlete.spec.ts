@@ -38,27 +38,29 @@ function form(partial: Partial<NewAthleteForm> = {}): NewAthleteForm {
 
 describe("«Novo atleta» summary", () => {
   it("adds the registration and this month's fee, as the spec example", () => {
-    expect(firstPaymentSummary(form(), pricing)).toBe(
-      "Primeiro pagamento: 25,00 € (inscrição) + 30,00 € (mensalidade de dezembro) = 55,00 €.",
+    expect(firstPaymentSummary(form(), pricing)).toMatch(
+      /Primeiro pagamento: 25,00\s*€ \(inscrição\) \+ 30,00\s*€ \(mensalidade de dezembro\) = 55,00\s*€\./,
     );
   });
 
   it("uses the fee the admin typed", () => {
-    expect(firstPaymentSummary(form({ registrationEuros: "10" }), pricing)).toContain("10,00 € (inscrição)");
+    expect(firstPaymentSummary(form({ registrationEuros: "10" }), pricing)).toMatch(/10,00\s*€ \(inscrição\)/);
   });
 
   it("charges only the month for «Anterior à app» and «Isenta», and says why", () => {
-    expect(firstPaymentSummary(form({ registrationMode: "LEGACY" }), pricing)).toBe(
-      "Primeiro pagamento: 30,00 € (mensalidade de dezembro). Inscrição anterior à app: não é cobrada.",
+    expect(firstPaymentSummary(form({ registrationMode: "LEGACY" }), pricing)).toMatch(
+      /Primeiro pagamento: 30,00\s*€ \(mensalidade de dezembro\)\. Inscrição anterior à app: não é cobrada\./,
     );
     expect(firstPaymentSummary(form({ registrationMode: "EXEMPT" }), pricing)).toMatch(/isenta: não é cobrada/);
   });
 
   it("marks a prorated first month and prorates a fee typed by hand", () => {
     const prorated = { ...pricing, firstMonthCents: 1161, prorationRatio: "12/31" };
-    expect(firstPaymentSummary(form(), prorated)).toContain("11,61 € (mensalidade de dezembro, proporcional)");
+    expect(firstPaymentSummary(form(), prorated)).toMatch(
+      /11,61\s*€ \(mensalidade de dezembro, proporcional\)/,
+    );
     const unpriced = { ...pricing, priced: false, monthlyCents: 0, firstMonthCents: 0, prorationRatio: "12/31" };
-    expect(firstPaymentSummary(form({ monthlyEuros: "31,00" }), unpriced)).toContain("12,00 € (mensalidade");
+    expect(firstPaymentSummary(form({ monthlyEuros: "31,00" }), unpriced)).toMatch(/12,00\s*€ \(mensalidade/);
     expect(applyProrationRatio(3000, "12/31")).toBe(1161);
     expect(applyProrationRatio(3000, null)).toBe(3000);
   });

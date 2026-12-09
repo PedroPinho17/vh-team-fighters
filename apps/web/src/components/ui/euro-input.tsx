@@ -4,20 +4,35 @@ import * as React from "react";
 import { formatCentsAsEuros } from "@vh/shared";
 import { Input } from "@/components/ui/input";
 import { eurosInputToCents } from "@/lib/billing";
+import type { PublicLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
 export type EuroInputProps = Omit<React.ComponentProps<"input">, "type" | "value" | "onChange"> & {
   value: string;
   onChange: (euros: string) => void;
-  /** When true, blur formats to pt-PT "35,00". */
+  /** When true, blur normalises via parse (`,` or `.`) and shows the active locale. */
   formatOnBlur?: boolean;
+  /** Display locale after blur; admin defaults to Portuguese. */
+  locale?: PublicLocale;
 };
 
 /**
  * Money field that accepts "35,00" and "35.00". Shows EUR hint; formats on blur.
  */
 export const EuroInput = React.forwardRef<HTMLInputElement, EuroInputProps>(
-  ({ className, value, onChange, formatOnBlur = true, onBlur, inputMode = "decimal", ...props }, ref) => {
+  (
+    {
+      className,
+      value,
+      onChange,
+      formatOnBlur = true,
+      locale = "pt",
+      onBlur,
+      inputMode = "decimal",
+      ...props
+    },
+    ref,
+  ) => {
     return (
       <div className="relative">
         <Input
@@ -30,7 +45,7 @@ export const EuroInput = React.forwardRef<HTMLInputElement, EuroInputProps>(
           onBlur={(e) => {
             if (formatOnBlur) {
               const cents = eurosInputToCents(e.target.value);
-              if (cents != null) onChange(formatCentsAsEuros(cents));
+              if (cents != null) onChange(formatCentsAsEuros(cents, locale));
             }
             onBlur?.(e);
           }}

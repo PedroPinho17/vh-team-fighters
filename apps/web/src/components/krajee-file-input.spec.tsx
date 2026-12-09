@@ -50,7 +50,7 @@ function Harness({ keyed }: { keyed: boolean }) {
         Cancelar
       </button>
       <KrajeeFileInput
-        {...(keyed ? { key: editing?.id ?? "new" } : {})}
+        key={keyed ? (editing?.id ?? "new") : undefined}
         label="Imagem"
         folder="modalities"
         value={imageUrl}
@@ -98,7 +98,7 @@ describe.each([
     fireEvent.click(screen.getByRole("button", { name: "Editar Muay tay" }));
     await waitFor(() => expect(previewSrc()).toBeNull());
     expect(screen.queryByText("kickboxing.png")).toBeNull();
-    expect(screen.getByText("Escolher imagem")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Escolher ficheiro" })).toBeTruthy();
     expect(screen.getByTestId("saved").textContent).toBe("none");
 
     fireEvent.click(screen.getByRole("button", { name: "Editar Boxe" }));

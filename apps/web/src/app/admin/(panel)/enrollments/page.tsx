@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
+import { formatDateTime } from "@/lib/format";
 
 type Enrollment = {
   id: string;
@@ -302,7 +303,7 @@ export default function AdminEnrollmentsPage() {
               key: "date",
               header: "Data",
               className: "whitespace-nowrap",
-              cell: (i) => new Date(i.createdAt).toLocaleString("pt-PT"),
+              cell: (i) => formatDateTime(i.createdAt),
             },
             {
               key: "name",
@@ -343,7 +344,7 @@ export default function AdminEnrollmentsPage() {
                 </p>
               )}
               <p className="text-muted">
-                {new Date(selected.createdAt).toLocaleString("pt-PT")} ·{" "}
+                {formatDateTime(selected.createdAt)} ·{" "}
                 {statusLabel[selected.status] ?? selected.status}
               </p>
               {selected.message && (

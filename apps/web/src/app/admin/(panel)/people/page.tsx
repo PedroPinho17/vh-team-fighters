@@ -341,6 +341,7 @@ export default function AdminPeoplePage() {
           folder="people"
           value={photoKey}
           onChange={setPhotoKey}
+          preview="square"
           optional
         />
         <FieldLabel htmlFor="people-sort">Ordem</FieldLabel>

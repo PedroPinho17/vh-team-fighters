@@ -12,7 +12,8 @@ import {
 import { mediaUrl } from "@/lib/utils";
 import { markdownToHtml } from "@/lib/markdown";
 import { getRequestLocale } from "@/lib/locale-server";
-import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
+import type { PublicLocale } from "@/lib/locale";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
@@ -42,13 +43,8 @@ function PostCard({
   const reserveUrl = post.whatsappReservationEnabled
     ? whatsappReserveUrl(whatsapp, post.title, copy.whatsappMessage)
     : null;
-  const dateLabel = post.eventDate
-    ? new Date(post.eventDate).toLocaleDateString(DATE_LOCALE[locale], {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
-    : null;
+  const { formatDate } = getFormat(locale);
+  const dateLabel = post.eventDate ? formatDate(post.eventDate) : null;
 
   return (
     <article className="overflow-hidden border border-line bg-ink/40">

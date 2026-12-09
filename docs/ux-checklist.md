@@ -27,6 +27,9 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 
 | Critério | Notas |
 | --- | --- |
+| Datas e números via `getFormat(lang)` / `useFormat()` (`@/lib/format`); fuso Europe/Lisbon, EUR | Site: idioma activo; admin/CSV/emails: pt-PT |
+| Datas: `DateField` (máscara dd/mm/aaaa + calendário date-fns); horas: `TimeField` (24 h) | Valores API em ISO; copy i18n |
+| Imagens: `FileUpload` (arrastar, pré-visualizar, cortar quando aplicável); copy i18n | Substitui inputs ficheiro soltos |
 | `Label` ligado ao input (`htmlFor` / `id`) | Usar `FieldLabel` |
 | Marcador de obrigatório (`*` + texto para leitores de ecrã) | `FieldLabel required` |
 | `type` / `inputMode` / `autoComplete` correctos (email, tel, NIF numérico, date) | Por campo |

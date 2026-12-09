@@ -30,9 +30,9 @@ describe("registration labels", () => {
   });
 
   it("shows the amount owed in the badge and explains every state", () => {
-    expect(registrationBadgeText("OWED", 2500)).toBe("Por pagar · 25,00 €");
+    expect(registrationBadgeText("OWED", 2500)).toMatch(/Por pagar · 25,00\s*€/);
     expect(registrationBadgeText("LEGACY")).toBe("Anterior à app");
-    expect(registrationBadgeDescription("OWED", 1500)).toBe("Inscrição por pagar: faltam 15,00 €");
+    expect(registrationBadgeDescription("OWED", 1500)).toMatch(/Inscrição por pagar: faltam 15,00\s*€/);
     expect(registrationBadgeDescription("LEGACY")).toMatch(/não é cobrada/);
     expect(registrationBadgeDescription("EXEMPT", 0, "Filho de treinador")).toBe("Inscrição isenta: Filho de treinador");
     expect(registrationBadgeDescription("NONE")).toBe("Sem registo de inscrição");
@@ -80,7 +80,7 @@ describe("summary cards", () => {
       ["Anteriores à app", "3"],
       ["Isentas", "1"],
     ]);
-    expect(cards[2].detail).toBe("40,00 €");
+    expect(cards[2].detail).toMatch(/40,00\s*€/);
     expect(registrationCards(null)[0].value).toBe("0");
   });
 });

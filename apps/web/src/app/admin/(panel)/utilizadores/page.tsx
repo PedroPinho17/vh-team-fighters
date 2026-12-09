@@ -37,6 +37,7 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { FieldLabel } from "@/components/ui/field";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { normalizeTextInput } from "@/lib/form-ux";
+import { formatDateTime } from "@/lib/format";
 
 const SELECT_CLASS =
   "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
@@ -46,13 +47,6 @@ type UserForm = { name: string; email: string; role: AppRole; active: boolean };
 const EMPTY_FORM: UserForm = { name: "", email: "", role: "EDITOR", active: true };
 
 type Editing = { mode: "create" } | { mode: "edit"; user: AdminUser };
-
-const dateFormat = new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeStyle: "short" });
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date);
-}
 
 export default function AdminUtilizadoresPage() {
   const router = useRouter();
@@ -326,7 +320,7 @@ export default function AdminUtilizadoresPage() {
               key: "created",
               header: "Criado em",
               className: "whitespace-nowrap text-muted",
-              cell: (user) => formatDate(user.createdAt),
+              cell: (user) => formatDateTime(user.createdAt),
             },
           ]}
           actions={(user) => {

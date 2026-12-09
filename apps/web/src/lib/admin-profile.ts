@@ -5,6 +5,7 @@ import {
   passwordChangeErrorMessage,
   validatePasswordChange,
 } from "@/lib/password-ux";
+import { formatDate } from "@/lib/format";
 
 export const PROFILE_PATH = "/admin/perfil";
 export const PROFILE_PASSKEYS_PATH = `${PROFILE_PATH}#passkeys`;
@@ -52,7 +53,6 @@ export function validateProfilePasswordChange(input: {
 
 export function formatPasskeyDate(iso: string | null | undefined): string {
   if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const formatted = formatDate(iso);
+  return formatted === "—" ? "" : formatted;
 }

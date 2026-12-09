@@ -35,6 +35,7 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldLabel } from "@/components/ui/field";
+import { DateField } from "@/components/ui/date-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -265,23 +266,22 @@ export function NewAthleteModal({
         <div className="grid gap-3 md:grid-cols-2">
           <div>
             <FieldLabel htmlFor={fid("birth")}>Data de nascimento</FieldLabel>
-            <Input
+            <DateField
               id={fid("birth")}
-              type="date"
-              value={form.birthDate}
-              onChange={(e) => update("birthDate", e.target.value)}
-              {...ANTI_AUTOFILL_INPUT}
+              value={form.birthDate || null}
+              onChange={(iso) => update("birthDate", iso ?? "")}
+              birthDate
+              clearable
             />
           </div>
           <div>
             <FieldLabel htmlFor={fid("joined")} required>
               Data de entrada
             </FieldLabel>
-            <Input
+            <DateField
               id={fid("joined")}
-              type="date"
-              value={form.joinedAt}
-              onChange={(e) => update("joinedAt", e.target.value)}
+              value={form.joinedAt || null}
+              onChange={(iso) => update("joinedAt", iso ?? "")}
               required
             />
           </div>

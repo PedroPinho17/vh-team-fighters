@@ -19,6 +19,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/ui/date-field";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Textarea } from "@/components/ui/textarea";
@@ -254,11 +255,11 @@ export default function AdminAssociacaoPage() {
           ))}
         </select>
         <FieldLabel htmlFor="assoc-date">Data (opcional)</FieldLabel>
-        <Input
+        <DateField
           id="assoc-date"
-          type="date"
-          value={form.eventDate}
-          onChange={(e) => setForm((f) => ({ ...f, eventDate: e.target.value }))}
+          value={form.eventDate || null}
+          onChange={(iso) => setForm((f) => ({ ...f, eventDate: iso ?? "" }))}
+          clearable
         />
         <FieldLabel htmlFor="assoc-time">Hora (etiqueta, ex. 20h)</FieldLabel>
         <Input

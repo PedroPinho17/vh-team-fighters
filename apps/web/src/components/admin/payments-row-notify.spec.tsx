@@ -129,14 +129,15 @@ describe("row notification helpers", () => {
   });
 
   it("chargeNotificationContext formats month, amount in € and the overdue status", () => {
-    expect(chargeNotificationContext(charge())).toEqual({
+    const ctx = chargeNotificationContext(charge());
+    expect(ctx).toMatchObject({
       kindLabel: "Mensalidade",
       periodLabel: "dezembro de 2026",
-      remainingLabel: "25,00 €",
       dueLabel: "08/12/2026",
       isOverdue: true,
       statusLabel: "Em atraso",
     });
+    expect(ctx.remainingLabel).toMatch(/25,00\s*€/);
     expect(chargeNotificationContext(charge({ isOverdue: false, status: "PARTIAL" })).statusLabel).toBe("Parcial");
     // A paid charge is never shown as overdue.
     expect(chargeNotificationContext(charge({ status: "PAID", isOverdue: true })).isOverdue).toBe(false);
@@ -205,7 +206,7 @@ describe("SendNotificationModal opened from a payments row", () => {
     const ctx = screen.getByRole("region", { name: "Cobrança" });
     expect(text(ctx)).toContain("Cobrança de Ana Silva");
     expect(text(ctx)).toContain("dezembro de 2026");
-    expect(text(ctx)).toContain("25,00 €");
+    expect(text(ctx)).toMatch(/25,00\s*€/);
     expect(text(ctx)).toContain("Em atraso");
 
     expect(screen.queryByRole("radio", { name: "Grupo do WhatsApp do clube" })).toBeNull();

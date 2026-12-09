@@ -12,6 +12,7 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EuroInput } from "@/components/ui/euro-input";
+import { DateField } from "@/components/ui/date-field";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useListLoading } from "@/hooks/use-admin-list-load";
@@ -1176,13 +1177,11 @@ export default function AdminPagamentosPage() {
               <FieldLabel htmlFor="edit-pay-date" required>
                 Data do pagamento
               </FieldLabel>
-              <Input
+              <DateField
                 id="edit-pay-date"
-                type="date"
-                value={editPayDate}
-                onChange={(e) => setEditPayDate(e.target.value)}
+                value={editPayDate || null}
+                onChange={(iso) => setEditPayDate(iso ?? "")}
                 required
-                className="border-line-strong bg-ink text-cream"
               />
             </div>
             <ModalActions>
@@ -1257,13 +1256,11 @@ export default function AdminPagamentosPage() {
               <FieldLabel htmlFor="edit-charge-due" required>
                 Vencimento
               </FieldLabel>
-              <Input
+              <DateField
                 id="edit-charge-due"
-                type="date"
-                value={editDueDate}
-                onChange={(e) => setEditDueDate(e.target.value)}
+                value={editDueDate || null}
+                onChange={(iso) => setEditDueDate(iso ?? "")}
                 required
-                className="border-line-strong bg-ink text-cream"
               />
             </div>
             <ModalActions>
@@ -1323,13 +1320,11 @@ export default function AdminPagamentosPage() {
                 <FieldLabel htmlFor="new-charge-due" required>
                   Vencimento
                 </FieldLabel>
-                <Input
+                <DateField
                   id="new-charge-due"
-                  type="date"
-                  value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
+                  value={newDueDate || null}
+                  onChange={(iso) => setNewDueDate(iso ?? "")}
                   required
-                  className="border-line-strong bg-ink text-cream"
                 />
               </div>
             </div>

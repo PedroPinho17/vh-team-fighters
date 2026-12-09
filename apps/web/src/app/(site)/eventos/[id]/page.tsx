@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { getRequestLocale } from "@/lib/locale-server";
-import { DATE_LOCALE } from "@/lib/locale";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 type Event = {
@@ -56,6 +56,7 @@ export default async function EventoDetailPage({
   if (!event) notFound();
 
   const locale = await getRequestLocale();
+  const { formatDateTime } = getFormat(locale);
   const copy = t(locale).events;
   const img = mediaUrl(event.imageKey);
 
@@ -71,7 +72,7 @@ export default async function EventoDetailPage({
         )}
         <h1 className="mt-6 font-display text-6xl tracking-wide text-cream">{event.title}</h1>
         <p className="mt-4 text-cream/70">
-          {new Date(event.date).toLocaleString(DATE_LOCALE[locale])}
+          {formatDateTime(event.date)}
           {event.location ? ` · ${event.location}` : ""}
         </p>
         {event.opponent && <p className="mt-2 text-sm text-accent-bright">

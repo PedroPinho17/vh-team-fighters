@@ -222,6 +222,7 @@ export default function AdminPostsPage() {
           folder="posts"
           value={coverKey}
           onChange={setCoverKey}
+          preview="wide"
           optional
         />
         <label className="flex items-center gap-2 text-sm">

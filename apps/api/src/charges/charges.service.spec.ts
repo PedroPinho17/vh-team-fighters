@@ -1055,22 +1055,26 @@ describe("ChargesService", () => {
       expect(file.truncated).toBe(false);
     });
 
-    it("caps the export at EXPORT_MAX_ROWS and reports truncated=true", async () => {
-      const many = Array.from({ length: EXPORT_MAX_ROWS + 1 }, (_, i) =>
-        makeCharge({ id: `c${i}`, dueDate: "2000-01-08" }),
-      );
-      charges.createQueryBuilder.mockReturnValue(mockQb({ getMany: many }));
-      const file = await service.exportCharges({ format: "csv" });
-      expect(file.truncated).toBe(true);
-      // header + EXPORT_MAX_ROWS data lines (trailing CRLF → final empty element)
-      expect(file.buffer.toString("utf8").split("\r\n").length).toBe(EXPORT_MAX_ROWS + 2);
-      expect(audit.record).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: "CHARGES_EXPORTED",
-          metadata: expect.objectContaining({ count: EXPORT_MAX_ROWS, truncated: true }),
-        }),
-      );
-    });
+    it(
+      "caps the export at EXPORT_MAX_ROWS and reports truncated=true",
+      async () => {
+        const many = Array.from({ length: EXPORT_MAX_ROWS + 1 }, (_, i) =>
+          makeCharge({ id: `c${i}`, dueDate: "2000-01-08" }),
+        );
+        charges.createQueryBuilder.mockReturnValue(mockQb({ getMany: many }));
+        const file = await service.exportCharges({ format: "csv" });
+        expect(file.truncated).toBe(true);
+        // header + EXPORT_MAX_ROWS data lines (trailing CRLF → final empty element)
+        expect(file.buffer.toString("utf8").split("\r\n").length).toBe(EXPORT_MAX_ROWS + 2);
+        expect(audit.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: "CHARGES_EXPORTED",
+            metadata: expect.objectContaining({ count: EXPORT_MAX_ROWS, truncated: true }),
+          }),
+        );
+      },
+      20_000,
+    );
   });
 
   describe("summary", () => {

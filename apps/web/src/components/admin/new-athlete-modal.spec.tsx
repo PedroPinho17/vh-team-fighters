@@ -98,7 +98,11 @@ describe("NewAthleteModal", () => {
     const { onDone } = renderModal({ prefill: { fullName: "Rui Costa", enrollmentId: "e1" } });
     fireEvent.click(screen.getByLabelText("Boxe"));
     await waitFor(() =>
-      expect(screen.getByText(/Primeiro pagamento: 25,00 € \(inscrição\) \+ 30,00 € \(mensalidade de dezembro\) = 55,00 €/)).toBeTruthy(),
+      expect(
+        screen.getByText(
+          /Primeiro pagamento: 25,00\s*€ \(inscrição\) \+ 30,00\s*€ \(mensalidade de dezembro\) = 55,00\s*€/,
+        ),
+      ).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Criar atleta" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ kind: "created", memberId: "new-1", fullName: "Rui Costa" }));

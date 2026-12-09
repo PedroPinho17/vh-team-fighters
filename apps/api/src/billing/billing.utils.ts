@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
+import { formatCentsAsEuros } from "@vh/shared";
 
 /** Calendar parts for `now` in Europe/Lisbon. */
 export function lisbonDate(now = new Date()): {
@@ -244,7 +245,5 @@ export function buildCsv(headers: string[], rows: Array<Array<string | number | 
 }
 
 export function formatEurosCsv(cents: number): string {
-  const whole = Math.trunc(cents / 100);
-  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${frac}`;
+  return formatCentsAsEuros(cents);
 }
