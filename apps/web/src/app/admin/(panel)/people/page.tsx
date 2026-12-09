@@ -28,8 +28,15 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import type { Modality } from "@/lib/site-content";
+import {
+  personModalityChips,
+  resolvePrimaryModalityId,
+  togglePersonModalityId,
+} from "@/lib/people-form";
 
 type PersonRole = "FIGHTER" | "COACH";
+
+type PersonModality = { id: string; name: string; slug: string };
 
 type Person = {
   id: string;
@@ -43,11 +50,16 @@ type Person = {
   publicationConsent: boolean;
   featuredOnHome: boolean;
   modalityId?: string | null;
+  primaryModalityId?: string | null;
+  modalityIds?: string[];
+  modalities?: PersonModality[];
   sortOrder?: number;
 };
 
 const CONSENT_REQUIRED =
   "Para publicar este perfil, marca «Autorização para publicação»: só se publicam o nome, a fotografia e a biografia de quem o autorizou.";
+
+const PRIMARY_REQUIRED = "Indica a modalidade principal.";
 
 function emptyForm(nextOrder = 1) {
   return {
@@ -60,7 +72,8 @@ function emptyForm(nextOrder = 1) {
     published: false,
     publicationConsent: false,
     featuredOnHome: false,
-    modalityId: "",
+    modalityIds: [] as string[],
+    primaryModalityId: "",
   };
 }
 
@@ -69,6 +82,34 @@ const SELECT_CLASS =
 
 function roleLabel(role: PersonRole) {
   return role === "COACH" ? "Treinador" : "Lutador";
+}
+
+function personFormFrom(p: Person) {
+  const modalityIds =
+    p.modalityIds?.length
+      ? [...p.modalityIds]
+      : p.modalities?.length
+        ? p.modalities.map((m) => m.id)
+        : p.modalityId || p.primaryModalityId
+          ? [p.primaryModalityId ?? p.modalityId!]
+          : [];
+  const primaryModalityId = resolvePrimaryModalityId(
+    modalityIds,
+    p.primaryModalityId ?? p.modalityId ?? "",
+  );
+  return {
+    role: p.role,
+    name: p.name,
+    bio: p.bio,
+    weightKg: p.weightKg != null ? String(p.weightKg) : "",
+    titles: (p.titles ?? []).join(", "),
+    sortOrder: String(p.sortOrder ?? 0),
+    published: p.published,
+    publicationConsent: p.publicationConsent === true,
+    featuredOnHome: p.featuredOnHome === true,
+    modalityIds,
+    primaryModalityId,
+  };
 }
 
 export default function AdminPeoplePage() {
@@ -89,6 +130,7 @@ export default function AdminPeoplePage() {
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar",
   });
+  const selectedModalities = modalities.filter((m) => form.modalityIds.includes(m.id));
 
   async function load() {
     const [data, mods] = await Promise.all([
@@ -122,24 +164,25 @@ export default function AdminPeoplePage() {
 
   async function startEdit(p: Person) {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
-    const next = {
-      role: p.role,
-      name: p.name,
-      bio: p.bio,
-      weightKg: p.weightKg != null ? String(p.weightKg) : "",
-      titles: (p.titles ?? []).join(", "),
-      sortOrder: String(p.sortOrder ?? 0),
-      published: p.published,
-      publicationConsent: p.publicationConsent === true,
-      featuredOnHome: p.featuredOnHome === true,
-      modalityId: p.modalityId ?? "",
-    };
+    const next = personFormFrom(p);
     setEditingId(p.id);
     setForm(next);
     setPhotoKey(p.photoKey ?? null);
     setFieldErrors({});
     markClean({ form: next, photoKey: p.photoKey ?? null });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleModality(id: string) {
+    setForm((f) => {
+      const modalityIds = togglePersonModalityId(f.modalityIds, id);
+      const primaryModalityId = resolvePrimaryModalityId(modalityIds, f.primaryModalityId);
+      return { ...f, modalityIds, primaryModalityId };
+    });
+    setFieldErrors((prev) => {
+      const { primaryModalityId: _p, ...rest } = prev;
+      return rest;
+    });
   }
 
   /** Featured people of the same role, excluding `exceptId`. */
@@ -165,11 +208,18 @@ export default function AdminPeoplePage() {
     if (form.featuredOnHome && featuredCount(form.role, editingId) >= HOME_FEATURED_MAX) {
       nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role);
     }
+    if (form.modalityIds.length > 1 && !form.primaryModalityId) {
+      nextErrors.primaryModalityId = PRIMARY_REQUIRED;
+    }
     if (Object.keys(nextErrors).length) {
       setFieldErrors(nextErrors);
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
+    const primary =
+      form.modalityIds.length === 1
+        ? form.modalityIds[0]
+        : form.primaryModalityId || null;
     const payload = {
       role: form.role,
       name: normalizeTextInput(form.name),
@@ -184,7 +234,8 @@ export default function AdminPeoplePage() {
       published: form.published,
       publicationConsent: form.publicationConsent,
       featuredOnHome: form.featuredOnHome,
-      modalityId: form.modalityId || null,
+      modalityIds: form.modalityIds,
+      primaryModalityId: primary,
     };
     const ok = await run(
       () =>
@@ -257,6 +308,7 @@ export default function AdminPeoplePage() {
       </div>
 
       <form
+        key={editingId ?? "new"}
         onSubmit={onSubmit}
         noValidate
         className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5"
@@ -302,24 +354,82 @@ export default function AdminPeoplePage() {
           aria-describedby={fieldErrors.bio ? "people-bio-err" : undefined}
         />
         <FieldError id="people-bio-err">{fieldErrors.bio}</FieldError>
-        <FieldLabel htmlFor="people-modality">Modalidade principal</FieldLabel>
-        <select
-          id="people-modality"
-          className={SELECT_CLASS}
-          value={form.modalityId}
-          onChange={(e) => setForm((f) => ({ ...f, modalityId: e.target.value }))}
-          aria-describedby="people-modality-hint"
-        >
-          <option value="">Sem modalidade</option>
-          {modalities.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        <FieldHint id="people-modality-hint">
-          Aparece no cartão da página inicial e nas listagens públicas.
-        </FieldHint>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-cream">Modalidades</legend>
+          <p id="people-modalities-hint" className="text-xs text-muted">
+            A principal aparece em destaque no cartão.
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-describedby="people-modalities-hint">
+            {modalities.map((m) => {
+              const checked = form.modalityIds.includes(m.id);
+              return (
+                <label
+                  key={m.id}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm sm:pointer-fine:min-h-0 ${
+                    checked
+                      ? "border-accent bg-accent/20 text-cream"
+                      : "border-line-strong text-cream/75"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    checked={checked}
+                    onChange={() => toggleModality(m.id)}
+                  />
+                  {m.name}
+                </label>
+              );
+            })}
+            {!modalities.length && (
+              <p className="text-xs text-muted">Sem modalidades publicadas.</p>
+            )}
+          </div>
+        </fieldset>
+
+        {form.modalityIds.length > 0 ? (
+          <>
+            <FieldLabel htmlFor="people-primary-modality">Modalidade principal</FieldLabel>
+            {form.modalityIds.length === 1 ? (
+              <p id="people-primary-modality" className="text-sm text-cream/85">
+                {selectedModalities[0]?.name ?? "Selecionada"}
+              </p>
+            ) : (
+              <select
+                id="people-primary-modality"
+                className={SELECT_CLASS}
+                value={form.primaryModalityId}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, primaryModalityId: e.target.value }));
+                  setFieldErrors((prev) => {
+                    const { primaryModalityId: _p, ...rest } = prev;
+                    return rest;
+                  });
+                }}
+                required
+                aria-invalid={fieldErrors.primaryModalityId ? true : undefined}
+                aria-describedby={
+                  fieldErrors.primaryModalityId
+                    ? "people-primary-err people-primary-hint"
+                    : "people-primary-hint"
+                }
+              >
+                <option value="">Escolhe a principal</option>
+                {selectedModalities.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <FieldError id="people-primary-err">{fieldErrors.primaryModalityId}</FieldError>
+            <FieldHint id="people-primary-hint">
+              A principal aparece em destaque no cartão.
+            </FieldHint>
+          </>
+        ) : null}
+
         <FieldLabel htmlFor="people-weight">Peso (kg)</FieldLabel>
         <Input
           id="people-weight"
@@ -470,50 +580,69 @@ export default function AdminPeoplePage() {
         <div className="space-y-3">
           {[...people]
             .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-            .map((p) => (
-              <div
-                key={p.id}
-                className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-              >
-                <div className="flex min-w-0 gap-4">
-                  {mediaUrl(p.photoKey) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={mediaUrl(p.photoKey)!}
-                      alt={p.name}
-                      className="h-16 w-16 shrink-0 object-cover"
+            .map((p) => {
+              const chips = personModalityChips(p, modalities);
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                >
+                  <div className="flex min-w-0 gap-4">
+                    {mediaUrl(p.photoKey) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={mediaUrl(p.photoKey)!}
+                        alt={p.name}
+                        className="h-16 w-16 shrink-0 object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0 break-words">
+                      <p className="font-semibold">
+                        {p.name} · {roleLabel(p.role)}
+                        {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                        {p.published && !p.publicationConsent && (
+                          <span className="ml-2 text-xs text-muted">sem autorização</span>
+                        )}
+                      </p>
+                      <p className="text-sm text-cream/85">{p.bio}</p>
+                      {chips.length > 0 ? (
+                        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modalidades">
+                          {chips.map((m, index) => (
+                            <li
+                              key={m.id}
+                              className={
+                                index === 0
+                                  ? "border border-accent bg-accent/15 px-2 py-0.5 text-xs uppercase tracking-wider text-accent-bright"
+                                  : "border border-line-strong px-2 py-0.5 text-xs text-cream/75"
+                              }
+                            >
+                              {m.name}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                    <HomeFeaturedToggle
+                      name={p.name}
+                      featured={p.featuredOnHome === true}
+                      disabled={saving || editingId === p.id}
+                      disabledReason={
+                        editingId === p.id ? "Altera no formulário acima e guarda." : undefined
+                      }
+                      onToggle={(next) => toggleHome(p, next)}
                     />
-                  ) : null}
-                  <div className="min-w-0 break-words">
-                    <p className="font-semibold">
-                      {p.name} · {roleLabel(p.role)}
-                      {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                      {p.published && !p.publicationConsent && (
-                        <span className="ml-2 text-xs text-muted">sem autorização</span>
-                      )}
-                    </p>
-                    <p className="text-sm text-cream/85">{p.bio}</p>
+                    <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
+                      Editar
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
+                      Apagar
+                    </Button>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                  <HomeFeaturedToggle
-                    name={p.name}
-                    featured={p.featuredOnHome === true}
-                    disabled={saving || editingId === p.id}
-                    disabledReason={
-                      editingId === p.id ? "Altera no formulário acima e guarda." : undefined
-                    }
-                    onToggle={(next) => toggleHome(p, next)}
-                  />
-                  <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
-                    Editar
-                  </Button>
-                  <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
-                    Apagar
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
       </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />

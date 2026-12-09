@@ -142,6 +142,13 @@ describe("formatCurrency / formatNumber / formatPercent", () => {
     expect(formatCentsAsEuros(3550, "pt")).toBe("35,50");
     expect(formatCentsAsEuros(3550, "en")).toBe("35.50");
   });
+
+  it("formatList joins with a locale conjunction", () => {
+    expect(getFormat("pt").formatList(["Boxe", "Kickboxing", "Muay Thai"])).toMatch(
+      /Boxe.*Kickboxing.*Muay Thai/,
+    );
+    expect(getFormat("en").formatList(["Boxing", "Kickboxing"])).toMatch(/Boxing.*Kickboxing/);
+  });
 });
 
 describe("formatRelativeTime", () => {

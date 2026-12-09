@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { PublicLocale } from "@/lib/locale";
 import { weekdayLabel } from "@/lib/i18n";
+import { getFormat } from "@/lib/format";
 import {
+  formatSlotModalities,
   groupSlotsByDay,
   uniqueModalities,
   type ScheduleSlot,
@@ -43,9 +45,15 @@ export function HomeSchedulePreview({
 }: Props) {
   const [filter, setFilter] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(today);
+  const { formatList } = getFormat(locale);
   const modalities = useMemo(() => uniqueModalities(slots), [slots]);
   const filtered = useMemo(
-    () => (filter ? slots.filter((s) => s.modality === filter) : slots),
+    () =>
+      filter
+        ? slots.filter((s) =>
+            s.modalities?.some((m) => m.name === filter) || s.modality === filter,
+          )
+        : slots,
     [slots, filter],
   );
   const groups = useMemo(() => groupSlotsByDay(filtered), [filtered]);
@@ -139,7 +147,9 @@ export function HomeSchedulePreview({
                         <p className="font-semibold">
                           {s.startTime} – {s.endTime}
                         </p>
-                        <p className="mt-0.5 text-cream/85">{s.modality}</p>
+                        <p className="mt-0.5 text-cream/85">
+                          {formatSlotModalities(s, formatList)}
+                        </p>
                         {s.level && <p className="mt-0.5 text-muted">{s.level}</p>}
                       </li>
                     ))}
@@ -186,7 +196,7 @@ export function HomeSchedulePreview({
                       <td className="px-4 py-3">
                         {s.startTime} – {s.endTime}
                       </td>
-                      <td className="px-4 py-3">{s.modality}</td>
+                      <td className="px-4 py-3">{formatSlotModalities(s, formatList)}</td>
                       <td className="px-4 py-3 text-muted">{s.level ?? "—"}</td>
                     </tr>
                   );

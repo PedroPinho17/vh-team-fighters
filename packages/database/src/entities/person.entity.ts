@@ -5,11 +5,13 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   UpdateDateColumn,
 } from "typeorm";
 import { PersonRole } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Modality } from "./modality.entity";
+import type { PersonModality } from "./person-modality.entity";
 
 @Entity({ name: "Person" })
 @Index("Person_role_published_idx", ["role", "published"])
@@ -48,13 +50,19 @@ export class Person extends BaseIdEntity {
   @Column({ type: "boolean", default: false })
   featuredOnHome!: boolean;
 
-  /** Main modality shown on the public card (optional). */
+  /**
+   * Principal modality (optional). Must be one of the PersonModality rows when set.
+   * SET NULL if the modality is removed (join rows use RESTRICT so deletes are blocked while linked).
+   */
   @Column({ type: "text", nullable: true })
   modalityId!: string | null;
 
   @ManyToOne(() => Modality, { onDelete: "SET NULL", onUpdate: "CASCADE", nullable: true })
   @JoinColumn({ name: "modalityId" })
   modality?: Modality | null;
+
+  @OneToMany("PersonModality", "person")
+  personModalities?: PersonModality[];
 
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;

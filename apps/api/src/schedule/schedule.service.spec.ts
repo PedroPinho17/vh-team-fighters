@@ -1,69 +1,75 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { ScheduleService } from "./schedule.service";
+import {
+  SLOT_FREE_TEXT_REQUIRED,
+  SLOT_MODALITY_INVALID,
+  SLOT_TIME_ORDER,
+  ScheduleService,
+  timesOverlap,
+} from "./schedule.service";
+
+function mockModalityQuery(
+  raw: Array<{ slotId: string; id: string; name: string; slug: string }> = [],
+) {
+  return {
+    innerJoin: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    getRawMany: vi.fn().mockResolvedValue(raw),
+  };
+}
+
+describe("timesOverlap", () => {
+  it("detects overlapping ranges", () => {
+    expect(timesOverlap("18:00", "19:30", "19:00", "20:00")).toBe(true);
+    expect(timesOverlap("18:00", "19:00", "19:00", "20:00")).toBe(false);
+    expect(timesOverlap("10:00", "11:00", "12:00", "13:00")).toBe(false);
+  });
+});
 
 describe("ScheduleService", () => {
   const slots = {
     find: vi.fn(),
-    findOne: vi.fn(),
     findOneBy: vi.fn(),
     save: vi.fn(),
-    create: vi.fn((x) => x),
+    create: vi.fn((x) => ({ ...x, id: x.id ?? "s1" })),
     remove: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
+  const slotModalities = {
+    createQueryBuilder: vi.fn(),
+    delete: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+  };
+  const modalities = { find: vi.fn(), findOneBy: vi.fn() };
+  const dataSource = {
+    transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
+      cb({ withRepository: (repo: unknown) => repo }),
+    ),
+  };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
-  const modalities = { findOneBy: vi.fn(), createQueryBuilder: vi.fn() };
   let service: ScheduleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    modalities.findOneBy.mockResolvedValue(null);
     slots.createQueryBuilder.mockReturnValue({
       select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
     });
-    service = new ScheduleService(slots as never, redis as never, modalities as never);
-  });
-
-  it("listPublic caches on miss with resolved modality names", async () => {
-    redis.getJson.mockResolvedValue(null);
-    slots.find.mockResolvedValue([
-      {
-        id: "linked",
-        modality: "Stale text",
-        modalityId: "m1",
-        modalityRef: { id: "m1", name: "Kickboxing" },
-        published: true,
-      },
-      {
-        id: "orphan",
-        modality: "Sparring / Técnica",
-        modalityId: null,
-        modalityRef: null,
-        published: true,
-      },
-    ]);
-    const result = await service.listPublic();
-    expect(slots.find).toHaveBeenCalledWith({
-      where: { published: true },
-      order: { sortOrder: "ASC", startTime: "ASC" },
-      relations: ["modalityRef"],
-    });
-    expect(result).toEqual([
-      {
-        id: "linked",
-        modality: "Kickboxing",
-        modalityId: "m1",
-        published: true,
-      },
-      {
-        id: "orphan",
-        modality: "Sparring / Técnica",
-        modalityId: null,
-        published: true,
-      },
-    ]);
-    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", result, 120);
+    slotModalities.createQueryBuilder.mockReturnValue(mockModalityQuery());
+    slotModalities.delete.mockResolvedValue({});
+    slotModalities.save.mockResolvedValue([]);
+    modalities.find.mockResolvedValue([]);
+    service = new ScheduleService(
+      slots as never,
+      slotModalities as never,
+      modalities as never,
+      dataSource as never,
+      redis as never,
+    );
   });
 
   it("listPublic returns cache hit without querying", async () => {
@@ -72,109 +78,160 @@ describe("ScheduleService", () => {
     expect(slots.find).not.toHaveBeenCalled();
   });
 
-  it("get resolves modality from relation and throws when missing", async () => {
-    slots.findOne.mockResolvedValue(null);
-    await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
-
-    slots.findOne.mockResolvedValue({
-      id: "s1",
-      modality: "Old",
-      modalityId: "m1",
-      modalityRef: { id: "m1", name: "Boxe" },
+  it("listPublic loads published rows, enriches modalities, caches", async () => {
+    redis.getJson.mockResolvedValue(null);
+    slots.find.mockResolvedValue([
+      { id: "s1", modality: "Stale", modalityId: "m1", published: true },
+    ]);
+    slotModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([{ slotId: "s1", id: "m1", name: "Boxe", slug: "boxe" }]),
+    );
+    const result = await service.listPublic();
+    expect(slots.find).toHaveBeenCalledWith({
+      where: { published: true },
+      order: { sortOrder: "ASC", startTime: "ASC" },
     });
-    await expect(service.get("s1")).resolves.toEqual({
+    expect(result[0]).toMatchObject({
       id: "s1",
       modality: "Boxe",
-      modalityId: "m1",
+      modalityIds: ["m1"],
+      modalities: [{ id: "m1", name: "Boxe", slug: "boxe" }],
     });
-    expect(slots.findOne).toHaveBeenCalledWith({
-      where: { id: "s1" },
-      relations: ["modalityRef"],
-    });
+    expect(redis.setJson).toHaveBeenCalledWith("public:schedule", result, 120);
   });
 
-  it("getAdmin returns the presented slot and throws NotFoundException when missing", async () => {
-    slots.findOne.mockResolvedValueOnce({
-      id: "s1",
-      modality: "Stale",
-      modalityRef: { id: "m1", name: "Boxe" },
-    });
-    await expect(service.getAdmin("s1")).resolves.toEqual({ id: "s1", modality: "Boxe" });
-    slots.findOne.mockResolvedValueOnce(null);
-    await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it("create invalidates cache", async () => {
-    slots.save.mockResolvedValue({ id: "s1", modality: "Kickboxing" });
-    await service.create({ day: "MONDAY" } as never);
-    expect(redis.del).toHaveBeenCalledWith("public:schedule");
-  });
-
-  it("create with modalityId copies catalogue name", async () => {
-    modalities.findOneBy.mockResolvedValue({ id: "m1", name: "Kickboxing" });
-    slots.save.mockImplementation(async (entity) => entity);
-    const result = await service.create({
-      day: "MONDAY",
-      startTime: "19:00",
-      endTime: "20:30",
-      modality: "ignored",
-      modalityId: "m1",
-    } as never);
-    expect(modalities.findOneBy).toHaveBeenCalledWith({ id: "m1" });
-    expect(slots.create).toHaveBeenCalledWith(
-      expect.objectContaining({ modality: "Kickboxing", modalityId: "m1" }),
+  it("listAdmin adds overlap warnings for shared modalities", async () => {
+    slots.find.mockResolvedValue([
+      {
+        id: "a",
+        day: "MONDAY",
+        startTime: "18:00",
+        endTime: "19:30",
+        modality: "Boxe",
+        modalityId: "m1",
+      },
+      {
+        id: "b",
+        day: "MONDAY",
+        startTime: "19:00",
+        endTime: "20:00",
+        modality: "Boxe",
+        modalityId: "m1",
+      },
+    ]);
+    slotModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([
+        { slotId: "a", id: "m1", name: "Boxe", slug: "boxe" },
+        { slotId: "b", id: "m1", name: "Boxe", slug: "boxe" },
+      ]),
     );
-    expect(result.modality).toBe("Kickboxing");
+    const rows = await service.listAdmin();
+    expect(rows[0].overlapWarnings?.[0]).toMatch(/Sobreposição/);
+    expect(rows[1].overlapWarnings?.[0]).toMatch(/Sobreposição/);
   });
 
-  it("create with unknown modalityId returns 400", async () => {
-    modalities.findOneBy.mockResolvedValue(null);
+  it("create requires free text when no modalities", async () => {
     await expect(
       service.create({
         day: "MONDAY",
         startTime: "19:00",
         endTime: "20:30",
-        modality: "X",
-        modalityId: "missing",
+        modalityIds: [],
+        modality: "",
       } as never),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(slots.save).not.toHaveBeenCalled();
+    ).rejects.toThrow(SLOT_FREE_TEXT_REQUIRED);
   });
 
-  it("update invalidates cache and keeps omitted fields", async () => {
-    slots.findOneBy.mockResolvedValue({ id: "s1", day: "MONDAY", level: "Todos", note: "Trazer luvas" });
-    slots.save.mockImplementation(async (entity) => entity);
-    const result = await service.update("s1", {
-      day: "TUESDAY",
-      level: undefined,
-      note: undefined,
+  it("create rejects end before start", async () => {
+    await expect(
+      service.create({
+        day: "MONDAY",
+        startTime: "20:00",
+        endTime: "19:00",
+        modality: "Treino livre",
+      } as never),
+    ).rejects.toThrow(SLOT_TIME_ORDER);
+  });
+
+  it("create with modalities syncs join and sets label", async () => {
+    modalities.find.mockResolvedValue([
+      { id: "m1", name: "Boxe", slug: "boxe", order: 1 },
+      { id: "m2", name: "Kick", slug: "kick", order: 2 },
+    ]);
+    slots.save.mockImplementation(async (x) => ({ ...x, id: "s1" }));
+    slots.findOneBy.mockResolvedValue({
+      id: "s1",
+      modality: "Boxe e Kick",
+      modalityId: "m1",
+    });
+    slotModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([
+        { slotId: "s1", id: "m1", name: "Boxe", slug: "boxe" },
+        { slotId: "s1", id: "m2", name: "Kick", slug: "kick" },
+      ]),
+    );
+    await service.create({
+      day: "MONDAY",
+      startTime: "19:00",
+      endTime: "20:30",
+      modalityIds: ["m1", "m2"],
     } as never);
-    expect(result).toEqual({ id: "s1", day: "TUESDAY", level: "Todos", note: "Trazer luvas" });
+    expect(slotModalities.delete).toHaveBeenCalledWith({ slotId: "s1" });
+    expect(slotModalities.save).toHaveBeenCalled();
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
+  });
+
+  it("create rejects unknown modality ids", async () => {
+    modalities.find.mockResolvedValue([{ id: "m1", name: "Boxe", slug: "boxe", order: 1 }]);
+    await expect(
+      service.create({
+        day: "MONDAY",
+        startTime: "19:00",
+        endTime: "20:30",
+        modalityIds: ["m1", "ghost"],
+      } as never),
+    ).rejects.toThrow(SLOT_MODALITY_INVALID);
+  });
+
+  it("createBulk inserts one row per day in a transaction", async () => {
+    modalities.find.mockResolvedValue([{ id: "m1", name: "Boxe", slug: "boxe", order: 1 }]);
+    let n = 0;
+    slots.save.mockImplementation(async (x) => ({ ...x, id: `s${++n}` }));
+    slots.find.mockResolvedValue([
+      { id: "s1", day: "MONDAY", modality: "Boxe", modalityId: "m1" },
+      { id: "s2", day: "WEDNESDAY", modality: "Boxe", modalityId: "m1" },
+    ]);
+    slotModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([
+        { slotId: "s1", id: "m1", name: "Boxe", slug: "boxe" },
+        { slotId: "s2", id: "m1", name: "Boxe", slug: "boxe" },
+      ]),
+    );
+    const out = await service.createBulk({
+      days: ["MONDAY", "WEDNESDAY", "MONDAY"],
+      startTime: "19:00",
+      endTime: "20:30",
+      modalityIds: ["m1"],
+    } as never);
+    expect(dataSource.transaction).toHaveBeenCalled();
+    expect(slots.save).toHaveBeenCalledTimes(2);
+    expect(out).toHaveLength(2);
+  });
+
+  it("get throws when missing", async () => {
+    slots.findOneBy.mockResolvedValue(null);
+    await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("remove invalidates cache", async () => {
     slots.findOneBy.mockResolvedValue({ id: "s1" });
     slots.remove.mockResolvedValue({});
-    await expect(service.remove("s1")).resolves.toEqual({ ok: true });
+    await service.remove("s1");
     expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
-  it("listAdmin orders by sortOrder then day and resolves modality", async () => {
-    slots.find.mockResolvedValue([
-      {
-        id: "s1",
-        modality: "Stale",
-        modalityId: "m1",
-        modalityRef: { id: "m1", name: "Boxe" },
-      },
-    ]);
-    await expect(service.listAdmin()).resolves.toEqual([
-      { id: "s1", modality: "Boxe", modalityId: "m1" },
-    ]);
-    expect(slots.find).toHaveBeenCalledWith({
-      order: { sortOrder: "ASC", day: "ASC" },
-      relations: ["modalityRef"],
-    });
+  it("remove throws NotFound for unknown id", async () => {
+    slots.findOneBy.mockResolvedValue(null);
+    await expect(service.remove("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 });

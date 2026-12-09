@@ -7,6 +7,7 @@ describe("ScheduleController", () => {
     listAdmin: vi.fn(),
     getAdmin: vi.fn(),
     create: vi.fn(),
+    createBulk: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
   };
@@ -21,10 +22,12 @@ describe("ScheduleController", () => {
     await controller.listPublic();
     await controller.listAdmin();
     await controller.getAdmin("s1");
-    await controller.create({ day: "MON" } as never);
-    await controller.update("s1", { day: "TUE" } as never);
+    await controller.create({ day: "MONDAY" } as never);
+    await controller.createBulk({ days: ["MONDAY", "TUESDAY"] } as never);
+    await controller.update("s1", { day: "TUESDAY" } as never);
     await controller.remove("s1");
     expect(scheduleService.getAdmin).toHaveBeenCalledWith("s1");
+    expect(scheduleService.createBulk).toHaveBeenCalled();
     expect(scheduleService.remove).toHaveBeenCalledWith("s1");
   });
 });

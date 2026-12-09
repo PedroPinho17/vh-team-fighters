@@ -53,7 +53,23 @@ export class UpsertPersonDto {
   @IsBoolean()
   featuredOnHome?: boolean;
 
-  /** Main modality shown on the public card; null clears it. */
+  /** All modalities for this profile (unique ids). Omit on PUT to leave links unchanged. */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  modalityIds?: string[];
+
+  /** Principal modality; must be one of `modalityIds` when several are selected. Prefer this over `modalityId`. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(64)
+  primaryModalityId?: string | null;
+
+  /**
+   * Back-compat alias for the principal modality. If only this is sent (no `modalityIds`),
+   * it is treated as a single-modality selection.
+   */
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()

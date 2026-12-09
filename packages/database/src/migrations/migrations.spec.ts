@@ -22,6 +22,8 @@ import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
 import { HomeFeaturedPeople1767300000000 } from "./1767300000000-HomeFeaturedPeople";
+import { PersonModalities1767400000000 } from "./1767400000000-PersonModalities";
+import { TrainingSlotModalities1767500000000 } from "./1767500000000-TrainingSlotModalities";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1078,6 +1080,88 @@ describe("HomeFeaturedPeople1767300000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("HomeFeaturedPeople1767300000000")).toBe(
       names.indexOf("HomeFeaturedModalities1767200000000") + 1,
+    );
+  });
+});
+
+describe("PersonModalities1767400000000", () => {
+  const migration = new PersonModalities1767400000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PersonModalities1767400000000");
+  });
+
+  it("up creates PersonModality with unique pair and copies Person.modalityId", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE "PersonModality"');
+    expect(joined).toContain('CONSTRAINT "PersonModality_personId_modalityId_key" UNIQUE ("personId", "modalityId")');
+    expect(joined).toContain('ON DELETE CASCADE');
+    expect(joined).toContain('ON DELETE RESTRICT');
+    expect(joined).toContain('INSERT INTO "PersonModality"');
+    expect(joined).toContain('FROM "Person" p');
+    expect(joined).toContain('WHERE p."modalityId" IS NOT NULL');
+  });
+
+  it("down restores principal from join (prefer Person.modalityId) then drops the table", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('UPDATE "Person"');
+    expect(joined).toContain('FROM "PersonModality"');
+    expect(joined).toContain("COALESCE");
+    expect(joined).toContain('pm."modalityId" = p."modalityId"');
+    expect(joined).toContain('ORDER BY pm."modalityId"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "PersonModality"');
+  });
+
+  it("is registered in the data source after HomeFeaturedPeople", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PersonModalities1767400000000")).toBe(
+      names.indexOf("HomeFeaturedPeople1767300000000") + 1,
+    );
+  });
+});
+
+describe("TrainingSlotModalities1767500000000", () => {
+  const migration = new TrainingSlotModalities1767500000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("TrainingSlotModalities1767500000000");
+  });
+
+  it("up creates TrainingSlotModality with unique pair and copies modalityId", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE "TrainingSlotModality"');
+    expect(joined).toContain(
+      'CONSTRAINT "TrainingSlotModality_slotId_modalityId_key" UNIQUE ("slotId", "modalityId")',
+    );
+    expect(joined).toContain("ON DELETE CASCADE");
+    expect(joined).toContain("ON DELETE RESTRICT");
+    expect(joined).toContain('INSERT INTO "TrainingSlotModality"');
+    expect(joined).toContain('FROM "TrainingSlot" ts');
+    expect(joined).toContain('WHERE ts."modalityId" IS NOT NULL');
+  });
+
+  it("down restores empty modalityId by lowest Modality.order then name", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('UPDATE "TrainingSlot"');
+    expect(joined).toContain('FROM "TrainingSlotModality"');
+    expect(joined).toContain('INNER JOIN "Modality" m');
+    expect(joined).toContain('m."order" ASC');
+    expect(joined).toContain('m."name" ASC');
+    expect(joined).toContain('DROP TABLE IF EXISTS "TrainingSlotModality"');
+  });
+
+  it("is registered in the data source after PersonModalities", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("TrainingSlotModalities1767500000000")).toBe(
+      names.indexOf("PersonModalities1767400000000") + 1,
     );
   });
 });

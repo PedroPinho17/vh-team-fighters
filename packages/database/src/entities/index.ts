@@ -5,7 +5,9 @@ export { Verification } from "./verification.entity";
 export { Passkey } from "./passkey.entity";
 export { SiteHome } from "./site-home.entity";
 export { Person } from "./person.entity";
+export { PersonModality } from "./person-modality.entity";
 export { TrainingSlot } from "./training-slot.entity";
+export { TrainingSlotModality } from "./training-slot-modality.entity";
 export { Event } from "./event.entity";
 export { Post } from "./post.entity";
 export { GalleryItem } from "./gallery-item.entity";
@@ -47,7 +49,9 @@ import { Verification } from "./verification.entity";
 import { Passkey } from "./passkey.entity";
 import { SiteHome } from "./site-home.entity";
 import { Person } from "./person.entity";
+import { PersonModality } from "./person-modality.entity";
 import { TrainingSlot } from "./training-slot.entity";
+import { TrainingSlotModality } from "./training-slot-modality.entity";
 import { Event } from "./event.entity";
 import { Post } from "./post.entity";
 import { GalleryItem } from "./gallery-item.entity";
@@ -89,7 +93,9 @@ export const entities = [
   Passkey,
   SiteHome,
   Person,
+  PersonModality,
   TrainingSlot,
+  TrainingSlotModality,
   Event,
   Post,
   GalleryItem,

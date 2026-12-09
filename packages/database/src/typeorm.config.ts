@@ -27,6 +27,8 @@ import { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTem
 import { PushSubscription1767100000000 } from "./migrations/1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./migrations/1767200000000-HomeFeaturedModalities";
 import { HomeFeaturedPeople1767300000000 } from "./migrations/1767300000000-HomeFeaturedPeople";
+import { PersonModalities1767400000000 } from "./migrations/1767400000000-PersonModalities";
+import { TrainingSlotModalities1767500000000 } from "./migrations/1767500000000-TrainingSlotModalities";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -87,6 +89,8 @@ export function createTypeOrmOptions(
       PushSubscription1767100000000,
       HomeFeaturedModalities1767200000000,
       HomeFeaturedPeople1767300000000,
+      PersonModalities1767400000000,
+      TrainingSlotModalities1767500000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

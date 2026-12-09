@@ -126,14 +126,21 @@ export default function AdminEventsPage() {
     e.preventDefault();
     if (!dirty || saving) return;
     const formEl = e.currentTarget;
-    setFieldErrors({});
+    const nextErrors: Record<string, string> = {};
+    if (!form.date) nextErrors.date = "Indique a data";
+    if (!form.time) nextErrors.time = "Indique a hora";
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     if (!formEl.checkValidity()) {
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = {
       title: normalizeTextInput(form.title),
-      date: new Date(`${form.date}T${form.time || "00:00"}`).toISOString(),
+      date: new Date(`${form.date}T${form.time}`).toISOString(),
       location: normalizeTextInput(form.location) || null,
       description: normalizeTextInput(form.description) || null,
       opponent: normalizeTextInput(form.opponent) || null,
@@ -211,11 +218,18 @@ export default function AdminEventsPage() {
             <DateField
               id="event-date"
               value={form.date || null}
-              onChange={(iso) => setForm((f) => ({ ...f, date: iso ?? "" }))}
+              onChange={(iso) => {
+                setForm((f) => ({ ...f, date: iso ?? "" }));
+                setFieldErrors((prev) => {
+                  const { date: _d, ...rest } = prev;
+                  return rest;
+                });
+              }}
               required
               invalid={Boolean(fieldErrors.date)}
               aria-describedby={fieldErrors.date ? "event-date-err" : undefined}
             />
+            <FieldError id="event-date-err">{fieldErrors.date}</FieldError>
           </div>
           <div className="space-y-1">
             <FieldLabel htmlFor="event-time" required>
@@ -224,14 +238,20 @@ export default function AdminEventsPage() {
             <TimeField
               id="event-time"
               value={form.time}
-              onChange={(hhmm) => setForm((f) => ({ ...f, time: hhmm }))}
-              required
+              onChange={(hhmm) => {
+                setForm((f) => ({ ...f, time: hhmm }));
+                setFieldErrors((prev) => {
+                  const { time: _t, ...rest } = prev;
+                  return rest;
+                });
+              }}
               optional={false}
-              invalid={Boolean(fieldErrors.date)}
+              invalid={Boolean(fieldErrors.time)}
+              aria-describedby={fieldErrors.time ? "event-time-err" : undefined}
             />
+            <FieldError id="event-time-err">{fieldErrors.time}</FieldError>
           </div>
         </div>
-        <FieldError id="event-date-err">{fieldErrors.date}</FieldError>
         <FieldLabel htmlFor="event-location">Local</FieldLabel>
         <Input
           id="event-location"

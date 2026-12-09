@@ -1,9 +1,14 @@
+export type ScheduleModality = { id: string; name: string; slug: string };
+
 export type ScheduleSlot = {
   id: string;
   day: string;
   startTime: string;
   endTime: string;
+  /** Combined label (free text or catalogue names joined). */
   modality: string;
+  modalityIds?: string[];
+  modalities?: ScheduleModality[];
   level?: string | null;
   note?: string | null;
 };
@@ -80,10 +85,42 @@ export function groupSlotsByDay(slots: ScheduleSlot[]): Array<{ day: WeekDayCode
   })).filter((g) => g.items.length > 0);
 }
 
+/** Display label for a slot: prefer catalogue names when present. */
+export function slotModalityNames(slot: ScheduleSlot): string[] {
+  if (slot.modalities?.length) return slot.modalities.map((m) => m.name);
+  return slot.modality ? [slot.modality] : [];
+}
+
+/** Combined modality label for the active language (Intl.ListFormat). */
+export function formatSlotModalities(
+  slot: ScheduleSlot,
+  formatList: (items: readonly string[]) => string,
+): string {
+  const names = slotModalityNames(slot);
+  if (!names.length) return "";
+  return formatList(names) || names.join(", ");
+}
+
 export function uniqueModalities(slots: ScheduleSlot[]): string[] {
-  return [...new Set(slots.map((s) => s.modality).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, "pt"),
-  );
+  const names = slots.flatMap((s) => slotModalityNames(s));
+  return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt"));
+}
+
+/** Slots that include a catalogue modality by id or slug. */
+export function slotsForModality(
+  slots: ScheduleSlot[],
+  modality: { id: string; slug?: string | null },
+): ScheduleSlot[] {
+  return slots.filter((s) => {
+    if (s.modalities?.some((m) => m.id === modality.id || (modality.slug && m.slug === modality.slug))) {
+      return true;
+    }
+    if (!s.modalities?.length && modality.slug && s.modality) {
+      // Free-text fallback: no match by slug.
+      return false;
+    }
+    return false;
+  });
 }
 
 function byStartTime(a: ScheduleSlot, b: ScheduleSlot): number {

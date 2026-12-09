@@ -1,7 +1,17 @@
-import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, UpdateDateColumn } from "typeorm";
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  UpdateDateColumn,
+} from "typeorm";
 import { WeekDay } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Modality } from "./modality.entity";
+import type { TrainingSlotModality } from "./training-slot-modality.entity";
 
 @Entity({ name: "TrainingSlot" })
 @Index("TrainingSlot_day_published_idx", ["day", "published"])
@@ -15,12 +25,16 @@ export class TrainingSlot extends BaseIdEntity {
   @Column({ type: "text" })
   endTime!: string;
 
+  /**
+   * Display label: free-text when there is no catalogue link, otherwise kept in sync
+   * with the joined modality names (comma-separated for legacy consumers).
+   */
   @Column({ type: "text" })
   modality!: string;
 
   /**
-   * Canonical catalogue link. Prefer this over the legacy `modality` text column
-   * (kept short-term for i18n / seed / admin free-text; API resolves the display name).
+   * First catalogue modality (optional, back-compat). Prefer `slotModalities` / `modalityIds`.
+   * SET NULL if the modality is removed (join rows use RESTRICT while linked).
    */
   @Index("TrainingSlot_modalityId_idx")
   @Column({ type: "text", nullable: true })
@@ -29,6 +43,9 @@ export class TrainingSlot extends BaseIdEntity {
   @ManyToOne(() => Modality, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "modalityId" })
   modalityRef?: Modality | null;
+
+  @OneToMany("TrainingSlotModality", "slot")
+  slotModalities?: TrainingSlotModality[];
 
   @Column({ type: "text", nullable: true })
   level!: string | null;

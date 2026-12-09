@@ -13,6 +13,7 @@ export {
   formatCurrency,
   formatDate,
   formatDateTime,
+  formatList,
   formatMonth,
   formatNumber,
   formatPercent,

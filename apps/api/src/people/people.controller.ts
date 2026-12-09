@@ -23,8 +23,8 @@ export class PeopleController {
   constructor(@Inject(PeopleService) private readonly peopleService: PeopleService) {}
 
   @Get("api/public/people")
-  listPublic(@Query("role") role?: PersonRole) {
-    return this.peopleService.listPublic(role);
+  listPublic(@Query("role") role?: PersonRole, @Query("modality") modality?: string) {
+    return this.peopleService.listPublic(role, modality);
   }
 
   @Get("api/admin/people")

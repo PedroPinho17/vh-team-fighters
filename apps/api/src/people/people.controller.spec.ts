@@ -18,10 +18,12 @@ describe("PeopleController", () => {
     controller = new PeopleController(peopleService as never);
   });
 
-  it("delegates listPublic with role", async () => {
+  it("delegates listPublic with role and optional modality slug", async () => {
     peopleService.listPublic.mockResolvedValue([]);
     await controller.listPublic("FIGHTER" as never);
-    expect(peopleService.listPublic).toHaveBeenCalledWith("FIGHTER");
+    expect(peopleService.listPublic).toHaveBeenCalledWith("FIGHTER", undefined);
+    await controller.listPublic("COACH" as never, "boxe");
+    expect(peopleService.listPublic).toHaveBeenCalledWith("COACH", "boxe");
   });
 
   it("delegates admin CRUD", async () => {

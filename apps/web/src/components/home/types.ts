@@ -1,4 +1,5 @@
 import type { HeroImageMode } from "@vh/shared";
+import type { PublicPersonModality } from "@/lib/people-public";
 
 export type HomeData = {
   heroTitle: string;
@@ -28,7 +29,10 @@ export type HomePerson = {
   photoKey?: string | null;
   featuredOnHome?: boolean | null;
   modalityId?: string | null;
-  /** Resolved from site modalities when modalityId is set. */
+  primaryModalityId?: string | null;
+  modalityIds?: string[];
+  modalities?: PublicPersonModality[];
+  /** Resolved from site modalities when modalityId is set (legacy single name). */
   modalityName?: string | null;
 };
 

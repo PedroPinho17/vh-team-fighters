@@ -2,9 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { INestApplication } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
-import { getRepositoryToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { Person, UserRole } from "@vh/database";
+import { Modality, Person, PersonModality, UserRole } from "@vh/database";
 import { homeFeaturedLimitMessage } from "@vh/shared";
 import { AdminGuard } from "../auth/auth.guard";
 import { RolesGuard } from "../auth/roles.guard";
@@ -13,8 +13,13 @@ import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { PeopleController } from "./people.controller";
 import { SetPersonHomeFeaturedDto, UpsertPersonDto } from "./people.dto";
-import { PERSON_CONSENT_REQUIRED, PeopleService } from "./people.service";
-import { PUBLIC_PERSON_SELECT, PUBLIC_PERSON_WHERE } from "./people.public";
+import {
+  PERSON_CONSENT_REQUIRED,
+  PERSON_PRIMARY_NOT_IN_SELECTION,
+  PERSON_PRIMARY_REQUIRED,
+  PeopleService,
+} from "./people.service";
+import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 
@@ -36,9 +41,36 @@ const row = {
   publicationConsent: true,
   featuredOnHome: false,
   sortOrder: 1,
+  modalityId: null as string | null,
 };
 
-describe("people HTTP (consent + «Mostrar na página inicial»)", () => {
+function makeListPublicQb(rows: unknown[]) {
+  return {
+    select: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    getMany: vi.fn().mockResolvedValue(rows),
+  };
+}
+
+function mockModalityQuery(
+  raw: Array<{ personId: string; id: string; name: string; slug: string }> = [],
+) {
+  return {
+    innerJoin: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    getRawMany: vi.fn().mockResolvedValue(raw),
+  };
+}
+
+describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)", () => {
   const repo = {
     find: vi.fn(),
     findOneBy: vi.fn(),
@@ -47,8 +79,26 @@ describe("people HTTP (consent + «Mostrar na página inicial»)", () => {
     remove: vi.fn(),
     count: vi.fn(),
     createQueryBuilder: vi.fn(),
+    update: vi.fn(),
   };
-  const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+  const personModalities = {
+    createQueryBuilder: vi.fn(),
+    delete: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+  };
+  const modalities = { find: vi.fn(), findOne: vi.fn() };
+  const dataSource = {
+    transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
+      cb({ withRepository: (r: unknown) => r }),
+    ),
+  };
+  const redis = {
+    getJson: vi.fn(),
+    setJson: vi.fn(),
+    del: vi.fn(),
+    client: { keys: vi.fn().mockResolvedValue([]) },
+  };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   const apps: INestApplication[] = [];
   let upsertApp: INestApplication;
@@ -64,6 +114,9 @@ describe("people HTTP (consent + «Mostrar na página inicial»)", () => {
         RolesGuard,
         PeopleService,
         { provide: getRepositoryToken(Person), useValue: repo },
+        { provide: getRepositoryToken(PersonModality), useValue: personModalities },
+        { provide: getRepositoryToken(Modality), useValue: modalities },
+        { provide: getDataSourceToken(), useValue: dataSource },
         { provide: RedisService, useValue: redis },
         { provide: ContentTranslationsService, useValue: translations },
       ],
@@ -88,18 +141,25 @@ describe("people HTTP (consent + «Mostrar na página inicial»)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     repo.findOneBy.mockResolvedValue({ ...row });
-    repo.save.mockImplementation(async (x) => ({ ...row, ...x }));
+    repo.save.mockImplementation(async (x) => ({ ...row, ...x, id: row.id }));
     repo.count.mockResolvedValue(0);
     redis.getJson.mockResolvedValue(null);
-    repo.createQueryBuilder.mockReturnValue({
-      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    redis.client.keys.mockResolvedValue([]);
+    personModalities.createQueryBuilder.mockReturnValue(mockModalityQuery());
+    personModalities.delete.mockResolvedValue({});
+    personModalities.save.mockResolvedValue([]);
+    repo.createQueryBuilder.mockImplementation((alias?: string) => {
+      if (alias === "p") return makeListPublicQb([]);
+      return {
+        select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+      };
     });
   });
 
   const patch = (body: unknown) =>
     request(toggleApp.getHttpServer()).patch("/api/admin/people/p1/home").send(body as object);
 
-  it("public list returns only published+consent fields (no consent flag)", async () => {
+  it("public list returns only published+consent people (principal modalities first)", async () => {
     const publicRow = {
       id: "p1",
       role: "COACH",
@@ -110,18 +170,83 @@ describe("people HTTP (consent + «Mostrar na página inicial»)", () => {
       titles: [],
       sortOrder: 1,
       featuredOnHome: true,
-      modalityId: null,
+      modalityId: "m2",
     };
-    repo.find.mockResolvedValue([publicRow]);
+    repo.createQueryBuilder.mockReturnValue(makeListPublicQb([publicRow]));
+    personModalities.createQueryBuilder.mockReturnValue(
+      mockModalityQuery([
+        { personId: "p1", id: "m1", name: "Kick", slug: "kick" },
+        { personId: "p1", id: "m2", name: "Boxe", slug: "boxe" },
+      ]),
+    );
     const res = await request(publicApp.getHttpServer()).get("/api/public/people?role=COACH");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([publicRow]);
-    expect(repo.find).toHaveBeenCalledWith({
-      select: PUBLIC_PERSON_SELECT,
-      where: { ...PUBLIC_PERSON_WHERE, role: "COACH" },
-      order: { sortOrder: "ASC", name: "ASC" },
+    expect(res.body).toEqual([
+      expect.objectContaining({
+        id: "p1",
+        primaryModalityId: "m2",
+        modalityIds: ["m2", "m1"],
+        modalities: [
+          { id: "m2", name: "Boxe", slug: "boxe" },
+          { id: "m1", name: "Kick", slug: "kick" },
+        ],
+      }),
+    ]);
+    const qb = repo.createQueryBuilder.mock.results[0].value;
+    expect(qb.where).toHaveBeenCalledWith("p.published = :published", {
+      published: PUBLIC_PERSON_WHERE.published,
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith("p.publicationConsent = :consent", {
+      consent: PUBLIC_PERSON_WHERE.publicationConsent,
     });
     expect(JSON.stringify(res.body)).not.toContain("publicationConsent");
+  });
+
+  it("public list filters by modality slug", async () => {
+    repo.createQueryBuilder.mockReturnValue(makeListPublicQb([]));
+    const res = await request(publicApp.getHttpServer()).get(
+      "/api/public/people?role=COACH&modality=boxe",
+    );
+    expect(res.status).toBe(200);
+    const qb = repo.createQueryBuilder.mock.results[0].value;
+    expect(qb.innerJoin).toHaveBeenCalled();
+  });
+
+  it("POST with several modalities and no principal → 400", async () => {
+    asRole(UserRole.ADMIN);
+    modalities.find.mockResolvedValue([
+      { id: "m1", name: "Boxe", slug: "boxe", order: 1 },
+      { id: "m2", name: "Kick", slug: "kick", order: 2 },
+    ]);
+    const res = await request(upsertApp.getHttpServer())
+      .post("/api/admin/people")
+      .send({
+        role: "COACH",
+        name: "Ana",
+        bio: "Bio",
+        published: false,
+        publicationConsent: false,
+        modalityIds: ["m1", "m2"],
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(PERSON_PRIMARY_REQUIRED);
+  });
+
+  it("POST with principal outside the selection → 400", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(upsertApp.getHttpServer())
+      .post("/api/admin/people")
+      .send({
+        role: "COACH",
+        name: "Ana",
+        bio: "Bio",
+        published: false,
+        publicationConsent: false,
+        modalityIds: ["m1", "m2"],
+        primaryModalityId: "m9",
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(PERSON_PRIMARY_NOT_IN_SELECTION);
   });
 
   it("no session → 401 and nothing is saved", async () => {
