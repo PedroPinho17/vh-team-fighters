@@ -32,6 +32,7 @@ import { TrainingSlotModalities1767500000000 } from "./migrations/1767500000000-
 import { EmailLayoutAppearance1767600000000 } from "./migrations/1767600000000-EmailLayoutAppearance";
 import { PresidentRole1767700000000 } from "./migrations/1767700000000-PresidentRole";
 import { PresidentUnique1767710000000 } from "./migrations/1767710000000-PresidentUnique";
+import { ScheduleException1767800000000 } from "./migrations/1767800000000-ScheduleException";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -97,6 +98,7 @@ export function createTypeOrmOptions(
       EmailLayoutAppearance1767600000000,
       PresidentRole1767700000000,
       PresidentUnique1767710000000,
+      ScheduleException1767800000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

@@ -65,7 +65,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Notícias / posts | OK | Idem |
 | FAQ | OK | Idem |
 | Galeria | OK | `aria-invalid` + `FieldError` na imagem e na ordem; `galleryItemLabel` |
-| Horários | OK | Idem + `scheduleSlotLabel` |
+| Horários | OK | Modal «Novo horário» / editar; `scheduleSlotLabel`; separador «Exceções e feriados» com modal (datas, tipo, horário especial, publicado) |
 | Pessoas (lutadores / coaches) | OK | Idem CMS list. «Autorização para publicação» (obrigatória para publicar); «Mostrar na página inicial» (máx. 3 por função): `FieldError` + `aria-invalid`, alternador `HomeFeaturedToggle` na lista e contador por função |
 | Patrocinadores | OK | `EuroInput` + FieldError no valor |
 | Associação | OK | Idem CMS |

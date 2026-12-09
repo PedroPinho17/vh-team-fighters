@@ -21,6 +21,12 @@ export enum WeekDay {
   SUNDAY = "SUNDAY",
 }
 
+/** One-off closure or special hours covering a date range (holidays, events). */
+export enum ScheduleExceptionKind {
+  CLOSED = "CLOSED",
+  SPECIAL_HOURS = "SPECIAL_HOURS",
+}
+
 export enum EnrollmentStatus {
   NEW = "NEW",
   SENT = "SENT",

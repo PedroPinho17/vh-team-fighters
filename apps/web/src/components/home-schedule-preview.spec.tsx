@@ -1,57 +1,85 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HomeSchedulePreview } from "./home-schedule-preview";
-import type { ScheduleSlot } from "@/lib/schedule-week";
+import type { ScheduleSlot, WeekDayColumn } from "@/lib/schedule-week";
 
-const slots: ScheduleSlot[] = [
-  { id: "1", day: "MONDAY", startTime: "18:00", endTime: "19:00", modality: "Boxe" },
-  { id: "2", day: "WEDNESDAY", startTime: "19:00", endTime: "20:00", modality: "Kickboxing" },
+const week: WeekDayColumn[] = [
+  { day: "MONDAY", ymd: "2026-04-20" },
+  { day: "TUESDAY", ymd: "2026-04-21" },
+  { day: "WEDNESDAY", ymd: "2026-04-22" },
+  { day: "THURSDAY", ymd: "2026-04-23" },
+  { day: "FRIDAY", ymd: "2026-04-24" },
+  { day: "SATURDAY", ymd: "2026-04-25" },
+  { day: "SUNDAY", ymd: "2026-04-26" },
 ];
 
-function render(today: "MONDAY" | "WEDNESDAY") {
-  return renderToStaticMarkup(
-    <HomeSchedulePreview
-      slots={slots}
-      today={today}
-      locale="pt"
-      title="Horários"
-      empty="Sem horários"
-      filterAll="Todas"
-      todayLabel="Hoje"
-      fullLink="Ver tudo"
-      dayLabel="Dia"
-      timeLabel="Hora"
-      modalityLabel="Modalidade"
-      levelLabel="Nível"
-    />,
-  );
-}
+const slots: ScheduleSlot[] = [
+  {
+    id: "1",
+    day: "MONDAY",
+    startTime: "18:00",
+    endTime: "19:00",
+    modality: "Boxe",
+    modalities: [{ id: "m1", name: "Boxing", slug: "boxe" }],
+  },
+  {
+    id: "2",
+    day: "WEDNESDAY",
+    startTime: "19:00",
+    endTime: "20:00",
+    modality: "Kickboxing",
+    modalities: [{ id: "m2", name: "Kickboxing", slug: "kickboxing" }],
+  },
+];
+
+const copy = {
+  todayLabel: "Hoje",
+  filterAll: "Todas",
+  closed: "Encerrado",
+  specialHours: "Horário especial",
+  noClasses: "Sem aulas neste dia.",
+  upcomingNotice: "Em breve: {title} ({date})",
+  dayPickerLabel: "Dia da semana",
+};
 
 describe("HomeSchedulePreview", () => {
-  it("opens the accordion on the `today` prop", () => {
-    const monday = render("MONDAY");
-    // Only the open day lists its slots in the mobile accordion.
-    const mobile = monday.slice(0, monday.indexOf("<table"));
-    expect(mobile).toContain("18:00 – 19:00");
-    expect(mobile).not.toContain("19:00 – 20:00");
-
-    const wednesday = render("WEDNESDAY");
-    const mobileWed = wednesday.slice(0, wednesday.indexOf("<table"));
-    expect(mobileWed).toContain("19:00 – 20:00");
-    expect(mobileWed).not.toContain("18:00 – 19:00");
+  it("renders title, full link and weekly schedule", () => {
+    const html = renderToStaticMarkup(
+      <HomeSchedulePreview
+        slots={slots}
+        exceptions={[]}
+        week={week}
+        todayYmd="2026-04-20"
+        todayWeekday="MONDAY"
+        locale="pt"
+        title="Horários desta semana"
+        empty="Sem horários"
+        fullLink="Ver horário completo"
+        copy={copy}
+      />,
+    );
+    expect(html).toContain("Horários desta semana");
+    expect(html).toContain("Ver horário completo");
+    expect(html).toContain("Boxing");
+    expect(html).toContain("Hoje");
   });
 
-  it("highlights the `today` row and badges only that day", () => {
-    const html = render("WEDNESDAY");
-    expect(html.match(/>Hoje</g)).toHaveLength(2); // mobile card + desktop row
-    expect(html).toContain("bg-accent/10");
-  });
-
-  it("exposes the filter state with aria-pressed", () => {
-    const html = render("MONDAY");
-    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
-    const all = html.split("<button").find((b) => b.includes(">Todas<")) ?? "";
-    expect(all).toContain('aria-pressed="true"');
+  it("shows empty state when there are no slots or exceptions", () => {
+    const html = renderToStaticMarkup(
+      <HomeSchedulePreview
+        slots={[]}
+        exceptions={[]}
+        week={week}
+        todayYmd="2026-04-20"
+        todayWeekday="MONDAY"
+        locale="pt"
+        title="Horários"
+        empty="Sem horários"
+        fullLink="Ver tudo"
+        copy={copy}
+      />,
+    );
+    expect(html).toContain("Sem horários");
+    expect(html).not.toContain("role=\"tablist\"");
   });
 });

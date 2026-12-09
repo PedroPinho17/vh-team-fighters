@@ -32,7 +32,13 @@ import {
   shouldRenderHomeSection,
   type HomeSectionKey,
 } from "@/lib/home-sections";
-import { nextTrainingSlot, todayWeekDay, type ScheduleSlot } from "@/lib/schedule-week";
+import {
+  nextTrainingSlot,
+  scheduleExceptionQueryRange,
+  withLocalizedSlotModalities,
+  type ScheduleException,
+  type ScheduleSlot,
+} from "@/lib/schedule-week";
 import { pickHomeFeatured } from "@vh/shared";
 import { withLocalizedModalities } from "@/lib/people-public";
 
@@ -60,15 +66,18 @@ function listIf<T>(wanted: boolean, path: string): Promise<T[]> {
 export default async function HomePage() {
   const locale = await getRequestLocale();
   const copy = t(locale);
-  const today = todayWeekDay(); // once, on the server; the client only receives the prop
+  const exceptionRange = scheduleExceptionQueryRange();
 
   // Everything that decides what to show, in parallel.
-  const [home, content, contact, modules, slots] = await Promise.all([
+  const [home, content, contact, modules, rawSlots, exceptions] = await Promise.all([
     publicGet<HomeData>("/api/public/home").catch(() => null),
     getSiteContent(),
     publicGet<HomeContact>("/api/public/contact").catch(() => null),
     getPublicModules(),
     publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]),
+    publicGet<ScheduleException[]>(
+      `/api/public/schedule-exceptions?from=${exceptionRange.from}&to=${exceptionRange.to}`,
+    ).catch(() => [] as ScheduleException[]),
   ]);
   const order = normalizeHomeSectionOrder(home?.sectionOrder);
   const visibility = normalizeHomeSectionVisibility(home?.sectionVisibility);
@@ -90,6 +99,7 @@ export default async function HomePage() {
   const modalityCatalog = content.modalities
     .filter((m) => m.published !== false)
     .map((m) => ({ id: m.id, name: m.name, slug: m.slug }));
+  const slots = withLocalizedSlotModalities(rawSlots, modalityCatalog);
   // Featured coaches / fighters (max 3 each); none featured → first 3 published by order.
   // Catalog names are already localized (same as filters / Modalidades).
   const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog));
@@ -113,21 +123,27 @@ export default async function HomePage() {
     modalities: show("modalities", modalities.length > 0) && (
       <HomeModalitiesSection key="modalities" locale={locale} modalities={modalities} />
     ),
-    schedule: show("schedule", slots.length > 0) && (
+    schedule: show("schedule", slots.length > 0 || exceptions.length > 0) && (
       <HomeSchedulePreview
         key="schedule"
         slots={slots}
-        today={today}
+        exceptions={exceptions}
+        week={exceptionRange.week}
+        todayYmd={exceptionRange.todayYmd}
+        todayWeekday={exceptionRange.todayWeekday}
         locale={locale}
         title={copy.home.schedule}
         empty={copy.home.scheduleEmpty}
-        filterAll={copy.home.scheduleFilterAll}
-        todayLabel={copy.home.today}
         fullLink={copy.home.scheduleFull}
-        dayLabel={copy.schedule.day}
-        timeLabel={copy.schedule.time}
-        modalityLabel={copy.schedule.modality}
-        levelLabel={copy.schedule.level}
+        copy={{
+          todayLabel: copy.home.today,
+          filterAll: copy.home.scheduleFilterAll,
+          closed: copy.schedule.closed,
+          specialHours: copy.schedule.specialHours,
+          noClasses: copy.schedule.noClasses,
+          upcomingNotice: copy.schedule.upcomingNotice,
+          dayPickerLabel: copy.schedule.dayPickerLabel,
+        }}
       />
     ),
     people: show("people", homeCoaches.length > 0 || homeFighters.length > 0) && (
@@ -206,7 +222,7 @@ export default async function HomePage() {
       {(nextSlot || address || phone || waDigits) && (
         <HomeQuickInfo
           locale={locale}
-          today={today}
+          today={exceptionRange.todayWeekday}
           nextSlot={nextSlot}
           address={address}
           phone={phone}

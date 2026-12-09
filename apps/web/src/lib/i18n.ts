@@ -251,6 +251,32 @@ export const UI_COPY = {
     time: pack("Hora", "Time", "Hora", "Heure"),
     modality: pack("Modalidade", "Class", "Modalidad", "Discipline"),
     level: pack("Nível", "Level", "Nivel", "Niveau"),
+    filterAll: pack("Todas", "All", "Todas", "Toutes"),
+    closed: pack("Encerrado", "Closed", "Cerrado", "Fermé"),
+    specialHours: pack(
+      "Horário especial",
+      "Special hours",
+      "Horario especial",
+      "Horaires spéciaux",
+    ),
+    noClasses: pack(
+      "Sem aulas neste dia.",
+      "No classes on this day.",
+      "Sin clases este día.",
+      "Pas de cours ce jour-là.",
+    ),
+    upcomingNotice: pack(
+      "Em breve: {title} ({date})",
+      "Coming up: {title} ({date})",
+      "Próximamente: {title} ({date})",
+      "À venir : {title} ({date})",
+    ),
+    dayPickerLabel: pack(
+      "Dia da semana",
+      "Day of the week",
+      "Día de la semana",
+      "Jour de la semaine",
+    ),
   },
   contact: {
     fallbackTitle: pack("Contactos", "Contact", "Contacto", "Contact"),

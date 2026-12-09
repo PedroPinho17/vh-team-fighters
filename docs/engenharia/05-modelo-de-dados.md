@@ -47,7 +47,7 @@ erDiagram
 
 ## 2. Diagrama ER — CMS e site
 
-Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **TrainingSlot**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
+Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
 
 ```mermaid
 erDiagram
@@ -291,6 +291,10 @@ N:N Person–Modality (UK `personId`+`modalityId`); FK Person CASCADE; FK Modali
 
 N:N TrainingSlot–Modality (UK `slotId`+`modalityId`); FK Slot CASCADE; FK Modality RESTRICT. Sem linhas = horário só com texto livre.
 
+### ScheduleException (`ScheduleException`)
+
+Excepção pontual ao horário semanal recorrente (feriado, encerramento, horário especial). `startDate`/`endDate` (`DATE`, inclusive, CHECK `endDate >= startDate`); `kind` (`ScheduleExceptionKind`: `CLOSED` \| `SPECIAL_HOURS`); `title` VARCHAR(200); `note` texto opcional; `specialStartTime`/`specialEndTime` (`HH:MM`, opcionais, tipicamente para `SPECIAL_HOURS`); `published` (default true). Índices por `startDate` e (`published`,`startDate`,`endDate`). Sem FK para `TrainingSlot` — sobrepõe o ecrã público por data.
+
 ### Modality (`Modality`)
 
 `slug` único; `priceGroupId` → PriceGroup; publicado; `featuredOnHome` («Mostrar na página inicial», no máximo 3, pela `order`).
@@ -481,9 +485,10 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767600000000-EmailLayoutAppearance.ts` | 1767600000000 | Colunas de aparência em `EmailLayout` (`theme`, `logoPosition`, `logoSize`, `footerImageKey`, `footerImagePosition`, `footerImageLinkUrl`, `textAlign`, `signature`) com CHECKs e predefinição clara; o `down` remove as colunas |
 | `1767700000000-PresidentRole.ts` | 1767700000000 | Valor `PRESIDENT` em `UserRole`; o `down` deixa o valor no enum (Postgres não remove valores de enum com segurança) |
 | `1767710000000-PresidentUnique.ts` | 1767710000000 | Índice único parcial `User_role_president_unique` (um presidente); o `down` repõe presidentes como `ADMIN` e remove o índice |
+| `1767800000000-ScheduleException.ts` | 1767800000000 | Enum `ScheduleExceptionKind` + tabela `ScheduleException` (feriados / horário especial por intervalo de datas); o `down` remove índices, tabela e enum |
 
 ---
 
 ## 10. Enums PostgreSQL / TypeScript
 
-UserRole, PersonRole, WeekDay, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus, EmailTemplateKey — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
+UserRole, PersonRole, WeekDay, ScheduleExceptionKind, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus, EmailTemplateKey — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
