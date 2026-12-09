@@ -84,6 +84,7 @@ function fieldsFromHome(data: Home): FormFields {
 
 export default function AdminHomeContentPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run } = useAdminSave();
   const [home, setHome] = useState<Home | null>(null);
   const [fields, setFields] = useState<FormFields | null>(null);
@@ -140,7 +141,7 @@ export default function AdminHomeContentPage() {
       applyHome(await adminFetch<Home>("/api/admin/home"));
     }).catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session]);
+  }, [userId]);
 
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);

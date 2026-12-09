@@ -263,7 +263,7 @@ export function ResponsiveTable<T>({
                         pinActions && (selected ? "bg-panel-2" : "bg-panel group-hover:bg-row-hover"),
                       )}
                     >
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">{actions(row)}</div>
+                      <div className="flex flex-nowrap items-center justify-end gap-1">{actions(row)}</div>
                     </td>
                   )}
                 </tr>

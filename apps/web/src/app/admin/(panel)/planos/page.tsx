@@ -18,7 +18,10 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { ResponsiveTable } from "@/components/admin/responsive-table";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldHint, FieldLabel } from "@/components/ui/field";
@@ -87,6 +90,7 @@ export default function AdminPlanosPage() {
   const [items, setItems] = useState<AdminPlan[]>([]);
   const { loading: listLoading, runLoad } = useListLoading();
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<PlanForm>(() =>
     emptyForm(trainingOn ? "TRAINING" : "MEMBERSHIP"),
@@ -96,6 +100,13 @@ export default function AdminPlanosPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "planos",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: form,
+    dirty,
+    onRestore: (draft) => setForm(draft),
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -148,18 +159,44 @@ export default function AdminPlanosPage() {
       enabledKinds[0] ?? "TRAINING",
       nextListOrder(source.map((p) => p.sortOrder)),
     );
+    clearAdminFormDraft("planos", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     markClean(next);
   }
 
-  async function startEdit(plan: AdminPlan) {
+  function openNew() {
+    const next = emptyForm(
+      enabledKinds[0] ?? "TRAINING",
+      nextListOrder(items.map((p) => p.sortOrder)),
+    );
+    setEditingId(null);
+    setForm(next);
+    markClean(next);
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("planos", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+  }
+
+  async function startEdit(plan: AdminPlan) {
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = planToForm(plan);
     setEditingId(plan.id);
     setForm(next);
     markClean(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   function buildPayload():
@@ -283,11 +320,9 @@ export default function AdminPlanosPage() {
                   : "Planos de quota dos sócios. Os planos de treino dos atletas estão no módulo «Planos» (desligado)."}
             </p>
           </div>
-          {editingId && (
-            <Button type="button" variant="secondary" onClick={() => resetForm()}>
-              Novo plano
-            </Button>
-          )}
+          <Button type="button" className="shrink-0" onClick={openNew}>
+            Novo plano
+          </Button>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -304,151 +339,13 @@ export default function AdminPlanosPage() {
           ))}
         </div>
 
-        <form
-          onSubmit={onSubmit}
-          className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
-        >
-          <p className="text-sm font-semibold text-muted">
-            {editingId ? "A editar plano" : "Criar plano"}
-          </p>
-          <FieldLabel htmlFor="plan-name" required>
-            Nome
-          </FieldLabel>
-          <Input
-            id="plan-name"
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            required
-            maxLength={120}
-          />
-          <FieldLabel htmlFor="plan-description">Descrição</FieldLabel>
-          <Textarea
-            id="plan-description"
-            value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            rows={2}
-          />
-          <FieldLabel htmlFor={editingId ? "plan-kind-readonly" : "plan-kind"} required>
-            Tipo
-          </FieldLabel>
-          {editingId ? (
-            <Input
-              id="plan-kind-readonly"
-              value={PLAN_KIND_LABEL[form.kind]}
-              disabled
-              className="bg-white/5"
-            />
-          ) : (
-            <select
-              id="plan-kind"
-              className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-              value={form.kind}
-              onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlanKind }))}
-              required
-            >
-              {enabledKinds.map((k) => (
-                <option key={k} value={k}>
-                  {PLAN_KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          )}
-          <FieldLabel htmlFor="plan-billing-cycle" required>
-            Ciclo de facturação
-          </FieldLabel>
-          <select
-            id="plan-billing-cycle"
-            className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            value={form.billingCycle}
-            required
-            onChange={(e) =>
-              setForm((f) => ({ ...f, billingCycle: e.target.value as BillingCycle }))
-            }
-          >
-            <option value="MONTHLY">Mensal</option>
-            <option value="ANNUAL">Anual</option>
-          </select>
-          <FieldLabel htmlFor="plan-price" required>
-            Preço (euros)
-          </FieldLabel>
-          <EuroInput
-            id="plan-price"
-            value={form.priceEuros}
-            onChange={(euros) => setForm((f) => ({ ...f, priceEuros: euros }))}
-            placeholder="25,00"
-            required
-          />
-          <FieldLabel htmlFor="plan-due-day" required>
-            Dia de vencimento (1–28)
-          </FieldLabel>
-          <Input
-            id="plan-due-day"
-            type="number"
-            min={1}
-            max={28}
-            value={form.dueDay}
-            onChange={(e) => setForm((f) => ({ ...f, dueDay: e.target.value }))}
-            required
-          />
-          {form.kind === "TRAINING" && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={form.isPublic}
-                onChange={(e) => setForm((f) => ({ ...f, isPublic: e.target.checked }))}
-              />
-              Visível no site público
-            </label>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.active}
-              onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
-            />
-            Plano ativo
-          </label>
-          <FieldLabel htmlFor="plan-sort-order">Ordem de apresentação</FieldLabel>
-          <Input
-            id="plan-sort-order"
-            type="number"
-            min={0}
-            step={1}
-            inputMode="numeric"
-            value={form.sortOrder}
-            onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
-            aria-describedby="plan-sort-order-hint"
-          />
-          <FieldHint id="plan-sort-order-hint">{ORDER_FIELD_HINT}</FieldHint>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={button.disabled}>
-              {button.label}
-            </Button>
-            {editingId && (
-              <Button type="button" variant="outline" onClick={() => resetForm()}>
-                Cancelar
-              </Button>
-            )}
-          </div>
-        </form>
-        {editingId && (
-          <EntityTranslationsPanel
-            entityType="plan"
-            entityId={editingId}
-            disabled={dirty}
-            onDirtyChange={setTranslationDirty}
-            disabledReason={UNSAVED_PT_REASON}
-            fields={[
-              { field: "name", ptValue: form.name },
-              { field: "description", ptValue: form.description },
-            ]}
-          />
-        )}
-
         <AdminListBody
           loading={listLoading}
           empty={!listLoading && !visibleItems.length}
           emptyTitle="Sem planos para mostrar."
+          emptyDescription="Cria o primeiro plano."
+          actionLabel="Novo plano"
+          onAction={openNew}
           skeletonRows={5}
           skeletonCols={6}
         >
@@ -457,6 +354,12 @@ export default function AdminPlanosPage() {
           rows={visibleItems}
           rowKey={(plan) => plan.id}
           minTableWidth={640}
+          rowClassName={() => "cursor-pointer hover:bg-panel-2/50"}
+          rowProps={(plan) => ({
+            onDoubleClick: (e) => {
+              if (shouldHandleRowDoubleClick(e)) void startEdit(plan);
+            },
+          })}
           columns={[
             {
               key: "name",
@@ -510,6 +413,156 @@ export default function AdminPlanosPage() {
           )}
         />
         </AdminListBody>
+
+        {modalOpen ? (
+          <AdminModal
+            title={editingId ? "Editar plano" : "Novo plano"}
+            onClose={() => {
+              void closeModal();
+            }}
+            size="lg"
+          >
+            <form
+              key={editingId ?? "new"}
+              id="plan-form"
+              onSubmit={onSubmit}
+              className="grid gap-3"
+            >
+              <FieldLabel htmlFor="plan-name" required>
+                Nome
+              </FieldLabel>
+              <Input
+                id="plan-name"
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                required
+                maxLength={120}
+              />
+              <FieldLabel htmlFor="plan-description">Descrição</FieldLabel>
+              <Textarea
+                id="plan-description"
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                rows={2}
+              />
+              <FieldLabel htmlFor={editingId ? "plan-kind-readonly" : "plan-kind"} required>
+                Tipo
+              </FieldLabel>
+              {editingId ? (
+                <Input
+                  id="plan-kind-readonly"
+                  value={PLAN_KIND_LABEL[form.kind]}
+                  disabled
+                  className="bg-white/5"
+                />
+              ) : (
+                <select
+                  id="plan-kind"
+                  className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                  value={form.kind}
+                  onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlanKind }))}
+                  required
+                >
+                  {enabledKinds.map((k) => (
+                    <option key={k} value={k}>
+                      {PLAN_KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <FieldLabel htmlFor="plan-billing-cycle" required>
+                Ciclo de facturação
+              </FieldLabel>
+              <select
+                id="plan-billing-cycle"
+                className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                value={form.billingCycle}
+                required
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, billingCycle: e.target.value as BillingCycle }))
+                }
+              >
+                <option value="MONTHLY">Mensal</option>
+                <option value="ANNUAL">Anual</option>
+              </select>
+              <FieldLabel htmlFor="plan-price" required>
+                Preço (euros)
+              </FieldLabel>
+              <EuroInput
+                id="plan-price"
+                value={form.priceEuros}
+                onChange={(euros) => setForm((f) => ({ ...f, priceEuros: euros }))}
+                placeholder="25,00"
+                required
+              />
+              <FieldLabel htmlFor="plan-due-day" required>
+                Dia de vencimento (1–28)
+              </FieldLabel>
+              <Input
+                id="plan-due-day"
+                type="number"
+                min={1}
+                max={28}
+                value={form.dueDay}
+                onChange={(e) => setForm((f) => ({ ...f, dueDay: e.target.value }))}
+                required
+              />
+              {form.kind === "TRAINING" && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.isPublic}
+                    onChange={(e) => setForm((f) => ({ ...f, isPublic: e.target.checked }))}
+                  />
+                  Visível no site público
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
+                />
+                Plano ativo
+              </label>
+              <FieldLabel htmlFor="plan-sort-order">Ordem de apresentação</FieldLabel>
+              <Input
+                id="plan-sort-order"
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                value={form.sortOrder}
+                onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
+                aria-describedby="plan-sort-order-hint"
+              />
+              <FieldHint id="plan-sort-order-hint">{ORDER_FIELD_HINT}</FieldHint>
+              {editingId ? (
+                <div className="mt-6">
+                  <EntityTranslationsPanel
+                    entityType="plan"
+                    entityId={editingId}
+                    disabled={dirty}
+                    onDirtyChange={setTranslationDirty}
+                    disabledReason={UNSAVED_PT_REASON}
+                    fields={[
+                      { field: "name", ptValue: form.name },
+                      { field: "description", ptValue: form.description },
+                    ]}
+                  />
+                </div>
+              ) : null}
+              <ModalActions>
+                <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                  Cancelar
+                </Button>
+                <Button type="submit" form="plan-form" disabled={button.disabled}>
+                  {button.label}
+                </Button>
+              </ModalActions>
+            </form>
+          </AdminModal>
+        ) : null}
         <AdminToast toast={toast} onDismiss={dismiss} />
       </div>
     </BillingAccessGate>

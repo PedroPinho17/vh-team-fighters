@@ -33,6 +33,7 @@ const SELECT_CLASS =
 
 export default function AdminTranslationsPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [area, setArea] = useState<"" | TranslationArea>("");
   const [locale, setLocale] = useState<"" | NonPtLocale>("");
   const [status, setStatus] = useState<"" | TranslationStatus>("");
@@ -63,7 +64,7 @@ export default function AdminTranslationsPage() {
 
   useEffect(() => {
     if (session) void load();
-  }, [session, load]);
+  }, [userId, load]);
 
   const pageInfo = overview ? overviewPageInfo(overview) : null;
 

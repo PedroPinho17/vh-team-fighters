@@ -79,6 +79,7 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
 
 export default function AdminModulosPage() {
   const { data: session, isPending } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const [rows, setRows] = useState<ModuleFlagRow[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -110,8 +111,8 @@ export default function AdminModulosPage() {
   const allowed = can(role, "sistema.modulos");
 
   useEffect(() => {
-    if (session && allowed) void load();
-  }, [session, allowed]);
+    if (userId && allowed) void load();
+  }, [userId, allowed]);
 
   async function toggle(key: string, enabled: boolean) {
     setBusyKey(key);

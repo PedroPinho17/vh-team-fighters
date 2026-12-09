@@ -6,6 +6,8 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, scheduleSlotLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
@@ -114,6 +116,7 @@ function formatExceptionDates(row: ScheduleExceptionRow): string {
 
 export default function AdminSchedulePage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [tab, setTab] = useState<PanelTab>("slots");
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -132,6 +135,20 @@ export default function AdminSchedulePage() {
   const { dirty: slotDirty, markClean: markSlotClean } = useDirtyState(slotForm);
   const { dirty: exceptionDirty, markClean: markExceptionClean } = useDirtyState(exceptionForm);
   useUnsavedChangesWarning(slotDirty || exceptionDirty, saving);
+  useAdminFormDraft({
+    screen: "schedule-slot",
+    draftId: slotModalOpen ? (editingSlotId ?? "new") : null,
+    value: slotForm,
+    dirty: slotDirty,
+    onRestore: (draft) => setSlotForm(draft),
+  });
+  useAdminFormDraft({
+    screen: "schedule-exception",
+    draftId: exceptionModalOpen ? (editingExceptionId ?? "new") : null,
+    value: exceptionForm,
+    dirty: exceptionDirty,
+    onRestore: (draft) => setExceptionForm(draft),
+  });
 
   const slotButton = saveButtonState({
     saving,
@@ -205,13 +222,13 @@ export default function AdminSchedulePage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(async () => {
         await load();
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function openNewSlot() {
     const next = emptySlotForm(nextListOrder(slots.map((s) => s.sortOrder)));
@@ -268,6 +285,7 @@ export default function AdminSchedulePage() {
 
   async function closeSlotModal() {
     if (slotDirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("schedule-slot", editingSlotId ?? "new");
     setSlotModalOpen(false);
     setEditingSlotId(null);
     setSlotFieldErrors({});
@@ -415,6 +433,7 @@ export default function AdminSchedulePage() {
 
   async function closeExceptionModal() {
     if (exceptionDirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("schedule-exception", editingExceptionId ?? "new");
     setExceptionModalOpen(false);
     setEditingExceptionId(null);
     setExceptionFieldErrors({});
@@ -524,7 +543,11 @@ export default function AdminSchedulePage() {
     return (
       <li
         key={row.id}
-        className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+        title="Duplo clique para editar"
+        onDoubleClick={(e) => {
+          if (shouldHandleRowDoubleClick(e)) void startEditException(row);
+        }}
+        className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/40 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
       >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -628,7 +651,11 @@ export default function AdminSchedulePage() {
                     return (
                       <li
                         key={s.id}
-                        className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                        title="Duplo clique para editar"
+                        onDoubleClick={(e) => {
+                          if (shouldHandleRowDoubleClick(e)) void startEditSlot(s);
+                        }}
+                        className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/40 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                       >
                         <div className="min-w-0">
                           <p className="font-semibold">

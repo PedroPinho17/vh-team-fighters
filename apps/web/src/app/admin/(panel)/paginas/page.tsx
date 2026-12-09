@@ -53,6 +53,7 @@ const PAGE_KEYS = [
 
 export default function AdminPaginasPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run } = useAdminSave();
   const [pages, setPages] = useState<PageContent[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
@@ -72,7 +73,7 @@ export default function AdminPaginasPage() {
   useEffect(() => {
     if (session) load().catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session]);
+  }, [userId]);
 
   useEffect(() => {
     const next = pageToForm(pages.find((p) => p.key === selectedKey));

@@ -53,6 +53,7 @@ type Editing = { mode: "create" } | { mode: "edit"; user: AdminUser };
 
 export default function AdminUtilizadoresPage() {
   const { data: session, isPending } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const currentUserId = session?.user?.id;
   const allowed = canManageUsers(role);
@@ -105,10 +106,10 @@ export default function AdminUtilizadoresPage() {
   }, [debouncedSearch]);
 
   useEffect(() => {
-    if (session && allowed) {
+    if (userId && allowed) {
       void load().finally(() => setInitialLoad(false));
     }
-  }, [session, allowed, load]);
+  }, [userId, allowed, load]);
 
   function openCreate() {
     setForm(EMPTY_FORM);

@@ -54,6 +54,7 @@ export type RegistrationListFilters = {
 export type RegistrationRow = {
   memberId: string;
   fullName: string;
+  photoKey: string | null;
   memberStatus: MemberStatus;
   joinedAt: string | null;
   modalities: Array<{ id: string; name: string }>;
@@ -112,6 +113,7 @@ type LegacyOutcome =
 type RawRow = {
   memberId: string;
   fullName: string;
+  photoKey: string | null;
   memberStatus: MemberStatus;
   joinedAt: string | Date | null;
   chargeId: string | null;
@@ -477,6 +479,7 @@ export class RegistrationsService {
       SELECT
         m.id AS "memberId",
         m."fullName" AS "fullName",
+        m."photoKey" AS "photoKey",
         m.status AS "memberStatus",
         m."joinedAt" AS "joinedAt",
         rc.id AS "chargeId",
@@ -556,6 +559,7 @@ export class RegistrationsService {
       return {
         memberId: r.memberId,
         fullName: r.fullName,
+        photoKey: r.photoKey ?? null,
         memberStatus: r.memberStatus,
         joinedAt: isoDate(r.joinedAt),
         modalities: modalities.get(r.memberId) ?? [],

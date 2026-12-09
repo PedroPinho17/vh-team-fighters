@@ -15,6 +15,7 @@ import {
   PermanentDeleteMemberDialog,
   type PermanentDeleteTarget,
 } from "@/components/admin/permanent-delete-member-dialog";
+import { MemberAvatar } from "@/components/admin/member-avatar";
 import { RegistrationBadge } from "@/components/admin/registration-badge";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
@@ -222,7 +223,18 @@ function InscritosView() {
         </label>
       ),
     },
-    { key: "name", header: "Nome", card: "title", className: "font-medium", cell: (r) => r.fullName },
+    {
+      key: "name",
+      header: "Nome",
+      card: "title",
+      className: "font-medium",
+      cell: (r) => (
+        <div className="flex items-center gap-3">
+          <MemberAvatar fullName={r.fullName} photoKey={r.photoKey} />
+          <span className="min-w-0">{r.fullName}</span>
+        </div>
+      ),
+    },
     {
       key: "registration",
       header: "Inscrição",

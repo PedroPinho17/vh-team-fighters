@@ -20,6 +20,9 @@ import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -53,9 +56,11 @@ const FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
 
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { toast, dismiss, saving, run, showError } = useAdminSave();
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -64,6 +69,16 @@ export default function AdminModalidadesPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "modalidades",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { form, imageUrl },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setImageUrl(draft.imageUrl);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -77,18 +92,20 @@ export default function AdminModalidadesPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function resetForm(list?: Modality[]) {
     const source = Array.isArray(list) ? list : items;
     const next = emptyForm(nextListOrder(source.map((i) => i.order)));
+    clearAdminFormDraft("modalidades", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     setImageUrl(null);
@@ -96,13 +113,32 @@ export default function AdminModalidadesPage() {
     markClean({ form: next, imageUrl: null });
   }
 
-  function goToCreate() {
-    resetForm();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNew() {
+    const next = emptyForm(nextListOrder(items.map((i) => i.order)));
+    setEditingId(null);
+    setForm(next);
+    setImageUrl(null);
+    setFieldErrors({});
+    markClean({ form: next, imageUrl: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("modalidades", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
   }
 
   async function startEdit(item: Modality) {
-    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = {
       name: item.name,
       slug: item.slug,
@@ -117,7 +153,7 @@ export default function AdminModalidadesPage() {
     setImageUrl(item.imageUrl ?? null);
     setFieldErrors({});
     markClean({ form: next, imageUrl: item.imageUrl ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -225,18 +261,94 @@ export default function AdminModalidadesPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Modalidades</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Nova modalidade
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Nova modalidade
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
-        noValidate
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem modalidades"
+        emptyDescription="Cria a primeira modalidade."
+        actionLabel="Nova modalidade"
+        onAction={openNew}
+        skeletonCols={4}
       >
+        <p className="mb-3 text-sm text-muted" aria-live="polite">
+          Na página inicial: {featuredCount(null)} de {HOME_FEATURED_MAX}
+          {featuredCount(null) === 0 ? " (mostra as primeiras publicadas pela ordem)" : ""}
+        </p>
+        <ul className="space-y-2">
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
+            <li
+              key={item.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageUrl) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageUrl)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted">
+                    /{item.slug} · ordem {item.order}
+                    {!item.published ? " · rascunho" : ""}
+                    {item.featuredOnHome && !item.published
+                      ? " · destacada, mas só aparece quando publicada"
+                      : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <HomeFeaturedToggle
+                  name={item.name}
+                  featured={item.featuredOnHome === true}
+                  disabled={saving || (modalOpen && editingId === item.id)}
+                  disabledReason={
+                    modalOpen && editingId === item.id
+                      ? "Altera na janela em edição e guarda."
+                      : undefined
+                  }
+                  onToggle={(next) => toggleHome(item, next)}
+                />
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar modalidade" : "Nova modalidade"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="modality-form"
+            onSubmit={onSubmit}
+            className="grid gap-3"
+            noValidate
+          >
         <p className="text-sm font-semibold text-muted">
           {editingId ? "A editar" : "Criar nova"}
         </p>
@@ -369,94 +481,34 @@ export default function AdminModalidadesPage() {
           Até {HOME_FEATURED_MAX} modalidades, pela ordem acima. Sem nenhuma escolhida, a página
           inicial mostra as {HOME_FEATURED_MAX} primeiras publicadas.
         </FieldHint>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="modality"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "name", ptValue: form.name },
-            { field: "shortDescription", ptValue: form.shortDescription },
-            { field: "description", ptValue: form.description },
-          ]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+              <EntityTranslationsPanel
+                entityType="modality"
+                entityId={editingId}
+                disabled={dirty}
+                onDirtyChange={setTranslationDirty}
+                disabledReason={UNSAVED_PT_REASON}
+                fields={[
+                  { field: "name", ptValue: form.name },
+                  { field: "shortDescription", ptValue: form.shortDescription },
+                  { field: "description", ptValue: form.description },
+                ]}
+              />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="modality-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && items.length === 0}
-        emptyTitle="Ainda sem modalidades"
-        emptyDescription="Cria a primeira modalidade."
-        actionLabel="Nova modalidade"
-        onAction={goToCreate}
-        skeletonCols={4}
-      >
-        <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Na página inicial: {featuredCount(null)} de {HOME_FEATURED_MAX}
-          {featuredCount(null) === 0 ? " (mostra as primeiras publicadas pela ordem)" : ""}
-        </p>
-        <ul className="space-y-2">
-          {[...items]
-            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-            .map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(item.imageUrl) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={mediaUrl(item.imageUrl)!}
-                    alt=""
-                    className="h-14 w-14 shrink-0 object-cover"
-                  />
-                ) : null}
-                <div className="min-w-0">
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-muted">
-                    /{item.slug} · ordem {item.order}
-                    {!item.published ? " · rascunho" : ""}
-                    {item.featuredOnHome && !item.published
-                      ? " · destacada, mas só aparece quando publicada"
-                      : ""}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <HomeFeaturedToggle
-                  name={item.name}
-                  featured={item.featuredOnHome === true}
-                  disabled={saving || editingId === item.id}
-                  disabledReason={
-                    editingId === item.id ? "Altera no formulário acima e guarda." : undefined
-                  }
-                  onToggle={(next) => toggleHome(item, next)}
-                />
-                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

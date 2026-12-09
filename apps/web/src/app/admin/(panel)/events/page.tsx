@@ -15,6 +15,9 @@ import { mediaUrl } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -61,8 +64,10 @@ const empty = {
 
 export default function AdminEventsPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [imageKey, setImageKey] = useState<string | null>(null);
@@ -72,6 +77,16 @@ export default function AdminEventsPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "events",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { form, imageKey },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setImageKey(draft.imageKey);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -83,12 +98,14 @@ export default function AdminEventsPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(() => load()).catch(console.error);
     }
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function resetForm() {
+    clearAdminFormDraft("events", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(empty);
     setImageKey(null);
@@ -96,13 +113,31 @@ export default function AdminEventsPage() {
     markClean({ form: empty, imageKey: null });
   }
 
-  function goToCreate() {
-    resetForm();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNew() {
+    setEditingId(null);
+    setForm(empty);
+    setImageKey(null);
+    setFieldErrors({});
+    markClean({ form: empty, imageKey: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("events", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
   }
 
   async function startEdit(e: EventItem) {
-    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const parts = toLocalParts(e.date);
     const next = {
       title: e.title,
@@ -119,7 +154,7 @@ export default function AdminEventsPage() {
     setImageKey(e.imageKey ?? null);
     setFieldErrors({});
     markClean({ form: next, imageKey: e.imageKey ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -183,21 +218,69 @@ export default function AdminEventsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Eventos</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
-            Novo evento
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Novo evento
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
-        noValidate
+      <AdminListBody
+        loading={loading}
+        empty={!loading && events.length === 0}
+        emptyTitle="Ainda sem eventos"
+        emptyDescription="Cria o primeiro evento."
+        actionLabel="Novo evento"
+        onAction={openNew}
+        skeletonCols={4}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar novo"}
-        </p>
+        <ul className="space-y-2">
+          {events.map((e) => (
+            <li
+              key={e.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(ev) => {
+                if (shouldHandleRowDoubleClick(ev)) void startEdit(e);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(e.imageKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
+                ) : null}
+                <span className="min-w-0 break-words">
+                  {e.title} · {formatDateTime(e.date)}
+                  {e.published === false && (
+                    <span className="ml-2 text-xs text-muted">rascunho</span>
+                  )}
+                </span>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(e.id, e.title)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar evento" : "Novo evento"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="event-form"
+            onSubmit={onSubmit}
+            className="grid gap-3"
+            noValidate
+          >
         <FieldLabel htmlFor="event-title" required>
           Título
         </FieldLabel>
@@ -293,72 +376,35 @@ export default function AdminEventsPage() {
           />
           Publicado no site
         </label>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="event"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "title", ptValue: form.title },
-            { field: "location", ptValue: form.location },
-            { field: "description", ptValue: form.description },
-            { field: "result", ptValue: form.result },
-          ]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="event"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "title", ptValue: form.title },
+                    { field: "location", ptValue: form.location },
+                    { field: "description", ptValue: form.description },
+                    { field: "result", ptValue: form.result },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="event-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && events.length === 0}
-        emptyTitle="Ainda sem eventos"
-        emptyDescription="Cria o primeiro evento."
-        actionLabel="Novo evento"
-        onAction={goToCreate}
-        skeletonCols={4}
-      >
-        <ul className="space-y-2">
-          {events.map((e) => (
-            <li
-              key={e.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(e.imageKey) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
-                ) : null}
-                <span className="min-w-0 break-words">
-                  {e.title} · {formatDateTime(e.date)}
-                  {e.published === false && (
-                    <span className="ml-2 text-xs text-muted">rascunho</span>
-                  )}
-                </span>
-              </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(e.id, e.title)}>
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

@@ -42,6 +42,7 @@ function makeCharge(over: Record<string, unknown> = {}) {
       phone: "912345678",
       guardianPhone: null,
       memberNumber: null,
+      photoKey: "members/ana.jpg",
     },
     plan: { id: "plan-t", name: "Mensalidade Adultos", kind: PlanKind.TRAINING },
     ...over,
@@ -280,7 +281,7 @@ describe("ChargesService", () => {
       expect(p).toMatchObject({ paidCents: 3000, remainingCents: 0, isOverdue: false, whatsappUrl: null });
       expect(f).toMatchObject({ paidCents: 0, remainingCents: 3000, isOverdue: false });
       expect(f.whatsappUrl).not.toBeNull();
-      expect(o.member).toMatchObject({ fullName: "Ana Silva" });
+      expect(o.member).toMatchObject({ fullName: "Ana Silva", photoKey: "members/ana.jpg" });
       expect(o.plan).toMatchObject({ name: "Mensalidade Adultos" });
     });
 

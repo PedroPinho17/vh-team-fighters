@@ -2,6 +2,9 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -53,8 +56,10 @@ const empty = {
 
 export default function AdminPostsPage() {
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [posts, setPosts] = useState<Post[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [coverKey, setCoverKey] = useState<string | null>(null);
@@ -64,6 +69,16 @@ export default function AdminPostsPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "posts",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { form, coverKey },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setCoverKey(draft.coverKey);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -75,12 +90,14 @@ export default function AdminPostsPage() {
   }
 
   useEffect(() => {
-    if (session) {
+    if (userId) {
       runLoad(() => load()).catch(console.error);
     }
-  }, [session, runLoad]);
+  }, [userId, runLoad]);
 
   function resetForm() {
+    clearAdminFormDraft("posts", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(empty);
     setCoverKey(null);
@@ -88,13 +105,31 @@ export default function AdminPostsPage() {
     markClean({ form: empty, coverKey: null });
   }
 
-  function goToCreate() {
-    resetForm();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNew() {
+    setEditingId(null);
+    setForm(empty);
+    setCoverKey(null);
+    setFieldErrors({});
+    markClean({ form: empty, coverKey: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("posts", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
   }
 
   async function startEdit(p: Post) {
-    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = {
       title: p.title,
       slug: p.slug,
@@ -107,7 +142,7 @@ export default function AdminPostsPage() {
     setCoverKey(p.coverKey ?? null);
     setFieldErrors({});
     markClean({ form: next, coverKey: p.coverKey ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -163,21 +198,68 @@ export default function AdminPostsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Notícias</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={resetForm}>
-            Nova notícia
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Nova notícia
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid max-w-2xl gap-3 border border-line bg-panel p-5 text-cream"
-        noValidate
+      <AdminListBody
+        loading={loading}
+        empty={!loading && posts.length === 0}
+        emptyTitle="Ainda sem notícias"
+        emptyDescription="Cria a primeira notícia."
+        actionLabel="Nova notícia"
+        onAction={openNew}
+        skeletonCols={4}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar nova"}
-        </p>
+        <ul className="space-y-2">
+          {posts.map((p) => (
+            <li
+              key={p.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(p);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(p.coverKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(p.coverKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
+                ) : null}
+                <span className="min-w-0 break-words">
+                  {p.title}{" "}
+                  <span className="text-muted">/{p.slug}</span>
+                  {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                </span>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.title)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar notícia" : "Nova notícia"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="xl"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="post-form"
+            onSubmit={onSubmit}
+            className="grid gap-3"
+            noValidate
+          >
         <FieldLabel htmlFor="post-title" required>
           Título
         </FieldLabel>
@@ -233,73 +315,34 @@ export default function AdminPostsPage() {
           />
           Publicado no site
         </label>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={resetForm}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-
-      {editingId && (
-        <div className="max-w-2xl">
-          <EntityTranslationsPanel
-            entityType="post"
-            entityId={editingId}
-            disabled={dirty}
-            onDirtyChange={setTranslationDirty}
-            disabledReason={UNSAVED_PT_REASON}
-            fields={[
-              { field: "title", ptValue: form.title },
-              { field: "excerpt", ptValue: form.excerpt },
-              { field: "body", ptValue: form.body },
-            ]}
-          />
-        </div>
-      )}
-
-      <AdminListBody
-        loading={loading}
-        empty={!loading && posts.length === 0}
-        emptyTitle="Ainda sem notícias"
-        emptyDescription="Cria a primeira notícia."
-        actionLabel="Nova notícia"
-        onAction={goToCreate}
-        skeletonCols={4}
-      >
-        <ul className="space-y-2">
-          {posts.map((p) => (
-            <li
-              key={p.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(p.coverKey) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(p.coverKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
-                ) : null}
-                <span className="min-w-0 break-words">
-                  {p.title}{" "}
-                  <span className="text-muted">/{p.slug}</span>
-                  {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                </span>
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="post"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "title", ptValue: form.title },
+                    { field: "excerpt", ptValue: form.excerpt },
+                    { field: "body", ptValue: form.body },
+                  ]}
+                />
               </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.title)}>
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="post-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
+
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

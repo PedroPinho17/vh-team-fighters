@@ -44,6 +44,7 @@ const SELECT_CLASS =
 
 export default function AdminMenuPage() {
   const { data: session, isPending } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const allowed = can(role, "sistema.menu");
 
@@ -73,8 +74,8 @@ export default function AdminMenuPage() {
   }, []);
 
   useEffect(() => {
-    if (session && allowed) void load();
-  }, [session, allowed, load]);
+    if (userId && allowed) void load();
+  }, [userId, allowed, load]);
 
   function resetForm(next: MenuForm = EMPTY_MENU_FORM) {
     setEditing(null);
@@ -172,7 +173,7 @@ export default function AdminMenuPage() {
   if (isPending) {
     return <p className="text-muted">A carregar...</p>;
   }
-  if (session && !allowed) return null;
+  if (userId && !allowed) return null;
 
   const rows = flattenMenu(tree ?? []);
   const parents = parentOptions(tree ?? [], editing);

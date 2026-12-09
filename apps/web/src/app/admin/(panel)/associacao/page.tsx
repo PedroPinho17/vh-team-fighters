@@ -2,6 +2,9 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -52,8 +55,10 @@ const SELECT_CLASS =
 export default function AdminAssociacaoPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [items, setItems] = useState<AssociationPost[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -63,6 +68,16 @@ export default function AdminAssociacaoPage() {
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "associacao",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { form, imageUrl },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setImageUrl(draft.imageUrl);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -82,18 +97,20 @@ export default function AdminAssociacaoPage() {
   }
 
   useEffect(() => {
-    if (session && enabled) {
+    if (userId && enabled) {
       runLoad(async () => {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
-  }, [session, enabled]);
+  }, [userId, enabled]);
 
   function resetForm(list?: AssociationPost[]) {
     const source = Array.isArray(list) ? list : items;
     const next = emptyForm(nextListOrder(source.map((i) => i.order)));
+    clearAdminFormDraft("associacao", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     setImageUrl(null);
@@ -101,8 +118,32 @@ export default function AdminAssociacaoPage() {
     markClean({ form: next, imageUrl: null });
   }
 
-  async function startEdit(item: AssociationPost) {
+  function openNew() {
+    const next = emptyForm(nextListOrder(items.map((i) => i.order)));
+    setEditingId(null);
+    setForm(next);
+    setImageUrl(null);
+    setFieldErrors({});
+    markClean({ form: next, imageUrl: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("associacao", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
+  }
+
+  async function startEdit(item: AssociationPost) {
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = {
       title: item.title,
       category: item.category,
@@ -118,7 +159,7 @@ export default function AdminAssociacaoPage() {
     setImageUrl(item.imageUrl ?? null);
     setFieldErrors({});
     markClean({ form: next, imageUrl: item.imageUrl ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -210,21 +251,78 @@ export default function AdminAssociacaoPage() {
             Noites temáticas, ementas e actividades. Horário e WhatsApp em Definições.
           </p>
         </div>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Nova publicação
-          </Button>
-        )}
+        <Button type="button" className="shrink-0" onClick={openNew}>
+          Nova publicação
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        noValidate
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda não há publicações"
+        emptyDescription="Cria a primeira publicação."
+        actionLabel="Nova publicação"
+        onAction={openNew}
+        skeletonRows={4}
+        skeletonCols={3}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar nova"}
-        </p>
+        <ul className="space-y-2">
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
+            <li
+              key={item.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageUrl) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageUrl)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">{item.title}</p>
+                  <p className="text-muted">
+                    {ASSOCIATION_CATEGORY_LABEL[item.category]}
+                    {item.eventTimeLabel ? ` · ${item.eventTimeLabel}` : ""}
+                    {!item.published ? " · rascunho" : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.title)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar publicação" : "Nova publicação"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="associacao-form"
+            onSubmit={onSubmit}
+            noValidate
+            className="grid gap-3"
+          >
         <FieldLabel htmlFor="assoc-title" required>
           Título
         </FieldLabel>
@@ -322,80 +420,34 @@ export default function AdminAssociacaoPage() {
           />
           Publicado no site
         </label>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="association_post"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "title", ptValue: form.title },
-            { field: "eventTimeLabel", ptValue: form.eventTimeLabel },
-            { field: "description", ptValue: form.description },
-          ]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="association_post"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "title", ptValue: form.title },
+                    { field: "eventTimeLabel", ptValue: form.eventTimeLabel },
+                    { field: "description", ptValue: form.description },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="associacao-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && items.length === 0}
-        emptyTitle="Ainda não há publicações"
-        emptyDescription="Preenche o formulário acima para criar a primeira publicação."
-        actionLabel="Ir ao formulário"
-        onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        skeletonRows={4}
-        skeletonCols={3}
-      >
-        <ul className="space-y-2">
-          {[...items]
-            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-            .map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(item.imageUrl) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={mediaUrl(item.imageUrl)!}
-                    alt=""
-                    className="h-14 w-14 shrink-0 object-cover"
-                  />
-                ) : null}
-                <div className="min-w-0">
-                  <p className="font-medium">{item.title}</p>
-                  <p className="text-muted">
-                    {ASSOCIATION_CATEGORY_LABEL[item.category]}
-                    {item.eventTimeLabel ? ` · ${item.eventTimeLabel}` : ""}
-                    {!item.published ? " · rascunho" : ""}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.title)}>
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
