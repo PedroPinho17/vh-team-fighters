@@ -2,6 +2,9 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -38,6 +41,7 @@ export default function AdminGalleryPage() {
   const userId = session?.user?.id ?? null;
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [imageKey, setImageKey] = useState<string | null>(null);
   const [alt, setAlt] = useState("");
@@ -50,6 +54,19 @@ export default function AdminGalleryPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "gallery",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { imageKey, alt, album, sortOrder, published },
+    dirty,
+    onRestore: (draft) => {
+      setImageKey(draft.imageKey);
+      setAlt(draft.alt);
+      setAlbum(draft.album);
+      setSortOrder(draft.sortOrder);
+      setPublished(draft.published);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -99,18 +116,36 @@ export default function AdminGalleryPage() {
 
   function resetForm(list?: Item[]) {
     const source = Array.isArray(list) ? list : items;
+    clearAdminFormDraft("gallery", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setFieldErrors({});
     applyForm(emptyCreateState(source));
   }
 
-  function goToCreate() {
-    resetForm();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNew() {
+    setEditingId(null);
+    setFieldErrors({});
+    applyForm(emptyCreateState(items));
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("gallery", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
   }
 
   async function startEdit(item: Item) {
-    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     setEditingId(item.id);
     setFieldErrors({});
     applyForm({
@@ -120,7 +155,7 @@ export default function AdminGalleryPage() {
       sortOrder: String(item.sortOrder ?? 0),
       published: item.published ?? true,
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -183,21 +218,82 @@ export default function AdminGalleryPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Galeria</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Nova imagem
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Nova imagem
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
-        noValidate
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem imagens"
+        emptyDescription="Adiciona a primeira imagem à galeria."
+        actionLabel="Nova imagem"
+        onAction={openNew}
+        skeletonCols={4}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar nova"}
-        </p>
+        <ul className="space-y-2">
+          {[...items]
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map((item) => (
+            <li
+              key={item.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.imageKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.imageKey)!}
+                    alt={item.alt ?? ""}
+                    className="h-14 w-14 shrink-0 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="truncate font-medium">
+                    {item.alt || item.imageKey}
+                    {item.published === false && (
+                      <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
+                    )}
+                  </p>
+                  {item.album && <p className="text-muted">{item.album}</p>}
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => remove(item.id, galleryItemLabel(item))}
+                >
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar imagem" : "Nova imagem"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="gallery-form"
+            onSubmit={onSubmit}
+            className="grid gap-3"
+            noValidate
+          >
         <KrajeeFileInput
           key={editingId ?? "new"}
           label="Imagem"
@@ -251,80 +347,30 @@ export default function AdminGalleryPage() {
           />
           Publicado no site
         </label>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled || !imageKey}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="gallery_item"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[{ field: "alt", ptValue: alt }]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="gallery_item"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[{ field: "alt", ptValue: alt }]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="gallery-form" disabled={button.disabled || !imageKey}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && items.length === 0}
-        emptyTitle="Ainda sem imagens"
-        emptyDescription="Adiciona a primeira imagem à galeria."
-        actionLabel="Nova imagem"
-        onAction={goToCreate}
-        skeletonCols={4}
-      >
-        <ul className="space-y-2">
-          {[...items]
-            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-            .map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(item.imageKey) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={mediaUrl(item.imageKey)!}
-                    alt={item.alt ?? ""}
-                    className="h-14 w-14 shrink-0 object-cover"
-                  />
-                ) : null}
-                <div className="min-w-0">
-                  <p className="truncate font-medium">
-                    {item.alt || item.imageKey}
-                    {item.published === false && (
-                      <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
-                    )}
-                  </p>
-                  {item.album && <p className="text-muted">{item.album}</p>}
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                  Editar
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={() => remove(item.id, galleryItemLabel(item))}
-                >
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

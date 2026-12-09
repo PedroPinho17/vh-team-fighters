@@ -12,6 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -74,6 +77,7 @@ export default function AdminHistoriaPage() {
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [hasPage, setHasPage] = useState(false);
   const [meta, setMeta] = useState(emptyMeta);
+  const [milestoneModalOpen, setMilestoneModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyMilestone);
   const [metaFieldErrors, setMetaFieldErrors] = useState<Record<string, string>>({});
@@ -96,6 +100,13 @@ export default function AdminHistoriaPage() {
     saving,
     dirty: milestoneDirty.dirty,
     idleLabel: editingId ? "Guardar marco" : "Adicionar marco",
+  });
+  useAdminFormDraft({
+    screen: "historia-milestone",
+    draftId: milestoneModalOpen ? (editingId ?? "new") : null,
+    value: form,
+    dirty: milestoneDirty.dirty,
+    onRestore: (draft) => setForm(draft),
   });
 
   useEffect(() => {
@@ -129,15 +140,39 @@ export default function AdminHistoriaPage() {
   }, [userId, enabled]);
 
   function resetMilestone() {
+    clearAdminFormDraft("historia-milestone", editingId ?? "new");
+    setMilestoneModalOpen(false);
     setEditingId(null);
     setForm(emptyMilestone);
     setMilestoneFieldErrors({});
     milestoneDirty.markClean(emptyMilestone);
   }
 
+  function openNewMilestone() {
+    setEditingId(null);
+    setForm(emptyMilestone);
+    setMilestoneFieldErrors({});
+    milestoneDirty.markClean(emptyMilestone);
+    setMilestoneModalOpen(true);
+  }
+
+  async function closeMilestoneModal() {
+    if (
+      (milestoneDirty.dirty || milestoneTranslationDirty) &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
+    clearAdminFormDraft("historia-milestone", editingId ?? "new");
+    setMilestoneModalOpen(false);
+    setEditingId(null);
+    setMilestoneFieldErrors({});
+  }
+
   async function startEdit(item: Milestone) {
     if (
       (milestoneDirty.dirty || milestoneTranslationDirty) &&
+      milestoneModalOpen &&
       !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
     ) {
       return;
@@ -152,7 +187,7 @@ export default function AdminHistoriaPage() {
     setForm(next);
     setMilestoneFieldErrors({});
     milestoneDirty.markClean(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setMilestoneModalOpen(true);
   }
 
   async function saveMeta(e: FormEvent<HTMLFormElement>) {
@@ -376,92 +411,20 @@ export default function AdminHistoriaPage() {
         ]}
       />
 
-      <form
-        onSubmit={saveMilestone}
-        noValidate
-        className="space-y-3 border border-line bg-panel p-5 text-cream"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">{editingId ? "Editar marco" : "Novo marco"}</h2>
-          {editingId && (
-            <Button type="button" variant="outline" size="sm" onClick={resetMilestone}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-        <FieldLabel htmlFor="milestone-year" required>
-          Ano
-        </FieldLabel>
-        <Input
-          id="milestone-year"
-          value={form.year}
-          onChange={(e) => {
-            setMilestoneFieldErrors((prev) => ({ ...prev, year: "" }));
-            setForm((f) => ({ ...f, year: e.target.value }));
-          }}
-          inputMode="numeric"
-          required
-          aria-invalid={milestoneFieldErrors.year ? true : undefined}
-          aria-describedby={milestoneFieldErrors.year ? "milestone-year-err" : undefined}
-        />
-        <FieldError id="milestone-year-err">{milestoneFieldErrors.year}</FieldError>
-        <FieldLabel htmlFor="milestone-title" required>
-          Título
-        </FieldLabel>
-        <Input
-          id="milestone-title"
-          value={form.title}
-          onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-          required
-        />
-        <FieldLabel htmlFor="milestone-body" required>
-          Texto
-        </FieldLabel>
-        <Textarea
-          id="milestone-body"
-          value={form.body}
-          onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
-          rows={4}
-          required
-        />
-        <KrajeeFileInput
-          key={editingId ?? "new"}
-          label="Imagem (opcional)"
-          folder="history"
-          value={form.imageKey}
-          onChange={(imageKey) => setForm((f) => ({ ...f, imageKey }))}
-          preview="wide"
-          optional
-        />
-        <Button type="submit" disabled={milestoneButton.disabled}>
-          {milestoneButton.label}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h2 className="font-semibold text-cream">Marcos da linha temporal</h2>
+        <Button type="button" onClick={openNewMilestone}>
+          Novo marco
         </Button>
-      </form>
-
-      {editingId && (
-        <EntityTranslationsPanel
-          title="Traduções do marco"
-          entityType="history_milestone"
-          entityId={editingId}
-          disabled={milestoneDirty.dirty}
-          onDirtyChange={setMilestoneTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "title", ptValue: form.title },
-            { field: "body", label: "Texto", ptValue: form.body },
-          ]}
-        />
-      )}
+      </div>
 
       <AdminListBody
         loading={loading}
         empty={!loading && milestones.length === 0}
         emptyTitle="Ainda não há marcos na linha temporal"
-        emptyDescription="Usa o formulário acima para adicionar o primeiro marco."
-        actionLabel="Ir ao formulário"
-        onAction={() =>
-          document.getElementById("milestone-year")?.scrollIntoView({ behavior: "smooth" })
-        }
+        emptyDescription="Adiciona o primeiro marco."
+        actionLabel="Novo marco"
+        onAction={openNewMilestone}
         skeletonRows={4}
         skeletonCols={3}
       >
@@ -469,7 +432,10 @@ export default function AdminHistoriaPage() {
           {milestones.map((item, index) => (
             <li
               key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
             >
               <div className="flex min-w-0 items-center gap-3">
                 {mediaUrl(item.imageKey) ? (
@@ -519,6 +485,93 @@ export default function AdminHistoriaPage() {
           ))}
         </ul>
       </AdminListBody>
+
+      {milestoneModalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar marco" : "Novo marco"}
+          onClose={() => {
+            void closeMilestoneModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="historia-milestone-form"
+            onSubmit={saveMilestone}
+            noValidate
+            className="grid gap-3"
+          >
+            <FieldLabel htmlFor="milestone-year" required>
+              Ano
+            </FieldLabel>
+            <Input
+              id="milestone-year"
+              value={form.year}
+              onChange={(e) => {
+                setMilestoneFieldErrors((prev) => ({ ...prev, year: "" }));
+                setForm((f) => ({ ...f, year: e.target.value }));
+              }}
+              inputMode="numeric"
+              required
+              aria-invalid={milestoneFieldErrors.year ? true : undefined}
+              aria-describedby={milestoneFieldErrors.year ? "milestone-year-err" : undefined}
+            />
+            <FieldError id="milestone-year-err">{milestoneFieldErrors.year}</FieldError>
+            <FieldLabel htmlFor="milestone-title" required>
+              Título
+            </FieldLabel>
+            <Input
+              id="milestone-title"
+              value={form.title}
+              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              required
+            />
+            <FieldLabel htmlFor="milestone-body" required>
+              Texto
+            </FieldLabel>
+            <Textarea
+              id="milestone-body"
+              value={form.body}
+              onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
+              rows={4}
+              required
+            />
+            <KrajeeFileInput
+              key={editingId ?? "new"}
+              label="Imagem (opcional)"
+              folder="history"
+              value={form.imageKey}
+              onChange={(imageKey) => setForm((f) => ({ ...f, imageKey }))}
+              preview="wide"
+              optional
+            />
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  title="Traduções do marco"
+                  entityType="history_milestone"
+                  entityId={editingId}
+                  disabled={milestoneDirty.dirty}
+                  onDirtyChange={setMilestoneTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "title", ptValue: form.title },
+                    { field: "body", label: "Texto", ptValue: form.body },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeMilestoneModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="historia-milestone-form" disabled={milestoneButton.disabled}>
+                {milestoneButton.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>

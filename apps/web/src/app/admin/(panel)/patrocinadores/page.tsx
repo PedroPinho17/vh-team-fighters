@@ -2,6 +2,9 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
@@ -66,6 +69,7 @@ export default function AdminPatrocinadoresPage() {
   const canManageInternal = isAdminOrAbove(role);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [items, setItems] = useState<SponsorAdmin[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -74,6 +78,16 @@ export default function AdminPatrocinadoresPage() {
   const { loading, runLoad } = useListLoading(false);
   const { dirty, markClean } = useDirtyState({ form, logoUrl });
   useUnsavedChangesWarning(dirty, saving);
+  useAdminFormDraft({
+    screen: "patrocinadores",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: { form, logoUrl },
+    dirty,
+    onRestore: (draft) => {
+      setForm(draft.form);
+      setLogoUrl(draft.logoUrl);
+    },
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -105,6 +119,8 @@ export default function AdminPatrocinadoresPage() {
   function resetForm(list?: SponsorAdmin[]) {
     const source = Array.isArray(list) ? list : items;
     const next = emptyForm(nextListOrder(source.map((i) => i.order)));
+    clearAdminFormDraft("patrocinadores", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     setLogoUrl(null);
@@ -112,8 +128,26 @@ export default function AdminPatrocinadoresPage() {
     markClean({ form: next, logoUrl: null });
   }
 
-  async function startEdit(item: SponsorAdmin) {
+  function openNew() {
+    const next = emptyForm(nextListOrder(items.map((i) => i.order)));
+    setEditingId(null);
+    setForm(next);
+    setLogoUrl(null);
+    setFieldErrors({});
+    markClean({ form: next, logoUrl: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
     if (dirty && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("patrocinadores", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
+  }
+
+  async function startEdit(item: SponsorAdmin) {
+    if (dirty && modalOpen && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     const next = {
       name: item.name,
       websiteUrl: item.websiteUrl ?? "",
@@ -130,7 +164,7 @@ export default function AdminPatrocinadoresPage() {
     setLogoUrl(item.logoUrl ?? null);
     setFieldErrors({});
     markClean({ form: next, logoUrl: item.logoUrl ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -240,21 +274,82 @@ export default function AdminPatrocinadoresPage() {
               : "Editores só gerem campos públicos. Campos financeiros estão ocultos."}
           </p>
         </div>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Novo patrocinador
-          </Button>
-        )}
+        <Button type="button" className="shrink-0" onClick={openNew}>
+          Novo patrocinador
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        noValidate
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda não há patrocinadores"
+        emptyDescription="Adiciona o primeiro parceiro."
+        actionLabel="Novo patrocinador"
+        onAction={openNew}
+        skeletonRows={4}
+        skeletonCols={3}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar novo"}
-        </p>
+        <ul className="space-y-2">
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
+            <li
+              key={item.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {mediaUrl(item.logoUrl) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(item.logoUrl)!}
+                    alt=""
+                    className="h-14 w-14 shrink-0 object-contain"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted">
+                    {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
+                    {item.active === false ? " · inativo" : ""}
+                    {canManageInternal && item.amountCents != null
+                      ? ` · ${centsToEuros(item.amountCents)} €`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                {canManageInternal && (
+                  <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
+                    Apagar
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar patrocinador" : "Novo patrocinador"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="sponsor-form"
+            onSubmit={onSubmit}
+            noValidate
+            className="grid gap-3"
+          >
         <FieldLabel htmlFor="sponsor-name" required>
           Nome
         </FieldLabel>
@@ -389,70 +484,18 @@ export default function AdminPatrocinadoresPage() {
           </div>
         )}
 
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled || !logoUrl}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="sponsor-form" disabled={button.disabled || !logoUrl}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && items.length === 0}
-        emptyTitle="Ainda não há patrocinadores"
-        emptyDescription="Preenche o formulário acima para adicionar o primeiro parceiro."
-        actionLabel="Ir ao formulário"
-        onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        skeletonRows={4}
-        skeletonCols={3}
-      >
-        <ul className="space-y-2">
-          {[...items]
-            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-            .map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {mediaUrl(item.logoUrl) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={mediaUrl(item.logoUrl)!}
-                    alt=""
-                    className="h-14 w-14 shrink-0 object-contain"
-                  />
-                ) : null}
-                <div className="min-w-0">
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-muted">
-                    {SPONSOR_TIER_LABEL[item.tier]} · ordem {item.order}
-                    {item.active === false ? " · inativo" : ""}
-                    {canManageInternal && item.amountCents != null
-                      ? ` · ${centsToEuros(item.amountCents)} €`
-                      : ""}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                  Editar
-                </Button>
-                {canManageInternal && (
-                  <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.name)}>
-                    Apagar
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

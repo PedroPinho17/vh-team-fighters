@@ -15,6 +15,8 @@ import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -121,6 +123,7 @@ export default function AdminPeoplePage() {
   const userId = session?.user?.id ?? null;
   const [people, setPeople] = useState<Person[]>([]);
   const [modalities, setModalities] = useState<Modality[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [photoKey, setPhotoKey] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export default function AdminPeoplePage() {
   useUnsavedChangesWarning(dirty || translationDirty, saving);
   useAdminFormDraft({
     screen: "people",
-    draftId: editingId ?? "new",
+    draftId: modalOpen ? (editingId ?? "new") : null,
     value: { form, photoKey },
     dirty,
     onRestore: (draft) => {
@@ -162,7 +165,10 @@ export default function AdminPeoplePage() {
       runLoad(async () => {
         const data = await load();
         // Keep a sessionStorage draft after refresh; otherwise prefill «Novo».
-        if (readAdminFormDraft("people", "new")) return;
+        if (readAdminFormDraft("people", "new")) {
+          setModalOpen(true);
+          return;
+        }
         resetForm(data);
       }).catch(console.error);
     }
@@ -173,6 +179,7 @@ export default function AdminPeoplePage() {
     const source = Array.isArray(list) ? list : people;
     const next = emptyForm(nextListOrder(source.map((p) => p.sortOrder)));
     clearAdminFormDraft("people", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     setPhotoKey(null);
@@ -180,15 +187,39 @@ export default function AdminPeoplePage() {
     markClean({ form: next, photoKey: null });
   }
 
-  async function startEdit(p: Person) {
+  function openNew() {
+    const next = emptyForm(nextListOrder(people.map((p) => p.sortOrder)));
+    setEditingId(null);
+    setForm(next);
+    setPhotoKey(null);
+    setFieldErrors({});
+    markClean({ form: next, photoKey: null });
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("people", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
+  }
+
+  async function startEdit(p: Person) {
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = personFormFrom(p);
     setEditingId(p.id);
     setForm(next);
     setPhotoKey(p.photoKey ?? null);
     setFieldErrors({});
     markClean({ form: next, photoKey: p.photoKey ?? null });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   function toggleModality(id: string) {
@@ -315,23 +346,118 @@ export default function AdminPeoplePage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Lutadores / Treinadores</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Novo registo
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Novo registo
+        </Button>
       </div>
 
-      <form
-        key={editingId ?? "new"}
-        onSubmit={onSubmit}
-        noValidate
-        className="grid max-w-2xl gap-3 border border-line bg-panel text-cream p-5"
-        {...ANTI_AUTOFILL_FORM}
+      <AdminListBody
+        loading={loading}
+        empty={!loading && people.length === 0}
+        emptyTitle="Ainda não há lutadores nem treinadores"
+        emptyDescription="Cria o primeiro registo."
+        actionLabel="Novo registo"
+        onAction={openNew}
+        skeletonRows={4}
+        skeletonCols={3}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar novo"}
+        <p className="mb-3 text-sm text-muted" aria-live="polite">
+          Na página inicial — treinadores: {featuredCoaches} de {HOME_FEATURED_MAX}
+          {featuredCoaches === 0 ? " (mostra os primeiros publicados)" : ""}
+          {" · "}
+          lutadores: {featuredFighters} de {HOME_FEATURED_MAX}
+          {featuredFighters === 0 ? " (mostra os primeiros publicados)" : ""}
         </p>
+        <div className="space-y-3">
+          {[...people]
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map((p) => {
+              const chips = personModalityChips(p, modalities);
+              return (
+                <div
+                  key={p.id}
+                  className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-cream hover:bg-panel-2/50 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                  onDoubleClick={(e) => {
+                    if (shouldHandleRowDoubleClick(e)) void startEdit(p);
+                  }}
+                >
+                  <div className="flex min-w-0 gap-4">
+                    {mediaUrl(p.photoKey) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={mediaUrl(p.photoKey)!}
+                        alt={p.name}
+                        className="h-16 w-16 shrink-0 object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0 break-words">
+                      <p className="font-semibold">
+                        {p.name} · {roleLabel(p.role)}
+                        {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                        {p.published && !p.publicationConsent && (
+                          <span className="ml-2 text-xs text-muted">sem autorização</span>
+                        )}
+                      </p>
+                      <p className="text-sm text-cream/85">{p.bio}</p>
+                      {chips.length > 0 ? (
+                        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modalidades">
+                          {chips.map((m, index) => (
+                            <li
+                              key={m.id}
+                              className={
+                                index === 0
+                                  ? "border border-accent bg-accent/15 px-2 py-0.5 text-xs uppercase tracking-wider text-accent-bright"
+                                  : "border border-line-strong px-2 py-0.5 text-xs text-cream/75"
+                              }
+                            >
+                              {m.name}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                    <HomeFeaturedToggle
+                      name={p.name}
+                      featured={p.featuredOnHome === true}
+                      disabled={saving || (modalOpen && editingId === p.id)}
+                      disabledReason={
+                        modalOpen && editingId === p.id
+                          ? "Altera na janela em edição e guarda."
+                          : undefined
+                      }
+                      onToggle={(next) => toggleHome(p, next)}
+                    />
+                    <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
+                      Editar
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
+                      Apagar
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar registo" : "Novo registo"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="xl"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="people-form"
+            onSubmit={onSubmit}
+            noValidate
+            className="grid gap-3"
+            {...ANTI_AUTOFILL_FORM}
+          >
         <FieldLabel htmlFor="people-role" required>
           Função
         </FieldLabel>
@@ -564,119 +690,36 @@ export default function AdminPeoplePage() {
           acima. Sem nenhuma escolha, a página inicial mostra os {HOME_FEATURED_MAX} primeiros
           publicados.
         </FieldHint>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="person"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "bio", ptValue: form.bio },
-            {
-              field: "titles",
-              ptValue: parsePersonTitles(form.titles).join("\n"),
-            },
-          ]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="person"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "bio", ptValue: form.bio },
+                    {
+                      field: "titles",
+                      ptValue: parsePersonTitles(form.titles).join("\n"),
+                    },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="people-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && people.length === 0}
-        emptyTitle="Ainda não há lutadores nem treinadores"
-        emptyDescription="Preenche o formulário acima para adicionar o primeiro registo."
-        actionLabel="Ir ao formulário"
-        onAction={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        skeletonRows={4}
-        skeletonCols={3}
-      >
-        <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Na página inicial — treinadores: {featuredCoaches} de {HOME_FEATURED_MAX}
-          {featuredCoaches === 0 ? " (mostra os primeiros publicados)" : ""}
-          {" · "}
-          lutadores: {featuredFighters} de {HOME_FEATURED_MAX}
-          {featuredFighters === 0 ? " (mostra os primeiros publicados)" : ""}
-        </p>
-        <div className="space-y-3">
-          {[...people]
-            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-            .map((p) => {
-              const chips = personModalityChips(p, modalities);
-              return (
-                <div
-                  key={p.id}
-                  className="flex flex-col gap-3 border border-line bg-panel p-4 text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                >
-                  <div className="flex min-w-0 gap-4">
-                    {mediaUrl(p.photoKey) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={mediaUrl(p.photoKey)!}
-                        alt={p.name}
-                        className="h-16 w-16 shrink-0 object-cover"
-                      />
-                    ) : null}
-                    <div className="min-w-0 break-words">
-                      <p className="font-semibold">
-                        {p.name} · {roleLabel(p.role)}
-                        {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                        {p.published && !p.publicationConsent && (
-                          <span className="ml-2 text-xs text-muted">sem autorização</span>
-                        )}
-                      </p>
-                      <p className="text-sm text-cream/85">{p.bio}</p>
-                      {chips.length > 0 ? (
-                        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modalidades">
-                          {chips.map((m, index) => (
-                            <li
-                              key={m.id}
-                              className={
-                                index === 0
-                                  ? "border border-accent bg-accent/15 px-2 py-0.5 text-xs uppercase tracking-wider text-accent-bright"
-                                  : "border border-line-strong px-2 py-0.5 text-xs text-cream/75"
-                              }
-                            >
-                              {m.name}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                    <HomeFeaturedToggle
-                      name={p.name}
-                      featured={p.featuredOnHome === true}
-                      disabled={saving || editingId === p.id}
-                      disabledReason={
-                        editingId === p.id ? "Altera no formulário acima e guarda." : undefined
-                      }
-                      onToggle={(next) => toggleHome(p, next)}
-                    />
-                    <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
-                      Editar
-                    </Button>
-                    <Button size="sm" variant="destructive" onClick={() => remove(p.id, p.name)}>
-                      Apagar
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-        </div>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );

@@ -2,6 +2,9 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
+import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
@@ -44,6 +47,7 @@ export default function AdminFaqPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const { loading, runLoad } = useListLoading(false);
   const [items, setItems] = useState<FaqItem[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -52,6 +56,13 @@ export default function AdminFaqPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
+  useAdminFormDraft({
+    screen: "faq",
+    draftId: modalOpen ? (editingId ?? "new") : null,
+    value: form,
+    dirty,
+    onRestore: (draft) => setForm(draft),
+  });
   const button = saveButtonState({
     saving,
     dirty,
@@ -83,19 +94,39 @@ export default function AdminFaqPage() {
   function resetForm(list?: FaqItem[]) {
     const source = Array.isArray(list) ? list : items;
     const next = emptyForm(nextListOrder(source.map((i) => i.order)));
+    clearAdminFormDraft("faq", editingId ?? "new");
+    setModalOpen(false);
     setEditingId(null);
     setForm(next);
     setFieldErrors({});
     markClean(next);
   }
 
-  function goToCreate() {
-    resetForm();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNew() {
+    const next = emptyForm(nextListOrder(items.map((i) => i.order)));
+    setEditingId(null);
+    setForm(next);
+    setFieldErrors({});
+    markClean(next);
+    setModalOpen(true);
+  }
+
+  async function closeModal() {
+    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    clearAdminFormDraft("faq", editingId ?? "new");
+    setModalOpen(false);
+    setEditingId(null);
+    setFieldErrors({});
   }
 
   async function startEdit(item: FaqItem) {
-    if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    if (
+      (dirty || translationDirty) &&
+      modalOpen &&
+      !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))
+    ) {
+      return;
+    }
     const next = {
       question: item.question,
       answer: item.answer,
@@ -107,7 +138,7 @@ export default function AdminFaqPage() {
     setForm(next);
     setFieldErrors({});
     markClean(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setModalOpen(true);
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -190,21 +221,67 @@ export default function AdminFaqPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Perguntas frequentes</h1>
-        {editingId && (
-          <Button type="button" variant="secondary" onClick={() => resetForm()}>
-            Nova pergunta
-          </Button>
-        )}
+        <Button type="button" onClick={openNew}>
+          Nova pergunta
+        </Button>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
-        noValidate
+      <AdminListBody
+        loading={loading}
+        empty={!loading && items.length === 0}
+        emptyTitle="Ainda sem perguntas"
+        emptyDescription="Cria a primeira pergunta."
+        actionLabel="Nova pergunta"
+        onAction={openNew}
+        skeletonCols={3}
       >
-        <p className="text-sm font-semibold text-muted">
-          {editingId ? "A editar" : "Criar nova"}
-        </p>
+        <ul className="space-y-2">
+          {[...items]
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((item) => (
+            <li
+              key={item.id}
+              className="flex cursor-pointer flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream hover:bg-panel-2/50 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              onDoubleClick={(e) => {
+                if (shouldHandleRowDoubleClick(e)) void startEdit(item);
+              }}
+            >
+              <div className="min-w-0">
+                <p className="font-medium">{item.question}</p>
+                <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {item.category || "Sem categoria"} · ordem {item.order}
+                  {!item.published ? " · rascunho" : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.question)}>
+                  Apagar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </AdminListBody>
+
+      {modalOpen ? (
+        <AdminModal
+          title={editingId ? "Editar pergunta" : "Nova pergunta"}
+          onClose={() => {
+            void closeModal();
+          }}
+          size="lg"
+        >
+          <form
+            key={editingId ?? "new"}
+            id="faq-form"
+            onSubmit={onSubmit}
+            className="grid gap-3"
+            noValidate
+          >
         <FieldLabel htmlFor="faq-question" required>
           Pergunta
         </FieldLabel>
@@ -269,69 +346,34 @@ export default function AdminFaqPage() {
           />
           Publicado no site
         </label>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={button.disabled}>
-            {button.label}
-          </Button>
-          {editingId && (
-            <Button type="button" variant="outline" onClick={() => resetForm()}>
-              Cancelar
-            </Button>
-          )}
-        </div>
-      </form>
-      {editingId && (
-        <EntityTranslationsPanel
-          entityType="faq_item"
-          entityId={editingId}
-          disabled={dirty}
-          onDirtyChange={setTranslationDirty}
-          disabledReason={UNSAVED_PT_REASON}
-          fields={[
-            { field: "question", ptValue: form.question },
-            { field: "answer", ptValue: form.answer },
-            { field: "category", ptValue: form.category },
-          ]}
-        />
-      )}
+            {editingId ? (
+              <div className="mt-6">
+                <EntityTranslationsPanel
+                  entityType="faq_item"
+                  entityId={editingId}
+                  disabled={dirty}
+                  onDirtyChange={setTranslationDirty}
+                  disabledReason={UNSAVED_PT_REASON}
+                  fields={[
+                    { field: "question", ptValue: form.question },
+                    { field: "answer", ptValue: form.answer },
+                    { field: "category", ptValue: form.category },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ModalActions>
+              <Button type="button" variant="outline" onClick={() => void closeModal()}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="faq-form" disabled={button.disabled}>
+                {button.label}
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      ) : null}
 
-      <AdminListBody
-        loading={loading}
-        empty={!loading && items.length === 0}
-        emptyTitle="Ainda sem perguntas"
-        emptyDescription="Cria a primeira pergunta."
-        actionLabel="Nova pergunta"
-        onAction={goToCreate}
-        skeletonCols={3}
-      >
-        <ul className="space-y-2">
-          {[...items]
-            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-            .map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-            >
-              <div className="min-w-0">
-                <p className="font-medium">{item.question}</p>
-                <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
-                <p className="mt-1 text-xs text-muted">
-                  {item.category || "Sem categoria"} · ordem {item.order}
-                  {!item.published ? " · rascunho" : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-                <Button size="sm" variant="outline" onClick={() => startEdit(item)}>
-                  Editar
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => remove(item.id, item.question)}>
-                  Apagar
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </AdminListBody>
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>
   );
