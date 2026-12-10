@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
-import { getPublicModules } from "@/lib/modules";
 import Link from "next/link";
+import { getPublicModules } from "@/lib/modules";
 import { publicGet } from "@/lib/api";
-import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { NovidadesHeader } from "@/components/novidades-header";
+import { getNovidadesCounts } from "@/lib/novidades-counts";
+import { getSiteContent } from "@/lib/site-content";
+import { lisbonTodayYmd } from "@/lib/schedule-week";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).events;
@@ -20,55 +23,141 @@ type Event = {
   location?: string | null;
   description?: string | null;
   imageKey?: string | null;
+  result?: string | null;
 };
+
+function splitEvents(events: Event[], today: string) {
+  const upcoming = events
+    .filter((e) => e.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const past = events
+    .filter((e) => e.date < today)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return { upcoming, past };
+}
+
+function EventRow({
+  event,
+  formatDate,
+  resultTemplate,
+}: {
+  event: Event;
+  formatDate: (value: string) => string;
+  resultTemplate: string;
+}) {
+  const day = event.date.slice(8, 10);
+  const monthLabel = formatDate(event.date);
+  return (
+    <Link
+      href={`/eventos/${event.id}`}
+      className="flex gap-4 rounded-xl border border-line bg-panel p-4 transition hover:border-accent sm:gap-6 sm:p-5"
+    >
+      <div className="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-md border border-line bg-ink">
+        <span className="font-display text-3xl leading-none text-cream">{day}</span>
+        <span className="mt-0.5 text-[10px] uppercase tracking-widest text-accent-bright">
+          {monthLabel.split(" ").slice(1, 2).join(" ") || monthLabel}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        {event.location ? (
+          <p className="text-xs uppercase tracking-widest text-muted">{event.location}</p>
+        ) : null}
+        <h2 className="mt-1 font-display text-2xl tracking-wide text-cream sm:text-3xl">
+          {event.title}
+        </h2>
+        {event.description ? (
+          <p className="mt-2 text-sm text-cream/75">{event.description}</p>
+        ) : null}
+        {event.result?.trim() ? (
+          <p className="mt-3 inline-flex rounded-sm bg-accent-soft px-2 py-1 text-xs font-semibold uppercase tracking-widest text-accent-bright">
+            {resultTemplate.replace("{result}", event.result.trim())}
+          </p>
+        ) : null}
+      </div>
+    </Link>
+  );
+}
 
 export default async function EventosPage() {
   if (!(await getPublicModules()).events) notFound();
   const locale = await getRequestLocale();
   const { formatDate } = getFormat(locale);
-  const copy = t(locale).events;
-  const events = await publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]);
+  const copy = t(locale);
+  const [events, counts, content] = await Promise.all([
+    publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
+    getNovidadesCounts(),
+    getSiteContent(),
+  ]);
+  const { upcoming, past } = splitEvents(events, lisbonTodayYmd());
+  const instagram = content.settings?.associationInstagram?.trim() || null;
+  const instagramHref = instagram
+    ? instagram.startsWith("http")
+      ? instagram
+      : `https://instagram.com/${instagram.replace(/^@/, "")}`
+    : null;
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
-      <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
-        <div className="mt-12 space-y-4">
-          {events.map((e) => {
-            const img = mediaUrl(e.imageKey);
-            return (
-              <Link
-                key={e.id}
-                href={`/eventos/${e.id}`}
-                className="grid gap-0 overflow-hidden border border-line bg-panel transition hover:border-accent md:grid-cols-[200px_1fr]"
-              >
-                <div
-                  className="min-h-36 bg-panel-2 bg-cover bg-center"
-                  style={{
-                    backgroundImage: img
-                      ? `url(${img})`
-                      : "none",
-                  }}
-                  role={img ? "img" : undefined}
-                  aria-label={img ? e.title : undefined}
+      <div className="mx-auto max-w-[1200px] px-6 pb-20">
+        <NovidadesHeader locale={locale} active="eventos" counts={counts} />
+
+        <section>
+          <h2 className="font-display text-3xl tracking-wide text-cream md:text-4xl">
+            {copy.events.upcoming}
+          </h2>
+          {upcoming.length === 0 ? (
+            <div className="mt-6 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
+              <p className="text-muted">{copy.novidades.upcomingEmpty}</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/horarios"
+                  className="inline-flex min-h-11 items-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream hover:border-accent"
+                >
+                  {copy.novidades.seeSchedule}
+                </Link>
+                {instagramHref ? (
+                  <a
+                    href={instagramHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream hover:border-accent"
+                  >
+                    {copy.novidades.followInstagram}
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-4">
+              {upcoming.map((e) => (
+                <EventRow
+                  key={e.id}
+                  event={e}
+                  formatDate={formatDate}
+                  resultTemplate={copy.novidades.resultLabel}
                 />
-                <div className="p-6">
-                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <h2 className="font-display text-3xl text-cream">{e.title}</h2>
-                    <p className="text-sm text-muted">
-                      {formatDate(e.date)}
-                    </p>
-                  </div>
-                  {e.location && <p className="mt-2 text-sm text-accent-bright">{e.location}</p>}
-                  {e.description && <p className="mt-3 text-sm text-cream/70">{e.description}</p>}
-                </div>
-              </Link>
-            );
-          })}
-          {!events.length && (
-            <p className="text-muted">{copy.empty}</p>
+              ))}
+            </div>
           )}
-        </div>
+        </section>
+
+        {past.length > 0 ? (
+          <section className="mt-14">
+            <h2 className="font-display text-3xl tracking-wide text-cream md:text-4xl">
+              {copy.events.past}
+            </h2>
+            <div className="mt-6 space-y-4">
+              {past.map((e) => (
+                <EventRow
+                  key={e.id}
+                  event={e}
+                  formatDate={formatDate}
+                  resultTemplate={copy.novidades.resultLabel}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

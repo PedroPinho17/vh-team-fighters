@@ -1,10 +1,14 @@
 import { notFound } from "next/navigation";
 import { getPublicModules } from "@/lib/modules";
 import { publicGet } from "@/lib/api";
-import { GalleryGrid } from "@/components/gallery-grid";
+import { GalleryAlbums } from "@/components/gallery-albums";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
+import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { NovidadesHeader } from "@/components/novidades-header";
+import { getNovidadesCounts } from "@/lib/novidades-counts";
+import { getSiteContent } from "@/lib/site-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).gallery;
@@ -16,29 +20,44 @@ type Item = {
   imageKey: string;
   alt?: string | null;
   album?: string | null;
+  createdAt?: string | null;
 };
 
 export default async function GaleriaPage() {
   if (!(await getPublicModules()).gallery) notFound();
-  const copy = t(await getRequestLocale()).gallery;
-  const items = await publicGet<Item[]>("/api/public/gallery").catch(() => [] as Item[]);
+  const locale = await getRequestLocale();
+  const copy = t(locale);
+  const { formatDate } = getFormat(locale);
+  const [items, counts, content] = await Promise.all([
+    publicGet<Item[]>("/api/public/gallery").catch(() => [] as Item[]),
+    getNovidadesCounts(),
+    getSiteContent(),
+  ]);
 
   return (
     <div className="bg-ink pt-10 md:pt-14">
-      <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
-        <p className="mt-3 max-w-2xl text-cream/70">{copy.intro}</p>
-        <GalleryGrid
+      <div className="mx-auto max-w-[1200px] px-6 pb-20">
+        <NovidadesHeader locale={locale} active="galeria" counts={counts} />
+        <GalleryAlbums
           items={items}
           labels={{
-            empty: copy.empty,
-            photoAlt: copy.photoAlt,
-            enlarged: copy.enlarged,
-            close: copy.close,
-            previous: copy.previous,
-            next: copy.next,
-            position: copy.position,
+            empty: copy.gallery.empty,
+            photoAlt: copy.gallery.photoAlt,
+            enlarged: copy.gallery.enlarged,
+            close: copy.gallery.close,
+            previous: copy.gallery.previous,
+            next: copy.gallery.next,
+            position: copy.gallery.position,
           }}
+          albumCopy={{
+            photoCount: copy.novidades.photoCount,
+            photoCountOne: copy.novidades.photoCountOne,
+            albumsLabel: copy.novidades.albumsLabel,
+            allAlbums: copy.novidades.allAlbums,
+            openAlbum: copy.novidades.openAlbum,
+          }}
+          clubName={content.settings?.clubName}
+          formatDate={formatDate}
         />
       </div>
     </div>

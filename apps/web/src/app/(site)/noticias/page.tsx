@@ -1,12 +1,16 @@
 import { notFound } from "next/navigation";
-import { getPublicModules } from "@/lib/modules";
 import Link from "next/link";
+import { getPublicModules } from "@/lib/modules";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { BrandCover } from "@/components/brand-cover";
+import { NovidadesHeader } from "@/components/novidades-header";
+import { getNovidadesCounts } from "@/lib/novidades-counts";
+import { getSiteContent } from "@/lib/site-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).news;
@@ -26,46 +30,90 @@ export default async function NoticiasPage() {
   if (!(await getPublicModules()).news) notFound();
   const locale = await getRequestLocale();
   const { formatDate } = getFormat(locale);
-  const copy = t(locale).news;
-  const posts = await publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]);
+  const copy = t(locale);
+  const [posts, counts, content] = await Promise.all([
+    publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]),
+    getNovidadesCounts(),
+    getSiteContent(),
+  ]);
+  const clubName = content.settings?.clubName ?? null;
+  const [featured, ...rest] = posts;
 
   return (
     <div className="bg-ink pt-10 text-cream md:pt-14">
-      <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide">{copy.title}</h1>
-        {posts.length ? (
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            {posts.map((p) => {
-              const cover = mediaUrl(p.coverKey);
-              return (
-                <Link
-                  key={p.id}
-                  href={`/noticias/${p.slug}`}
-                  className="overflow-hidden border border-line bg-panel transition hover:border-accent"
-                >
-                  <div
-                    className="h-44 bg-panel-2 bg-cover bg-center"
-                    style={{
-                      backgroundImage: cover
-                        ? `url(${cover})`
-                        : "none",
-                    }}
-                    role={cover ? "img" : undefined}
-                    aria-label={cover ? p.title : undefined}
+      <div className="mx-auto max-w-[1200px] px-6 pb-20">
+        <NovidadesHeader locale={locale} active="noticias" counts={counts} />
+        {featured ? (
+          <div className="space-y-8">
+            <Link
+              href={`/noticias/${featured.slug}`}
+              className="grid overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-accent md:grid-cols-[1.1fr_0.9fr]"
+            >
+              <div className="relative aspect-[16/10] bg-panel-2 md:aspect-auto md:min-h-[320px]">
+                {mediaUrl(featured.coverKey) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrl(featured.coverKey)!}
+                    alt=""
+                    className="h-full w-full object-cover"
                   />
-                  <div className="p-6">
-                    <p className="text-xs uppercase tracking-widest text-muted">
-                      {p.publishedAt ? formatDate(p.publishedAt) : ""}
-                    </p>
-                    <h2 className="mt-2 font-display text-3xl">{p.title}</h2>
-                    {p.excerpt && <p className="mt-3 text-sm text-cream/85">{p.excerpt}</p>}
-                  </div>
-                </Link>
-              );
-            })}
+                ) : (
+                  <BrandCover clubName={clubName} subtitle={copy.home.brandCoverClub} />
+                )}
+              </div>
+              <div className="flex flex-col justify-center p-6 md:p-8">
+                <p className="text-sm text-muted">
+                  {featured.publishedAt ? formatDate(featured.publishedAt) : ""}
+                </p>
+                <h2 className="mt-3 font-display text-4xl tracking-wide md:text-5xl">
+                  {featured.title}
+                </h2>
+                {featured.excerpt ? (
+                  <p className="mt-4 text-sm leading-relaxed text-cream/80 md:text-base">
+                    {featured.excerpt}
+                  </p>
+                ) : null}
+                <span className="mt-6 inline-flex min-h-11 items-center text-sm text-accent-bright">
+                  {copy.news.readMore}
+                  <span aria-hidden className="ml-2">
+                    →
+                  </span>
+                </span>
+              </div>
+            </Link>
+
+            {rest.length > 0 ? (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {rest.map((p) => {
+                  const cover = mediaUrl(p.coverKey);
+                  return (
+                    <Link
+                      key={p.id}
+                      href={`/noticias/${p.slug}`}
+                      className="overflow-hidden rounded-xl border border-line bg-panel transition hover:border-accent"
+                    >
+                      <div className="relative aspect-video bg-panel-2">
+                        {cover ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={cover} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <BrandCover clubName={clubName} subtitle={copy.home.brandCoverClub} />
+                        )}
+                      </div>
+                      <div className="p-5">
+                        <p className="text-xs uppercase tracking-widest text-muted">
+                          {p.publishedAt ? formatDate(p.publishedAt) : ""}
+                        </p>
+                        <h2 className="mt-2 font-display text-2xl tracking-wide">{p.title}</h2>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : (
-          <p className="mt-12 text-muted">{copy.empty}</p>
+          <p className="mt-4 rounded-xl border border-line bg-panel p-6 text-muted">{copy.news.empty}</p>
         )}
       </div>
     </div>
