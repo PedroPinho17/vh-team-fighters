@@ -4,9 +4,8 @@ import { publicGet } from "@/lib/api";
 import { getRequestLocale } from "@/lib/locale-server";
 import { languageAlternates } from "@/lib/locale";
 import { t } from "@/lib/i18n";
-import { PUBLIC_SAFETY_REVALIDATE_SECONDS } from "@/lib/cache-tags";
-
-export const revalidate = PUBLIC_SAFETY_REVALIDATE_SECONDS;
+/** Keep in sync with PUBLIC_SAFETY_REVALIDATE_SECONDS in cache-tags. */
+export const revalidate = 300;
 
 type PublicGraduationAthlete = { fullName: string; promotedAt: string | null };
 type PublicGraduationRank = {
