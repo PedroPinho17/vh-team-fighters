@@ -1,19 +1,34 @@
+import type { ReactNode } from "react";
+import { AssociationAnnouncementBar } from "@/components/association-announcement-bar";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
 import { PublicChatWidget } from "@/components/public-chat-widget";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
+import {
+  fillAssociationCopy,
+  formatAssociationBarDate,
+  getNextAssociationEvent,
+} from "@/lib/association-public";
 import { getPublicModules } from "@/lib/modules";
 import { getPublicNav } from "@/lib/nav-api";
 import { getNavContentFlags, sponsorsFlag } from "@/lib/nav-content";
-import { getPublicSponsors, getSiteContent } from "@/lib/site-content";
+import {
+  getPublicAssociacao,
+  getPublicSponsors,
+  getSiteContent,
+  whatsappDigits,
+} from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
+import { t } from "@/lib/i18n";
+import { mediaUrl } from "@/lib/utils";
 
 /** Avoid prerender/fetch against API during Docker/CI image builds. */
 export const dynamic = "force-dynamic";
 
-export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
   const locale = await getRequestLocale();
+  const copy = t(locale);
   const [{ logoUrl }, contact, modules, siteContent, navItems] = await Promise.all([
     getBranding(),
     publicGet<FooterContact>("/api/public/contact").catch(() => null),
@@ -23,15 +38,60 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     getPublicNav(),
   ]);
   // Module-gated: only what the nav can show is fetched, all in parallel.
-  const [sponsors, contentFlags] = await Promise.all([
+  const [sponsors, contentFlags, associacao] = await Promise.all([
     modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
     getNavContentFlags(modules),
+    modules.association ? getPublicAssociacao() : Promise.resolve(null),
   ]);
   const hasContent = { ...contentFlags, sponsors: sponsorsFlag(modules, sponsors.length) };
   const settings = siteContent.settings;
 
+  const nextEvent = associacao ? getNextAssociationEvent(associacao.posts ?? []) : null;
+  let announcement: ReactNode = null;
+  if (nextEvent) {
+    const { post, state, daysLeft } = nextEvent;
+    const eventDate = post.eventDate!.trim();
+    const timeLabel = post.eventTimeLabel?.trim() || null;
+    const dateCompact = formatAssociationBarDate(eventDate, locale);
+    const dateSegment = timeLabel ? `${dateCompact} · ${timeLabel}` : dateCompact;
+    const waDigits =
+      whatsappDigits(associacao?.association?.whatsapp) ||
+      whatsappDigits(settings?.associationWhatsapp) ||
+      whatsappDigits(contact?.phone);
+    const canWhatsapp = Boolean(post.whatsappReservationEnabled && waDigits);
+    const reserveHref = canWhatsapp
+      ? `https://wa.me/${waDigits}?text=${encodeURIComponent(
+          fillAssociationCopy(copy.association.reserveWhatsappPrefill, {
+            title: post.title,
+            data: dateSegment,
+          }),
+        )}`
+      : "/associacao#eventos";
+
+    announcement = (
+      <AssociationAnnouncementBar
+        locale={locale}
+        postId={post.id}
+        title={post.title}
+        state={state}
+        daysLeft={daysLeft}
+        imageUrl={mediaUrl(post.imageUrl)}
+        dateSegment={dateSegment}
+        reserveHref={reserveHref}
+        copy={{
+          badgeToday: copy.association.badgeToday,
+          badgeTomorrow: copy.association.badgeTomorrow,
+          badgeSoon: copy.association.badgeSoon,
+          reservePlace: copy.association.reservePlace,
+          dismissAnnouncement: copy.association.dismissAnnouncement,
+        }}
+      />
+    );
+  }
+
   return (
     <>
+      {announcement}
       <SiteHeader
         logoUrl={logoUrl}
         clubName={settings?.clubName}

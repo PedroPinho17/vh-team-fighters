@@ -1,0 +1,155 @@
+/** @vitest-environment jsdom */
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { associationAnnouncementDismissKey } from "@/lib/association-public";
+import {
+  AssociationAnnouncementBar,
+  type AssociationAnnouncementBarCopy,
+} from "./association-announcement-bar";
+
+const store = new Map<string, string>();
+const localStorageMock = {
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    store.set(key, String(value));
+  },
+  removeItem: (key: string) => {
+    store.delete(key);
+  },
+  clear: () => store.clear(),
+};
+
+vi.stubGlobal("localStorage", localStorageMock);
+Object.defineProperty(window, "localStorage", { value: localStorageMock, configurable: true });
+
+const copy: AssociationAnnouncementBarCopy = {
+  badgeToday: "Hoje",
+  badgeTomorrow: "Amanhã",
+  badgeSoon: "Faltam {n} dias",
+  reservePlace: "Reservar lugar",
+  dismissAnnouncement: "Fechar anúncio",
+};
+
+const base = {
+  locale: "pt" as const,
+  postId: "evt-1",
+  title: "Noite da Francesinha",
+  daysLeft: 3,
+  imageUrl: "https://cdn.example/poster.jpg",
+  dateSegment: "sexta, 27 nov · a partir das 20h",
+  copy,
+};
+
+afterEach(() => {
+  cleanup();
+  store.clear();
+});
+
+beforeEach(() => {
+  store.clear();
+});
+
+describe("AssociationAnnouncementBar", () => {
+  it("renders soon state with dark badge and outlined CTA", () => {
+    render(
+      <AssociationAnnouncementBar
+        {...base}
+        state="soon"
+        reserveHref="https://wa.me/351917673853?text=ola"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-bar").getAttribute("data-state")).toBe(
+      "soon",
+    );
+    expect(screen.getByTestId("association-announcement-badge").textContent).toContain(
+      "Faltam 3 dias",
+    );
+    expect(screen.queryByTestId("association-announcement-pulse")).toBeNull();
+    const cta = screen.getByTestId("association-announcement-cta");
+    expect(cta.getAttribute("href")).toContain("wa.me/");
+    expect(cta.className).toContain("border-white");
+  });
+
+  it("renders today state with pulse, white badge and solid CTA", () => {
+    render(
+      <AssociationAnnouncementBar
+        {...base}
+        state="today"
+        daysLeft={0}
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-pulse")).toBeTruthy();
+    expect(screen.getByTestId("association-announcement-badge").textContent).toContain("Hoje");
+    expect(screen.getByTestId("association-announcement-cta").className).toContain("bg-white");
+    expect(screen.getByTestId("association-announcement-cta").getAttribute("href")).toBe(
+      "/associacao#eventos",
+    );
+  });
+
+  it("stores dismiss key as postId:state and reappears when state advances", () => {
+    const { rerender } = render(
+      <AssociationAnnouncementBar
+        {...base}
+        state="soon"
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("association-announcement-dismiss"));
+    expect(window.localStorage.getItem("vh.associationAnnouncement.dismissed")).toBe(
+      associationAnnouncementDismissKey("evt-1", "soon"),
+    );
+    expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
+
+    rerender(
+      <AssociationAnnouncementBar
+        {...base}
+        state="tomorrow"
+        daysLeft={1}
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-bar")).toBeTruthy();
+    expect(screen.getByTestId("association-announcement-badge").textContent).toContain("Amanhã");
+  });
+
+  it("uses WhatsApp when configured and falls back to /associacao#eventos", () => {
+    const { rerender } = render(
+      <AssociationAnnouncementBar
+        {...base}
+        state="tomorrow"
+        daysLeft={1}
+        reserveHref="https://wa.me/351917673853?text=x"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-cta").getAttribute("href")).toContain(
+      "wa.me",
+    );
+
+    rerender(
+      <AssociationAnnouncementBar
+        {...base}
+        state="tomorrow"
+        daysLeft={1}
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-cta").getAttribute("href")).toBe(
+      "/associacao#eventos",
+    );
+  });
+
+  it("exposes an accessible dismiss control", () => {
+    render(
+      <AssociationAnnouncementBar
+        {...base}
+        state="soon"
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    expect(screen.getByTestId("association-announcement-dismiss").getAttribute("aria-label")).toBe(
+      "Fechar anúncio",
+    );
+  });
+});

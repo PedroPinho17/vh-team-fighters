@@ -2,7 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MapPin, Clock, Share2 } from "lucide-react";
 import { notFound } from "next/navigation";
+import { AssociationFeaturedEventCard } from "@/components/association-featured-event-card";
+import { BrandCover } from "@/components/brand-cover";
+import {
+  associationCategoryPublicLabel,
+  fillAssociationCopy,
+  formatAssociationBarDate,
+  formatAssociationEventDate,
+  getNextAssociationEvent,
+  splitAssociationPostsByDate,
+} from "@/lib/association-public";
+import { t } from "@/lib/i18n";
+import type { PublicLocale } from "@/lib/locale";
+import { getRequestLocale } from "@/lib/locale-server";
+import { mapsSearchUrl } from "@/lib/maps";
+import { markdownToHtml } from "@/lib/markdown";
 import { getPublicModules } from "@/lib/modules";
+import { lisbonTodayYmd } from "@/lib/schedule-week";
 import {
   getPublicAssociacao,
   getSiteContent,
@@ -12,18 +28,6 @@ import {
   type AssociationPost,
 } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
-import { markdownToHtml } from "@/lib/markdown";
-import { getRequestLocale } from "@/lib/locale-server";
-import type { PublicLocale } from "@/lib/locale";
-import { getFormat } from "@/lib/format";
-import { t } from "@/lib/i18n";
-import { mapsSearchUrl } from "@/lib/maps";
-import { BrandCover } from "@/components/brand-cover";
-import {
-  associationCategoryPublicLabel,
-  splitAssociationPostsByDate,
-} from "@/lib/association-public";
-import { lisbonTodayYmd } from "@/lib/schedule-week";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
@@ -54,8 +58,8 @@ function PostCard({
   const reserveUrl = post.whatsappReservationEnabled
     ? whatsappReserveUrl(whatsapp, post.title, copy.whatsappMessage)
     : null;
-  const { formatDate } = getFormat(locale);
-  const dateLabel = post.eventDate ? formatDate(post.eventDate) : null;
+  const dateLabel = post.eventDate ? formatAssociationEventDate(post.eventDate, locale) : null;
+  const timeLabel = post.eventTimeLabel?.trim() || null;
   const categoryLabel = associationCategoryPublicLabel(post.category, copy);
 
   return (
@@ -81,9 +85,9 @@ function PostCard({
         <h3 className={`font-display text-3xl tracking-wide text-cream${categoryLabel ? " mt-3" : ""}`}>
           {post.title}
         </h3>
-        {(dateLabel || post.eventTimeLabel) && (
-          <p className="mt-2 text-sm text-muted">
-            {[dateLabel, post.eventTimeLabel].filter(Boolean).join(" · ")}
+        {(dateLabel || timeLabel) && (
+          <p className="mt-2 text-sm text-muted" data-testid="association-post-date">
+            {[dateLabel, timeLabel].filter(Boolean).join(" · ")}
           </p>
         )}
         {post.description && (
@@ -119,6 +123,7 @@ export default async function AssociacaoPage() {
   const association = payload?.association;
   const posts = payload?.posts ?? [];
   const { upcoming, past } = splitAssociationPostsByDate(posts, lisbonTodayYmd());
+  const nextEvent = getNextAssociationEvent(posts);
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
 
@@ -133,7 +138,9 @@ export default async function AssociacaoPage() {
     : instagram;
   const address = association?.address?.trim() || null;
   const hours = association?.hours?.trim() || null;
-  const waDigits = whatsappDigits(association?.whatsapp);
+  const waDigits =
+    whatsappDigits(association?.whatsapp) ||
+    whatsappDigits(content.settings?.associationWhatsapp);
 
   return (
     <div className="bg-ink text-cream">
@@ -151,7 +158,7 @@ export default async function AssociacaoPage() {
             ) : null}
             <div className="mt-8 flex flex-wrap gap-3">
               <a
-                href="#proximos-eventos"
+                href="#eventos"
                 className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 font-semibold text-white hover:bg-accent-strong"
               >
                 {copy.seeUpcomingEvents}
@@ -164,9 +171,48 @@ export default async function AssociacaoPage() {
               </Link>
             </div>
           </div>
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
-            <BrandCover clubName={clubName} subtitle={copy.metaTitle} />
-          </div>
+          {nextEvent ? (
+            <AssociationFeaturedEventCard
+              locale={locale}
+              postId={nextEvent.post.id}
+              title={nextEvent.post.title}
+              categoryLabel={associationCategoryPublicLabel(nextEvent.post.category, copy)}
+              description={nextEvent.post.description}
+              imageUrl={mediaUrl(nextEvent.post.imageUrl)}
+              eventDate={nextEvent.post.eventDate!.trim()}
+              eventTimeLabel={nextEvent.post.eventTimeLabel}
+              state={nextEvent.state}
+              daysLeft={nextEvent.daysLeft}
+              location={address}
+              whatsappHref={
+                nextEvent.post.whatsappReservationEnabled && waDigits
+                  ? `https://wa.me/${waDigits}?text=${encodeURIComponent(
+                      fillAssociationCopy(copy.reserveWhatsappPrefill, {
+                        title: nextEvent.post.title,
+                        data: [
+                          formatAssociationBarDate(nextEvent.post.eventDate!.trim(), locale),
+                          nextEvent.post.eventTimeLabel?.trim() || null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      }),
+                    )}`
+                  : null
+              }
+              copy={{
+                nextEventEyebrow: copy.nextEventEyebrow,
+                badgeToday: copy.badgeToday,
+                badgeTomorrow: copy.badgeTomorrow,
+                badgeSoon: copy.badgeSoon,
+                reserveWhatsapp: copy.reserveWhatsapp,
+                addToCalendar: copy.addToCalendar,
+              }}
+            />
+          ) : (
+            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
+              <BrandCover clubName={clubName} subtitle={copy.metaTitle} />
+            </div>
+          )}
         </div>
 
         <div className="mt-12 grid gap-6 border-y border-line py-8 md:grid-cols-3">
@@ -241,7 +287,7 @@ export default async function AssociacaoPage() {
           </section>
         ) : null}
 
-        <section id="proximos-eventos" className="mt-16 scroll-mt-28">
+        <section id="eventos" className="mt-16 scroll-mt-28">
           <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.upcomingEvents}</h2>
           {upcoming.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
