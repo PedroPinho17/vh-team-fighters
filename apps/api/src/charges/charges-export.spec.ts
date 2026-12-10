@@ -52,8 +52,44 @@ describe("charges export", () => {
     expect(modalitiesLabel(row(), "")).toBe("Boxe, Kickboxing");
   });
 
-  it("PDF renders with the new column", async () => {
-    const pdf = await renderChargesPdf([row()], { title: "Cobranças" });
-    expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+  it("PDF renders with the new column and WinAnsi-safe branding", async () => {
+    const pdf = await renderChargesPdf([row()], {
+      title: "Cobranças",
+      subtitle: "Período 2026-12 | Em falta",
+      brand: { name: "VH Team Fighters", address: "Rua do Clube" },
+    });
+    expect(pdf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
+    const raw = pdf.toString("latin1");
+    const decoded = [...raw.matchAll(/<([0-9a-fA-F]+)>/g)]
+      .map((m) => Buffer.from(m[1]!, "hex").toString("latin1"))
+      .join("");
+    const text = `${raw}\n${decoded}`;
+    expect(text).toContain("Modalidades");
+    expect(text).toContain("Ana Silva");
+    expect(text).toContain("VH Team Fighters");
+    expect(text).not.toContain("□");
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("members / registrations branded exports", () => {
+  it("members PDF uses the shared layout", async () => {
+    const { renderMembersPdf } = await import("../members/members-export");
+    const pdf = await renderMembersPdf(
+      [
+        {
+          memberNumber: "12",
+          fullName: "Ana Silva",
+          modalities: "Boxe",
+          plan: "Mensalidade",
+          period: "2026-12",
+          paymentStatus: "PAID",
+          amountCents: 3500,
+          paidAt: "2026-12-01",
+        },
+      ],
+      { title: "Atletas e sócios", subtitle: "Período 2026-12 | Pagaram" },
+    );
+    expect(pdf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
   });
 });

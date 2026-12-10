@@ -14,11 +14,9 @@ import {
   ChargeKind,
   ChargeStatus,
   Payment,
-  SiteHome,
-  SiteSettings,
 } from "@vh/database";
 import { remainingCents } from "../billing/billing.utils";
-import { MediaService } from "../media/media.service";
+import { PdfBrandService } from "../pdf";
 import { ModulesService } from "../modules/modules.service";
 import {
   buildPaymentReceiptPdf,
@@ -39,10 +37,8 @@ export class PaymentReceiptService {
   constructor(
     @InjectRepository(Charge) private readonly charges: Repository<Charge>,
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
-    @InjectRepository(SiteSettings) private readonly settings: Repository<SiteSettings>,
-    @InjectRepository(SiteHome) private readonly homes: Repository<SiteHome>,
     @Inject(ModulesService) private readonly modules: ModulesService,
-    @Optional() @Inject(MediaService) private readonly media?: MediaService,
+    @Optional() @Inject(PdfBrandService) private readonly pdfBrand?: PdfBrandService,
   ) {}
 
   async isEnabled(): Promise<boolean> {
@@ -214,19 +210,13 @@ export class PaymentReceiptService {
   }
 
   private async loadClub() {
-    const [settings] = await this.settings.find({ take: 1 });
-    const [home] = await this.homes.find({ take: 1 });
-    let logo: Buffer | null = null;
-    const key = home?.logoKey?.trim();
-    if (key && this.media) {
-      logo = await this.media.tryGetObjectBuffer(key);
-    }
+    const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
     return {
-      name: settings?.clubName?.trim() || "VH Team Fighters",
-      address: settings?.associationAddress ?? null,
-      whatsapp: settings?.associationWhatsapp ?? null,
-      instagram: settings?.associationInstagram ?? null,
-      logo,
+      name: brand.name || "VH Team Fighters",
+      address: brand.address ?? null,
+      whatsapp: brand.whatsapp ?? null,
+      instagram: brand.instagram ?? null,
+      logo: brand.logo ?? null,
     };
   }
 

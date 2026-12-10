@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import PDFDocument from "pdfkit";
 import { ChargeKind, PaymentMethod } from "@vh/database";
 import { getFormat, periodLabelPt } from "@vh/shared";
+import { PDF_BRAND, tryDrawLogo } from "../pdf/pdf-brand";
+import { toPdfText } from "../pdf/pdf-text";
 
 const pt = getFormat("pt");
 
@@ -129,65 +131,73 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
     const usable = doc.page.width - doc.page.margins.left - doc.page.margins.right;
     let y = doc.page.margins.top;
 
-    // Header: optional logo + club identity
-    if (input.club.logo && input.club.logo.length > 0) {
-      try {
-        doc.image(input.club.logo, left, y, { fit: [64, 64] });
-      } catch {
-        // Corrupt / unsupported image: continue without emblem.
-      }
-    }
-    const textLeft = input.club.logo && input.club.logo.length > 0 ? left + 76 : left;
+    // Header: optional logo + club identity (same brand red as list exports)
+    const drewLogo = tryDrawLogo(doc, input.club.logo, left, y, 64);
+    const textLeft = drewLogo ? left + 76 : left;
     doc
       .font("Helvetica-Bold")
       .fontSize(14)
-      .fillColor("#111111")
-      .text(input.club.name || "VH Team Fighters", textLeft, y, { width: usable - (textLeft - left) });
-    doc.font("Helvetica").fontSize(9).fillColor("#444444");
+      .fillColor(PDF_BRAND.text)
+      .text(toPdfText(input.club.name || "VH Team Fighters"), textLeft, y, {
+        width: usable - (textLeft - left),
+      });
+    doc.font("Helvetica").fontSize(9).fillColor(PDF_BRAND.muted);
     const contactLines = [
       input.club.address?.trim(),
       input.club.whatsapp?.trim() ? `WhatsApp: ${input.club.whatsapp.trim()}` : null,
       input.club.instagram?.trim() ? `Instagram: ${input.club.instagram.trim()}` : null,
     ].filter(Boolean) as string[];
     for (const line of contactLines) {
-      doc.text(line, textLeft, doc.y, { width: usable - (textLeft - left) });
+      doc.text(toPdfText(line), textLeft, doc.y, { width: usable - (textLeft - left) });
     }
     y = Math.max(doc.y, y + 72) + 16;
 
     doc
       .moveTo(left, y)
       .lineTo(left + usable, y)
-      .lineWidth(1)
-      .stroke("#B01020");
+      .lineWidth(1.5)
+      .strokeColor(PDF_BRAND.accent)
+      .stroke();
     y += 18;
 
     doc
       .font("Helvetica-Bold")
       .fontSize(18)
-      .fillColor("#111111")
+      .fillColor(PDF_BRAND.text)
       .text("COMPROVATIVO DE PAGAMENTO", left, y, { width: usable, align: "center" });
     y = doc.y + 6;
     doc
       .font("Helvetica")
       .fontSize(10)
-      .fillColor("#555555")
-      .text(`Referência interna: ${reference}`, left, y, { width: usable, align: "center" });
+      .fillColor(PDF_BRAND.muted)
+      .text(toPdfText(`Referência interna: ${reference}`), left, y, {
+        width: usable,
+        align: "center",
+      });
     y = doc.y + 18;
 
     const drawSection = (title: string, rows: Array<[string, string]>) => {
-      doc.font("Helvetica-Bold").fontSize(11).fillColor("#B01020").text(title, left, y);
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(11)
+        .fillColor(PDF_BRAND.accent)
+        .text(toPdfText(title), left, y);
       y = doc.y + 6;
       for (const [label, value] of rows) {
         if (!value) continue;
-        doc.font("Helvetica-Bold").fontSize(9).fillColor("#333333").text(label, left, y, {
-          width: 140,
-          continued: false,
-        });
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(9)
+          .fillColor("#333333")
+          .text(toPdfText(label), left, y, {
+            width: 140,
+            continued: false,
+          });
         doc
           .font("Helvetica")
           .fontSize(9)
-          .fillColor("#111111")
-          .text(value, left + 150, y, { width: usable - 150 });
+          .fillColor(PDF_BRAND.text)
+          .text(toPdfText(value), left + 150, y, { width: usable - 150 });
         y = Math.max(doc.y, y + 14);
       }
       y += 10;
@@ -195,8 +205,8 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
 
     drawSection("Atleta", [
       ["Nome", input.athlete.fullName],
-      ["N.º de sócio", input.athlete.memberNumber?.trim() || "—"],
-      ["Email", input.athlete.email?.trim() || "—"],
+      ["N.º de sócio", input.athlete.memberNumber?.trim() || "-"],
+      ["Email", input.athlete.email?.trim() || "-"],
     ]);
 
     const paymentRows: Array<[string, string]> = [
@@ -214,19 +224,26 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
     paymentRows.push(["Estado", statusLabel]);
     drawSection("Pagamento", paymentRows);
 
-    doc.font("Helvetica-Bold").fontSize(11).fillColor("#B01020").text("Descrição", left, y);
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .fillColor(PDF_BRAND.accent)
+      .text("Descrição", left, y);
     y = doc.y + 6;
     for (const line of input.lines) {
       doc
         .font("Helvetica")
         .fontSize(9)
-        .fillColor("#111111")
-        .text(line.description, left, y, { width: usable - 100 });
+        .fillColor(PDF_BRAND.text)
+        .text(toPdfText(line.description), left, y, { width: usable - 100 });
       doc
         .font("Helvetica")
         .fontSize(9)
-        .fillColor("#111111")
-        .text(euros(line.amountCents), left + usable - 90, y, { width: 90, align: "right" });
+        .fillColor(PDF_BRAND.text)
+        .text(toPdfText(euros(line.amountCents)), left + usable - 90, y, {
+          width: 90,
+          align: "right",
+        });
       y = Math.max(doc.y, y + 14);
     }
 
@@ -235,13 +252,14 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
       .moveTo(left, y)
       .lineTo(left + usable, y)
       .lineWidth(0.6)
-      .stroke("#CCCCCC");
+      .strokeColor(PDF_BRAND.rule)
+      .stroke();
     y += 10;
     doc
       .font("Helvetica")
       .fontSize(8)
-      .fillColor("#666666")
-      .text(RECEIPT_DISCLAIMER, left, y, { width: usable, align: "center" });
+      .fillColor(PDF_BRAND.footer)
+      .text(toPdfText(RECEIPT_DISCLAIMER), left, y, { width: usable, align: "center" });
 
     doc.end();
   });
