@@ -23,6 +23,8 @@ import { RedisRateLimiter } from "../common/rate-limit";
 import { RedisService } from "../redis/redis.service";
 import {
   IMPORT_MAX_BYTES,
+  IMPORT_PREVIEW_RATE_LIMIT,
+  IMPORT_PREVIEW_RATE_WINDOW_MS,
   IMPORT_RATE_LIMIT,
   IMPORT_RATE_LIMITED,
   IMPORT_RATE_WINDOW_MS,
@@ -33,7 +35,8 @@ import { MembersImportService } from "./members-import.service";
 @UseGuards(AdminGuard, PermissionGuard)
 @RequirePermission("clube.atletas")
 export class MembersImportController implements OnModuleInit {
-  private limiter!: RedisRateLimiter;
+  private commitLimiter!: RedisRateLimiter;
+  private previewLimiter!: RedisRateLimiter;
 
   constructor(
     @Inject(MembersImportService) private readonly imports: MembersImportService,
@@ -41,11 +44,17 @@ export class MembersImportController implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.limiter = new RedisRateLimiter(
+    this.commitLimiter = new RedisRateLimiter(
       this.redis.client,
       IMPORT_RATE_LIMIT,
       IMPORT_RATE_WINDOW_MS,
       "rl:admin-members-import",
+    );
+    this.previewLimiter = new RedisRateLimiter(
+      this.redis.client,
+      IMPORT_PREVIEW_RATE_LIMIT,
+      IMPORT_PREVIEW_RATE_WINDOW_MS,
+      "rl:admin-members-import-preview",
     );
   }
 
@@ -62,8 +71,12 @@ export class MembersImportController implements OnModuleInit {
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: IMPORT_MAX_BYTES } }))
   async preview(
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body("options") optionsRaw?: string,
+    @Body("options") optionsRaw: string | undefined,
+    @CurrentUser() user: SessionUser,
   ) {
+    if (!(await this.previewLimiter.allow(user.id))) {
+      throw new HttpException(IMPORT_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
+    }
     const upload = this.requireFile(file);
     const options = this.imports.parseOptionsJson(optionsRaw);
     try {
@@ -80,7 +93,7 @@ export class MembersImportController implements OnModuleInit {
     @Body("options") optionsRaw: string | undefined,
     @CurrentUser() user: SessionUser,
   ) {
-    if (!(await this.limiter.allow(user.id))) {
+    if (!(await this.commitLimiter.allow(user.id))) {
       throw new HttpException(IMPORT_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
     }
     const upload = this.requireFile(file);

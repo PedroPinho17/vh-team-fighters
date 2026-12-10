@@ -91,7 +91,7 @@ describe("reminder-email", () => {
 describe("RemindersService.run", () => {
   const charges = { createQueryBuilder: vi.fn() };
   const logs = { find: vi.fn() };
-  const queue = { add: vi.fn() };
+  const queue = { add: vi.fn(), getJob: vi.fn().mockResolvedValue(null) };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
   let service: RemindersService;
@@ -171,6 +171,24 @@ describe("RemindersService.run", () => {
     expect(res).toMatchObject({ dryRun: true, daysBeforeDue: 5, beforeDue: 1, enqueued: 0 });
     expect(queue.add).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it("removes a failed prior reminder job before re-queueing", async () => {
+    const remove = vi.fn().mockResolvedValue(undefined);
+    queue.getJob.mockResolvedValue({
+      getState: vi.fn().mockResolvedValue("failed"),
+      remove,
+    });
+    charges.createQueryBuilder.mockReturnValue(
+      mockQb({ getMany: [{ id: "c-over", dueDate: dueIn(-1), member: member("a@x.pt") }] }),
+    );
+    await service.run({}, { id: "u1", role: "ADMIN" });
+    expect(remove).toHaveBeenCalled();
+    expect(queue.add).toHaveBeenCalledWith(
+      "overdue",
+      { type: ReminderType.OVERDUE, chargeId: "c-over" },
+      expect.objectContaining({ jobId: "OVERDUE-c-over" }),
+    );
   });
 
   it("only selects charges of ACTIVE members (no reminders after leaving / pausing)", async () => {

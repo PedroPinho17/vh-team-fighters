@@ -6,7 +6,14 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Not, Repository } from "typeorm";
-import { MemberModality, Modality, SlugRedirect, TrainingSlot } from "@vh/database";
+import {
+  GraduationRank,
+  MemberGraduation,
+  MemberModality,
+  Modality,
+  SlugRedirect,
+  TrainingSlot,
+} from "@vh/database";
 import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { findSlugRedirect, rememberSlugChange } from "../common/slug-redirects";
 import { nextSortOrder } from "../common/next-sort-order";
@@ -19,6 +26,9 @@ import { SetHomeFeaturedDto, UpsertModalityDto } from "./modalities.dto";
 
 export const MODALITY_IN_USE =
   "Não é possível eliminar uma modalidade com atletas associados. Despublica-a em vez de eliminar.";
+
+export const MODALITY_HAS_GRADUATIONS =
+  "Não é possível eliminar uma modalidade com escalas de cintos ou graduações. Remove-as primeiro ou despublica a modalidade.";
 
 export const MODALITY_FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
 
@@ -39,6 +49,10 @@ export class ModalitiesService {
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
     @InjectRepository(SlugRedirect)
     private readonly slugRedirects: Repository<SlugRedirect>,
+    @InjectRepository(GraduationRank)
+    private readonly graduationRanks: Repository<GraduationRank>,
+    @InjectRepository(MemberGraduation)
+    private readonly memberGraduations: Repository<MemberGraduation>,
   ) {}
 
   /**
@@ -108,6 +122,11 @@ export class ModalitiesService {
     // MemberModality keeps ended enrolments too (history), and its FK is RESTRICT.
     const linked = await this.memberModalities.count({ where: { modalityId: id } });
     if (linked > 0) throw new ConflictException(MODALITY_IN_USE);
+    const [rankCount, gradCount] = await Promise.all([
+      this.graduationRanks.count({ where: { modalityId: id } }),
+      this.memberGraduations.count({ where: { modalityId: id } }),
+    ]);
+    if (rankCount + gradCount > 0) throw new ConflictException(MODALITY_HAS_GRADUATIONS);
     try {
       await this.modalities.remove(existing);
     } catch (error) {

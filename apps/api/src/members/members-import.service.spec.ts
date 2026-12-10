@@ -177,4 +177,23 @@ describe("MembersImportService", () => {
   it("rejects invalid options JSON", () => {
     expect(() => service.parseOptionsJson("{")).toThrow(BadRequestException);
   });
+
+  it("maps unexpected DB errors on commit to a generic pt-PT message", async () => {
+    const { QueryFailedError } = await import("typeorm");
+    const { IMPORT_ROW_CREATE_FAILED } = await import("./members-import.constants");
+    members.create.mockRejectedValueOnce(
+      new QueryFailedError("INSERT", [], Object.assign(new Error("deadlock detected"), { code: "40P01" })),
+    );
+    const file = {
+      originalname: "a.csv",
+      buffer: csv(["Nome completo;Email;Modalidades", "A;a@x.pt;Muay Thai"]),
+    };
+    const result = await service.commit(file, { duplicatePolicy: "skip" }, { id: "a", role: "ADMIN" });
+    expect(result.errorCount).toBe(1);
+    expect(result.results[0]).toMatchObject({
+      status: "error",
+      reason: IMPORT_ROW_CREATE_FAILED,
+    });
+    expect(result.results[0]?.reason).not.toContain("deadlock");
+  });
 });

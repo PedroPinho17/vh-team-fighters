@@ -75,6 +75,7 @@ type ResultsPayload = {
     newRankName: string;
     colorHex: string;
   }>;
+  warnings?: string[];
 };
 
 const SELECT_CLASS =
@@ -395,7 +396,7 @@ export function GraduacoesAdmin() {
           }),
         },
       );
-      setResultsBanner(promotionBannerText(payload.promotedMembers));
+      setResultsBanner(promotionBannerText(payload.promotedMembers, payload.warnings ?? []));
       await publishSite(ADMIN_AREA_TAGS.graduacoes);
       await refresh();
       if (finalize) setResultsSession(null);
@@ -521,7 +522,7 @@ export function GraduacoesAdmin() {
       cell: (row) => (
         <label
           className="inline-flex items-center gap-2 text-sm text-cream"
-          title="Só aparece na página pública se o atleta tiver graduação e esta opção estiver ligada (consentimento RGPD)."
+          title="Mostrar na página pública (apenas com consentimento do atleta ou encarregado)"
         >
           <input
             type="checkbox"
@@ -810,9 +811,9 @@ export function GraduacoesAdmin() {
                 onChange={(e) => setEditForm((f) => ({ ...f, showOnPublicPage: e.target.checked }))}
               />
               <span>
-                Mostrar na página pública de graduações
+                Mostrar na página pública (apenas com consentimento do atleta ou encarregado)
                 <span className="mt-1 block text-xs text-muted">
-                  Só com consentimento do atleta. Sem dados de contacto no site.
+                  Sem dados de contacto no site.
                 </span>
               </span>
             </label>

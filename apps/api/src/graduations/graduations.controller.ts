@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -50,7 +51,7 @@ export class GraduationsAdminController {
 
   @Patch("ranks/:id")
   updateRank(
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: UpdateRankDto,
     @CurrentUser() user: SessionUser,
   ) {
@@ -63,7 +64,7 @@ export class GraduationsAdminController {
   }
 
   @Delete("ranks/:id")
-  deleteRank(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+  deleteRank(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.graduations.deleteRank(id, user);
   }
 
@@ -78,7 +79,7 @@ export class GraduationsAdminController {
 
   @Put("members/:memberId")
   upsertMember(
-    @Param("memberId") memberId: string,
+    @Param("memberId", ParseUUIDPipe) memberId: string,
     @Body() dto: UpsertMemberGraduationDto,
     @CurrentUser() user: SessionUser,
   ) {
@@ -87,7 +88,7 @@ export class GraduationsAdminController {
 
   @Get("members/:memberId/history")
   memberHistory(
-    @Param("memberId") memberId: string,
+    @Param("memberId", ParseUUIDPipe) memberId: string,
     @Query("modalityId") modalityId: string,
   ) {
     return this.graduations.memberHistory(memberId, modalityId);
@@ -99,7 +100,7 @@ export class GraduationsAdminController {
   }
 
   @Get("sessions/:id")
-  getSession(@Param("id") id: string) {
+  getSession(@Param("id", ParseUUIDPipe) id: string) {
     return this.graduations.getSession(id);
   }
 
@@ -110,7 +111,7 @@ export class GraduationsAdminController {
 
   @Patch("sessions/:id")
   updateSession(
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: UpdateSessionDto,
     @CurrentUser() user: SessionUser,
   ) {
@@ -118,13 +119,13 @@ export class GraduationsAdminController {
   }
 
   @Delete("sessions/:id")
-  deleteSession(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+  deleteSession(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.graduations.deleteSession(id, user);
   }
 
   @Post("sessions/:id/notify")
   notifySession(
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: NotifySessionDto,
     @CurrentUser() user: SessionUser,
   ) {
@@ -133,7 +134,7 @@ export class GraduationsAdminController {
 
   @Post("sessions/:id/results")
   recordResults(
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: RecordSessionResultsDto,
     @CurrentUser() user: SessionUser,
   ) {

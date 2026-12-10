@@ -4,7 +4,15 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { MemberModality, Modality, SlugRedirect, TrainingSlot, UserRole } from "@vh/database";
+import {
+  GraduationRank,
+  MemberGraduation,
+  MemberModality,
+  Modality,
+  SlugRedirect,
+  TrainingSlot,
+  UserRole,
+} from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -63,6 +71,11 @@ describe("modalities HTTP («Mostrar na página inicial»)", () => {
         { provide: getRepositoryToken(MemberModality), useValue: { count: vi.fn() } },
         { provide: getRepositoryToken(TrainingSlot), useValue: { update: vi.fn() } },
         { provide: getRepositoryToken(SlugRedirect), useValue: { findOne: vi.fn(), delete: vi.fn() } },
+        { provide: getRepositoryToken(GraduationRank), useValue: { count: vi.fn().mockResolvedValue(0) } },
+        {
+          provide: getRepositoryToken(MemberGraduation),
+          useValue: { count: vi.fn().mockResolvedValue(0) },
+        },
         { provide: SiteContentService, useValue: siteContent },
         { provide: RedisService, useValue: { del: vi.fn() } },
         { provide: ContentTranslationsService, useValue: translations },

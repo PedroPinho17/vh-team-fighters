@@ -13,6 +13,7 @@ import {
   parseMonthlyFeeCents,
   parseRegistrationMode,
   parseStatus,
+  looksLikeExcelDateNumFmt,
   sanitizeCellText,
   suggestMapping,
   type ImportLookup,
@@ -75,11 +76,18 @@ describe("members-import parser", () => {
     expect(parseIsMember("Não")).toBe(false);
   });
 
-  it("sanitizes formula-like cell text and converts Excel serial dates", () => {
-    expect(sanitizeCellText("=1+1")).toBe("1+1");
-    expect(sanitizeCellText("+cmd")).toBe("cmd");
+  it("preserves phone prefixes and converts Excel serial dates", () => {
+    expect(sanitizeCellText("=1+1")).toBe("=1+1");
+    expect(sanitizeCellText("+351 912 345 678")).toBe("+351 912 345 678");
+    expect(sanitizeCellText("-12")).toBe("-12");
     const d = excelSerialToDate(35930); // ~1998-05-14
     expect(d.getUTCFullYear()).toBe(1998);
+  });
+
+  it("does not treat accounting formats with [Red] as dates", () => {
+    expect(looksLikeExcelDateNumFmt("0.00;[Red]-0.00")).toBe(false);
+    expect(looksLikeExcelDateNumFmt('dd/mm/yyyy;[Red]"atrasado"')).toBe(true);
+    expect(looksLikeExcelDateNumFmt("yyyy-mm-dd")).toBe(true);
   });
 
   it("parses CSV with semicolon and comma delimiters", async () => {

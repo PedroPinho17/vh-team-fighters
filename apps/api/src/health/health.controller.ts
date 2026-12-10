@@ -1,13 +1,18 @@
-import { Controller, Get, HttpException, HttpStatus } from "@nestjs/common";
-import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
+import { Controller, Get, HttpException, HttpStatus, Inject } from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { MediaService } from "../media/media.service";
 import { RedisService } from "../redis/redis.service";
+
+const S3_READY_CACHE_MS = 10_000;
 
 @Controller("api")
 export class HealthController {
+  private s3ReadyCache: { at: number; ok: boolean } | null = null;
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly redis: RedisService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
 
   @Get("health")
@@ -42,24 +47,7 @@ export class HealthController {
     }
 
     if (requireS3 || process.env.HEALTH_CHECK_S3 === "true") {
-      try {
-        const bucket = process.env.S3_BUCKET ?? "vh-media";
-        const client = new S3Client({
-          region: process.env.S3_REGION ?? "us-east-1",
-          endpoint: process.env.S3_ENDPOINT,
-          forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
-          credentials: {
-            accessKeyId: process.env.S3_ACCESS_KEY ?? "",
-            secretAccessKey: process.env.S3_SECRET_KEY ?? "",
-          },
-          requestChecksumCalculation: "WHEN_REQUIRED",
-          responseChecksumValidation: "WHEN_REQUIRED",
-        });
-        await client.send(new HeadBucketCommand({ Bucket: bucket }));
-        checks.s3 = "ok";
-      } catch {
-        checks.s3 = "error";
-      }
+      checks.s3 = (await this.pingS3Cached()) ? "ok" : "error";
     }
 
     const relevant = Object.entries(checks).filter(([, v]) => v !== "skipped");
@@ -75,5 +63,15 @@ export class HealthController {
       throw new HttpException(body, HttpStatus.SERVICE_UNAVAILABLE);
     }
     return body;
+  }
+
+  private async pingS3Cached(): Promise<boolean> {
+    const now = Date.now();
+    if (this.s3ReadyCache && now - this.s3ReadyCache.at < S3_READY_CACHE_MS) {
+      return this.s3ReadyCache.ok;
+    }
+    const ok = await this.media.pingBucket();
+    this.s3ReadyCache = { at: now, ok };
+    return ok;
   }
 }

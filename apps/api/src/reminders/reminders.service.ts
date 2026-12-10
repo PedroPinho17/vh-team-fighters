@@ -14,6 +14,7 @@ import {
 import { AuditService } from "../billing/audit.service";
 import { todayLisbonDateString } from "../billing/billing.utils";
 import { enabledChargeKinds } from "../billing/module-access";
+import { addReplacingTerminalJob } from "../common/queue-job";
 import { ModulesService } from "../modules/modules.service";
 import {
   EMAIL_REMINDERS_QUEUE,
@@ -116,7 +117,10 @@ export class RemindersService {
 
     if (!dryRun) {
       for (const job of jobs) {
-        await this.queue.add(job.name, job.data, { ...REMINDER_JOB_OPTIONS, jobId: job.jobId });
+        await addReplacingTerminalJob(this.queue, job.name, job.data, {
+          ...REMINDER_JOB_OPTIONS,
+          jobId: job.jobId,
+        });
       }
       result.enqueued = jobs.length;
       await this.audit.record({
