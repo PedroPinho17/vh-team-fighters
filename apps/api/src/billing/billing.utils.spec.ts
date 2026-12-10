@@ -72,6 +72,11 @@ describe("billing.utils", () => {
       expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-02", "2026-03-02")).toBe(false);
       expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-03", "2026-03-02")).toBe(false);
     });
+
+    it("honours grace days after the due date", () => {
+      expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-08", "2026-03-10", 3)).toBe(false);
+      expect(isChargeOverdue(ChargeStatus.PENDING, "2026-03-08", "2026-03-12", 3)).toBe(true);
+    });
   });
 
   it("remainingCents never goes negative", () => {

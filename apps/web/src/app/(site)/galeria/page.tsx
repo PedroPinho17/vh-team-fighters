@@ -37,6 +37,7 @@ export default async function GaleriaPage() {
             close: copy.close,
             previous: copy.previous,
             next: copy.next,
+            position: copy.position,
           }}
         />
       </div>

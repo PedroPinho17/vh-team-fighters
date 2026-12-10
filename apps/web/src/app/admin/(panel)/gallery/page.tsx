@@ -15,7 +15,7 @@ import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-cha
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, galleryItemLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { mediaUrl } from "@/lib/utils";
+import { cn, mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { can } from "@vh/shared";
 import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
@@ -89,6 +89,13 @@ export default function AdminGalleryPage() {
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar à galeria",
   });
+
+  const albumSuggestions = useMemo(() => {
+    const names = items
+      .map((i) => i.album?.trim())
+      .filter((name): name is string => Boolean(name));
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, "pt"));
+  }, [items]);
 
   useAdminEditQuery({
     ready: !loading,
@@ -390,6 +397,7 @@ export default function AdminGalleryPage() {
             setImageKey(key);
             if (key) setFieldErrors((prev) => ({ ...prev, image: undefined }));
           }}
+          aspect={null}
           optional={false}
           invalid={Boolean(fieldErrors.image)}
           describedBy={fieldErrors.image ? "gallery-image-err" : undefined}
@@ -404,6 +412,32 @@ export default function AdminGalleryPage() {
           onChange={(e) => setAlbum(e.target.value)}
           placeholder="opcional"
         />
+        {albumSuggestions.length > 0 ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {albumSuggestions.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={cn(
+                    "min-h-9 rounded-md border border-line-strong px-3 py-1 text-xs text-cream transition hover:border-accent hover:text-accent-bright",
+                    album.trim() === name && "border-accent bg-accent/15 text-accent-bright",
+                  )}
+                  onClick={() => setAlbum(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted">
+              Os álbuns agrupam fotos na galeria pública e permitem filtrar por tema ou evento.
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted">
+            Os álbuns agrupam fotos na galeria pública e permitem filtrar por tema ou evento.
+          </p>
+        )}
         <FieldLabel htmlFor="gallery-order">Ordem</FieldLabel>
         <Input
           id="gallery-order"

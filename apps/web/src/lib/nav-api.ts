@@ -1,5 +1,11 @@
 import { publicGet } from "@/lib/api";
-import { pathIsActive, type ResolvedNavItem } from "@/lib/public-nav";
+import type { PublicModules } from "@/lib/modules";
+import {
+  pathIsActive,
+  resolvePublicNav,
+  type NavContentFlags,
+  type ResolvedNavItem,
+} from "@/lib/public-nav";
 
 /**
  * Public menu from the API (GET /api/public/nav): the CMS-managed tree, already filtered
@@ -94,6 +100,37 @@ export async function getPublicNav(): Promise<ApiNavNode[] | null> {
   } catch {
     return null;
   }
+}
+
+/** Internal site paths linked from the CMS menu tree (already filtered for visibility). */
+export function collectPublicNavPaths(nodes: readonly ApiNavNode[]): Set<string> {
+  const paths = new Set<string>();
+  const walk = (node: ApiNavNode) => {
+    if (node.href?.startsWith("/")) {
+      paths.add(navPathOf(node.href) ?? node.href);
+    }
+    node.children.forEach(walk);
+  };
+  nodes.forEach(walk);
+  return paths;
+}
+
+/** Fallback paths from the built-in IA when the API menu is unavailable. */
+export function resolvedPublicNavPaths(
+  modules: PublicModules,
+  content?: NavContentFlags,
+): Set<string> {
+  const paths = new Set<string>();
+  for (const item of resolvePublicNav(modules, content)) {
+    if (item.kind === "link") {
+      paths.add(item.href);
+    } else {
+      for (const child of item.children) {
+        paths.add(child.href);
+      }
+    }
+  }
+  return paths;
 }
 
 function leaf(node: ApiNavNode, href: string): HeaderLink {

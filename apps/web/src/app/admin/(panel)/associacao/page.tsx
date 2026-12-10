@@ -15,7 +15,7 @@ import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-cha
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
@@ -35,17 +35,19 @@ import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admi
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
 import { getPublicModules } from "@/lib/modules";
-import { ASSOCIATION_CATEGORY_LABEL, type AssociationPost } from "@/lib/site-content";
-import { mediaUrl } from "@/lib/utils";
+import type { AssociationPost } from "@/lib/site-content";
+import {
+  ASSOCIATION_CATEGORY_QUICK_PICKS,
+  associationCategoryAdminLabel,
+} from "@/lib/association-public";
+import { cn, mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
-
-const CATEGORIES = ["NOITE_TEMATICA", "EMENTA", "ATIVIDADE"] as const;
 
 function emptyForm(nextOrder = 1) {
   return {
     title: "",
-    category: "NOITE_TEMATICA" as AssociationPost["category"],
+    category: "",
     eventDate: "",
     eventTimeLabel: "",
     description: "",
@@ -55,8 +57,8 @@ function emptyForm(nextOrder = 1) {
   };
 }
 
-const SELECT_CLASS =
-  "h-11 sm:pointer-fine:h-9 rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+const CHIP_CLASS =
+  "min-h-9 rounded-md border border-line-strong px-3 py-1 text-xs text-cream transition hover:border-accent hover:text-accent-bright";
 
 export default function AdminAssociacaoPage() {
   const router = useRouter();
@@ -100,6 +102,14 @@ export default function AdminAssociacaoPage() {
     idleLabel: editingId ? "Guardar alterações" : "Criar",
   });
 
+  const categorySuggestions = useMemo(() => {
+    const fromPosts = items
+      .map((i) => i.category?.trim())
+      .filter((c): c is string => Boolean(c));
+    const merged = [...ASSOCIATION_CATEGORY_QUICK_PICKS, ...fromPosts];
+    return [...new Set(merged)];
+  }, [items]);
+
   useAdminEditQuery({
     ready: !loading && enabled === true,
     onOpen: (id, focusTranslations) => {
@@ -124,9 +134,10 @@ export default function AdminAssociacaoPage() {
       if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return null;
     }
+    const category = normalizeTextInput(form.category);
     return {
       title: normalizeTextInput(form.title),
-      category: form.category,
+      category: category || null,
       eventDate: form.eventDate ? new Date(form.eventDate).toISOString() : null,
       eventTimeLabel: normalizeTextInput(form.eventTimeLabel) || null,
       description: form.description || null,
@@ -237,7 +248,7 @@ export default function AdminAssociacaoPage() {
     }
     const next = {
       title: item.title,
-      category: item.category,
+      category: item.category ?? "",
       eventDate: item.eventDate ? item.eventDate.slice(0, 10) : "",
       eventTimeLabel: item.eventTimeLabel ?? "",
       description: item.description ?? "",
@@ -371,7 +382,7 @@ export default function AdminAssociacaoPage() {
                     />
                   ) : null}
                   <p className="text-muted">
-                    {ASSOCIATION_CATEGORY_LABEL[item.category]}
+                    {associationCategoryAdminLabel(item.category)}
                     {item.eventTimeLabel ? ` · ${item.eventTimeLabel}` : ""}
                     {!item.published ? " · rascunho" : ""}
                   </p>
@@ -414,26 +425,28 @@ export default function AdminAssociacaoPage() {
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
           required
         />
-        <FieldLabel htmlFor="assoc-category" required>
-          Categoria
-        </FieldLabel>
-        <select
+        <FieldLabel htmlFor="assoc-category">Categoria (opcional, texto livre)</FieldLabel>
+        <Input
           id="assoc-category"
-          className={SELECT_CLASS}
           value={form.category}
-          onChange={(e) =>
-            setForm((f) => ({
-              ...f,
-              category: e.target.value as AssociationPost["category"],
-            }))
-          }
-        >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {ASSOCIATION_CATEGORY_LABEL[c]}
-            </option>
+          onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+          placeholder="Ex.: Noite temática, Ementa, Novidade"
+        />
+        <div className="flex flex-wrap gap-2">
+          {categorySuggestions.map((label) => (
+            <button
+              key={label}
+              type="button"
+              className={cn(
+                CHIP_CLASS,
+                form.category.trim() === label && "border-accent bg-accent/15 text-accent-bright",
+              )}
+              onClick={() => setForm((f) => ({ ...f, category: label }))}
+            >
+              {label}
+            </button>
           ))}
-        </select>
+        </div>
         <FieldLabel htmlFor="assoc-date">Data (opcional)</FieldLabel>
         <DateField
           id="assoc-date"
@@ -462,6 +475,7 @@ export default function AdminAssociacaoPage() {
           value={imageUrl}
           onChange={setImageUrl}
           preview="wide"
+          aspect={null}
         />
         <FieldLabel htmlFor="assoc-order">Ordem</FieldLabel>
         <Input
@@ -518,25 +532,25 @@ export default function AdminAssociacaoPage() {
                 />
               </div>
             ) : null}
-            <ModalActions>
-              <Button type="button" variant="outline" onClick={() => void closeModal()}>
-                Cancelar
-              </Button>
-              {canTranslate && deeplConfigured ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={saving || translating || (!dirty && !!editingId)}
-                  onClick={() => void onSaveAndTranslate()}
-                >
-                  Guardar e traduzir
-                </Button>
-              ) : null}
-              <Button type="submit" form="associacao-form" disabled={button.disabled}>
-                {button.label}
-              </Button>
-            </ModalActions>
           </form>
+          <ModalActions>
+            <Button type="button" variant="outline" onClick={() => void closeModal()}>
+              Cancelar
+            </Button>
+            {canTranslate && deeplConfigured ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving || translating || (!dirty && !!editingId)}
+                onClick={() => void onSaveAndTranslate()}
+              >
+                Guardar e traduzir
+              </Button>
+            ) : null}
+            <Button type="submit" form="associacao-form" disabled={button.disabled}>
+              {button.label}
+            </Button>
+          </ModalActions>
         </AdminModal>
       ) : null}
 

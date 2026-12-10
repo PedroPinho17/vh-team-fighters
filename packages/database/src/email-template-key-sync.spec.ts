@@ -13,11 +13,16 @@ describe("EmailTemplateKey stays in sync with @vh/shared", () => {
     expect([...OPTIONAL_EMAIL_TEMPLATE_KEYS].sort()).toEqual([...optional].sort());
   });
 
-  it("the migration enum and CHECK list the same keys", async () => {
+  it("the base migration enum lists keys before athlete_welcome", async () => {
     const sql: string[] = [];
     await new EmailTemplates1767000000000().up({ query: async (q: string) => void sql.push(q) } as never);
-    for (const key of Object.values(EmailTemplateKey)) expect(sql[0]).toContain(`'${key}'`);
+    for (const key of Object.values(EmailTemplateKey)) {
+      if (key === EmailTemplateKey.ATHLETE_WELCOME) continue;
+      expect(sql[0]).toContain(`'${key}'`);
+    }
     const check = /"enabled" OR "key" IN \(([^)]*)\)/.exec(sql.join("\n"))?.[1] ?? "";
-    expect(check.split(",").map((s) => s.trim().replace(/'/g, "")).sort()).toEqual([...OPTIONAL_EMAIL_TEMPLATE_KEYS].sort());
+    expect(check.split(",").map((s) => s.trim().replace(/'/g, "")).sort()).toEqual(
+      [...OPTIONAL_EMAIL_TEMPLATE_KEYS].filter((k) => k !== EmailTemplateKey.ATHLETE_WELCOME).sort(),
+    );
   });
 });

@@ -15,8 +15,12 @@ type Props = {
   locale: PublicLocale;
   coaches: HomePerson[];
   fighters: HomePerson[];
-  /** CMS title for the fighters block (page "home.team" intro). */
+  /** CMS title for the fighters block (page "home.team"). */
   fightersTitle?: string | null;
+  /** CMS intro / subtitle for the fighters block. */
+  fightersSubtitle?: string | null;
+  /** Paths present in the public menu — hide "see all" when the target is hidden. */
+  publicNavPaths?: ReadonlySet<string>;
 };
 
 function homeRosterClass(count: number): string {
@@ -101,14 +105,18 @@ function PersonCard({
 
 function PeopleBlock({
   title,
+  subtitle,
   href,
   seeAll,
+  showSeeAll,
   people,
   modalitiesLabel,
 }: {
   title: string;
+  subtitle?: string | null;
   href: string;
   seeAll: string;
+  showSeeAll: boolean;
   people: HomePerson[];
   modalitiesLabel: string;
 }) {
@@ -121,13 +129,22 @@ function PeopleBlock({
   return (
     <div data-testid="home-people-block">
       <div className="mb-8 flex items-end justify-between gap-4">
-        <h2 className="min-w-0 font-display text-5xl tracking-wide text-cream">{title}</h2>
-        <Link
-          href={href}
-          className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm uppercase tracking-widest text-accent-bright"
-        >
-          {seeAll}
-        </Link>
+        <div className="min-w-0">
+          <h2 className="font-display text-5xl tracking-wide text-cream">{title}</h2>
+          {subtitle?.trim() ? (
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted md:text-base">
+              {subtitle.trim()}
+            </p>
+          ) : null}
+        </div>
+        {showSeeAll ? (
+          <Link
+            href={href}
+            className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm uppercase tracking-widest text-accent-bright"
+          >
+            {seeAll}
+          </Link>
+        ) : null}
       </div>
       <div className={rosterClass} data-layout={mode}>
         {people.map((p) => (
@@ -144,7 +161,18 @@ function PeopleBlock({
   );
 }
 
-export function HomePeopleSection({ locale, coaches, fighters, fightersTitle }: Props) {
+function pathInNav(paths: ReadonlySet<string> | undefined, href: string): boolean {
+  return paths ? paths.has(href) : true;
+}
+
+export function HomePeopleSection({
+  locale,
+  coaches,
+  fighters,
+  fightersTitle,
+  fightersSubtitle,
+  publicNavPaths,
+}: Props) {
   const copy = t(locale);
   if (coaches.length === 0 && fighters.length === 0) return null;
 
@@ -153,15 +181,19 @@ export function HomePeopleSection({ locale, coaches, fighters, fightersTitle }: 
       <div className="mx-auto max-w-6xl space-y-16 px-5 py-16 md:py-24">
         <PeopleBlock
           title={copy.home.coaches}
+          subtitle={copy.home.coachesIntro}
           href="/coaches"
           seeAll={copy.footer.seeAll}
+          showSeeAll={pathInNav(publicNavPaths, "/coaches")}
           people={coaches}
           modalitiesLabel={copy.coaches.modalitiesLabel}
         />
         <PeopleBlock
           title={fightersTitle?.trim() || copy.home.fighters}
+          subtitle={fightersSubtitle?.trim() || copy.home.fightersIntro}
           href="/lutadores"
           seeAll={copy.footer.seeAll}
+          showSeeAll={pathInNav(publicNavPaths, "/lutadores")}
           people={fighters}
           modalitiesLabel={copy.fighters.modalitiesLabel}
         />

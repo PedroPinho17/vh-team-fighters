@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { mediaUrl } from "@/lib/utils";
 
 type Item = {
@@ -17,7 +18,12 @@ export type GalleryLabels = {
   close: string;
   previous: string;
   next: string;
+  position: string;
 };
+
+function formatPosition(template: string, current: number, total: number): string {
+  return template.replace("{current}", String(current)).replace("{total}", String(total));
+}
 
 export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryLabels }) {
   const [active, setActive] = useState<number | null>(null);
@@ -49,6 +55,7 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
 
   const current = active != null ? items[active] : null;
   const currentSrc = current ? mediaUrl(current.imageKey) : null;
+  const currentIndex = active ?? 0;
 
   return (
     <>
@@ -56,11 +63,13 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
         {items.map((item, index) => {
           const src = mediaUrl(item.imageKey);
           if (!src) return null;
+          const caption = item.alt?.trim();
+          const album = item.album?.trim();
           return (
             <button
               key={item.id}
               type="button"
-              className="mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
+              className="group relative mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
               onClick={() => setActive(index)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -70,6 +79,18 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
                 className="w-full object-cover"
                 loading="lazy"
               />
+              {(caption || album) && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-3 pb-2 pt-10">
+                  {caption ? (
+                    <p className="line-clamp-2 text-sm text-cream/95">{caption}</p>
+                  ) : null}
+                  {album ? (
+                    <p className="mt-0.5 text-[11px] uppercase tracking-widest text-cream/70">
+                      {album}
+                    </p>
+                  ) : null}
+                </div>
+              )}
             </button>
           );
         })}
@@ -77,7 +98,7 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
 
       {current && currentSrc && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/90 p-4"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink/92 p-4"
           role="dialog"
           aria-modal="true"
           aria-label={current.alt ?? labels.enlarged}
@@ -85,44 +106,62 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
         >
           <button
             type="button"
-            className="absolute right-4 top-4 text-sm uppercase tracking-widest text-cream/80 hover:text-accent-bright"
-            onClick={close}
+            className="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-cream shadow-lg backdrop-blur-sm transition hover:bg-black/60"
+            onClick={(e) => {
+              e.stopPropagation();
+              close();
+            }}
+            aria-label={labels.close}
           >
-            {labels.close}
+            <X className="h-5 w-5" aria-hidden />
           </button>
           {items.length > 1 && (
             <>
               <button
                 type="button"
-                className="absolute left-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent-bright md:left-6"
+                className="absolute left-3 top-1/2 z-10 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/45 text-2xl text-cream shadow-lg backdrop-blur-sm transition hover:bg-black/60 md:left-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   prev();
                 }}
                 aria-label={labels.previous}
               >
-                ←
+                ‹
               </button>
               <button
                 type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-2 text-cream/80 hover:text-accent-bright md:right-6"
+                className="absolute right-3 top-1/2 z-10 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/45 text-2xl text-cream shadow-lg backdrop-blur-sm transition hover:bg-black/60 md:right-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   next();
                 }}
                 aria-label={labels.next}
               >
-                →
+                ›
               </button>
             </>
           )}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={currentSrc}
-            alt={current.alt ?? labels.photoAlt}
-            className="max-h-[90vh] max-w-full object-contain"
+          <div
+            className="flex max-h-[85vh] w-full max-w-5xl flex-col items-center"
             onClick={(e) => e.stopPropagation()}
-          />
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={currentSrc}
+              alt={current.alt ?? labels.photoAlt}
+              className="max-h-[min(72vh,800px)] w-full object-contain"
+            />
+            <div className="mt-4 flex w-full max-w-3xl flex-col items-center gap-2 px-2 text-center">
+              {current.alt?.trim() ? (
+                <p className="text-sm leading-relaxed text-cream/85">{current.alt.trim()}</p>
+              ) : null}
+              {items.length > 1 ? (
+                <p className="text-xs uppercase tracking-widest text-muted">
+                  {formatPosition(labels.position, currentIndex + 1, items.length)}
+                </p>
+              ) : null}
+            </div>
+          </div>
         </div>
       )}
     </>

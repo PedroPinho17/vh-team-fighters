@@ -1,5 +1,4 @@
 import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
-import { AssociationPostCategory } from "../enums";
 import { BaseIdEntity } from "./base-id";
 
 @Entity({ name: "AssociationPost" })
@@ -9,12 +8,8 @@ export class AssociationPost extends BaseIdEntity {
   @Column({ type: "text" })
   title!: string;
 
-  @Column({
-    type: "enum",
-    enum: AssociationPostCategory,
-    enumName: "AssociationPostCategory",
-  })
-  category!: AssociationPostCategory;
+  @Column({ type: "varchar", length: 80, nullable: true })
+  category!: string | null;
 
   @Column({ type: "timestamp", precision: 3, nullable: true })
   eventDate!: Date | null;

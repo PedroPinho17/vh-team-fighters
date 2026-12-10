@@ -71,11 +71,13 @@ async function bootstrap() {
 
   app.useGlobalFilters(new QueryFailedExceptionFilter(app.getHttpAdapter()));
 
+  const { validationExceptionFactory } = await import("./validation-messages");
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       transform: true,
       forbidNonWhitelisted: true,
+      exceptionFactory: validationExceptionFactory,
     }),
   );
 

@@ -81,6 +81,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
   const chargesRepo = {
     create: vi.fn((x) => x),
     findOneBy: vi.fn(),
+    find: vi.fn().mockResolvedValue([]),
     save: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
@@ -123,7 +124,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
             ensureAllMonthlyCharges: vi
               .fn()
               .mockResolvedValue({ period: "2026-03", created: 0, skipped: 0, failed: 0 }),
-            getSettings: vi.fn(),
+            getSettings: vi.fn().mockResolvedValue({ graceDaysBeforeOverdue: 0 }),
           },
         },
         { provide: MembersService, useValue: stubService },

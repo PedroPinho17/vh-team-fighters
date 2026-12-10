@@ -36,9 +36,26 @@ const PLACEHOLDER_RE = new RegExp(`${PLACEHOLDER}(\\d+)${PLACEHOLDER}`, "g");
  * Anything else — javascript:, data:, "//host", URLs with quotes or angle brackets —
  * stays as plain, escaped text.
  */
+/** Inserts a block break when a heading is immediately followed by a list (no blank line). */
+function splitHeadingListBlocks(normalized: string): string {
+  const lines = normalized.split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    out.push(line);
+    const trimmed = line.trim();
+    const next = lines[i + 1];
+    if (next != null && /^#{1,3} /.test(trimmed) && /^[-*] /.test(next.trim())) {
+      out.push("");
+    }
+  }
+  return out.join("\n");
+}
+
 export function markdownToHtml(source: string): string {
   const escaped = escapeHtml(source.split(PLACEHOLDER).join(""));
-  const blocks = escaped.replace(/\r\n/g, "\n").split(/\n{2,}/);
+  const normalized = escaped.replace(/\r\n/g, "\n");
+  const blocks = splitHeadingListBlocks(normalized).split(/\n{2,}/);
 
   return blocks
     .map((block) => {

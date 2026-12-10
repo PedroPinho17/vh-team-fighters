@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { dayLabels } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { useAdminSave } from "@/hooks/use-admin-save";
+import { useAdminAutoRefresh } from "@/hooks/use-admin-auto-refresh";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
@@ -71,15 +72,23 @@ export default function AdminContactPage() {
   useUnsavedChangesWarning(dirty, saving);
   const button = saveButtonState({ saving, dirty });
 
-  useEffect(() => {
-    if (!session) return;
-    runLoad(async () => {
+  const reloadContact = useCallback(async () => {
+    await runLoad(async () => {
       const c = await adminFetch<Contact>("/api/admin/contact");
       setContact(c);
       setHours(normalizeHours(c?.openingHours));
-    }).catch(console.error);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+      setFormVersion((v) => v + 1);
+    });
+  }, [runLoad]);
+
+  useEffect(() => {
+    if (!session) return;
+    void reloadContact().catch(console.error);
+  }, [userId, session, reloadContact]);
+
+  useAdminAutoRefresh(() => {
+    if (!dirty) void reloadContact().catch(console.error);
+  });
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -196,13 +205,26 @@ export default function AdminContactPage() {
         noValidate
         className="mx-auto max-w-2xl space-y-4"
       >
-        <h1 className="font-display text-4xl sm:text-5xl">Contactos</h1>
-        <p className="text-sm text-muted">
-          Estes dados alimentam a página pública e o rodapé do site.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-4xl sm:text-5xl">Contactos</h1>
+            <p className="mt-2 text-sm text-muted">
+              Estes dados alimentam a página pública e o rodapé do site.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="border-line-strong text-cream"
+            disabled={loading || saving}
+            onClick={() => void reloadContact().catch(console.error)}
+          >
+            Atualizar
+          </Button>
+        </div>
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
-          <FieldLabel htmlFor="contact-address">Morada</FieldLabel>
+          <FieldLabel htmlFor="contact-address">Morada do ginásio</FieldLabel>
           <Input id="contact-address" name="address" defaultValue={contact.address ?? ""} />
           <FieldLabel htmlFor="contact-phone">Telefone</FieldLabel>
           <Input

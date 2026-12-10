@@ -16,6 +16,7 @@ export type ReminderEmailInput = {
   /** RECEIPT only: amount still due after the payment (0 when fully paid). */
   remainingCents?: number;
   clubName?: string;
+  paymentInstructions?: string | null;
   /** Lump-sum receipt lines (one email covering several charges). */
   groupedLines?: Array<{ label: string; amountCents: number }>;
 };
@@ -49,6 +50,9 @@ export function reminderEmailTemplate(input: ReminderEmailInput): ReminderTempla
   const vencimento = formatDatePt(input.dueDate);
   const base = { nome: input.memberName, tipo, plano, periodo, referencia, vencimento };
   if (input.clubName?.trim()) Object.assign(base, { clube: input.clubName.trim() });
+  if (input.paymentInstructions?.trim()) {
+    Object.assign(base, { instrucoes: input.paymentInstructions.trim() });
+  }
 
   if (input.type === ReminderType.RECEIPT) {
     const remaining = input.remainingCents ?? 0;

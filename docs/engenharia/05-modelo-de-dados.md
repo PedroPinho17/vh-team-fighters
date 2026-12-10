@@ -508,6 +508,9 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767800000000-ScheduleException.ts` | 1767800000000 | Enum `ScheduleExceptionKind` + tabela `ScheduleException` (feriados / horário especial por intervalo de datas); o `down` remove índices, tabela e enum |
 | `1767900000000-CustomPage.ts` | 1767900000000 | Tabela `CustomPage` (páginas por blocos JSONB, slug único, estado DRAFT/PUBLISHED); o `down` remove índice e tabela |
 | `1768000000000-Graduations.ts` | 1768000000000 | Tabelas `GraduationRank`, `MemberGraduation`, `GraduationSession`, `GraduationSessionCandidate` (escalas de cintos, graduação actual, convocatórias e resultados); o `down` remove as quatro tabelas |
+| `1768100000000-AssociationPostCategoryVarchar.ts` | 1768100000000 | `AssociationPost.category` passa de enum para `VARCHAR(80)` anulável (texto livre); o `down` tenta repor o enum |
+| `1768200000000-AthleteWelcomeEmail.ts` | 1768200000000 | Valor `athlete_welcome` em `EmailTemplateKey` e alargamento do CHECK de emails opcionais; o `down` não remove o valor do enum |
+| `1768300000000-BillingRules.ts` | 1768300000000 | Colunas de regras em `BillingSettings` (`monthlyDueDay`, `monthlyGenerateDay`, `graceDaysBeforeOverdue`, `daysBeforeDueReminder`, `daysAfterOverdueReminder`, `paymentInstructions`) com CHECKs; o `down` remove as colunas |
 
 ---
 

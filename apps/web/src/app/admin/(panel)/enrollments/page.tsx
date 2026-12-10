@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useAdminAutoRefresh } from "@/hooks/use-admin-auto-refresh";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
@@ -75,20 +76,26 @@ export default function AdminEnrollmentsPage() {
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canConvert = isAdminOrAbove(role) && modules.payments;
 
-  async function load() {
+  const load = useCallback(async () => {
     const rows = await adminFetch<Enrollment[]>("/api/admin/enrollments");
     setItems(rows);
-    // Keep the side panel in sync (e.g. convertedMemberId after a conversion).
+    // Keep the side panel in sync ( e.g. convertedMemberId after a conversion).
     setSelected((s) => (s ? (rows.find((r) => r.id === s.id) ?? null) : s));
-  }
+  }, []);
+
+  const refreshList = useCallback(async () => {
+    await runLoad(() => load()).catch(console.error);
+  }, [load, runLoad]);
 
   useEffect(() => {
     if (!session) return;
-    void runLoad(() => load());
+    void refreshList();
     getPublicModules()
       .then(setModules)
       .catch(() => setModules(PUBLIC_MODULE_DEFAULTS));
-  }, [userId]);
+  }, [userId, session, refreshList]);
+
+  useAdminAutoRefresh(refreshList);
 
   const selectedConverted = Boolean(selected?.convertedMemberId);
 
@@ -275,6 +282,15 @@ export default function AdminEnrollmentsPage() {
             converte o pedido em atleta. Para registar um atleta sem pedido, usa «Novo» em Atletas.
           </p>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="border-line-strong text-cream"
+          disabled={listLoading || busy}
+          onClick={() => void refreshList()}
+        >
+          Atualizar
+        </Button>
       </div>
 
       {msg && (
@@ -374,7 +390,7 @@ export default function AdminEnrollmentsPage() {
                   </p>
                 )}
                 {selected.status !== "HANDLED" && (
-                  <Button disabled={busy} onClick={() => setStatus(selected.id, "HANDLED")}>
+                  <Button variant="outline" disabled={busy} onClick={() => setStatus(selected.id, "HANDLED")}>
                     Marcar como tratada
                   </Button>
                 )}

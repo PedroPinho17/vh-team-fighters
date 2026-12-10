@@ -79,7 +79,8 @@ export class GraduationsAdminController {
 
   @Put("members/:memberId")
   upsertMember(
-    @Param("memberId", ParseUUIDPipe) memberId: string,
+    // Member ids are CUID2 (BaseIdEntity), not UUIDs — ParseUUIDPipe rejected every save.
+    @Param("memberId") memberId: string,
     @Body() dto: UpsertMemberGraduationDto,
     @CurrentUser() user: SessionUser,
   ) {
@@ -88,7 +89,7 @@ export class GraduationsAdminController {
 
   @Get("members/:memberId/history")
   memberHistory(
-    @Param("memberId", ParseUUIDPipe) memberId: string,
+    @Param("memberId") memberId: string,
     @Query("modalityId") modalityId: string,
   ) {
     return this.graduations.memberHistory(memberId, modalityId);

@@ -32,6 +32,38 @@ export class PutBillingSettingsDto {
   @IsString()
   @MaxLength(120, { message: "O nome do grupo tem no máximo 120 caracteres." })
   whatsappGroupName?: string | null;
+
+  @IsInt()
+  @Min(1)
+  @Max(28)
+  monthlyDueDay!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(28)
+  monthlyGenerateDay!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  graceDaysBeforeOverdue!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  daysBeforeDueReminder!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(30)
+  daysAfterOverdueReminder!: number;
+
+  /** IBAN / MB WAY / notas nos emails de lembrete. Omitted = unchanged; empty = cleared. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(4000, { message: "As instruções têm no máximo 4000 caracteres." })
+  paymentInstructions?: string | null;
 }
 
 export class UpsertPriceGroupDto {

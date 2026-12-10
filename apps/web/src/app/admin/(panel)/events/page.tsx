@@ -446,6 +446,7 @@ export default function AdminEventsPage() {
           value={imageKey}
           onChange={setImageKey}
           preview="wide"
+          aspect={null}
           optional
         />
         <label className="flex items-center gap-2 text-sm">

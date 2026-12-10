@@ -6,6 +6,7 @@ vi.mock("@/lib/api", () => ({ publicGet }));
 import { PUBLIC_MODULE_DEFAULTS } from "./modules";
 import {
   fromResolvedNav,
+  collectPublicNavPaths,
   getPublicNav,
   isExternalHref,
   isSafeNavHref,
@@ -14,6 +15,7 @@ import {
   navPathOf,
   opensInNewTab,
   parseApiNav,
+  resolvedPublicNavPaths,
   toHeaderNav,
   type ApiNavNode,
 } from "./nav-api";
@@ -90,6 +92,22 @@ describe("parseApiNav", () => {
 
   it("accepts an empty list (an admin may hide everything)", () => {
     expect(parseApiNav([])).toEqual([]);
+  });
+});
+
+describe("collectPublicNavPaths / resolvedPublicNavPaths", () => {
+  it("collects internal paths from the API tree", () => {
+    const paths = collectPublicNavPaths([
+      node("home", { href: "/", children: [node("lutadores", { href: "/lutadores" })] }),
+    ]);
+    expect(paths.has("/")).toBe(true);
+    expect(paths.has("/lutadores")).toBe(true);
+  });
+
+  it("derives fallback paths from the built-in IA", () => {
+    const paths = resolvedPublicNavPaths({ ...PUBLIC_MODULE_DEFAULTS, association: true });
+    expect(paths.has("/lutadores")).toBe(true);
+    expect(paths.has("/coaches")).toBe(true);
   });
 });
 

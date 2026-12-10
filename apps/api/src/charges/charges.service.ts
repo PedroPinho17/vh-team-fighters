@@ -24,12 +24,13 @@ import {
   PlanKind,
 } from "@vh/database";
 import {
-  buildPaymentReminderMessage,
+  buildCombinedPaymentReminderMessage,
   buildWhatsAppReminderUrl,
 } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import {
+  applyChargePeriodFilter,
   chargeKindFromPlan,
   chargeStatusFromPaid,
   dueDateFromPeriod,
@@ -38,6 +39,7 @@ import {
   isChargeOverdue,
   isValidIsoDate,
   newOneOffPeriod,
+  overdueBeforeDate,
   parseChargeKindFilter,
   parsePaidAt,
   parsePeriod,
@@ -256,21 +258,24 @@ export class ChargesService {
     const kinds = await this.accessibleKinds(filters.kind);
     const { page, limit, skip } = parsePagination(filters.page, filters.limit);
     const today = todayLisbonDateString();
+    const graceDays = (await this.automation.getSettings())?.graceDaysBeforeOverdue ?? 0;
 
-    const qb = this.buildQuery(filters, kinds, today);
+    const qb = this.buildQuery(filters, kinds, today, graceDays);
     qb.orderBy("c.dueDate", parseBool(filters.overdueOnly) ? "ASC" : "DESC")
       .addOrderBy("m.fullName", "ASC")
       .addOrderBy("c.id", "ASC")
       .skip(skip)
       .take(limit);
     const [charges, total] = await qb.getManyAndCount();
-    const items = await this.toRows(charges, today);
+    const items = await this.toRows(charges, today, graceDays);
     return { items, total, page, limit };
   }
 
   async summary(filters: { period?: string; kind?: string }) {
     const kinds = await this.accessibleKinds(filters.kind);
     const today = todayLisbonDateString();
+    const graceDays = (await this.automation.getSettings())?.graceDaysBeforeOverdue ?? 0;
+    const overdueBefore = overdueBeforeDate(today, graceDays);
     const paidSql = `COALESCE((SELECT SUM(p."amountCents") FROM "Payment" p WHERE p."chargeId" = c."id"), 0)`;
     const qb = this.charges
       .createQueryBuilder("c")
@@ -279,17 +284,17 @@ export class ChargesService {
       .addSelect("COALESCE(SUM(c.amountCents), 0)", "amountCents")
       .addSelect(`COALESCE(SUM(${paidSql}), 0)`, "paidCents")
       .addSelect(
-        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN 1 ELSE 0 END), 0)`,
+        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :overdueBefore THEN 1 ELSE 0 END), 0)`,
         "overdueCount",
       )
       .addSelect(
-        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :today THEN c.amountCents - ${paidSql} ELSE 0 END), 0)`,
+        `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c.dueDate < :overdueBefore THEN c.amountCents - ${paidSql} ELSE 0 END), 0)`,
         "overdueCents",
       )
       .where("c.kind IN (:...kinds)", { kinds })
-      .setParameter("today", today)
+      .setParameter("overdueBefore", overdueBefore)
       .groupBy("c.status");
-    if (filters.period) qb.andWhere("c.period = :period", { period: filters.period });
+    if (filters.period) applyChargePeriodFilter(qb, filters.period);
 
     const raw = await qb.getRawMany<{
       status: ChargeStatus;
@@ -579,6 +584,7 @@ export class ChargesService {
     }
     const kinds = await this.accessibleKinds(filters.kind);
     const today = todayLisbonDateString();
+    const graceDays = (await this.automation.getSettings())?.graceDaysBeforeOverdue ?? 0;
 
     // Default export (no status and no overdue flag): unpaid charges only.
     // `status=all` keeps every status so the file matches an unfiltered list.
@@ -590,13 +596,13 @@ export class ChargesService {
     if (!effective.status && parseBool(effective.overdueOnly) === undefined && !requestedAll) {
       effective.status = UNPAID.join(",");
     }
-    const qb = this.buildQuery(effective, kinds, today);
+    const qb = this.buildQuery(effective, kinds, today, graceDays);
     // Fetch one extra row to know whether the cap cut the export short.
     qb.orderBy("c.dueDate", "ASC").addOrderBy("m.fullName", "ASC").take(EXPORT_MAX_ROWS + 1);
     const fetched = await qb.getMany();
     const truncated = fetched.length > EXPORT_MAX_ROWS;
     const charges = truncated ? fetched.slice(0, EXPORT_MAX_ROWS) : fetched;
-    const rows = await this.toRows(charges, today);
+    const rows = await this.toRows(charges, today, graceDays);
 
     let buffer: Buffer;
     let contentType: string;
@@ -1010,6 +1016,7 @@ export class ChargesService {
     filters: ChargeFilters,
     kinds: ChargeKind[],
     today: string,
+    graceDays = 0,
   ): SelectQueryBuilder<Charge> {
     const qb = this.charges
       .createQueryBuilder("c")
@@ -1017,7 +1024,7 @@ export class ChargesService {
       .leftJoinAndSelect("c.plan", "p")
       .where("c.kind IN (:...kinds)", { kinds });
 
-    if (filters.period) qb.andWhere("c.period = :period", { period: filters.period });
+    if (filters.period) applyChargePeriodFilter(qb, filters.period);
     if (filters.memberId) qb.andWhere("c.memberId = :memberId", { memberId: filters.memberId });
     if (filters.status) {
       const statuses = filters.status
@@ -1032,7 +1039,9 @@ export class ChargesService {
     }
     if (parseBool(filters.overdueOnly)) {
       qb.andWhere("c.status IN (:...overdueStatuses)", { overdueStatuses: UNPAID });
-      qb.andWhere("c.dueDate < :today", { today });
+      qb.andWhere("c.dueDate < :overdueBefore", {
+        overdueBefore: overdueBeforeDate(today, graceDays),
+      });
     }
     const search = filters.search?.trim();
     if (search) {
@@ -1044,7 +1053,7 @@ export class ChargesService {
     return qb;
   }
 
-  private async toRows(charges: Charge[], today: string): Promise<ChargeRow[]> {
+  private async toRows(charges: Charge[], today: string, graceDays = 0): Promise<ChargeRow[]> {
     const paidMap = new Map<string, number>();
     const pendingConfirm = new Set<string>();
     const modalityNames = new Map<string, string[]>();
@@ -1109,14 +1118,37 @@ export class ChargesService {
         if (r?.lastAt) lastNotified.set(r.memberId, new Date(r.lastAt).toISOString());
       }
     }
+
+    const unpaidMemberIds = [
+      ...new Set(charges.filter((c) => UNPAID.includes(c.status)).map((c) => c.memberId)),
+    ];
+    const settings = charges.length > 0 ? await this.automation.getSettings() : null;
+    const openByMember = new Map<string, Charge[]>();
+    if (unpaidMemberIds.length > 0) {
+      const open = await this.charges.find({
+        where: { memberId: In(unpaidMemberIds), status: In(UNPAID) },
+        relations: { plan: true },
+        order: { dueDate: "ASC" },
+      });
+      for (const c of open) {
+        const list = openByMember.get(c.memberId) ?? [];
+        list.push(c);
+        openByMember.set(c.memberId, list);
+      }
+    }
+
     return charges.map((c) =>
       this.toRow(
         c,
         paidMap.get(c.id) ?? 0,
         today,
+        graceDays,
         pendingConfirm.has(c.memberId),
         modalityNames.get(c.memberId) ?? [],
         lastNotified.get(c.memberId) ?? null,
+        openByMember.get(c.memberId) ?? [],
+        paidMap,
+        settings?.paymentInstructions ?? null,
       ),
     );
   }
@@ -1125,26 +1157,34 @@ export class ChargesService {
     charge: Charge,
     paidCents: number,
     today: string,
+    graceDays = 0,
     amountPendingConfirmation = false,
     modalities: string[] = [],
     lastNotifiedAt: string | null = null,
+    openCharges: Charge[] = [],
+    paidMap: Map<string, number> = new Map(),
+    paymentInstructions: string | null = null,
   ): ChargeRow {
     const remaining = remainingCents(charge.amountCents, paidCents);
-    const overdue = isChargeOverdue(charge.status, charge.dueDate, today);
+    const overdue = isChargeOverdue(charge.status, charge.dueDate, today, graceDays);
     const member = charge.member ?? null;
     const plan = charge.plan ?? null;
     const unpaid = UNPAID.includes(charge.status);
 
     let whatsappUrl: string | null = null;
     if (unpaid && member) {
-      const message = buildPaymentReminderMessage({
-        kind: charge.kind,
+      const lines = (openCharges.length > 0 ? openCharges : [charge]).map((c) => ({
+        kind: c.kind,
+        planName: c.plan?.name ?? plan?.name ?? "",
+        period: c.period,
+        amountCents: remainingCents(c.amountCents, paidMap.get(c.id) ?? (c.id === charge.id ? paidCents : 0)),
+        dueDate: c.dueDate,
+        overdue: isChargeOverdue(c.status, c.dueDate, today, graceDays),
+      }));
+      const message = buildCombinedPaymentReminderMessage({
         memberName: member.fullName,
-        planName: plan?.name ?? "",
-        period: charge.period,
-        amountCents: remaining,
-        dueDate: charge.dueDate,
-        overdue,
+        lines,
+        paymentInstructions,
       });
       whatsappUrl = buildWhatsAppReminderUrl(member.phone ?? member.guardianPhone, message);
     }

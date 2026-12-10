@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { formatCentsAsEuros } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
-import { confirm, confirmDanger } from "@/lib/admin-dialog";
+import { confirm } from "@/lib/admin-dialog";
 import { MEMBER_STATUS_LABEL } from "@/lib/billing";
 import { formatEuroDisplay } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
@@ -24,6 +24,7 @@ import {
   buildReactivateBody,
   canReactivate,
   duplicateConflict,
+  duplicateModalTitle,
   emptyNewAthleteForm,
   firstPaymentSummary,
   matchedByLabel,
@@ -138,8 +139,14 @@ export function NewAthleteModal({
   const enrollmentId = prefill?.enrollmentId;
 
   function update<K extends keyof NewAthleteForm>(key: K, value: NewAthleteForm[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => {
+      const next = { ...f, [key]: value };
+      if (key === "email" && !String(value).trim()) next.sendWelcomeEmail = false;
+      return next;
+    });
   }
+
+  const hasEmail = Boolean(form.email.trim());
 
   async function create(force: boolean) {
     setBusy(true);
@@ -177,12 +184,12 @@ export function NewAthleteModal({
   }
 
   async function createAnyway() {
-    const ok = await confirmDanger({
-      title: "Criar mesmo assim?",
-      text: "Fica um segundo registo com o mesmo contacto. Usa esta opção só se for outra pessoa (por exemplo, irmãos com o email dos pais).",
-      confirmText: "Criar mesmo assim",
-    });
-    if (ok) await create(true);
+    setDuplicate(null);
+    await create(true);
+  }
+
+  function closeDuplicate() {
+    setDuplicate(null);
   }
 
   async function reactivate(matchId: string, fullName: string) {
@@ -474,6 +481,18 @@ export function NewAthleteModal({
           />
         </div>
 
+        {hasEmail && (
+          <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm sm:pointer-fine:min-h-0">
+            <input
+              type="checkbox"
+              className="mt-1 accent-accent"
+              checked={form.sendWelcomeEmail}
+              onChange={(e) => update("sendWelcomeEmail", e.target.checked)}
+            />
+            <span>Enviar email de boas-vindas ao atleta</span>
+          </label>
+        )}
+
         <div aria-live="polite" className="rounded-md border border-line bg-ink p-3 text-sm">
           {summary ? (
             <p className="text-cream">{summary}</p>
@@ -483,44 +502,6 @@ export function NewAthleteModal({
             <p className="text-muted">Escolhe as modalidades para ver o primeiro pagamento.</p>
           )}
         </div>
-
-        {duplicate && (
-          <div role="alert" className="space-y-3 rounded-md border border-amber-400/40 bg-amber-500/10 p-3">
-            <p className="font-medium text-amber-100">{duplicate.message}</p>
-            <ul className="space-y-2">
-              {duplicate.matches.map((match) => (
-                <li key={match.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>
-                    <strong className="text-cream">{match.fullName}</strong>{" "}
-                    <span className="text-cream/70">
-                      · {MEMBER_STATUS_LABEL[match.status] ?? match.status} · mesmo {matchedByLabel(match)}
-                    </span>
-                  </span>
-                  {canReactivate(match) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => reactivate(match.id, match.fullName)}
-                    >
-                      Reativar este atleta
-                    </Button>
-                  ) : (
-                    <Link
-                      href={`/admin/${match.isAthlete ? "atletas" : "socios"}?registo=${encodeURIComponent(match.id)}`}
-                      className="text-sm text-accent-bright underline"
-                    >
-                      Ver registo
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={createAnyway}>
-              Criar mesmo assim
-            </Button>
-          </div>
-        )}
 
         {error && (
           <p role="alert" className="text-sm text-red-200">
@@ -537,6 +518,59 @@ export function NewAthleteModal({
           </Button>
         </ModalActions>
       </form>
+
+      {duplicate && (
+        <AdminModal
+          title={duplicateModalTitle(duplicate.matches)}
+          size="md"
+          onClose={closeDuplicate}
+        >
+          <ul className="space-y-3 text-sm text-cream">
+            {duplicate.matches.map((match) => (
+              <li key={match.id} className="space-y-2 rounded-md border border-line bg-ink/40 p-3">
+                <p>
+                  <strong>{match.fullName}</strong>
+                  <span className="text-cream/70"> · {MEMBER_STATUS_LABEL[match.status] ?? match.status}</span>
+                </p>
+                {canReactivate(match) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      closeDuplicate();
+                      void reactivate(match.id, match.fullName);
+                    }}
+                  >
+                    Reativar este atleta
+                  </Button>
+                ) : (
+                  <Link
+                    href={`/admin/${match.isAthlete ? "atletas" : "socios"}?registo=${encodeURIComponent(match.id)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-accent-bright underline"
+                  >
+                    Ver registo
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            Mesmo {matchedByLabel(duplicate.matches[0] ?? { matchedBy: [] })}. Só deves criar outro registo se for
+            outra pessoa (por exemplo, irmãos com o email dos pais).
+          </p>
+          <ModalActions>
+            <Button type="button" variant="outline" onClick={closeDuplicate} disabled={busy}>
+              Voltar
+            </Button>
+            <Button type="button" disabled={busy} onClick={() => void createAnyway()}>
+              Criar mesmo assim
+            </Button>
+          </ModalActions>
+        </AdminModal>
+      )}
     </AdminModal>
   );
 }

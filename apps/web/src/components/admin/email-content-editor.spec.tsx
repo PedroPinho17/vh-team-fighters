@@ -125,6 +125,7 @@ describe("EmailContentEditor", () => {
     expect(alt.hasAttribute("required")).toBe(true);
     const file = new File(["x"], "cartaz.png", { type: "image/png" });
     fireEvent.change(within(card).getByLabelText(/^Imagem/), { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Usar original (sem cortar)" }));
     await vi.waitFor(() => expect(latest.blocks[2]).toMatchObject({ type: "image", key: "uploads/cartaz.png" }));
   });
 

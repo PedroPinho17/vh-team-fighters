@@ -77,6 +77,12 @@ describe("NewAthleteModal", () => {
     expect(screen.queryByLabelText(/Nome completo/)).toBeNull();
   });
 
+  it("shows the welcome-email checkbox when there is an email", () => {
+    routes(() => ({ id: "n", fullName: "Ana" }));
+    renderModal({ prefill: { fullName: "Ana", email: "ana@exemplo.pt" } });
+    expect(screen.getByLabelText(/Enviar email de boas-vindas ao atleta/)).toBeTruthy();
+  });
+
   it("prefills from a request and offers the three registration options, default «Cobrar»", () => {
     renderModal({
       title: "Converter em atleta",
@@ -91,6 +97,7 @@ describe("NewAthleteModal", () => {
     expect(screen.getByLabelText(/^Isenta/)).toBeTruthy();
     expect(screen.getByText(/aplicam-se a partir do próximo mês/)).toBeTruthy();
     expect(screen.getByLabelText(/Nome completo/).getAttribute("data-1p-ignore")).not.toBeNull();
+    expect(screen.getByLabelText(/Enviar email de boas-vindas ao atleta/)).toBeTruthy();
   });
 
   it("shows the live first payment and creates the athlete linked to the request", async () => {
@@ -138,8 +145,8 @@ describe("NewAthleteModal", () => {
     fireEvent.click(screen.getByLabelText("Boxe"));
     await screen.findByText(/Primeiro pagamento/);
     fireEvent.click(screen.getByRole("button", { name: "Criar atleta" }));
-    expect(await screen.findByText("Já existe um atleta com este email.")).toBeTruthy();
-    expect(screen.getByText(/mesmo email/)).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Já existe um atleta com este email" })).toBeTruthy();
+    expect(screen.getByText(/Mesmo email/)).toBeTruthy();
 
     confirm.mockResolvedValueOnce(true);
     fireEvent.click(screen.getByRole("button", { name: "Reativar este atleta" }));
@@ -148,10 +155,11 @@ describe("NewAthleteModal", () => {
     const patch = adminFetch.mock.calls.find((c) => c[1]?.method === "PATCH");
     expect(JSON.parse(String(patch?.[1].body))).toEqual({ status: "ACTIVE", modalityIds: ["boxe"] });
 
-    confirmDanger.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Criar atleta" }));
+    await screen.findByRole("dialog", { name: "Já existe um atleta com este email" });
     fireEvent.click(screen.getByRole("button", { name: "Criar mesmo assim" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ kind: "created", memberId: "new-2", fullName: "Rui Costa" }));
-    expect(posts).toBe(2);
+    expect(posts).toBe(3);
   });
 });
 

@@ -1,4 +1,5 @@
 import { formatCurrency, formatDate } from "./format";
+import { periodLabelPt } from "./notifications";
 
 export type PlanKind = "TRAINING" | "MEMBERSHIP";
 export type ChargeKind = "REGISTRATION" | "MONTHLY" | "MEMBERSHIP";
@@ -65,24 +66,97 @@ export type ReminderMessageInput = {
   dueDate: string;
   overdue: boolean;
   clubName?: string;
+  paymentInstructions?: string | null;
 };
 
 /**
  * Clean pt-PT WhatsApp / SMS reminder copy (no emojis).
  */
+export type PaymentReminderLine = Omit<ReminderMessageInput, "memberName" | "clubName">;
+
+function kindLabelPt(kind: PlanKind | ChargeKind): string {
+  if (kind === "MEMBERSHIP") return "quota de sócio";
+  if (kind === "REGISTRATION") return "inscrição";
+  return "mensalidade";
+}
+
+/**
+ * One WhatsApp message when the athlete has several open charges (inscrição + mensalidade, etc.).
+ */
+export function buildCombinedPaymentReminderMessage(input: {
+  memberName: string;
+  lines: PaymentReminderLine[];
+  clubName?: string;
+  paymentInstructions?: string | null;
+}): string {
+  const club = input.clubName?.trim() || "VH Team Fighters";
+  const lines = input.lines.filter((l) => l.amountCents > 0);
+  if (lines.length === 0) {
+    return buildPaymentReminderMessage({
+      kind: "MONTHLY",
+      memberName: input.memberName,
+      planName: "",
+      period: "",
+      amountCents: 0,
+      dueDate: todayIso(),
+      overdue: false,
+      clubName: club,
+    });
+  }
+  if (lines.length === 1) {
+    const only = lines[0]!;
+    const msg = buildPaymentReminderMessage({ ...only, memberName: input.memberName, clubName: club });
+    return appendPaymentInstructions(msg, input.paymentInstructions, club);
+  }
+
+  const overdue = lines.some((l) => l.overdue);
+  const total = lines.reduce((s, l) => s + l.amountCents, 0);
+  const detail = lines
+    .map((l) => {
+      const label = kindLabelPt(l.kind);
+      const ref = l.planName.trim()
+        ? `${label} (${l.planName}, ${periodLabelPt(l.period)})`
+        : `${label} (${periodLabelPt(l.period)})`;
+      return `- ${ref}: ${formatCurrency(l.amountCents)} (venc. ${formatDate(l.dueDate)})`;
+    })
+    .join("\n");
+
+  const intro = overdue
+    ? `Tem os seguintes pagamentos em atraso no valor total de ${formatCurrency(total)}:`
+    : `Lembramos os seguintes pagamentos por regularizar (total ${formatCurrency(total)}):`;
+
+  const body = [
+    `Olá ${input.memberName},`,
+    "",
+    intro,
+    "",
+    detail,
+    "",
+    `Por favor regularize junto da ${club}. Se já pagou, ignore esta mensagem.`,
+    "",
+    club,
+  ].join("\n");
+  return appendPaymentInstructions(body, input.paymentInstructions, club);
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function appendPaymentInstructions(body: string, instructions: string | null | undefined, club: string): string {
+  const extra = instructions?.trim();
+  if (!extra) return body;
+  return `${body}\n\nComo pagar:\n${extra}\n\n${club}`;
+}
+
 export function buildPaymentReminderMessage(input: ReminderMessageInput): string {
   const club = input.clubName?.trim() || "VH Team Fighters";
-  const label =
-    input.kind === "MEMBERSHIP"
-      ? "quota de sócio"
-      : input.kind === "REGISTRATION"
-        ? "inscrição"
-        : "mensalidade";
+  const label = kindLabelPt(input.kind);
   const amount = formatCurrency(input.amountCents);
   const due = formatDate(input.dueDate);
 
   if (input.overdue) {
-    return [
+    const overdueMsg = [
       `Olá ${input.memberName},`,
       "",
       `A sua ${label} (${input.planName}, período ${input.period}) no valor de ${amount} está em atraso desde ${due}.`,
@@ -91,13 +165,15 @@ export function buildPaymentReminderMessage(input: ReminderMessageInput): string
       "",
       club,
     ].join("\n");
+    return appendPaymentInstructions(overdueMsg, input.paymentInstructions, club);
   }
 
-  return [
+  const pendingMsg = [
     `Olá ${input.memberName},`,
     "",
     `Lembramos que a sua ${label} (${input.planName}, período ${input.period}) no valor de ${amount} vence a ${due}.`,
     "",
     `Obrigado. ${club}`,
   ].join("\n");
+  return appendPaymentInstructions(pendingMsg, input.paymentInstructions, club);
 }

@@ -30,6 +30,7 @@ import { ModulesService } from "../modules/modules.service";
 import { mockQb } from "../testing/query-builder.mock";
 import { MembersController } from "./members.controller";
 import { MembersService } from "./members.service";
+import { MembersWelcomeMailer } from "./members-welcome.mailer";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 
@@ -123,6 +124,10 @@ describe("GET /api/admin/members/:id/history", () => {
         {
           provide: MediaService,
           useValue: { tryDeleteMemberPhoto: vi.fn(), tryDeleteAvatar: vi.fn(), deleteObject: vi.fn() },
+        },
+        {
+          provide: MembersWelcomeMailer,
+          useValue: { enabled: false, sendAthleteWelcome: vi.fn() },
         },
       ],
     }).compile();

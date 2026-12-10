@@ -35,6 +35,9 @@ import { PresidentUnique1767710000000 } from "./migrations/1767710000000-Preside
 import { ScheduleException1767800000000 } from "./migrations/1767800000000-ScheduleException";
 import { CustomPage1767900000000 } from "./migrations/1767900000000-CustomPage";
 import { Graduations1768000000000 } from "./migrations/1768000000000-Graduations";
+import { AssociationPostCategoryVarchar1768100000000 } from "./migrations/1768100000000-AssociationPostCategoryVarchar";
+import { AthleteWelcomeEmail1768200000000 } from "./migrations/1768200000000-AthleteWelcomeEmail";
+import { BillingRules1768300000000 } from "./migrations/1768300000000-BillingRules";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -103,6 +106,9 @@ export function createTypeOrmOptions(
       ScheduleException1767800000000,
       CustomPage1767900000000,
       Graduations1768000000000,
+      AssociationPostCategoryVarchar1768100000000,
+      AthleteWelcomeEmail1768200000000,
+      BillingRules1768300000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

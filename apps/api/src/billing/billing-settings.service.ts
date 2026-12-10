@@ -48,6 +48,12 @@ export class BillingSettingsService {
       chargeRegistrationOnReactivate: row.chargeRegistrationOnReactivate,
       prorateFirstMonth: row.prorateFirstMonth,
       whatsappGroupName: row.whatsappGroupName ?? null,
+      monthlyDueDay: row.monthlyDueDay,
+      monthlyGenerateDay: row.monthlyGenerateDay,
+      graceDaysBeforeOverdue: row.graceDaysBeforeOverdue,
+      daysBeforeDueReminder: row.daysBeforeDueReminder,
+      daysAfterOverdueReminder: row.daysAfterOverdueReminder,
+      paymentInstructions: row.paymentInstructions ?? null,
       updatedAt: row.updatedAt,
     };
   }
@@ -61,12 +67,26 @@ export class BillingSettingsService {
         registrationFeeCents: row.registrationFeeCents,
         chargeRegistrationOnReactivate: row.chargeRegistrationOnReactivate,
         prorateFirstMonth: row.prorateFirstMonth,
+        monthlyDueDay: row.monthlyDueDay,
+        monthlyGenerateDay: row.monthlyGenerateDay,
+        graceDaysBeforeOverdue: row.graceDaysBeforeOverdue,
+        daysBeforeDueReminder: row.daysBeforeDueReminder,
+        daysAfterOverdueReminder: row.daysAfterOverdueReminder,
+        paymentInstructions: row.paymentInstructions ?? null,
       };
       row.registrationFeeCents = dto.registrationFeeCents;
       row.chargeRegistrationOnReactivate = dto.chargeRegistrationOnReactivate;
       row.prorateFirstMonth = dto.prorateFirstMonth;
+      row.monthlyDueDay = dto.monthlyDueDay;
+      row.monthlyGenerateDay = dto.monthlyGenerateDay;
+      row.graceDaysBeforeOverdue = dto.graceDaysBeforeOverdue;
+      row.daysBeforeDueReminder = dto.daysBeforeDueReminder;
+      row.daysAfterOverdueReminder = dto.daysAfterOverdueReminder;
       if (dto.whatsappGroupName !== undefined) {
         row.whatsappGroupName = dto.whatsappGroupName?.trim() || null;
+      }
+      if (dto.paymentInstructions !== undefined) {
+        row.paymentInstructions = dto.paymentInstructions?.trim() || null;
       }
       const saved = await repo.save(row);
       await this.audit.record(
@@ -82,6 +102,12 @@ export class BillingSettingsService {
               registrationFeeCents: saved.registrationFeeCents,
               chargeRegistrationOnReactivate: saved.chargeRegistrationOnReactivate,
               prorateFirstMonth: saved.prorateFirstMonth,
+              monthlyDueDay: saved.monthlyDueDay,
+              monthlyGenerateDay: saved.monthlyGenerateDay,
+              graceDaysBeforeOverdue: saved.graceDaysBeforeOverdue,
+              daysBeforeDueReminder: saved.daysBeforeDueReminder,
+              daysAfterOverdueReminder: saved.daysAfterOverdueReminder,
+              paymentInstructions: saved.paymentInstructions ?? null,
             },
           },
         },
@@ -93,6 +119,12 @@ export class BillingSettingsService {
         chargeRegistrationOnReactivate: saved.chargeRegistrationOnReactivate,
         prorateFirstMonth: saved.prorateFirstMonth,
         whatsappGroupName: saved.whatsappGroupName ?? null,
+        monthlyDueDay: saved.monthlyDueDay,
+        monthlyGenerateDay: saved.monthlyGenerateDay,
+        graceDaysBeforeOverdue: saved.graceDaysBeforeOverdue,
+        daysBeforeDueReminder: saved.daysBeforeDueReminder,
+        daysAfterOverdueReminder: saved.daysAfterOverdueReminder,
+        paymentInstructions: saved.paymentInstructions ?? null,
         updatedAt: saved.updatedAt,
       };
     });

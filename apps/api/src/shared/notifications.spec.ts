@@ -19,6 +19,7 @@ const vars = {
   periodo: "dezembro de 2026",
   vencimento: "08/12/2026",
   clube: "VH Team Fighters",
+  instrucoes: "",
 };
 
 describe("renderNotificationTemplate", () => {

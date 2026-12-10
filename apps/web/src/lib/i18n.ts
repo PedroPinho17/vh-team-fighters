@@ -367,7 +367,7 @@ export const UI_COPY = {
       "Habla con nosotros o deja tu inscripción para entrenar.",
       "Écris-nous ou laisse ton inscription pour t'entraîner.",
     ),
-    address: pack("Morada", "Address", "Dirección", "Adresse"),
+    address: pack("Morada do ginásio", "Gym address", "Dirección del gimnasio", "Adresse du gymnase"),
     phone: pack("Telefone", "Phone", "Teléfono", "Téléphone"),
     email: pack("Email", "Email", "Email", "E-mail"),
     social: pack("Redes", "Social", "Redes", "Réseaux"),
@@ -406,7 +406,19 @@ export const UI_COPY = {
     modalities: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
     modalitiesAll: pack("Ver modalidades", "See classes", "Ver modalidades", "Voir les disciplines"),
     fighters: pack("Lutadores", "Fighters", "Luchadores", "Combattants"),
+    fightersIntro: pack(
+      "Conhece os atletas que representam o clube em treinos e competição.",
+      "Meet the athletes who represent the club in training and competition.",
+      "Conoce a los atletas que representan al club en entrenos y competición.",
+      "Découvre les athlètes qui représentent le club à l'entraînement et en compétition.",
+    ),
     coaches: pack("Coaches", "Coaches", "Entrenadores", "Coaches"),
+    coachesIntro: pack(
+      "Treinadores que orientam técnica, condição física e mentalidade na academia.",
+      "Coaches who guide technique, fitness and mindset at the gym.",
+      "Entrenadores que guían la técnica, la forma física y la mentalidad en la academia.",
+      "Coaches qui orientent la technique, la condition physique et l'état d'esprit à l'académie.",
+    ),
     teamEmpty: pack(
       "Em breve: conhece os atletas da equipa.",
       "Coming soon: meet the team.",
@@ -670,6 +682,12 @@ export const UI_COPY = {
     close: pack("Fechar", "Close", "Cerrar", "Fermer"),
     previous: pack("Anterior", "Previous", "Anterior", "Précédente"),
     next: pack("Seguinte", "Next", "Siguiente", "Suivante"),
+    position: pack(
+      "{current} / {total}",
+      "{current} / {total}",
+      "{current} / {total}",
+      "{current} / {total}",
+    ),
   },
   association: {
     fallbackTitle: pack(
@@ -692,11 +710,18 @@ export const UI_COPY = {
       "Consulta las noches temáticas y los menús abajo.",
       "Consulte les soirées à thème et les menus ci-dessous.",
     ),
-    address: pack("Morada", "Address", "Dirección", "Adresse"),
+    associationAddress: pack(
+      "Morada da associação",
+      "Association address",
+      "Dirección de la asociación",
+      "Adresse de l'association",
+    ),
     social: pack("Redes", "Social", "Redes", "Réseaux"),
     nights: pack("Noites temáticas", "Theme nights", "Noches temáticas", "Soirées à thème"),
     menu: pack("Ementa", "Menu", "Menú", "Menu"),
     activities: pack("Atividades", "Activities", "Actividades", "Activités"),
+    news: pack("Novidades", "News", "Novedades", "Actualités"),
+    otherPosts: pack("Outras publicações", "Other posts", "Otras publicaciones", "Autres publications"),
     empty: pack(
       "Em breve: noites temáticas, ementas e atividades da associação.",
       "Coming soon: theme nights, menus and activities.",
@@ -719,6 +744,7 @@ export const UI_COPY = {
       NOITE_TEMATICA: pack("Noite temática", "Theme night", "Noche temática", "Soirée à thème"),
       EMENTA: pack("Ementa", "Menu", "Menú", "Menu"),
       ATIVIDADE: pack("Atividade", "Activity", "Actividad", "Activité"),
+      NOVIDADE: pack("Novidade", "News", "Novedad", "Actualité"),
     },
   },
   sponsors: {
@@ -792,6 +818,17 @@ export const UI_COPY = {
     zoom: pack("Zoom", "Zoom", "Zoom", "Zoom"),
     cancel: pack("Cancelar", "Cancel", "Cancelar", "Annuler"),
     apply: pack("Aplicar", "Apply", "Aplicar", "Appliquer"),
+    useOriginal: pack(
+      "Usar original (sem cortar)",
+      "Use original (no crop)",
+      "Usar original (sin recortar)",
+      "Utiliser l'original (sans recadrer)",
+    ),
+    aspectPresets: pack("Proporção", "Aspect ratio", "Proporción", "Proportion"),
+    aspectOriginal: pack("Original", "Original", "Original", "Original"),
+    aspectSquare: pack("1:1", "1:1", "1:1", "1:1"),
+    aspectPortrait: pack("4:5", "4:5", "4:5", "4:5"),
+    aspectWide: pack("16:9", "16:9", "16:9", "16:9"),
     unsupported: pack(
       "Formato não suportado. Usa JPEG, PNG, WebP ou AVIF.",
       "Unsupported format. Use JPEG, PNG, WebP or AVIF.",

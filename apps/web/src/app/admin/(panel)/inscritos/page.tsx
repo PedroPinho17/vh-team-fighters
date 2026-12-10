@@ -23,7 +23,15 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useListLoading } from "@/hooks/use-admin-list-load";
 import { MEMBER_STATUS_LABEL, type MemberStatus, adminDownload, formatDatePt } from "@/lib/billing";
-import { exportTruncatedMessage, formatEuroDisplay } from "@/lib/billing-ui";
+import {
+  buildMemberPaymentBody,
+  exportTruncatedMessage,
+  formatEuroDisplay,
+} from "@/lib/billing-ui";
+import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
+import { EuroInput } from "@/components/ui/euro-input";
+import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/billing";
+import { formatCentsAsEuros } from "@vh/shared";
 import {
   type BulkLegacyResult,
   type RegistrationFilter,
@@ -82,7 +90,12 @@ function InscritosView() {
   const [notice, setNotice] = useState("");
   const [skippedLines, setSkippedLines] = useState<string[]>([]);
   const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
+  const [payRow, setPayRow] = useState<RegistrationRow | null>(null);
+  const [payEuros, setPayEuros] = useState("");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
+  const [payError, setPayError] = useState("");
   const { loading, runLoad } = useListLoading();
+  const payMethods = Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[];
 
   const filters = useMemo(
     () => ({ status: tab, modalityId, memberStatus, search }),
@@ -418,6 +431,21 @@ function InscritosView() {
           rowClassName={(r) => (selected.has(r.memberId) ? "bg-panel-2" : undefined)}
           actions={(r) => (
             <>
+              {r.owedCents > 0 && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => {
+                    setPayError("");
+                    setPayRow(r);
+                    setPayEuros(formatCentsAsEuros(r.owedCents));
+                    setPayMethod("CASH");
+                  }}
+                >
+                  Pagar
+                </Button>
+              )}
               {canMarkLegacy(r.registrationStatus, r.owedCents, r.amountCents) && (
                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => markLegacy(r)}>
                   Marcar como anterior à app
@@ -460,6 +488,70 @@ function InscritosView() {
           setPage(next);
         }}
       />
+
+      {payRow && (
+        <AdminModal
+          title="Registar pagamento — inscrição"
+          error={payError}
+          onClose={() => setPayRow(null)}
+          size="md"
+        >
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const body = buildMemberPaymentBody({
+                memberId: payRow.memberId,
+                euros: payEuros,
+                method: payMethod,
+              });
+              if (!body) {
+                setPayError("Indique um valor válido.");
+                return;
+              }
+              setBusy(true);
+              setPayError("");
+              try {
+                await adminFetch("/api/admin/charges/pay-member", {
+                  method: "POST",
+                  body: JSON.stringify(body),
+                });
+                setPayRow(null);
+                setNotice("Pagamento registado.");
+                await load();
+              } catch (err) {
+                setPayError(err instanceof Error ? err.message : "Erro ao registar pagamento.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <p className="text-sm text-muted">
+              {payRow.fullName} · em falta <strong>{formatEuroDisplay(payRow.owedCents)}</strong>
+            </p>
+            <EuroInput id="inscritos-pay" value={payEuros} onChange={setPayEuros} required />
+            <select
+              className={SELECT_CLASS}
+              value={payMethod}
+              onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+            >
+              {payMethods.map((m) => (
+                <option key={m} value={m}>
+                  {PAYMENT_METHOD_LABEL[m]}
+                </option>
+              ))}
+            </select>
+            <ModalActions>
+              <Button type="submit" disabled={busy}>
+                Registar
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setPayRow(null)}>
+                Cancelar
+              </Button>
+            </ModalActions>
+          </form>
+        </AdminModal>
+      )}
 
       {permanentDelete && (
         <PermanentDeleteMemberDialog

@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
+import { calculateMonthlyFeeCents, formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import {
@@ -14,6 +14,7 @@ import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
 import { FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
@@ -33,6 +34,12 @@ type BillingSettings = {
   prorateFirstMonth: boolean;
   /** Name of the club WhatsApp group, shown when sending a group notice. */
   whatsappGroupName?: string | null;
+  monthlyDueDay: number;
+  monthlyGenerateDay: number;
+  graceDaysBeforeOverdue: number;
+  daysBeforeDueReminder: number;
+  daysAfterOverdueReminder: number;
+  paymentInstructions?: string | null;
   updatedAt: string;
 };
 
@@ -114,9 +121,17 @@ export default function AdminDefinicoesPagamentosPage() {
   const access = useBillingAccess({ requirePayments: true });
   const [settings, setSettings] = useState<BillingSettings | null>(null);
   const [registrationEuros, setRegistrationEuros] = useState("");
-  const [chargeOnReactivate, setChargeOnReactivate] = useState(false);
   const [prorateFirstMonth, setProrateFirstMonth] = useState(false);
   const [groupName, setGroupName] = useState("");
+  const [monthlyDueDay, setMonthlyDueDay] = useState(8);
+  const [monthlyGenerateDay, setMonthlyGenerateDay] = useState(1);
+  const [graceDays, setGraceDays] = useState(0);
+  const [daysBeforeDue, setDaysBeforeDue] = useState(3);
+  const [daysAfterOverdue, setDaysAfterOverdue] = useState(1);
+  const [paymentInstructions, setPaymentInstructions] = useState("");
+  const [modalitiesLoadError, setModalitiesLoadError] = useState("");
+  const [simGroupA, setSimGroupA] = useState("");
+  const [simGroupB, setSimGroupB] = useState("");
 
   const [groups, setGroups] = useState<PriceGroup[]>([]);
   const [modalities, setModalities] = useState<AdminModality[]>([]);
@@ -145,18 +160,38 @@ export default function AdminDefinicoesPagamentosPage() {
   );
 
   const load = useCallback(async () => {
-    const [billing, priceGroups, mods] = await Promise.all([
+    setModalitiesLoadError("");
+    const [billing, priceGroups, modsResult] = await Promise.all([
       adminFetch<BillingSettings>("/api/admin/billing-settings"),
       adminFetch<{ items: PriceGroup[] }>("/api/admin/price-groups"),
-      adminFetch<AdminModality[]>("/api/admin/modalities"),
+      adminFetch<AdminModality[]>("/api/admin/modalities").then(
+        (mods) => ({ ok: true as const, mods }),
+        (err) => ({
+          ok: false as const,
+          error: err instanceof Error ? err.message : "Erro ao carregar modalidades.",
+        }),
+      ),
     ]);
     setSettings(billing);
     setRegistrationEuros(formatCentsAsEuros(billing.registrationFeeCents));
-    setChargeOnReactivate(billing.chargeRegistrationOnReactivate);
     setProrateFirstMonth(billing.prorateFirstMonth);
     setGroupName(billing.whatsappGroupName ?? "");
+    setMonthlyDueDay(billing.monthlyDueDay);
+    setMonthlyGenerateDay(billing.monthlyGenerateDay);
+    setGraceDays(billing.graceDaysBeforeOverdue);
+    setDaysBeforeDue(billing.daysBeforeDueReminder);
+    setDaysAfterOverdue(billing.daysAfterOverdueReminder);
+    setPaymentInstructions(billing.paymentInstructions ?? "");
     setGroups(priceGroups.items ?? []);
-    setModalities(mods ?? []);
+    if (modsResult.ok) {
+      setModalities(modsResult.mods);
+    } else {
+      setModalities([]);
+      setModalitiesLoadError(modsResult.error);
+    }
+    const active = (priceGroups.items ?? []).filter((g) => g.active);
+    if (active[0]) setSimGroupA(active[0].id);
+    if (active[1]) setSimGroupB(active[1].id);
   }, []);
 
   useEffect(() => {
@@ -164,25 +199,83 @@ export default function AdminDefinicoesPagamentosPage() {
     load().catch((err) => setMsg(err instanceof Error ? err.message : "Erro ao carregar."));
   }, [access.ready, access.roleOk, load]);
 
-  /** Saves only the group name; the other settings go back as they were saved. */
-  async function saveGroupName(e: FormEvent<HTMLFormElement>) {
+  function billingPutBody(
+    patch: Partial<{
+      registrationFeeCents: number;
+      prorateFirstMonth: boolean;
+      whatsappGroupName: string | null;
+      monthlyDueDay: number;
+      monthlyGenerateDay: number;
+      graceDaysBeforeOverdue: number;
+      daysBeforeDueReminder: number;
+      daysAfterOverdueReminder: number;
+      paymentInstructions: string | null;
+    }>,
+  ) {
+    if (!settings) return null;
+    return {
+      registrationFeeCents: settings.registrationFeeCents,
+      chargeRegistrationOnReactivate: settings.chargeRegistrationOnReactivate,
+      prorateFirstMonth: settings.prorateFirstMonth,
+      monthlyDueDay: settings.monthlyDueDay,
+      monthlyGenerateDay: settings.monthlyGenerateDay,
+      graceDaysBeforeOverdue: settings.graceDaysBeforeOverdue,
+      daysBeforeDueReminder: settings.daysBeforeDueReminder,
+      daysAfterOverdueReminder: settings.daysAfterOverdueReminder,
+      whatsappGroupName: settings.whatsappGroupName ?? null,
+      paymentInstructions: settings.paymentInstructions ?? null,
+      ...patch,
+    };
+  }
+
+  async function saveNotices(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!settings) return;
+    const body = billingPutBody({
+      graceDaysBeforeOverdue: graceDays,
+      daysBeforeDueReminder: daysBeforeDue,
+      daysAfterOverdueReminder: daysAfterOverdue,
+      whatsappGroupName: groupName.trim(),
+      paymentInstructions: paymentInstructions.trim() || null,
+    });
+    if (!body) return;
     setBusy(true);
     setMsg("");
     try {
       const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
         method: "PUT",
-        body: JSON.stringify({
-          registrationFeeCents: settings.registrationFeeCents,
-          chargeRegistrationOnReactivate: settings.chargeRegistrationOnReactivate,
-          prorateFirstMonth: settings.prorateFirstMonth,
-          whatsappGroupName: groupName.trim(),
-        }),
+        body: JSON.stringify(body),
       });
       setSettings(saved);
       setGroupName(saved.whatsappGroupName ?? "");
-      setMsg("Nome do grupo do WhatsApp guardado.");
+      setPaymentInstructions(saved.paymentInstructions ?? "");
+      setMsg("Avisos e lembretes guardados.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Não foi possível guardar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveBillingRules(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!settings) return;
+    const body = billingPutBody({
+      monthlyDueDay,
+      monthlyGenerateDay,
+    });
+    if (!body) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+      setSettings(saved);
+      setMonthlyDueDay(saved.monthlyDueDay);
+      setMonthlyGenerateDay(saved.monthlyGenerateDay);
+      setMsg("Regras de cobrança guardadas.");
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Não foi possível guardar.");
     } finally {
@@ -199,20 +292,21 @@ export default function AdminDefinicoesPagamentosPage() {
       return;
     }
     const parsed = parseEurosToCents(registrationEuros.trim());
-    if (!parsed.ok) {
+    if (!parsed.ok || parsed.value == null) {
       setMsg("Valor de inscrição inválido.");
       return;
     }
     setBusy(true);
     setMsg("");
     try {
+      const body = billingPutBody({
+        registrationFeeCents: parsed.value,
+        prorateFirstMonth,
+      });
+      if (!body) return;
       const saved = await adminFetch<BillingSettings>("/api/admin/billing-settings", {
         method: "PUT",
-        body: JSON.stringify({
-          registrationFeeCents: parsed.value,
-          chargeRegistrationOnReactivate: chargeOnReactivate,
-          prorateFirstMonth: prorateFirstMonth,
-        }),
+        body: JSON.stringify(body),
       });
       setSettings(saved);
       setRegistrationEuros(formatCentsAsEuros(saved.registrationFeeCents));
@@ -323,6 +417,35 @@ export default function AdminDefinicoesPagamentosPage() {
     }
   }
 
+  const priceSimulator = useMemo(() => {
+    const a = activeGroups.find((g) => g.id === simGroupA);
+    const b = activeGroups.find((g) => g.id === simGroupB);
+    if (!a) return null;
+    const inputs = [
+      {
+        id: a.id,
+        monthlyPriceCents: a.monthlyPriceCents,
+        addOnPriceCents: a.addOnPriceCents,
+        active: true,
+      },
+    ];
+    if (b && b.id !== a.id) {
+      inputs.push({
+        id: b.id,
+        monthlyPriceCents: b.monthlyPriceCents,
+        addOnPriceCents: b.addOnPriceCents,
+        active: true,
+      });
+    }
+    return calculateMonthlyFeeCents(inputs);
+  }, [activeGroups, simGroupA, simGroupB]);
+
+  const billingExample = useMemo(() => {
+    const overdueDay =
+      graceDays > 0 ? Math.min(28, monthlyDueDay + graceDays + 1) : Math.min(28, monthlyDueDay + 1);
+    return `Exemplo: mensalidade gerada a dia ${monthlyGenerateDay}, último dia para pagar a dia ${monthlyDueDay}, em atraso a partir de dia ${overdueDay}.`;
+  }, [monthlyDueDay, monthlyGenerateDay, graceDays]);
+
   async function runEnsureMonthly() {
     if (
       !(await confirm({
@@ -396,20 +519,96 @@ export default function AdminDefinicoesPagamentosPage() {
               checked={prorateFirstMonth}
               onChange={(e) => setProrateFirstMonth(e.target.checked)}
             />
-            <span>
-              Proporcional no 1.º mês
-              {!prorateFirstMonth && (
-                <span className="mt-0.5 block text-xs text-muted">a confirmar</span>
-              )}
-            </span>
+            <span>Proporcional no 1.º mês (cobrança no mês de entrada)</span>
           </label>
           <Button type="submit" disabled={busy || !settings}>
             {busy ? "A guardar…" : "Guardar inscrição"}
           </Button>
         </form>
 
-        <form onSubmit={saveGroupName} className="space-y-4 border border-line bg-panel p-5 text-cream">
-          <h2 className="font-semibold">Notificações</h2>
+        <form onSubmit={saveBillingRules} className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Regras de cobrança</h2>
+          <p className="text-sm text-muted">
+            Dia de vencimento das mensalidades e dia em que o sistema gera cobranças novas (job diário).
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="monthly-due-day" required>
+                Dia de vencimento (1–28)
+              </FieldLabel>
+              <Input
+                id="monthly-due-day"
+                type="number"
+                min={1}
+                max={28}
+                value={monthlyDueDay}
+                onChange={(e) => setMonthlyDueDay(Number(e.target.value))}
+                className="mt-1 max-w-xs border-line-strong bg-ink text-cream"
+                required
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="monthly-generate-day" required>
+                Dia de geração (1–28)
+              </FieldLabel>
+              <Input
+                id="monthly-generate-day"
+                type="number"
+                min={1}
+                max={28}
+                value={monthlyGenerateDay}
+                onChange={(e) => setMonthlyGenerateDay(Number(e.target.value))}
+                className="mt-1 max-w-xs border-line-strong bg-ink text-cream"
+                required
+              />
+            </div>
+          </div>
+          <p className="rounded-md border border-line bg-ink/50 p-3 text-xs text-cream/85">{billingExample}</p>
+          <Button type="submit" disabled={busy || !settings}>
+            {busy ? "A guardar…" : "Guardar regras"}
+          </Button>
+        </form>
+
+        <form onSubmit={saveNotices} className="space-y-4 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Avisos e lembretes</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <FieldLabel htmlFor="grace-days">Tolerância (dias)</FieldLabel>
+              <Input
+                id="grace-days"
+                type="number"
+                min={0}
+                max={15}
+                value={graceDays}
+                onChange={(e) => setGraceDays(Number(e.target.value))}
+                className="mt-1 border-line-strong bg-ink text-cream"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="days-before-due">Lembrete antes (dias)</FieldLabel>
+              <Input
+                id="days-before-due"
+                type="number"
+                min={0}
+                max={15}
+                value={daysBeforeDue}
+                onChange={(e) => setDaysBeforeDue(Number(e.target.value))}
+                className="mt-1 border-line-strong bg-ink text-cream"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="days-after-overdue">Aviso de atraso (dias)</FieldLabel>
+              <Input
+                id="days-after-overdue"
+                type="number"
+                min={0}
+                max={30}
+                value={daysAfterOverdue}
+                onChange={(e) => setDaysAfterOverdue(Number(e.target.value))}
+                className="mt-1 border-line-strong bg-ink text-cream"
+              />
+            </div>
+          </div>
           <div className="space-y-1">
             <FieldLabel htmlFor="whatsapp-group-name">Nome do grupo do WhatsApp</FieldLabel>
             <Input
@@ -425,8 +624,23 @@ export default function AdminDefinicoesPagamentosPage() {
               Opcional. Aparece ao enviar um aviso geral para o grupo, para saberes qual escolher no WhatsApp.
             </FieldHint>
           </div>
+          <div className="space-y-1">
+            <FieldLabel htmlFor="payment-instructions">Instruções de pagamento</FieldLabel>
+            <Textarea
+              id="payment-instructions"
+              value={paymentInstructions}
+              onChange={(e) => setPaymentInstructions(e.target.value)}
+              rows={3}
+              maxLength={4000}
+              placeholder="IBAN, MB WAY, morada para pagamentos…"
+              className="border-line-strong bg-ink text-cream"
+            />
+            <FieldHint id="payment-instructions-hint">
+              Incluídas nos emails de lembrete quando preenchidas.
+            </FieldHint>
+          </div>
           <Button type="submit" variant="secondary" disabled={busy || !settings}>
-            Guardar nome do grupo
+            {busy ? "A guardar…" : "Guardar avisos"}
           </Button>
         </form>
 
@@ -437,6 +651,47 @@ export default function AdminDefinicoesPagamentosPage() {
               Novo grupo
             </Button>
           </div>
+          <p className="text-sm text-muted">
+            Cada modalidade fica associada a um grupo. Com mais do que um grupo ativo, o atleta paga o
+            mensal mais alto do grupo principal e os restantes como adicional (ou o valor do adicional
+            definido no grupo).
+          </p>
+          {activeGroups.length > 0 && (
+            <div className="rounded-md border border-line bg-ink/40 p-3 text-sm">
+              <p className="font-medium text-cream">Simulador</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <select
+                  className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream"
+                  value={simGroupA}
+                  onChange={(e) => setSimGroupA(e.target.value)}
+                >
+                  {activeGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="h-11 rounded-md border border-line-strong bg-field px-3 text-sm text-cream"
+                  value={simGroupB}
+                  onChange={(e) => setSimGroupB(e.target.value)}
+                >
+                  <option value="">— Só um grupo —</option>
+                  {activeGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {priceSimulator && (
+                <p className="mt-2 text-cream/90">
+                  Mensalidade sugerida:{" "}
+                  <strong>{formatCentsAsEuros(priceSimulator.suggestedAmountCents)} €</strong>
+                </p>
+              )}
+            </div>
+          )}
           <AdminListBody
             loading={false}
             empty={!groups.length}
@@ -458,14 +713,7 @@ export default function AdminDefinicoesPagamentosPage() {
                 key: "name",
                 header: "Nome",
                 card: "title",
-                cell: (g) => (
-                  <>
-                    <p className="font-medium">{g.name}</p>
-                    {g.amountPendingConfirmation && (
-                      <p className="text-xs font-normal text-amber-200/90">Valor a confirmar com o treinador</p>
-                    )}
-                  </>
-                ),
+                cell: (g) => <p className="font-medium">{g.name}</p>,
               },
               {
                 key: "monthly",
@@ -561,17 +809,6 @@ export default function AdminDefinicoesPagamentosPage() {
                   />
                   Ativo
                 </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={groupForm.amountPendingConfirmation}
-                    onChange={(e) =>
-                      setGroupForm((f) => ({ ...f, amountPendingConfirmation: e.target.checked }))
-                    }
-                  />
-                  Valor a confirmar com o treinador
-                </label>
                 <ModalActions>
                   <Button type="submit" disabled={busy}>
                     Guardar
@@ -586,6 +823,12 @@ export default function AdminDefinicoesPagamentosPage() {
 
         <div className="space-y-4 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Modalidades e grupos</h2>
+          {modalitiesLoadError && (
+            <p className="text-sm text-amber-200/90" role="alert">
+              {modalitiesLoadError} Podes guardar regras e grupos; associa as modalidades quando a lista
+              voltar a carregar.
+            </p>
+          )}
           {modalitiesWithoutGroup.length > 0 && (
             <p className="text-sm text-amber-200/90">
               {modalitiesWithoutGroup.length === 1

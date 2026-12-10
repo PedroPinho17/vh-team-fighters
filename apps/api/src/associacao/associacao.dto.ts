@@ -1,6 +1,5 @@
 import {
   IsBoolean,
-  IsEnum,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -10,7 +9,6 @@ import {
   Min,
   ValidateIf,
 } from "class-validator";
-import { AssociationPostCategory } from "@vh/database";
 import { IsSafeUrl, PG_INT_MAX, URL_MAX_LENGTH } from "../common/validators";
 
 export class UpsertAssociationPostDto {
@@ -18,8 +16,11 @@ export class UpsertAssociationPostDto {
   @MaxLength(200)
   title!: string;
 
-  @IsEnum(AssociationPostCategory)
-  category!: AssociationPostCategory;
+  @IsOptional()
+  @ValidateIf((_, v) => v != null && v !== "")
+  @IsString()
+  @MaxLength(80)
+  category?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)

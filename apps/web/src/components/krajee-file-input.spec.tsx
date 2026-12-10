@@ -71,6 +71,9 @@ async function upload(name: string) {
   await act(async () => {
     fireEvent.change(input, { target: { files: [file] } });
   });
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Usar original (sem cortar)" }));
+  });
   await waitFor(() => expect(screen.getByTestId("saved").textContent).toBe(`modalities/${name}`));
 }
 

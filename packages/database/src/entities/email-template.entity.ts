@@ -11,7 +11,7 @@ import { User } from "./user.entity";
 @Entity({ name: "EmailTemplate" })
 @Check(
   "EmailTemplate_enabled_optional_check",
-  `"enabled" OR "key" IN ('payment_receipt', 'payment_receipt_grouped', 'payment_before_due', 'payment_overdue')`,
+  `"enabled" OR "key" IN ('payment_receipt', 'payment_receipt_grouped', 'payment_before_due', 'payment_overdue', 'athlete_welcome')`,
 )
 export class EmailTemplate {
   @PrimaryColumn({ type: "enum", enum: EmailTemplateKey, enumName: "EmailTemplateKey" })

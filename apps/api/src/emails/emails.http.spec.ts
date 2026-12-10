@@ -132,7 +132,7 @@ describe("emails HTTP", () => {
   describe("templates", () => {
     it("lists every email grouped, all «Original» at first", async () => {
       const res = await http().get("/api/admin/emails/templates");
-      expect(res.body).toHaveLength(9);
+      expect(res.body).toHaveLength(10);
       expect(res.body.map((t: { group: string }) => t.group)).toEqual(
         expect.arrayContaining(["payments", "enrollments", "account", "notices"]),
       );

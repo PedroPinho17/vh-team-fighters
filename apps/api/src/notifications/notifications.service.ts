@@ -141,14 +141,21 @@ export function variablesFor(
   member: Pick<AudienceMember, "fullName">,
   debt: MemberDebt | undefined,
   clube: string,
+  paymentInstructions?: string | null,
 ): NotificationVariables {
-  return {
+  const vars: NotificationVariables = {
     nome: member.fullName,
     valor_em_falta: formatEurosPt(debt?.remainingCents ?? 0),
     periodo: periodsLabelPt(debt?.periods ?? []),
     vencimento: debt?.earliestDue ? formatDatePt(debt.earliestDue) : "",
     clube,
+    instrucoes: "",
   };
+  const instrucoes = paymentInstructions?.trim();
+  if (instrucoes) {
+    vars.instrucoes = `Como pagar:\n${instrucoes}`;
+  }
+  return vars;
 }
 
 @Injectable()
@@ -222,8 +229,12 @@ export class NotificationsService implements OnModuleInit {
     let sample: { fullName: string; subject: string | null; body: string } | null = null;
     if (members.length && (dto.body || dto.subject)) {
       const first = members[0];
-      const [debts, club] = await Promise.all([this.debtsFor([first.id], dto.audience, flags), this.clubName()]);
-      const vars = variablesFor(first, debts.get(first.id), club);
+      const [debts, club, paymentInstructions] = await Promise.all([
+        this.debtsFor([first.id], dto.audience, flags),
+        this.clubName(),
+        this.paymentInstructions(),
+      ]);
+      const vars = variablesFor(first, debts.get(first.id), club, paymentInstructions);
       sample = {
         fullName: first.fullName,
         subject: ch.email && dto.subject ? renderNotificationTemplate(dto.subject, vars) : null,
@@ -289,6 +300,7 @@ export class NotificationsService implements OnModuleInit {
       );
     }
     const club = await this.clubName();
+    const paymentInstructions = await this.paymentInstructions();
 
     if (ch.group) {
       assertGroupMessageAllowed(dto.templateKey, dto.subject, body);
@@ -330,7 +342,7 @@ export class NotificationsService implements OnModuleInit {
     let whatsappCount = 0;
     let skippedCount = 0;
     for (const m of members) {
-      const vars = variablesFor(m, debts.get(m.id), club);
+      const vars = variablesFor(m, debts.get(m.id), club, paymentInstructions);
       const renderedBody = renderNotificationTemplate(body, vars);
       if (ch.email) {
         const ok = Boolean(m.email);
@@ -619,6 +631,13 @@ export class NotificationsService implements OnModuleInit {
       `SELECT "whatsappGroupName" FROM "BillingSettings" WHERE id = 'default'`,
     );
     return rows?.[0]?.whatsappGroupName?.trim() || null;
+  }
+
+  private async paymentInstructions(): Promise<string | null> {
+    const rows: Array<{ paymentInstructions: string | null }> = await this.dataSource.query(
+      `SELECT "paymentInstructions" FROM "BillingSettings" WHERE id = 'default'`,
+    );
+    return rows?.[0]?.paymentInstructions?.trim() || null;
   }
 
   private kinds(flags: { payments: boolean; membership: boolean }): ChargeKind[] {

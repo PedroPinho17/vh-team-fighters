@@ -50,7 +50,13 @@ function makeCharge(over: Record<string, unknown> = {}) {
 }
 
 describe("ChargesService", () => {
-  const charges = { create: vi.fn((x) => x), findOneBy: vi.fn(), save: vi.fn(), createQueryBuilder: vi.fn() };
+  const charges = {
+    create: vi.fn((x) => x),
+    findOneBy: vi.fn(),
+    find: vi.fn(async () => []),
+    save: vi.fn(),
+    createQueryBuilder: vi.fn(),
+  };
   const members = { createQueryBuilder: vi.fn() };
   const plans = { find: vi.fn() };
   const payments = { createQueryBuilder: vi.fn() };
@@ -90,7 +96,13 @@ describe("ChargesService", () => {
   };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
-  const automation = { ensureAllMonthlyCharges: vi.fn() };
+  const automation = {
+    ensureAllMonthlyCharges: vi.fn(),
+    getSettings: vi.fn(async () => ({
+      graceDaysBeforeOverdue: 0,
+      paymentInstructions: null,
+    })),
+  };
   const queue = { add: vi.fn() };
   let service: ChargesService;
 
@@ -340,7 +352,7 @@ describe("ChargesService", () => {
       charges.createQueryBuilder.mockReturnValue(qb);
       await service.list({ overdueOnly: "true" });
       const clauses = qb.andWhere.mock.calls.map((c) => c[0]);
-      expect(clauses).toContain("c.dueDate < :today");
+      expect(clauses).toContain("c.dueDate < :overdueBefore");
     });
 
     it("rejects an invalid status filter", async () => {

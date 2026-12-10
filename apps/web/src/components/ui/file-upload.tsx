@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useDropzone } from "react-dropzone";
 import Cropper, { type Area } from "react-easy-crop";
 import { ImagePlus, Trash2, Loader2, RefreshCw } from "lucide-react";
@@ -27,7 +28,8 @@ export type FileUploadProps = {
   invalid?: boolean;
   describedBy?: string;
   /**
-   * Crop aspect after pick. `1` square, `16/9` wide, `4/5` portrait, `null` free (no crop modal).
+   * Crop aspect after pick. `1` square, `16/9` wide, `4/5` portrait, `null` free
+   * (crop modal still opens so the admin can pick a preset or keep the original).
    * Defaults from preview: square→1, wide→16/9, portrait→4/5, else null.
    */
   aspect?: number | null;
@@ -38,6 +40,23 @@ export type FileUploadProps = {
 export const ASPECT_WIDE = 16 / 9;
 /** Portrait crop used for lutadores / treinadores (matches public cards). */
 export const ASPECT_PORTRAIT = 4 / 5;
+
+export type CropAspectPreset = "original" | "1:1" | "4:5" | "16:9";
+
+export function cropAspectFromPreset(preset: CropAspectPreset): number | undefined {
+  if (preset === "1:1") return 1;
+  if (preset === "4:5") return ASPECT_PORTRAIT;
+  if (preset === "16:9") return ASPECT_WIDE;
+  return undefined;
+}
+
+export function presetFromAspect(aspect: number | null | undefined): CropAspectPreset {
+  if (aspect == null) return "original";
+  if (Math.abs(aspect - 1) < 0.001) return "1:1";
+  if (Math.abs(aspect - ASPECT_PORTRAIT) < 0.001) return "4:5";
+  if (Math.abs(aspect - ASPECT_WIDE) < 0.001) return "16:9";
+  return "original";
+}
 
 function resolveAspect(
   aspect: FileUploadProps["aspect"],
@@ -101,6 +120,7 @@ export async function cropImageToWebpFile(
 type CropState = {
   src: string;
   name: string;
+  original: File;
 };
 
 /**
@@ -140,8 +160,11 @@ export function FileUpload({
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedArea, setCroppedArea] = useState<Area | null>(null);
+  const [cropPreset, setCropPreset] = useState<CropAspectPreset>("original");
+  const [portalReady, setPortalReady] = useState(false);
 
-  const aspect = resolveAspect(aspectProp, preview);
+  const defaultAspect = resolveAspect(aspectProp, preview);
+  const liveAspect = cropAspectFromPreset(cropPreset);
 
   /**
    * The key this component last reported through onChange. A `value` that differs from it
@@ -150,6 +173,7 @@ export function FileUpload({
    * item and must go, or the form would show (and look like it saves) the wrong image.
    */
   const emittedRef = useRef<string | null>(value ?? null);
+  const openingRef = useRef(false);
 
   function emit(key: string | null) {
     emittedRef.current = key;
@@ -158,6 +182,10 @@ export function FileUpload({
 
   const displayUrl = localPreview || (!remoteBroken ? mediaUrl(value) : null);
   const meta = previewName ?? (value ? value.split("/").pop() : null);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
 
   useEffect(() => {
     setRemoteBroken(false);
@@ -225,15 +253,16 @@ export function FileUpload({
       setError(clientError);
       return;
     }
-    if (aspect != null) {
-      const src = URL.createObjectURL(file);
-      setCrop({ x: 0, y: 0 });
-      setZoom(1);
-      setCroppedArea(null);
-      setCropState({ src, name: file.name.replace(/\.[^.]+$/, "") + ".webp" });
-      return;
-    }
-    await uploadFile(file);
+    const src = URL.createObjectURL(file);
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+    setCroppedArea(null);
+    setCropPreset(presetFromAspect(defaultAspect));
+    setCropState({
+      src,
+      name: file.name.replace(/\.[^.]+$/, "") + ".webp",
+      original: file,
+    });
   }
 
   async function confirmCrop() {
@@ -252,6 +281,14 @@ export function FileUpload({
       URL.revokeObjectURL(cropState.src);
       setCropState(null);
     }
+  }
+
+  async function uploadWithoutCrop() {
+    if (!cropState) return;
+    const file = cropState.original;
+    URL.revokeObjectURL(cropState.src);
+    setCropState(null);
+    await uploadFile(file);
   }
 
   function cancelCrop() {
@@ -274,7 +311,7 @@ export function FileUpload({
       void onPicked(accepted[0]);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [aspect, uploadFile],
+    [defaultAspect, uploadFile],
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -287,6 +324,18 @@ export function FileUpload({
     noKeyboard: true,
   });
 
+  /** One open per user gesture — avoids double native pickers from nested handlers. */
+  function openPicker(e?: { stopPropagation?: () => void; preventDefault?: () => void }) {
+    e?.stopPropagation?.();
+    e?.preventDefault?.();
+    if (uploading || openingRef.current) return;
+    openingRef.current = true;
+    open();
+    window.setTimeout(() => {
+      openingRef.current = false;
+    }, 400);
+  }
+
   const frameClass =
     preview === "square"
       ? "aspect-square w-full max-w-[9.5rem]"
@@ -297,6 +346,87 @@ export function FileUpload({
           : "min-h-[7.5rem] w-full";
 
   const described = [describedBy, error ? errorId : null].filter(Boolean).join(" ") || undefined;
+
+  const presets: Array<{ id: CropAspectPreset; label: string }> = [
+    { id: "original", label: copy.aspectOriginal },
+    { id: "1:1", label: copy.aspectSquare },
+    { id: "4:5", label: copy.aspectPortrait },
+    { id: "16:9", label: copy.aspectWide },
+  ];
+
+  const cropModal =
+    cropState && portalReady
+      ? createPortal(
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={copy.cropTitle}
+              className="flex w-full max-w-lg flex-col gap-3 rounded-md border border-line bg-panel p-4 text-cream shadow-xl"
+            >
+              <p className="text-sm font-medium">{copy.cropTitle}</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={copy.aspectPresets}>
+                {presets.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={cropPreset === p.id}
+                    onClick={() => {
+                      setCropPreset(p.id);
+                      setCrop({ x: 0, y: 0 });
+                      setZoom(1);
+                      setCroppedArea(null);
+                    }}
+                    className={cn(
+                      "h-9 rounded-md border px-2.5 text-xs font-semibold transition",
+                      cropPreset === p.id
+                        ? "border-accent bg-accent/20 text-cream"
+                        : "border-line-strong bg-ink/40 text-cream/80 hover:bg-white/5",
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative h-64 w-full overflow-hidden rounded-md bg-ink">
+                <Cropper
+                  image={cropState.src}
+                  crop={crop}
+                  zoom={zoom}
+                  aspect={liveAspect}
+                  onCropChange={setCrop}
+                  onZoomChange={setZoom}
+                  onCropComplete={(_, area) => setCroppedArea(area)}
+                />
+              </div>
+              <label className="flex items-center gap-3 text-xs text-muted">
+                {copy.zoom}
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  className="h-11 flex-1 accent-[var(--accent)] sm:pointer-fine:h-8"
+                />
+              </label>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" onClick={cancelCrop}>
+                  {copy.cancel}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => void uploadWithoutCrop()}>
+                  {copy.useOriginal}
+                </Button>
+                <Button type="button" onClick={() => void confirmCrop()} disabled={!croppedArea}>
+                  {copy.apply}
+                </Button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -314,6 +444,7 @@ export function FileUpload({
               preview === "auto" && "py-10",
               isDragActive && "border-accent bg-accent/[0.06]",
             ),
+            onClick: () => openPicker(),
           })}
         >
           <input
@@ -333,10 +464,7 @@ export function FileUpload({
             variant="secondary"
             size="sm"
             disabled={uploading}
-            onClick={(e) => {
-              e.stopPropagation();
-              open();
-            }}
+            onClick={(e) => openPicker(e)}
           >
             {copy.choose}
           </Button>
@@ -347,10 +475,11 @@ export function FileUpload({
           <div
             {...getRootProps({
               className: cn(
-                "relative flex items-center justify-center bg-ink/[0.04]",
+                "relative flex cursor-pointer items-center justify-center bg-ink/[0.04]",
                 frameClass,
                 isDragActive && "ring-2 ring-accent/60",
               ),
+              onClick: () => openPicker(),
             })}
           >
             <input
@@ -389,7 +518,7 @@ export function FileUpload({
             <button
               type="button"
               className="inline-flex h-11 items-center gap-1.5 rounded px-2 text-xs text-muted transition hover:bg-white/5 hover:text-cream disabled:opacity-50 sm:pointer-fine:h-8"
-              onClick={() => open()}
+              onClick={(e) => openPicker(e)}
               disabled={uploading}
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -415,49 +544,7 @@ export function FileUpload({
         </p>
       ) : null}
 
-      {cropState ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={copy.cropTitle}
-            className="flex w-full max-w-lg flex-col gap-3 rounded-md border border-line bg-panel p-4 text-cream shadow-xl"
-          >
-            <p className="text-sm font-medium">{copy.cropTitle}</p>
-            <div className="relative h-64 w-full overflow-hidden rounded-md bg-ink">
-              <Cropper
-                image={cropState.src}
-                crop={crop}
-                zoom={zoom}
-                aspect={aspect ?? undefined}
-                onCropChange={setCrop}
-                onZoomChange={setZoom}
-                onCropComplete={(_, area) => setCroppedArea(area)}
-              />
-            </div>
-            <label className="flex items-center gap-3 text-xs text-muted">
-              {copy.zoom}
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="h-11 flex-1 accent-[var(--accent)] sm:pointer-fine:h-8"
-              />
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={cancelCrop}>
-                {copy.cancel}
-              </Button>
-              <Button type="button" onClick={() => void confirmCrop()} disabled={!croppedArea}>
-                {copy.apply}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {cropModal}
     </div>
   );
 }

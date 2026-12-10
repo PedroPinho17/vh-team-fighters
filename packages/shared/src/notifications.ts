@@ -7,6 +7,8 @@ export type NotificationVariables = {
   periodo: string;
   vencimento: string;
   clube: string;
+  /** Instruções de pagamento (IBAN, MB WAY, etc.) quando definidas. */
+  instrucoes?: string;
 };
 
 export type NotificationVariableKey = keyof NotificationVariables;
@@ -17,6 +19,7 @@ export const NOTIFICATION_VARIABLES: ReadonlyArray<{ key: NotificationVariableKe
   { key: "periodo", label: "Período" },
   { key: "vencimento", label: "Data de vencimento" },
   { key: "clube", label: "Nome do clube" },
+  { key: "instrucoes", label: "Como pagar (instruções)" },
 ];
 
 /**
@@ -53,6 +56,7 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
       "",
       "Se já efetuou o pagamento, ignore esta mensagem.",
       "",
+      "{instrucoes}",
       "Obrigado,",
       "{clube}",
     ].join("\n"),
@@ -69,6 +73,7 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
       "",
       "Por favor regularize a situação junto do clube. Se já efetuou o pagamento, ignore esta mensagem.",
       "",
+      "{instrucoes}",
       "Obrigado,",
       "{clube}",
     ].join("\n"),

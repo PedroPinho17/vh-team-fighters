@@ -14,6 +14,7 @@ import {
   ReminderSendStatus,
   ReminderType,
 } from "@vh/database";
+import { BillingAutomationService } from "../billing/billing-automation.service";
 import { remainingCents } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
 import { renderAppEmail } from "../emails/email-registry";
@@ -38,6 +39,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectRepository(ReminderLog) private readonly logs: Repository<ReminderLog>,
     @Inject(ModulesService) private readonly modules: ModulesService,
+    @Inject(BillingAutomationService) private readonly billing: BillingAutomationService,
     @InjectRepository(NotificationRecipient)
     private readonly notificationRecipients?: Repository<NotificationRecipient>,
   ) {
@@ -142,6 +144,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     const recipient = charge.member.email || charge.member.guardianEmail;
     if (!recipient) return;
 
+    const billingSettings = await this.billing.getSettings();
     const template = reminderEmailTemplate({
       type,
       kind: charge.kind,
@@ -152,6 +155,7 @@ export class EmailRemindersProcessor extends WorkerHost {
       amountCents: receiptAmountCents,
       remainingCents: remainingAfter,
       groupedLines,
+      paymentInstructions: billingSettings.paymentInstructions,
     });
     // Edited in «Emails»; null = this optional email was switched off there.
     const email = await renderAppEmail(template.key, template.vars);

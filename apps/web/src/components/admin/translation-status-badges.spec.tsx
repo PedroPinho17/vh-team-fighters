@@ -41,12 +41,14 @@ describe("TranslationStatusBadges", () => {
     expect(renderToStaticMarkup(<TranslationStatusBadges summary={null} />)).toBe("");
   });
 
-  it("wraps pills in a button when onClick is provided", () => {
+  it("wraps pills in a focusable control when onClick is provided (safe inside buttons)", () => {
     const onClick = vi.fn();
     const html = renderToStaticMarkup(
       <TranslationStatusBadges summary={complete} onClick={onClick} />,
     );
-    expect(html).toContain("<button");
+    expect(html).toContain('role="button"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).not.toContain("<button");
     expect(html).toContain("Abrir traduções");
   });
 });

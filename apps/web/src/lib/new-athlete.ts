@@ -60,6 +60,8 @@ export type NewAthleteForm = {
   monthlyEuros: string;
   /** Module «plans» only: optional training plan id ("" = none). */
   trainingPlanId: string;
+  /** Send «Boas-vindas ao clube» after create when the athlete has email. */
+  sendWelcomeEmail: boolean;
 };
 
 export type NewAthletePrefill = {
@@ -118,6 +120,7 @@ export function emptyNewAthleteForm(today: string, prefill: NewAthletePrefill = 
     exemptReason: "",
     monthlyEuros: "",
     trainingPlanId: "",
+    sendWelcomeEmail: true,
   };
 }
 
@@ -255,6 +258,7 @@ export function buildNewAthleteBody(
   if (opts.plansEnabled) body.trainingPlanId = form.trainingPlanId || null;
   if (opts.enrollmentId) body.enrollmentId = opts.enrollmentId;
   if (opts.force) body.force = true;
+  if (form.sendWelcomeEmail && body.email) body.sendWelcomeEmail = true;
   return body;
 }
 
@@ -284,6 +288,14 @@ export function matchedByLabel(match: Pick<DuplicateMatch, "matchedBy">): string
 /** A returning athlete (Em pausa / Saiu) can be reopened; an active one only opened. */
 export function canReactivate(match: DuplicateMatch): boolean {
   return match.isAthlete && match.status !== "ACTIVE";
+}
+
+/** Title for the duplicate-athlete confirmation dialog. */
+export function duplicateModalTitle(matches: DuplicateMatch[]): string {
+  const first = matches[0];
+  if (!first) return "Já existe um atleta duplicado";
+  if (first.matchedBy.includes("email")) return "Já existe um atleta com este email";
+  return "Já existe um atleta com este telefone";
 }
 
 /** PATCH body that reopens a matched athlete with the modalities chosen in the form. */
