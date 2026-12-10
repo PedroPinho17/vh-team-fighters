@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HistoryPageHeader } from "./history-page-header";
 
 describe("HistoryPageHeader", () => {
-  it("renders breadcrumb, title, intro and crest media card", () => {
+  it("renders breadcrumb, title, intro and a free-floating crest (no bordered card)", () => {
     const html = renderToStaticMarkup(
       <HistoryPageHeader
         locale="pt"
@@ -14,6 +14,7 @@ describe("HistoryPageHeader", () => {
       />,
     );
     expect(html).toContain('data-testid="history-header-logo"');
+    expect(html).toContain('data-testid="history-header-crest"');
     expect(html).toContain('src="https://cdn.example/branding/logo.png?v=1"');
     expect(html).toContain("Emblema de VH Team Fighters");
     expect(html).toContain("A nossa história");
@@ -21,7 +22,14 @@ describe("HistoryPageHeader", () => {
     expect(html).toContain("O Clube");
     expect(html).toContain("História");
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain("rounded-2xl");
+    expect(html).toContain("object-contain");
+    expect(html).toContain("max-w-[260px]");
+    expect(html).toContain("md:max-w-[400px]");
+    // Crest must not sit in a bordered / filled card container.
+    expect(html).not.toMatch(
+      /data-testid="history-header-crest"[^>]*class="[^"]*border[^"]*bg-panel/,
+    );
+    expect(html).not.toContain("rounded-2xl border border-line bg-panel");
     expect(html).toContain("md:grid-cols-");
   });
 

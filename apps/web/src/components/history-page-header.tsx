@@ -17,14 +17,14 @@ function crestAlt(locale: PublicLocale, clubName?: string | null): string {
 }
 
 /**
- * História page hero: breadcrumb, H1, intro, and crest / group visual on the right.
+ * História page hero: breadcrumb, H1, intro, and free-floating crest on the right.
  */
 export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: Props) {
   const copy = t(locale).history;
   const alt = crestAlt(locale, clubName);
 
   return (
-    <header className="grid gap-10 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-end md:gap-12">
+    <header className="grid gap-10 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-center md:gap-12">
       <div className="min-w-0">
         <nav aria-label="Breadcrumb" className="text-sm text-muted">
           <ol className="flex flex-wrap items-center gap-2">
@@ -43,13 +43,16 @@ export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: P
         ) : null}
       </div>
 
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
+      <div
+        className="relative mx-auto flex w-full max-w-[260px] items-center justify-center md:max-w-[400px]"
+        data-testid="history-header-crest"
+      >
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logoUrl}
             alt={alt}
-            className="h-full w-full object-contain p-8"
+            className="h-auto w-full object-contain"
             data-testid="history-header-logo"
           />
         ) : (

@@ -141,14 +141,14 @@ export type FooterColumn = {
   links: ResolvedNavLink[];
 };
 
-/** Compact footer "O Clube" links (História, Coaches, Lutadores). */
+/** Footer "O Clube": História, Coaches, Lutadores (+ Associação as own leaf when on). */
 const FOOTER_CLUBE_HREFS = ["/historia", "/coaches", "/lutadores"] as const;
 
-/** Footer "Treinar" column: modalidades, horários, and aula grátis → contactos. */
+/** Footer "Treinar": modalidades, horários, inscrição → contactos. */
 const FOOTER_TREINAR_LEAVES: PublicNavLeaf[] = [
   { href: "/modalidades", labelKey: "/modalidades" },
   { href: "/horarios", labelKey: "/horarios" },
-  { href: "/contactos", labelKey: "aulaGratis" },
+  { href: "/contactos", labelKey: "inscricao" },
 ];
 
 function treeGroup(id: string): PublicNavGroup {
@@ -160,9 +160,8 @@ function treeGroup(id: string): PublicNavGroup {
 }
 
 /**
- * Compact public footer: O Clube (História / Coaches / Lutadores), Treinar
- * (Modalidades / Horários / Aula grátis), Novidades. Same visibility rules as
- * the header; a column keeps its heading even with one link.
+ * Public footer link columns: O Clube, Treinar, Novidades. Associação sits under
+ * O Clube when the module is on. Same visibility rules as the header.
  */
 export function resolveFooterColumns(modules: PublicModules, content?: NavContentFlags): FooterColumn[] {
   const clube = treeGroup("clube");
@@ -170,9 +169,20 @@ export function resolveFooterColumns(modules: PublicModules, content?: NavConten
   const clubeLeaves = clube.children.filter((leaf) =>
     (FOOTER_CLUBE_HREFS as readonly string[]).includes(leaf.href),
   );
+  const associacaoLeaf = PUBLIC_NAV_TREE.find(
+    (item): item is { kind: "link" } & PublicNavLeaf =>
+      item.kind === "link" && item.href === "/associacao",
+  );
+  const clubeWithAssoc = associacaoLeaf
+    ? [...clubeLeaves, associacaoLeaf]
+    : clubeLeaves;
 
   const columns: FooterColumn[] = [
-    { id: clube.id, labelKey: clube.labelKey, links: resolveLeaves(clubeLeaves, modules, content) },
+    {
+      id: clube.id,
+      labelKey: clube.labelKey,
+      links: resolveLeaves(clubeWithAssoc, modules, content),
+    },
     {
       id: "treinar",
       labelKey: "group.treinar",

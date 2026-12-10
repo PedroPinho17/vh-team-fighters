@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { normalizeHeroImagePosition } from "@vh/shared";
+import { normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel, weekdayShortLabel } from "@/lib/i18n";
@@ -42,10 +42,12 @@ function NextTrainingCard({
   locale,
   today,
   nextSlot,
+  className,
 }: {
   locale: PublicLocale;
   today: WeekDayCode;
   nextSlot: ScheduleSlot;
+  className?: string;
 }) {
   const copy = t(locale);
   const { formatList } = getFormat(locale);
@@ -63,7 +65,10 @@ function NextTrainingCard({
 
   return (
     <div
-      className="absolute bottom-4 left-4 right-4 z-10 max-w-sm rounded-xl border border-line-strong bg-ink/95 p-4 shadow-xl shadow-black/50 backdrop-blur-md sm:right-auto"
+      className={cn(
+        "rounded-xl border border-line-strong bg-panel p-4",
+        className,
+      )}
       data-testid="home-hero-next-training"
     >
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-bright">
@@ -77,7 +82,17 @@ function NextTrainingCard({
   );
 }
 
-function HeroStats({ locale, stats }: { locale: PublicLocale; stats: HomeHeroStats }) {
+function HeroStats({
+  locale,
+  stats,
+  nextSlot,
+  today,
+}: {
+  locale: PublicLocale;
+  stats: HomeHeroStats;
+  nextSlot: ScheduleSlot | null;
+  today: WeekDayCode;
+}) {
   const copy = t(locale);
 
   const items: Array<{ key: string; value: string; label: string } | null> = [
@@ -100,21 +115,35 @@ function HeroStats({ locale, stats }: { locale: PublicLocale; stats: HomeHeroSta
       : null,
   ];
   const visible = items.filter(Boolean) as Array<{ key: string; value: string; label: string }>;
-  if (!visible.length) return null;
+  if (!visible.length && !nextSlot) return null;
 
   return (
-    <dl
-      className="mt-10 grid gap-4 border-t border-line pt-6 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line"
+    <div
+      className="mt-10 flex flex-wrap items-center gap-5 border-t border-line pt-6"
       data-testid="home-hero-stats"
+      style={{ gap: "20px" }}
     >
-      {visible.map((item) => (
-        <div key={item.key} className="min-w-0 sm:px-5 first:sm:pl-0 last:sm:pr-0">
-          <dt className="sr-only">{item.label}</dt>
-          <dd className="font-display text-3xl tracking-wide text-cream sm:text-4xl">{item.value}</dd>
+      {visible.map((item, index) => (
+        <div
+          key={item.key}
+          className={cn(
+            "min-w-0 shrink-0 pr-5",
+            index < visible.length - 1 || nextSlot ? "border-r border-line" : "",
+          )}
+        >
+          <p className="font-display text-3xl tracking-wide text-cream sm:text-4xl">{item.value}</p>
           <p className="mt-1 text-xs uppercase tracking-[0.12em] text-muted">{item.label}</p>
         </div>
       ))}
-    </dl>
+      {nextSlot ? (
+        <NextTrainingCard
+          locale={locale}
+          today={today}
+          nextSlot={nextSlot}
+          className="w-full min-w-[220px] max-w-[300px] flex-[1_1_220px] lg:w-auto"
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -147,14 +176,17 @@ export function HomeHero({
   const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
   const position = normalizeHeroImagePosition(home?.heroImagePosition);
+  const mode = normalizeHeroImageMode(home?.heroImageMode);
+  const isFeature = mode === "FEATURE";
   const alt = heroImage ? (home?.heroTitle ?? brand) : crestAlt(locale, clubName);
 
   return (
     <section
       className="relative overflow-hidden border-b border-line bg-ink"
       data-testid="home-hero"
+      data-hero-mode={mode}
     >
-      <div className="relative mx-auto grid max-w-[1200px] gap-10 px-6 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
+      <div className="relative mx-auto grid max-w-[1200px] gap-10 px-6 pb-16 pt-28 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:items-center md:gap-12 md:pb-20 md:pt-32">
         <div className="order-2 min-w-0 md:order-1" data-testid="home-hero-copy">
           <h1 className="animate-rise break-words font-display text-[3.5rem] leading-[0.9] tracking-wide text-cream sm:text-7xl md:text-8xl lg:text-[7rem]">
             {home?.heroTitle ?? brand}
@@ -178,36 +210,54 @@ export function HomeHero({
               </Link>
             ) : null}
           </div>
-          <HeroStats locale={locale} stats={stats} />
+          <HeroStats locale={locale} stats={stats} nextSlot={nextSlot} today={today} />
         </div>
 
-        <div
-          className="relative order-1 w-full md:order-2"
-          data-testid="home-hero-media"
-        >
-          <div
-            className={cn(
-              "relative aspect-[4/5] overflow-hidden rounded-2xl border border-line bg-panel sm:aspect-[5/6] md:min-h-[520px] md:aspect-auto",
-            )}
-          >
-            {heroImage ? (
-              <Image
-                src={heroImage}
-                alt={alt}
-                fill
-                priority
-                sizes="(max-width: 768px) 100vw, 560px"
-                unoptimized={!isConfiguredMediaUrl(heroImage)}
-                className="object-cover"
-                style={{ objectPosition: position }}
-              />
-            ) : (
-              <BrandCover clubName={brand} subtitle={copy.home.brandCoverClub} />
-            )}
-            {nextSlot ? (
-              <NextTrainingCard locale={locale} today={today} nextSlot={nextSlot} />
-            ) : null}
-          </div>
+        <div className="relative order-1 w-full md:order-2" data-testid="home-hero-media">
+          {isFeature ? (
+            <div
+              className="relative mx-auto flex aspect-[4/5] max-w-md items-center justify-center sm:aspect-[5/6] md:min-h-[480px] md:max-w-none md:aspect-auto"
+              data-testid="home-hero-feature"
+            >
+              {heroImage ? (
+                <Image
+                  src={heroImage}
+                  alt={alt}
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 100vw, 480px"
+                  unoptimized={!isConfiguredMediaUrl(heroImage)}
+                  className="object-contain"
+                  style={{ objectPosition: position }}
+                />
+              ) : (
+                <BrandCover clubName={brand} subtitle={copy.home.brandCoverClub} />
+              )}
+            </div>
+          ) : (
+            <div
+              className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-line bg-panel sm:aspect-[5/6] md:min-h-[520px] md:aspect-auto"
+              data-testid="home-hero-background"
+            >
+              {heroImage ? (
+                <>
+                  <Image
+                    src={heroImage}
+                    alt={alt}
+                    fill
+                    priority
+                    sizes="(max-width: 768px) 100vw, 560px"
+                    unoptimized={!isConfiguredMediaUrl(heroImage)}
+                    className="object-cover"
+                    style={{ objectPosition: position }}
+                  />
+                  <div aria-hidden className="absolute inset-0 bg-ink/35" />
+                </>
+              ) : (
+                <BrandCover clubName={brand} subtitle={copy.home.brandCoverClub} />
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

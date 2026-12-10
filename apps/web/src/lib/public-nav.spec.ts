@@ -164,15 +164,18 @@ describe("resolvePublicNav with content flags", () => {
 });
 
 describe("resolveFooterColumns", () => {
-  it("omits empty columns and never lists Associação in the compact footer", () => {
+  it("omits empty columns and puts Associação under O Clube (never its own column)", () => {
     const cols = resolveFooterColumns(
       modules({ news: false, events: false, gallery: false, association: true }),
     );
     expect(cols.some((c) => c.id === "novidades")).toBe(false);
     expect(cols.some((c) => c.id === "associacao")).toBe(false);
-    expect(cols.find((c) => c.id === "clube")?.links.some((l) => l.href === "/associacao")).toBe(
-      false,
-    );
+    expect(cols.find((c) => c.id === "clube")?.links.map((l) => l.href)).toEqual([
+      "/historia",
+      "/coaches",
+      "/lutadores",
+      "/associacao",
+    ]);
   });
 
   it("keeps the compact three-column footer (clube, treinar, novidades)", () => {
@@ -182,11 +185,12 @@ describe("resolveFooterColumns", () => {
       "/historia",
       "/coaches",
       "/lutadores",
+      "/associacao",
     ]);
     expect(cols.find((c) => c.id === "treinar")?.links).toEqual([
       { href: "/modalidades", labelKey: "/modalidades" },
       { href: "/horarios", labelKey: "/horarios" },
-      { href: "/contactos", labelKey: "aulaGratis" },
+      { href: "/contactos", labelKey: "inscricao" },
     ]);
     expect(cols.find((c) => c.id === "novidades")?.links.map((l) => l.href)).toEqual([
       "/noticias",

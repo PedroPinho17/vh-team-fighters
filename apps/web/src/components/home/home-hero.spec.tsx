@@ -54,7 +54,7 @@ const nextSlot = {
 };
 
 describe("HomeHero", () => {
-  it("renders the two-column redesign with stats and next-training card", () => {
+  it("puts next-training in the stats row, not over the media", () => {
     const html = renderToStaticMarkup(
       <HomeHero
         locale="pt"
@@ -67,8 +67,6 @@ describe("HomeHero", () => {
       />,
     );
     expect(html).toContain('data-testid="home-hero"');
-    expect(html).toContain('data-testid="home-hero-copy"');
-    expect(html).toContain('data-testid="home-hero-media"');
     expect(html).toContain('data-testid="home-hero-stats"');
     expect(html).toContain('data-testid="home-hero-next-training"');
     expect(html).toContain("Hoje · Próximo treino");
@@ -76,8 +74,49 @@ describe("HomeHero", () => {
     expect(html).toContain("Kickboxing");
     expect(html).toContain("2014");
     expect(html).toContain("Seg–Sáb");
+    expect(html).toContain("md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]");
+    // Next training lives inside the stats row, not absolute over the image.
+    const statsIdx = html.indexOf('data-testid="home-hero-stats"');
+    const nextIdx = html.indexOf('data-testid="home-hero-next-training"');
+    const mediaIdx = html.indexOf('data-testid="home-hero-media"');
+    expect(nextIdx).toBeGreaterThan(statsIdx);
+    expect(html.slice(mediaIdx, mediaIdx + 800)).not.toContain("home-hero-next-training");
+  });
+
+  it("renders FEATURE crest freely without a bordered media card", () => {
+    const html = renderToStaticMarkup(
+      <HomeHero
+        locale="pt"
+        home={{ ...baseHome, heroImageMode: "FEATURE" }}
+        heroImage="https://cdn.example/crest.png"
+        clubName="VH Team Fighters"
+        stats={stats}
+        today="MONDAY"
+        nextSlot={null}
+      />,
+    );
+    expect(html).toContain('data-hero-mode="FEATURE"');
+    expect(html).toContain('data-testid="home-hero-feature"');
+    expect(html).toContain("object-contain");
+    expect(html).not.toContain('data-testid="home-hero-background"');
+  });
+
+  it("keeps BACKGROUND mode as a framed photo with overlay", () => {
+    const html = renderToStaticMarkup(
+      <HomeHero
+        locale="pt"
+        home={{ ...baseHome, heroImageMode: "BACKGROUND" }}
+        heroImage="https://cdn.example/hero.jpg"
+        clubName="VH Team Fighters"
+        stats={stats}
+        today="MONDAY"
+        nextSlot={null}
+      />,
+    );
+    expect(html).toContain('data-hero-mode="BACKGROUND"');
+    expect(html).toContain('data-testid="home-hero-background"');
+    expect(html).toContain("object-cover");
     expect(html).toContain("rounded-2xl");
-    expect(html).toContain("max-w-[1200px]");
   });
 
   it("shows a branded cover when there is no hero image", () => {
