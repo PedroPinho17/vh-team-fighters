@@ -3,6 +3,7 @@ import {
   associationCategoryPublicLabel,
   associationPostSection,
   groupAssociationPosts,
+  splitAssociationPostsByDate,
 } from "./association-public";
 
 describe("association-public", () => {
@@ -34,5 +35,19 @@ describe("association-public", () => {
     ]);
     expect(grouped.menus).toHaveLength(1);
     expect(grouped.activities).toHaveLength(1);
+  });
+
+  it("splits posts into upcoming and past by eventDate", () => {
+    const { upcoming, past } = splitAssociationPostsByDate(
+      [
+        { id: "1", title: "Past", eventDate: "2026-01-01" } as never,
+        { id: "2", title: "Soon", eventDate: "2026-12-20" } as never,
+        { id: "3", title: "Today", eventDate: "2026-03-10" } as never,
+        { id: "4", title: "No date" } as never,
+      ],
+      "2026-03-10",
+    );
+    expect(upcoming.map((p) => p.id)).toEqual(["3", "2"]);
+    expect(past.map((p) => p.id)).toEqual(["1", "4"]);
   });
 });

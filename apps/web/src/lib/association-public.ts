@@ -79,3 +79,24 @@ export function associationCategoryAdminLabel(category: AssociationPost["categor
   };
   return legacy[raw] ?? raw;
 }
+
+/** Split posts with an eventDate into upcoming (≥ today) and past (< today). */
+export function splitAssociationPostsByDate(
+  posts: AssociationPost[],
+  todayYmd: string,
+): { upcoming: AssociationPost[]; past: AssociationPost[] } {
+  const upcoming: AssociationPost[] = [];
+  const past: AssociationPost[] = [];
+  for (const post of posts) {
+    const date = post.eventDate?.trim();
+    if (!date) {
+      past.push(post);
+      continue;
+    }
+    if (date >= todayYmd) upcoming.push(post);
+    else past.push(post);
+  }
+  upcoming.sort((a, b) => (a.eventDate ?? "").localeCompare(b.eventDate ?? ""));
+  past.sort((a, b) => (b.eventDate ?? "").localeCompare(a.eventDate ?? ""));
+  return { upcoming, past };
+}
