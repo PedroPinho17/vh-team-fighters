@@ -93,7 +93,14 @@ export const LONG_TEXT_FIELDS: ReadonlySet<string> = new Set([
   "defaultSeoDescription",
   "heroSubtitle",
   "titles",
+  "content",
 ]);
+
+/** True when a custom_page translation field should use a multi-line editor. */
+export function isCustomPageLongTextField(field: string): boolean {
+  if (LONG_TEXT_FIELDS.has(field)) return true;
+  return /:(content|text|answer)$/.test(field);
+}
 
 /** The PageContent key that has its own admin screen and its own entity type. */
 export const HISTORY_PAGE_KEY = "historia";
@@ -106,7 +113,16 @@ export function isKnownEntityType(value: unknown): value is ContentEntityType {
 
 export function isKnownField(entityType: unknown, field: unknown): boolean {
   if (!isKnownEntityType(entityType) || typeof field !== "string") return false;
-  return TRANSLATABLE_FIELDS[entityType].includes(field);
+  if (TRANSLATABLE_FIELDS[entityType].includes(field)) return true;
+  // Dynamic block text keys for custom pages (Prompt 10): b:<id>:<prop> …
+  if (entityType === "custom_page") {
+    // Lazy import avoided: pattern kept in sync with custom-pages.ts
+    return (
+      field.length <= 60 &&
+      /^b:[a-zA-Z0-9_-]+:[a-zA-Z0-9_:-]+$/.test(field)
+    );
+  }
+  return false;
 }
 
 export function isKnownLocale(value: unknown): value is NonPtLocale {

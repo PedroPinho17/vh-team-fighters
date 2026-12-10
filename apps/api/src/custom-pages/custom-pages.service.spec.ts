@@ -30,6 +30,7 @@ describe("CustomPagesService", () => {
   const translations = {
     enqueueStaleDeeplRefresh: vi.fn().mockResolvedValue(true),
     deleteForEntity: vi.fn().mockResolvedValue(0),
+    deleteOrphanCustomPageBlockFields: vi.fn().mockResolvedValue(0),
   };
   const redis = {
     getJson: vi.fn().mockResolvedValue(null),
@@ -162,8 +163,125 @@ describe("CustomPagesService", () => {
     );
     expect(saved.publishedAt).toEqual(expect.any(Date));
     expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("custom_page", "p1");
+    expect(translations.deleteOrphanCustomPageBlockFields).not.toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "CUSTOM_PAGE_UPDATED" }),
+    );
+  });
+
+  it("update refreshes translations and cleans orphan block fields when only blocks change", async () => {
+    pages.findOneBy.mockResolvedValue({
+      id: "p1",
+      slug: "pagina",
+      title: "Página",
+      status: "PUBLISHED",
+      publishedAt: new Date(),
+      intro: null,
+      seoTitle: null,
+      seoDescription: null,
+      blocks: [
+        { id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", type: "heading", level: 2, text: "Velho" },
+      ],
+    });
+    await service.update(
+      "p1",
+      {
+        blocks: [
+          {
+            id: "11111111-2222-3333-4444-555555555555",
+            type: "split",
+            imagePosition: "left",
+            content: "Novo texto",
+            imageUrl: "/media/pages/a.jpg",
+            alt: "Foto",
+          },
+        ],
+      } as never,
+      actor as never,
+    );
+    expect(translations.deleteOrphanCustomPageBlockFields).toHaveBeenCalledWith(
+      "p1",
+      expect.arrayContaining([expect.stringMatching(/^b:[a-zA-Z0-9_-]+:(content|alt)$/)]),
+    );
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("custom_page", "p1");
+  });
+
+  it("rejects unsafe split button destinations and gallery image addresses", async () => {
+    await expect(
+      service.create(
+        {
+          title: "X",
+          slug: "pagina-y",
+          blocks: [
+            {
+              id: "s1",
+              type: "split",
+              imagePosition: "right",
+              content: "Texto",
+              imageUrl: "/media/pages/ok.jpg",
+              alt: "Alt",
+              buttonText: "Ir",
+              buttonHref: "javascript:alert(1)",
+            },
+          ],
+        } as never,
+        actor as never,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.create(
+        {
+          title: "X",
+          slug: "pagina-z",
+          blocks: [
+            {
+              id: "g1",
+              type: "gallery",
+              columns: 2,
+              items: [
+                {
+                  id: "i1",
+                  imageUrl: "javascript:alert(1)",
+                  alt: "X",
+                },
+              ],
+            },
+          ],
+        } as never,
+        actor as never,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("accepts faq and stats blocks", async () => {
+    await service.create(
+      {
+        title: "Factos",
+        slug: "factos",
+        blocks: [
+          {
+            id: "f1",
+            type: "faq",
+            title: "Perguntas",
+            items: [{ id: "q1", question: "Quando?", answer: "Amanhã" }],
+          },
+          {
+            id: "n1",
+            type: "stats",
+            items: [{ id: "s1", value: "15+", caption: "Anos" }],
+          },
+        ],
+      } as never,
+      actor as never,
+    );
+    expect(pages.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blocks: expect.arrayContaining([
+          expect.objectContaining({ type: "faq" }),
+          expect.objectContaining({ type: "stats" }),
+        ]),
+      }),
     );
   });
 

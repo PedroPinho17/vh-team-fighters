@@ -35,12 +35,14 @@ import {
   TRANSLATABLE_FIELDS,
   TRANSLATION_AREAS,
   areaOfEntityType,
+  extractCustomPageBlockFields,
   isKnownField,
   ptFieldText,
   translatableEntityTypes,
   translationStatus,
   type ContentEntityType,
   type NonPtLocale,
+  type PageBlock,
   type TranslationArea,
   type TranslationSource,
   type TranslationStatus,
@@ -104,6 +106,8 @@ export type EntityTranslations = {
   label: string;
   /** Current Portuguese text per field ("" when empty). */
   pt: Record<string, string>;
+  /** Friendly pt-PT labels for dynamic fields (e.g. custom_page block keys). */
+  fieldLabels?: Record<string, string>;
   items: TranslationItem[];
 };
 
@@ -174,16 +178,23 @@ export function computeLocaleSummaryStatus(
   return "complete";
 }
 
-type LoadedEntity = { id: string; label: string; values: Record<string, string> };
+type LoadedEntity = {
+  id: string;
+  label: string;
+  values: Record<string, string>;
+  /** Ordered field keys (static registry + dynamic block slots). */
+  fields: readonly string[];
+  fieldLabels: Record<string, string>;
+};
 
-/** Columns besides the translatable ones that labelOf() reads. */
+/** Columns besides the translatable ones that labelOf() / block extraction reads. */
 const LABEL_COLUMNS: Partial<Record<ContentEntityType, readonly string[]>> = {
   page_content: ["key"],
   history_page: ["key"],
   person: ["name"],
   gallery_item: ["imageKey"],
   nav_item: ["key"],
-  custom_page: ["slug"],
+  custom_page: ["slug", "blocks"],
 };
 
 /** The overview only needs the id, the Portuguese text and the label of each entity. */
@@ -326,8 +337,26 @@ export class ContentTranslationsService {
 
   private toLoaded(type: ContentEntityType, row: Record<string, unknown>, id?: string): LoadedEntity {
     const values: Record<string, string> = {};
+    const fields: string[] = [...TRANSLATABLE_FIELDS[type]];
+    const fieldLabels: Record<string, string> = {};
     for (const field of TRANSLATABLE_FIELDS[type]) values[field] = ptFieldText(row[field]);
-    return { id: id ?? String(row.id), label: labelOf(type, row), values };
+
+    if (type === "custom_page") {
+      const blocks = Array.isArray(row.blocks) ? (row.blocks as PageBlock[]) : [];
+      for (const slot of extractCustomPageBlockFields(blocks)) {
+        values[slot.field] = slot.pt;
+        fields.push(slot.field);
+        fieldLabels[slot.field] = slot.labelPt;
+      }
+    }
+
+    return {
+      id: id ?? String(row.id),
+      label: labelOf(type, row),
+      values,
+      fields,
+      fieldLabels,
+    };
   }
 
   /** The entity with its current Portuguese text, or null when it does not exist. */
@@ -391,7 +420,7 @@ export class ContentTranslationsService {
   ): TranslationItem[] {
     const byCell = new Map(rows.map((row) => [cellKey(entity.id, row.field, row.locale), row]));
     const items: TranslationItem[] = [];
-    for (const field of TRANSLATABLE_FIELDS[type]) {
+    for (const field of entity.fields) {
       const hash = hashSourceText(entity.values[field] ?? "");
       for (const locale of PUBLIC_LOCALES_NON_PT) {
         const row = byCell.get(cellKey(entity.id, field, locale));
@@ -421,6 +450,7 @@ export class ContentTranslationsService {
       entityId: entity.id,
       label: entity.label,
       pt: entity.values,
+      ...(Object.keys(entity.fieldLabels).length > 0 ? { fieldLabels: entity.fieldLabels } : {}),
       items: this.buildItems(type, entity, rows),
     };
   }
@@ -441,7 +471,6 @@ export class ContentTranslationsService {
       where: { entityType },
     });
     const byCell = new Map(stored.map((row) => [cellKey(row.entityId, row.field, row.locale), row]));
-    const fields = TRANSLATABLE_FIELDS[entityType];
     const items: Record<string, EntityTranslationSummary> = {};
 
     for (const entity of entities) {
@@ -454,7 +483,7 @@ export class ContentTranslationsService {
       };
       for (const locale of PUBLIC_LOCALES_NON_PT) {
         const statuses: TranslationStatus[] = [];
-        for (const field of fields) {
+        for (const field of entity.fields) {
           const pt = entity.values[field] ?? "";
           if (!pt.trim()) continue;
           const status = translationStatus(
@@ -565,12 +594,12 @@ export class ContentTranslationsService {
 
   /** True when at least one non-empty PT field is missing or has a stale non-manual translation. */
   private entityNeedsAutoTranslate(
-    type: ContentEntityType,
+    _type: ContentEntityType,
     entity: LoadedEntity,
     byCell: Map<string, Pick<ContentTranslation, "source" | "sourceHash">>,
     locales: readonly NonPtLocale[],
   ): boolean {
-    for (const field of TRANSLATABLE_FIELDS[type]) {
+    for (const field of entity.fields) {
       const pt = entity.values[field] ?? "";
       if (!pt.trim()) continue;
       const hash = hashSourceText(pt);
@@ -613,7 +642,7 @@ export class ContentTranslationsService {
       });
       const byCell = new Map(stored.map((row) => [cellKey(row.entityId, row.field, row.locale), row]));
       for (const entity of entities) {
-        for (const field of TRANSLATABLE_FIELDS[type as ContentEntityType]) {
+        for (const field of entity.fields) {
           const pt = entity.values[field] ?? "";
           if (!pt.trim()) continue;
           const hash = hashSourceText(pt);
@@ -758,7 +787,7 @@ export class ContentTranslationsService {
     }>
   > {
     const entity = await this.requireEntity(dto.entityType, dto.entityId);
-    const fields = dto.field ? [dto.field] : [...TRANSLATABLE_FIELDS[dto.entityType]];
+    const fields = dto.field ? [dto.field] : [...entity.fields];
     const locales: readonly NonPtLocale[] = dto.locale ? [dto.locale] : PUBLIC_LOCALES_NON_PT;
     const stored = await this.rows.find({
       where: { entityType: dto.entityType, entityId: entity.id },
@@ -847,6 +876,37 @@ export class ContentTranslationsService {
       return 0;
     }
     if (deleted > 0) await this.invalidateCachesFor(type);
+    return deleted;
+  }
+
+  /**
+   * After custom page blocks change, drop ContentTranslation rows whose `b:…` field is no
+   * longer present in the page. Best effort: never throws into the page save path.
+   */
+  async deleteOrphanCustomPageBlockFields(
+    entityId: string,
+    activeFields: readonly string[],
+  ): Promise<number> {
+    const keep = new Set(activeFields);
+    let deleted = 0;
+    try {
+      const rows = await this.rows.find({
+        select: ["id", "field"],
+        where: { entityType: "custom_page", entityId },
+      });
+      const orphanIds = rows
+        .filter((row) => row.field.startsWith("b:") && !keep.has(row.field))
+        .map((row) => row.id);
+      if (orphanIds.length === 0) return 0;
+      const result = await this.rows.delete(orphanIds);
+      deleted = result.affected ?? orphanIds.length;
+    } catch (error) {
+      this.logger.warn(
+        `Traduções órfãs de blocos não removidas (${error instanceof Error ? error.name : "erro"}).`,
+      );
+      return 0;
+    }
+    if (deleted > 0) await this.invalidateCachesFor("custom_page");
     return deleted;
   }
 

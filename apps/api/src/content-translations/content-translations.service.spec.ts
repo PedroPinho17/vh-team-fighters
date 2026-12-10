@@ -776,4 +776,138 @@ describe("ContentTranslationsService", () => {
       });
     });
   });
+
+  describe("custom_page block fields", () => {
+    const page = {
+      id: "cp1",
+      slug: "equipa",
+      title: "Equipa",
+      intro: "Intro",
+      seoTitle: null,
+      seoDescription: null,
+      blocks: [
+        {
+          id: "aaaaaaaa-1111-2222-3333-444444444444",
+          type: "heading",
+          level: 2,
+          text: "Título do bloco",
+        },
+        {
+          id: "bbbbbbbb-1111-2222-3333-444444444444",
+          type: "split",
+          imagePosition: "left",
+          content: "Texto longo",
+          imageUrl: "/media/pages/a.jpg",
+          alt: "Foto",
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      customPages.findOneBy.mockImplementation(async ({ id }: { id: string }) =>
+        id === page.id ? page : null,
+      );
+      customPages.find.mockResolvedValue([page]);
+    });
+
+    it("lists static and block fields with friendly labels", async () => {
+      const result = await service.listByEntity("custom_page", "cp1");
+      expect(result.pt.title).toBe("Equipa");
+      expect(result.pt.intro).toBe("Intro");
+      const blockFields = Object.keys(result.pt).filter((field) => field.startsWith("b:"));
+      expect(blockFields.length).toBeGreaterThanOrEqual(3);
+      expect(blockFields.every((field) => field.length <= 60)).toBe(true);
+      expect(result.fieldLabels).toEqual(
+        expect.objectContaining({
+          [blockFields[0]!]: expect.stringMatching(/^Bloco /),
+        }),
+      );
+      expect(result.items.some((item) => item.field.startsWith("b:") && item.status === "missing")).toBe(
+        true,
+      );
+    });
+
+    it("generates DeepL for block fields without overwriting manual ones", async () => {
+      const headingField = Object.keys(
+        (await service.listByEntity("custom_page", "cp1")).pt,
+      ).find((field) => field.endsWith(":text"));
+      expect(headingField).toBeTruthy();
+      stored = [
+        {
+          id: "man-block",
+          entityType: "custom_page",
+          entityId: "cp1",
+          field: headingField!,
+          locale: "en",
+          value: "Manual heading",
+          source: "manual",
+          sourceHash: "old",
+          updatedAt: NOW,
+          updatedBy: "u",
+        },
+      ];
+      const result = await service.generate(
+        { entityType: "custom_page", entityId: "cp1", locale: "en", overwriteManual: false },
+        "u",
+      );
+      expect(result.keptManual.some((item) => item.field === headingField)).toBe(true);
+      const saved = (rows.save.mock.calls[0]?.[0] ?? []) as Row[];
+      expect(saved.every((row) => row.id !== "man-block")).toBe(true);
+      expect(saved.some((row) => row.field.startsWith("b:") && row.source === "deepl")).toBe(true);
+    });
+
+    it("includes block fields in the entity summary", async () => {
+      const summary = await service.summarizeEntityType("custom_page");
+      expect(summary.items.cp1?.missingCount).toBeGreaterThan(3);
+      expect(summary.items.cp1?.en).toBe("missing");
+    });
+
+    it("deleteOrphanCustomPageBlockFields removes only obsolete b: rows", async () => {
+      stored = [
+        {
+          id: "keep",
+          entityType: "custom_page",
+          entityId: "cp1",
+          field: "b:aaaaaaaa1111:text",
+          locale: "en",
+          value: "Keep",
+          source: "deepl",
+          sourceHash: "h",
+          updatedAt: NOW,
+          updatedBy: null,
+        },
+        {
+          id: "drop",
+          entityType: "custom_page",
+          entityId: "cp1",
+          field: "b:goneblock000:content",
+          locale: "en",
+          value: "Drop",
+          source: "deepl",
+          sourceHash: "h",
+          updatedAt: NOW,
+          updatedBy: null,
+        },
+        {
+          id: "title-en",
+          entityType: "custom_page",
+          entityId: "cp1",
+          field: "title",
+          locale: "en",
+          value: "Team",
+          source: "deepl",
+          sourceHash: "h",
+          updatedAt: NOW,
+          updatedBy: null,
+        },
+      ];
+      rows.find.mockResolvedValueOnce(stored);
+      rows.delete.mockResolvedValue({ affected: 1 });
+      const deleted = await service.deleteOrphanCustomPageBlockFields("cp1", [
+        "b:aaaaaaaa1111:text",
+      ]);
+      expect(deleted).toBe(1);
+      expect(rows.delete).toHaveBeenCalledWith(["drop"]);
+    });
+  });
 });

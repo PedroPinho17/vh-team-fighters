@@ -114,4 +114,55 @@ describe("collectContentSlots", () => {
     const { covered } = collectContentSlots("/api/public/home", home);
     expect(covered.get(home)).toEqual(new Set(["heroTitle", "heroSubtitle"]));
   });
+
+  it("collects custom page block texts and writes translations back into blocks", () => {
+    const page = {
+      id: "cp1",
+      slug: "equipa",
+      title: "Equipa",
+      intro: "Bem-vindos",
+      blocks: [
+        {
+          id: "aaaaaaaa-1111-2222-3333-444444444444",
+          type: "split",
+          imagePosition: "left",
+          content: "Texto lado a lado",
+          imageUrl: "/media/pages/a.jpg",
+          alt: "Foto do ginásio",
+          buttonText: "Inscrever",
+          buttonHref: "/inscricao",
+        },
+        {
+          id: "bbbbbbbb-1111-2222-3333-444444444444",
+          type: "faq",
+          items: [{ id: "cccccccc-1111-2222-3333-444444444444", question: "Quando?", answer: "Já" }],
+        },
+        {
+          id: "dddddddd-1111-2222-3333-444444444444",
+          type: "stats",
+          items: [{ id: "eeeeeeee-1111-2222-3333-444444444444", value: "15+", caption: "Anos" }],
+        },
+      ],
+    };
+    const { slots, covered } = collectContentSlots("/api/public/custom-pages/equipa", page);
+    const fields = slots.map((slot) => slot.field);
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        "title",
+        "intro",
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:content$/),
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:alt$/),
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:buttonText$/),
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+:question$/),
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+:answer$/),
+        expect.stringMatching(/^b:[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+:caption$/),
+      ]),
+    );
+    expect(fields.some((field) => field.endsWith(":value"))).toBe(false);
+    expect(covered.get(page)?.has("blocks")).toBe(true);
+
+    const contentSlot = slots.find((slot) => slot.field.endsWith(":content"));
+    contentSlot?.write("Side by side");
+    expect((page.blocks[0] as { content: string }).content).toBe("Side by side");
+  });
 });
