@@ -255,13 +255,15 @@ export class AnalyticsService {
   private async newAthletesByMonth(
     windowStart: string,
   ): Promise<Array<{ period: string; count: number }>> {
+    // Group by the expression (not the alias): PostgreSQL resolves "period" to a column when one exists.
+    const periodExpr = `to_char(COALESCE(m."joinedAt", m."createdAt"::date), 'YYYY-MM')`;
     const rows = await this.members
       .createQueryBuilder("m")
-      .select(`to_char(COALESCE(m."joinedAt", m."createdAt"::date), 'YYYY-MM')`, "period")
+      .select(periodExpr, "period")
       .addSelect("COUNT(*)", "count")
       .where("m.isAthlete = true")
       .andWhere(`COALESCE(m."joinedAt", m."createdAt"::date) >= :windowStart`, { windowStart })
-      .groupBy("period")
+      .groupBy(periodExpr)
       .getRawMany<{ period: string; count: string }>();
     return rows.map((r) => ({ period: r.period, count: Number(r.count) }));
   }
@@ -269,16 +271,17 @@ export class AnalyticsService {
   private async leftAthletesByMonth(
     windowStart: string,
   ): Promise<Array<{ period: string; count: number }>> {
+    const periodExpr = `to_char(m."updatedAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`;
     const rows = await this.members
       .createQueryBuilder("m")
-      .select(`to_char(m."updatedAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`, "period")
+      .select(periodExpr, "period")
       .addSelect("COUNT(*)", "count")
       .where("m.isAthlete = true")
       .andWhere("m.status IN (:...statuses)", {
         statuses: [MemberStatus.PAUSED, MemberStatus.LEFT],
       })
       .andWhere(`m."updatedAt" >= :windowStart::timestamptz`, { windowStart })
-      .groupBy("period")
+      .groupBy(periodExpr)
       .getRawMany<{ period: string; count: string }>();
     return rows.map((r) => ({ period: r.period, count: Number(r.count) }));
   }
@@ -286,12 +289,13 @@ export class AnalyticsService {
   private async paymentsByMonth(
     windowStart: string,
   ): Promise<Array<{ period: string; cents: number }>> {
+    const periodExpr = `to_char(p."paidAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`;
     const rows = await this.payments
       .createQueryBuilder("p")
-      .select(`to_char(p."paidAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`, "period")
+      .select(periodExpr, "period")
       .addSelect(`COALESCE(SUM(p."amountCents"), 0)`, "cents")
       .where(`p."paidAt" >= :windowStart::timestamptz`, { windowStart })
-      .groupBy("period")
+      .groupBy(periodExpr)
       .getRawMany<{ period: string; cents: string }>();
     return rows.map((r) => ({ period: r.period, cents: Number(r.cents) }));
   }
@@ -302,9 +306,11 @@ export class AnalyticsService {
   ): Promise<Array<{ period: string; pendingCents: number; overdueCents: number }>> {
     const paidSql = `COALESCE((SELECT SUM(pay."amountCents") FROM "Payment" pay WHERE pay."chargeId" = c.id), 0)`;
     const remaining = `c."amountCents" - ${paidSql}`;
+    // Must group by the to_char expression: alias "period" collides with Charge.period (PG 42803).
+    const periodExpr = `to_char(c."dueDate", 'YYYY-MM')`;
     const rows = await this.charges
       .createQueryBuilder("c")
-      .select(`to_char(c."dueDate", 'YYYY-MM')`, "period")
+      .select(periodExpr, "period")
       .addSelect(
         `COALESCE(SUM(CASE WHEN c.status IN ('PENDING','PARTIAL') AND c."dueDate" >= :overdueBefore THEN GREATEST(${remaining}, 0) ELSE 0 END), 0)`,
         "pendingCents",
@@ -318,7 +324,7 @@ export class AnalyticsService {
       })
       .andWhere(`c."dueDate" >= :windowStart`, { windowStart })
       .setParameter("overdueBefore", overdueBefore)
-      .groupBy("period")
+      .groupBy(periodExpr)
       .getRawMany<{ period: string; pendingCents: string; overdueCents: string }>();
     return rows.map((r) => ({
       period: r.period,
