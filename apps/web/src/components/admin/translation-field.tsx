@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { LONG_TEXT_FIELDS } from "@vh/shared";
+import { LONG_TEXT_FIELDS, isCustomPageLongTextField } from "@vh/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
@@ -85,7 +85,7 @@ export function TranslationField({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tabRefs = useRef<Partial<Record<TranslationLocale, HTMLButtonElement | null>>>({});
-  const long = multiline ?? LONG_TEXT_FIELDS.has(field);
+  const long = multiline ?? (LONG_TEXT_FIELDS.has(field) || isCustomPageLongTextField(field));
   /** Stable across tabs, so the tab and panel ids do not change while navigating. */
   const baseId = `tr-${entityType}-${field}`;
   const inputId = `${baseId}-${locale}`;

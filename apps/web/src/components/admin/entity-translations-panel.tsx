@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TRANSLATABLE_FIELDS } from "@vh/shared";
+import { isKnownField } from "@vh/shared";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   TranslationField,
@@ -112,8 +112,7 @@ export function EntityTranslationsPanel({
       .catch(() => setDeeplConfigured(false));
   }, []);
 
-  const known = new Set(TRANSLATABLE_FIELDS[entityType]);
-  const visible = fields.filter((entry) => known.has(entry.field));
+  const visible = fields.filter((entry) => isKnownField(entityType, entry.field));
   const blocked = disabled || id == null;
 
   async function onChanged(change: TranslationChange) {
