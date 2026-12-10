@@ -17,6 +17,7 @@ export const EMAIL_TEMPLATE_KEYS = [
   "password_reset",
   "account_created",
   "account_password_reset",
+  "athlete_welcome",
   "notification",
 ] as const;
 
@@ -316,6 +317,36 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
         { type: "callout", text: "**Email:** {email}\n**Palavra-passe temporária:** {palavra_passe}" },
         para("No primeiro acesso vais ter de escolher uma nova palavra-passe."),
         { type: "button", label: "Entrar no backoffice", href: "{link}" },
+      ],
+      signature: DEFAULT_EMAIL_SIGNATURE,
+    },
+  },
+  {
+    key: "athlete_welcome",
+    group: "enrollments",
+    label: "Boas-vindas ao clube",
+    description: "Enviado ao atleta quando é criado no backoffice (se a opção estiver ativa).",
+    optional: true,
+    variables: [
+      { key: "nome", label: "Nome do atleta", sample: "Rui Costa" },
+      { key: "modalidades", label: "Modalidades", sample: "Boxe, Jiu-jitsu" },
+      { key: "resumo", label: "Resumo do primeiro pagamento", sample: "Foi registada a mensalidade deste mês. A taxa de inscrição ficará por regularizar no clube." },
+      CLUB,
+      SITE,
+    ],
+    required: ["nome"],
+    defaults: {
+      subject: "Bem-vindo/a ao {clube}",
+      preheader: "Ficámos contentes por te ter connosco.",
+      blocks: [
+        para("Olá {nome},"),
+        para("Damos-te as boas-vindas ao **{clube}**! Ficámos muito contentes por teres decidido treinar connosco."),
+        {
+          type: "callout",
+          text: "**Modalidades:** {modalidades}\n**Sobre os pagamentos:** {resumo}",
+        },
+        para("Se tiveres alguma dúvida, responde a este email ou fala connosco no treino."),
+        { type: "button", label: "Visitar o site", href: "{link_site}" },
       ],
       signature: DEFAULT_EMAIL_SIGNATURE,
     },

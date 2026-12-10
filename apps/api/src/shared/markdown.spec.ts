@@ -84,6 +84,12 @@ describe("markdownToHtml (rendering)", () => {
     );
   });
 
+  it("renders a list immediately below a heading without a blank line", () => {
+    expect(markdownToHtml("## Secção\n- um\n- dois")).toBe(
+      "<h2>Secção</h2><ul><li>um</li><li>dois</li></ul>",
+    );
+  });
+
   it("escapeHtml escapes all five characters", () => {
     expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
       "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;",

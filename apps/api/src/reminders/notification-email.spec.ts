@@ -90,7 +90,14 @@ describe("EmailRemindersProcessor routes notification jobs", () => {
     const recipients = { findOneBy: vi.fn().mockResolvedValue(row()), update: vi.fn() };
     const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
     const charges = { findOne: vi.fn() };
-    const processor = new EmailRemindersProcessor(charges as never, {} as never, {} as never, modules as never, recipients as never);
+    const processor = new EmailRemindersProcessor(
+      charges as never,
+      {} as never,
+      {} as never,
+      modules as never,
+      { getSettings: vi.fn(async () => ({ paymentInstructions: null })) } as never,
+      recipients as never,
+    );
     await processor.process({ name: NOTIFICATION_EMAIL_JOB, data: { recipientId: "r1" } } as never);
     expect(recipients.findOneBy).toHaveBeenCalledWith({ id: "r1" });
     expect(charges.findOne).not.toHaveBeenCalled();

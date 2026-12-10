@@ -144,6 +144,32 @@ describe("HomePeopleSection", () => {
     }
   });
 
+  it("hides the see-all link when the target path is not in the public menu", () => {
+    const fighters = pickHomeFeatured([
+      person("f1", "Eva", { role: "FIGHTER" }),
+    ]);
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[]}
+        fighters={fighters}
+        publicNavPaths={new Set(["/coaches"])}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /ver todos/i })).toBeNull();
+  });
+
+  it("shows fighters subtitle from copy by default", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[]}
+        fighters={pickHomeFeatured([person("f1", "Eva", { role: "FIGHTER" })])}
+      />,
+    );
+    expect(screen.getByText(/atletas que representam o clube/i)).toBeTruthy();
+  });
+
   it("falls back to the first three when none is featured", () => {
     const fighters = pickHomeFeatured([
       person("f1", "Eva", { role: "FIGHTER" }),

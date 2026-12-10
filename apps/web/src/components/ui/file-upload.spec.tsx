@@ -87,6 +87,10 @@ async function upload(name: string, type = "image/png") {
   await act(async () => {
     fireEvent.change(input, { target: { files: [file] } });
   });
+  const useOriginal = await screen.findByRole("button", { name: "Usar original (sem cortar)" });
+  await act(async () => {
+    fireEvent.click(useOriginal);
+  });
   await waitFor(() => expect(screen.getByTestId("saved").textContent).toBe(`modalities/${name}`));
 }
 
@@ -150,6 +154,9 @@ describe("FileUpload remove / replace", () => {
     await act(async () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Usar original (sem cortar)" }));
+    });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("modalities/nova.png"));
   });
 });
@@ -203,7 +210,7 @@ describe("FileUpload crop", () => {
     expect(typeof cropImageToWebpFile).toBe("function");
   });
 
-  it("opens the crop modal when aspect is set", async () => {
+  it("opens the crop modal when a file is picked", async () => {
     render(
       <FileUpload label="Foto" value={null} onChange={() => undefined} aspect={1} preview="square" />,
     );
@@ -213,17 +220,28 @@ describe("FileUpload crop", () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
     expect(await screen.findByRole("dialog", { name: "Recortar imagem" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Usar original (sem cortar)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Original" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1:1" })).toBeTruthy();
   });
 
-  it("portrait preview defaults to 4:5 crop aspect", async () => {
+  it("opens crop modal even when aspect is null (posters keep original by default)", async () => {
     expect(ASPECT_PORTRAIT).toBeCloseTo(4 / 5);
-    render(<FileUpload label="Foto" value={null} onChange={() => undefined} preview="portrait" />);
+    render(
+      <FileUpload label="Cartaz" value={null} onChange={() => undefined} preview="wide" aspect={null} />,
+    );
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const file = new File(["x"], "face.png", { type: "image/png" });
+    const file = new File(["x"], "poster.png", { type: "image/png" });
     await act(async () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
     expect(await screen.findByRole("dialog", { name: "Recortar imagem" })).toBeTruthy();
-    expect(document.querySelector('[data-testid="mock-crop"]')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("dropzone is clickable with a single choose control", () => {
+    render(<FileUpload label="Imagem" value={null} onChange={() => undefined} aspect={null} />);
+    expect(screen.getByRole("button", { name: "Escolher ficheiro" })).toBeTruthy();
+    expect(document.querySelector(".cursor-pointer")).toBeTruthy();
   });
 });

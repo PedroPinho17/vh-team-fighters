@@ -9,8 +9,8 @@ import {
 
 describe("month period helpers", () => {
   it("formats YYYY-MM in pt-PT", () => {
-    expect(formatMonthPeriodLabel("2026-12")).toBe("dezembro de 2026");
-    expect(formatMonthPeriodLabel("2026-01")).toBe("janeiro de 2026");
+    expect(formatMonthPeriodLabel("2026-12")).toBe("Dezembro de 2026");
+    expect(formatMonthPeriodLabel("2026-01")).toBe("Janeiro de 2026");
     expect(formatMonthPeriodLabel("2026")).toBe("Ano de 2026");
     expect(formatMonthPeriodLabel("")).toBe("Todos os períodos");
   });

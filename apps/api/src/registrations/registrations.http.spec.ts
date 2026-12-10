@@ -88,7 +88,13 @@ describe("«Inscritos» HTTP (roles, module flag, exports)", () => {
         { provide: getDataSourceToken(), useValue: dataSource },
         { provide: ModulesService, useValue: modules },
         { provide: AuditService, useValue: audit },
-        { provide: BillingAutomationService, useValue: { getSettings: vi.fn(), insertRegistrationCharge: vi.fn() } },
+        {
+          provide: BillingAutomationService,
+          useValue: {
+            getSettings: vi.fn().mockResolvedValue({ graceDaysBeforeOverdue: 0 }),
+            insertRegistrationCharge: vi.fn(),
+          },
+        },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

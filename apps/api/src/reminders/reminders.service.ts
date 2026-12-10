@@ -12,7 +12,8 @@ import {
   ReminderType,
 } from "@vh/database";
 import { AuditService } from "../billing/audit.service";
-import { todayLisbonDateString } from "../billing/billing.utils";
+import { BillingAutomationService } from "../billing/billing-automation.service";
+import { addDaysIsoDate, todayLisbonDateString } from "../billing/billing.utils";
 import { enabledChargeKinds } from "../billing/module-access";
 import { addReplacingTerminalJob } from "../common/queue-job";
 import { ModulesService } from "../modules/modules.service";
@@ -39,6 +40,7 @@ export class RemindersService {
     @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue: Queue,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(BillingAutomationService) private readonly billing: BillingAutomationService,
   ) {}
 
   /**
@@ -46,10 +48,13 @@ export class RemindersService {
    * is sent at most once: a SENT ReminderLog row suppresses further reminders.
    */
   async run(dto: RunRemindersDto, actor: { id?: string | null; role?: string | null } = {}) {
-    const daysBeforeDue = dto.daysBeforeDue ?? 3;
+    const settings = await this.billing.getSettings();
+    const daysBeforeDue = dto.daysBeforeDue ?? settings.daysBeforeDueReminder;
+    const graceDays = settings.graceDaysBeforeOverdue;
+    const daysAfterOverdue = settings.daysAfterOverdueReminder;
     const dryRun = dto.dryRun ?? false;
     const today = todayLisbonDateString();
-    const target = addDaysUtc(today, daysBeforeDue);
+    const beforeDueTarget = addDaysUtc(today, daysBeforeDue);
 
     const [payments, membership] = await Promise.all([
       this.modules.isEnabled("payments"),
@@ -79,7 +84,6 @@ export class RemindersService {
       .andWhere("c.kind IN (:...kinds)", { kinds })
       // Only members still training / paying: no reminders after they leave or pause.
       .andWhere("m.status = :memberStatus", { memberStatus: MemberStatus.ACTIVE })
-      .andWhere("c.dueDate <= :target", { target })
       .orderBy("c.dueDate", "ASC")
       .getMany();
     if (charges.length === 0) return result;
@@ -96,7 +100,14 @@ export class RemindersService {
 
     const jobs: Array<{ name: string; data: ReminderJobData; jobId: string }> = [];
     for (const charge of charges) {
-      const type = charge.dueDate < today ? ReminderType.OVERDUE : ReminderType.BEFORE_DUE;
+      const pastGrace = addDaysIsoDate(charge.dueDate, graceDays) < today;
+      let type: ReminderType | null = null;
+      if (!pastGrace && charge.dueDate >= today && charge.dueDate <= beforeDueTarget) {
+        type = ReminderType.BEFORE_DUE;
+      } else if (pastGrace && today >= addDaysIsoDate(charge.dueDate, graceDays + daysAfterOverdue)) {
+        type = ReminderType.OVERDUE;
+      }
+      if (!type) continue;
       const email = charge.member?.email || charge.member?.guardianEmail;
       if (!email) {
         result.skippedNoEmail += 1;

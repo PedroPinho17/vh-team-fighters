@@ -29,6 +29,30 @@ export class BillingSettings {
   @Column({ type: "varchar", length: 120, nullable: true })
   whatsappGroupName!: string | null;
 
+  /** Last day of the month athletes should pay (1–28). Default 8. */
+  @Column({ type: "smallint", default: 8 })
+  monthlyDueDay!: number;
+
+  /** Lisbon calendar day when the daily job generates monthly charges (1–28). Default 1. */
+  @Column({ type: "smallint", default: 1 })
+  monthlyGenerateDay!: number;
+
+  /** Extra days after due date before a charge is marked overdue (0–15). */
+  @Column({ type: "smallint", default: 0 })
+  graceDaysBeforeOverdue!: number;
+
+  /** Days before due date to send the ahead-of-time reminder (0–15). Default 3. */
+  @Column({ type: "smallint", default: 3 })
+  daysBeforeDueReminder!: number;
+
+  /** Days after overdue (due + grace) before sending the overdue reminder (0–30). Default 1. */
+  @Column({ type: "smallint", default: 1 })
+  daysAfterOverdueReminder!: number;
+
+  /** Optional IBAN / MB WAY / notes appended to payment reminder emails. */
+  @Column({ type: "text", nullable: true })
+  paymentInstructions!: string | null;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 }

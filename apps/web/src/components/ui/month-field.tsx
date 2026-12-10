@@ -112,14 +112,14 @@ export function MonthField({
         >
           <span className="inline-flex min-w-0 items-center gap-2">
             <CalendarIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-            <span className="truncate capitalize">{formatMonthPeriodLabel(value)}</span>
+            <span className="truncate">{formatMonthPeriodLabel(value)}</span>
           </span>
           <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted transition-transform", open && "rotate-180")} aria-hidden />
         </button>
         <div
           role="group"
           aria-label="Atalhos de período"
-          className="flex h-11 shrink-0 overflow-hidden rounded-md border border-line-strong sm:pointer-fine:h-9"
+          className="flex h-11 shrink-0 rounded-md border border-line-strong sm:pointer-fine:h-9"
         >
           {quickOptions.map((q) => (
             <button
@@ -128,7 +128,7 @@ export function MonthField({
               aria-pressed={activeQuick === q.id}
               onClick={() => pickQuick(q.id)}
               className={cn(
-                "min-w-0 flex-1 px-2 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                "shrink-0 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                 activeQuick === q.id ? "bg-accent text-white" : "bg-field text-cream/80 hover:bg-white/5",
               )}
             >

@@ -6,11 +6,12 @@ import { MembersController } from "./members.controller";
 import { MembersImportController } from "./members-import.controller";
 import { MembersImportService } from "./members-import.service";
 import { MembersService } from "./members.service";
+import { MembersWelcomeMailer } from "./members-welcome.mailer";
 
 @Module({
   imports: [BillingModule, MediaModule, RedisModule],
   controllers: [MembersController, MembersImportController],
-  providers: [MembersService, MembersImportService],
+  providers: [MembersService, MembersImportService, MembersWelcomeMailer],
   exports: [MembersService],
 })
 export class MembersModule {}

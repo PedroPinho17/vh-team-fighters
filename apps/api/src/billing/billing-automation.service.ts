@@ -381,7 +381,7 @@ export class BillingAutomationService {
         overrideReason: null,
         overriddenByUserId: null,
         prorationRatio,
-        dueDate: this.dueDateForMonthlyPeriod(period),
+        dueDate: this.dueDateForMonthlyPeriod(period, settings.monthlyDueDay),
         status: ChargeStatus.PENDING,
         waivedReason: null,
       })

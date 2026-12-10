@@ -189,6 +189,11 @@ export class UpsertMemberDto {
   @IsBoolean()
   force?: boolean;
 
+  /** Athletes with email: send «Boas-vindas ao clube» after create (if SMTP and template enabled). */
+  @IsOptional()
+  @IsBoolean()
+  sendWelcomeEmail?: boolean;
+
   /** Public request («Pedido de inscrição») this athlete is created from. */
   @OptionalString(MEMBER_LIMITS.id)
   enrollmentId?: string | null;

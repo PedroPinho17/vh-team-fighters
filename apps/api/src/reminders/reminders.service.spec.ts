@@ -94,6 +94,14 @@ describe("RemindersService.run", () => {
   const queue = { add: vi.fn(), getJob: vi.fn().mockResolvedValue(null) };
   const modules = { isEnabled: vi.fn() };
   const audit = { record: vi.fn() };
+  const billing = {
+    getSettings: vi.fn(async () => ({
+      daysBeforeDueReminder: 3,
+      graceDaysBeforeOverdue: 0,
+      daysAfterOverdueReminder: 0,
+      paymentInstructions: null,
+    })),
+  };
   let service: RemindersService;
 
   const member = (email: string | null) => ({ email, guardianEmail: null });
@@ -109,6 +117,7 @@ describe("RemindersService.run", () => {
       queue as never,
       modules as never,
       audit as never,
+      billing as never,
     );
   });
 

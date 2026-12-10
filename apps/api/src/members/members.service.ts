@@ -78,6 +78,7 @@ import {
 } from "./members.dto";
 import { deriveRegistrationStatus, type RegistrationStatus } from "../registrations/registration-status";
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
+import { MembersWelcomeMailer } from "./members-welcome.mailer";
 import {
   derivePeriodPaymentStatus,
   kindsForMemberDebt,
@@ -204,6 +205,7 @@ export class MembersService {
     @InjectRepository(Modality) private readonly modalities: Repository<Modality>,
     @Inject(BillingAutomationService) private readonly billingAutomation: BillingAutomationService,
     @Inject(MediaService) private readonly media: MediaService,
+    @Inject(MembersWelcomeMailer) private readonly welcomeMailer: MembersWelcomeMailer,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -609,6 +611,15 @@ export class MembersService {
         entityType: "Member",
         entityId: saved.id,
         metadata: { enrollmentId: enrollment.id },
+      });
+    }
+    if (isAthlete && data.sendWelcomeEmail && saved.email?.trim()) {
+      void this.welcomeMailer.sendAthleteWelcome({
+        to: saved.email,
+        fullName: saved.fullName,
+        modalityIds: uniqueModalities,
+        registration,
+        billing: billing ? { registration: billing.registration, monthly: billing.monthly } : null,
       });
     }
     return {

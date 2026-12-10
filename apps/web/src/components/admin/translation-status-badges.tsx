@@ -67,16 +67,23 @@ export function TranslationStatusBadges({
   if (!onClick) return pills;
 
   return (
-    <button
-      type="button"
-      className="rounded-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    <span
+      role="button"
+      tabIndex={0}
+      className="inline-block rounded-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       aria-label={`Abrir traduções. ${label}`}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
       }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      }}
     >
       {pills}
-    </button>
+    </span>
   );
 }

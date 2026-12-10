@@ -40,7 +40,7 @@ describe("HomeQuickInfo", () => {
 
     const lines = (col: HTMLElement) => Array.from(col.children).map((el) => el.textContent);
     expect(lines(training)).toEqual(["Hoje · Próximo treino", "Segunda 19:00–20:30", "Muay Thai"]);
-    expect(lines(address)).toEqual(["Morada", "Rua do Ginásio 1, Viana", "Como chegar"]);
+    expect(lines(address)).toEqual(["Morada do ginásio", "Rua do Ginásio 1, Viana", "Como chegar"]);
     expect(lines(phone)).toEqual(["Telefone", "912 345 678", "WhatsApp"]);
   });
 

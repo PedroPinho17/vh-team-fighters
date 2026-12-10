@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import Link from "next/link";
 import { BellRing } from "lucide-react";
 import { formatCentsAsEuros, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
@@ -43,6 +44,7 @@ import {
   buildChargeOverrideBody,
   buildChargeUpdateBody,
   buildOneOffBody,
+  buildMemberPaymentBody,
   buildPaymentBody,
   buildPaymentUpdateBody,
   canDeleteCharge,
@@ -127,6 +129,7 @@ export default function AdminPagamentosPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
   const [payRef, setPayRef] = useState("");
   const [payNotes, setPayNotes] = useState("");
+  const [payIncludeRegistration, setPayIncludeRegistration] = useState(true);
 
   const [waiveCharge, setWaiveCharge] = useState<ChargeRow | null>(null);
   const [waiveReason, setWaiveReason] = useState("");
@@ -524,10 +527,42 @@ export default function AdminPagamentosPage() {
     }
   }
 
+  const unpaidRegistrationForPay = useMemo(() => {
+    if (!payCharge) return null;
+    return (
+      items.find(
+        (row) =>
+          row.memberId === payCharge.memberId &&
+          row.kind === "REGISTRATION" &&
+          row.remainingCents > 0 &&
+          row.id !== payCharge.id,
+      ) ?? null
+    );
+  }, [payCharge, items]);
+
+  const payCombinedTotalCents = useMemo(() => {
+    if (!payCharge) return 0;
+    let total = payCharge.remainingCents;
+    if (payIncludeRegistration && unpaidRegistrationForPay) {
+      total += unpaidRegistrationForPay.remainingCents;
+    }
+    return total;
+  }, [payCharge, payIncludeRegistration, unpaidRegistrationForPay]);
+
   function openPay(c: ChargeRow) {
     setModalError("");
     setPayCharge(c);
-    setPayEuros(formatCentsAsEuros(c.remainingCents));
+    const reg =
+      items.find(
+        (row) =>
+          row.memberId === c.memberId &&
+          row.kind === "REGISTRATION" &&
+          row.remainingCents > 0 &&
+          row.id !== c.id,
+      ) ?? null;
+    const combined = c.remainingCents + (reg?.remainingCents ?? 0);
+    setPayIncludeRegistration(Boolean(reg && c.kind === "MONTHLY"));
+    setPayEuros(formatCentsAsEuros(reg && c.kind === "MONTHLY" ? combined : c.remainingCents));
     setPayMethod("CASH");
     setPayRef("");
     setPayNotes("");
@@ -542,25 +577,58 @@ export default function AdminPagamentosPage() {
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
-    const body = buildPaymentBody({
-      euros: payEuros,
-      method: payMethod,
-      remainingCents: payCharge.remainingCents,
-      reference: payRef,
-      notes: payNotes,
-    });
+    const useMemberPay =
+      payIncludeRegistration &&
+      unpaidRegistrationForPay &&
+      payCharge.kind === "MONTHLY";
+    const body = useMemberPay
+      ? buildMemberPaymentBody({
+          memberId: payCharge.memberId,
+          euros: payEuros,
+          method: payMethod,
+          reference: payRef,
+          notes: payNotes,
+        })
+      : buildPaymentBody({
+          euros: payEuros,
+          method: payMethod,
+          remainingCents: payCharge.remainingCents,
+          reference: payRef,
+          notes: payNotes,
+        });
     if (!body) {
       setModalError("Valor inválido. Indica um montante até ao em falta.");
+      return;
+    }
+  if (
+      !useMemberPay &&
+      "amountCents" in body &&
+      body.amountCents > payCharge.remainingCents
+    ) {
+      setModalError("Valor inválido. Indica um montante até ao em falta.");
+      return;
+    }
+    if (useMemberPay && "amountCents" in body && body.amountCents > payCombinedTotalCents) {
+      setModalError(
+        `Valor inválido. O total em falta é ${formatCentsAsEuros(payCombinedTotalCents)} €.`,
+      );
       return;
     }
     setBusy(true);
     setMsg("");
     setModalError("");
     try {
-      await adminFetch(`/api/admin/charges/${payCharge.id}/payments`, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
+      if (useMemberPay) {
+        await adminFetch("/api/admin/charges/pay-member", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+      } else {
+        await adminFetch(`/api/admin/charges/${payCharge.id}/payments`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+      }
       setPayCharge(null);
       setMsg("Pagamento registado.");
       await load();
@@ -738,6 +806,14 @@ export default function AdminPagamentosPage() {
             <Button type="button" size="sm" variant="secondary" onClick={() => setNotifyOpen(true)}>
               Enviar notificação
             </Button>
+            {access.payments && (
+              <Link
+                href="/admin/definicoes/pagamentos"
+                className="inline-flex h-11 items-center justify-center rounded-md border border-line-strong bg-field px-3 text-xs font-semibold text-cream transition hover:bg-white/5 sm:pointer-fine:h-8"
+              >
+                Regras e preços
+              </Link>
+            )}
           </div>
         </div>
 
@@ -1026,6 +1102,27 @@ export default function AdminPagamentosPage() {
               {payCharge.member?.fullName} · {chargePeriodLabel(payCharge.period)} · em falta{" "}
               <strong>{formatCentsAsEuros(payCharge.remainingCents)} €</strong>
             </p>
+            {unpaidRegistrationForPay && payCharge.kind === "MONTHLY" && (
+              <label className="flex cursor-pointer items-start gap-2 rounded-md border border-line bg-ink/40 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={payIncludeRegistration}
+                  onChange={(e) => {
+                    setPayIncludeRegistration(e.target.checked);
+                    const total =
+                      payCharge.remainingCents +
+                      (e.target.checked ? unpaidRegistrationForPay.remainingCents : 0);
+                    setPayEuros(formatCentsAsEuros(total));
+                  }}
+                />
+                <span>
+                  Incluir inscrição em falta ({formatCentsAsEuros(unpaidRegistrationForPay.remainingCents)} €).
+                  O valor será aplicado com{" "}
+                  <span className="text-cream/90">pagamento por atleta</span> (mais antigo primeiro).
+                </span>
+              </label>
+            )}
             <div className="space-y-1">
               <FieldLabel htmlFor="pay-amount" required>
                 Valor

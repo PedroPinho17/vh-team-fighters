@@ -103,6 +103,15 @@ export function normalizeWhatsapp(input: string): string | null {
   return s;
 }
 
+function mapApiValidationMessage(message: string): string {
+  const m = message.trim();
+  if (/uuid is expected/i.test(m) || /must be a UUID/i.test(m)) return "Identificador inválido.";
+  if (/must be an integer/i.test(m)) return "Indique um número inteiro.";
+  if (/must be a boolean/i.test(m)) return "Indique sim ou não.";
+  if (/should not be empty/i.test(m)) return "Campo obrigatório.";
+  return m;
+}
+
 const STATUS_MESSAGES: Record<number, string> = {
   400: "Dados inválidos.",
   401: "Sessão expirada. Inicia sessão novamente.",
@@ -125,10 +134,14 @@ export function apiErrorMessage(status: number, bodyText: string): string {
     message = undefined;
   }
   if (Array.isArray(message)) {
-    const parts = message.filter((m): m is string => typeof m === "string" && m.trim() !== "");
+    const parts = message
+      .filter((m): m is string => typeof m === "string" && m.trim() !== "")
+      .map((m) => mapApiValidationMessage(m));
     if (parts.length) return parts.join(" ");
   }
-  if (typeof message === "string" && message.trim() !== "") return message;
+  if (typeof message === "string" && message.trim() !== "") {
+    return mapApiValidationMessage(message);
+  }
   if (STATUS_MESSAGES[status]) return STATUS_MESSAGES[status];
   return status >= 500 ? "Erro no servidor. Tenta novamente." : `Erro (${status}).`;
 }

@@ -41,6 +41,12 @@ import {
 } from "@/lib/schedule-week";
 import { pickHomeFeatured } from "@vh/shared";
 import { withLocalizedModalities } from "@/lib/people-public";
+import {
+  collectPublicNavPaths,
+  getPublicNav,
+  resolvedPublicNavPaths,
+} from "@/lib/nav-api";
+import { getNavContentFlags } from "@/lib/nav-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -85,13 +91,18 @@ export default async function HomePage() {
   // Then only the lists of sections that are visible and whose module is on.
   const wantsNews = visibility.newsEvents && modules.news;
   const wantsEvents = visibility.newsEvents && modules.events;
-  const [fighters, coaches, events, posts, sponsors] = await Promise.all([
+  const [fighters, coaches, events, posts, sponsors, apiNav, navContent] = await Promise.all([
     listIf<HomePerson>(visibility.people, "/api/public/people?role=FIGHTER"),
     listIf<HomePerson>(visibility.people, "/api/public/people?role=COACH"),
     listIf<HomeEvent>(wantsEvents, "/api/public/events"),
     listIf<HomePost>(wantsNews, "/api/public/posts"),
     visibility.sponsors && modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
+    getPublicNav(),
+    getNavContentFlags(modules),
   ]);
+  const publicNavPaths = apiNav
+    ? collectPublicNavPaths(apiNav)
+    : resolvedPublicNavPaths(modules, navContent);
 
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   // Featured modalities (max 3, by order); none featured → the first 3 published.
@@ -152,7 +163,9 @@ export default async function HomePage() {
         locale={locale}
         coaches={homeCoaches}
         fighters={homeFighters}
-        fightersTitle={pageOf(content, "home.team")?.intro}
+        fightersTitle={pageOf(content, "home.team")?.title}
+        fightersSubtitle={pageOf(content, "home.team")?.intro}
+        publicNavPaths={publicNavPaths}
       />
     ),
     plans: show("plans", modules.payments) && (

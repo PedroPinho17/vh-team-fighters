@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCombinedPaymentReminderMessage,
   buildPaymentReminderMessage,
   buildWhatsAppReminderUrl,
   normalizeWhatsAppDigits,
@@ -58,6 +59,35 @@ describe("buildWhatsAppReminderUrl", () => {
 
   it("returns null for bad phones", () => {
     expect(buildWhatsAppReminderUrl("abc", "x")).toBeNull();
+  });
+});
+
+describe("buildCombinedPaymentReminderMessage", () => {
+  it("merges inscrição and mensalidade in one message", () => {
+    const msg = buildCombinedPaymentReminderMessage({
+      memberName: "Ana",
+      lines: [
+        {
+          kind: "REGISTRATION",
+          planName: "",
+          period: "INSCRICAO",
+          amountCents: 2500,
+          dueDate: "2026-03-01",
+          overdue: false,
+        },
+        {
+          kind: "MONTHLY",
+          planName: "Striking",
+          period: "2026-03",
+          amountCents: 3500,
+          dueDate: "2026-03-08",
+          overdue: false,
+        },
+      ],
+    });
+    expect(msg).toContain("inscrição");
+    expect(msg).toContain("mensalidade");
+    expect(msg).toMatch(/60,00\s*€/);
   });
 });
 

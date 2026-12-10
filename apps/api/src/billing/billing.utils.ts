@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
-import { BillingCycle, ChargeKind, ChargeStatus, PlanKind } from "@vh/database";
+import { BillingCycle, ChargeKind, ChargeStatus, PlanKind, REGISTRATION_PERIOD } from "@vh/database";
+import type { SelectQueryBuilder } from "typeorm";
+import type { Charge } from "@vh/database";
 import { formatCentsAsEuros } from "@vh/shared";
 
 /** Calendar parts for `now` in Europe/Lisbon. */
@@ -79,14 +81,77 @@ export function prorateMonthlyCents(fullCents: number, now = new Date()): number
   return applyProrationRatio(fullCents, currentMonthProrationRatio(now));
 }
 
+/** Last inclusive calendar day before a charge counts as overdue (due + grace). */
+export function addDaysIsoDate(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Charges with dueDate on or before this date are overdue given `graceDays` and `today`. */
+export function overdueBeforeDate(today: string, graceDays = 0): string {
+  return addDaysIsoDate(today, -graceDays);
+}
+
 export function isChargeOverdue(
   status: ChargeStatus,
   dueDate: string,
   today = todayLisbonDateString(),
+  graceDays = 0,
 ): boolean {
   return (
     (status === ChargeStatus.PENDING || status === ChargeStatus.PARTIAL) &&
-    dueDate < today
+    addDaysIsoDate(dueDate, graceDays) < today
+  );
+}
+
+const MONTHLY_PERIOD_RE = /^(\d{4})-(\d{2})$/;
+
+function monthPeriodBounds(period: string): { start: string; end: string } | null {
+  const m = MONTHLY_PERIOD_RE.exec(period);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return null;
+  const start = `${period}-01`;
+  const next =
+    month === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  return { start, end: next };
+}
+
+/**
+ * When `period` is YYYY-MM, also match inscrição / avulsas whose due date or creation
+ * falls in that calendar month.
+ */
+export function applyChargePeriodFilter(
+  qb: SelectQueryBuilder<Charge>,
+  period: string,
+  alias = "c",
+): void {
+  const bounds = monthPeriodBounds(period.trim());
+  if (!bounds) {
+    qb.andWhere(`${alias}.period = :period`, { period });
+    return;
+  }
+  qb.andWhere(
+    `(
+      ${alias}.period = :period OR (
+        (${alias}.period = :regPeriod OR ${alias}.period LIKE 'OO%') AND (
+          (${alias}."dueDate" >= :monthStart AND ${alias}."dueDate" < :monthEnd) OR
+          (${alias}."createdAt" >= :monthStartTs AND ${alias}."createdAt" < :monthEndTs)
+        )
+      )
+    )`,
+    {
+      period,
+      regPeriod: REGISTRATION_PERIOD,
+      monthStart: bounds.start,
+      monthEnd: bounds.end,
+      monthStartTs: new Date(`${bounds.start}T00:00:00.000Z`),
+      monthEndTs: new Date(`${bounds.end}T00:00:00.000Z`),
+    },
   );
 }
 

@@ -154,6 +154,7 @@ export {
   type Formatters,
 } from "./format";
 export {
+  buildCombinedPaymentReminderMessage,
   buildPaymentReminderMessage,
   buildWhatsAppReminderUrl,
   normalizeWhatsAppDigits,
@@ -163,6 +164,7 @@ export {
   type MemberStatus,
   type PaymentMethod,
   type PlanKind,
+  type PaymentReminderLine,
   type ReminderMessageInput,
   type ReminderType,
 } from "./payments";

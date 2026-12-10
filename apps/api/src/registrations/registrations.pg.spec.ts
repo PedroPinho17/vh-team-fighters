@@ -138,6 +138,7 @@ describe("«Inscritos» against Postgres", () => {
       queue as never,
       modules,
       audit,
+      automation,
     );
     const modality = await ds.getRepository(Modality).save(
       ds.getRepository(Modality).create({

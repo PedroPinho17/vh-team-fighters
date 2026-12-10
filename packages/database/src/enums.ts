@@ -241,6 +241,7 @@ export enum EmailTemplateKey {
   PASSWORD_RESET = "password_reset",
   ACCOUNT_CREATED = "account_created",
   ACCOUNT_PASSWORD_RESET = "account_password_reset",
+  ATHLETE_WELCOME = "athlete_welcome",
   NOTIFICATION = "notification",
 }
 
@@ -250,4 +251,5 @@ export const OPTIONAL_EMAIL_TEMPLATE_KEYS: readonly EmailTemplateKey[] = [
   EmailTemplateKey.PAYMENT_RECEIPT_GROUPED,
   EmailTemplateKey.PAYMENT_BEFORE_DUE,
   EmailTemplateKey.PAYMENT_OVERDUE,
+  EmailTemplateKey.ATHLETE_WELCOME,
 ];

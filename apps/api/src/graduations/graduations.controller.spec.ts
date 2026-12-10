@@ -67,15 +67,21 @@ describe("GraduationsAdminController UUID params", () => {
     });
   });
 
-  it("rejects non-UUID :id and :memberId with 400", async () => {
+  it("rejects non-UUID :id with 400; member ids are CUID2 so they are not UUID-validated", async () => {
     await request(app.getHttpServer()).delete("/api/admin/graduations/ranks/not-a-uuid").expect(400);
-    await request(app.getHttpServer())
-      .put("/api/admin/graduations/members/not-a-uuid")
-      .send({ modalityId: "mod1", currentRankId: null })
-      .expect(400);
     await request(app.getHttpServer()).get("/api/admin/graduations/sessions/bad").expect(400);
     expect(graduations.deleteRank).not.toHaveBeenCalled();
-    expect(graduations.upsertMemberGraduation).not.toHaveBeenCalled();
     expect(graduations.getSession).not.toHaveBeenCalled();
+
+    graduations.upsertMemberGraduation.mockResolvedValue({ ok: true });
+    await request(app.getHttpServer())
+      .put("/api/admin/graduations/members/clmember01abcdefghijklmnop")
+      .send({ modalityId: "mod1", currentRankId: null })
+      .expect(200);
+    expect(graduations.upsertMemberGraduation).toHaveBeenCalledWith(
+      "clmember01abcdefghijklmnop",
+      expect.objectContaining({ modalityId: "mod1" }),
+      expect.anything(),
+    );
   });
 });

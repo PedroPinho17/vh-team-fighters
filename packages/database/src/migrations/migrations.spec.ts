@@ -29,6 +29,9 @@ import { PresidentRole1767700000000 } from "./1767700000000-PresidentRole";
 import { PresidentUnique1767710000000 } from "./1767710000000-PresidentUnique";
 import { CustomPage1767900000000 } from "./1767900000000-CustomPage";
 import { Graduations1768000000000 } from "./1768000000000-Graduations";
+import { AssociationPostCategoryVarchar1768100000000 } from "./1768100000000-AssociationPostCategoryVarchar";
+import { AthleteWelcomeEmail1768200000000 } from "./1768200000000-AthleteWelcomeEmail";
+import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1322,6 +1325,27 @@ describe("CustomPage1767900000000", () => {
   });
 });
 
+describe("AssociationPostCategoryVarchar1768100000000", () => {
+  const migration = new AssociationPostCategoryVarchar1768100000000();
+
+  it("up converts AssociationPost.category to nullable varchar", async () => {
+    const sql = (await run(migration, "up")).join("\n");
+    expect(sql).toContain('ALTER COLUMN "category" TYPE VARCHAR(80)');
+    expect(sql).toContain('ALTER COLUMN "category" DROP NOT NULL');
+    expect(sql).toContain('DROP TYPE IF EXISTS "AssociationPostCategory"');
+  });
+
+  it("is registered after Graduations", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names).toContain("AssociationPostCategoryVarchar1768100000000");
+    expect(names.indexOf("AssociationPostCategoryVarchar1768100000000")).toBe(
+      names.indexOf("Graduations1768000000000") + 1,
+    );
+  });
+});
+
 describe("Graduations1768000000000", () => {
   const migration = new Graduations1768000000000();
 
@@ -1360,6 +1384,61 @@ describe("Graduations1768000000000", () => {
     expect(names).toContain("Graduations1768000000000");
     expect(names.indexOf("Graduations1768000000000")).toBe(
       names.indexOf("CustomPage1767900000000") + 1,
+    );
+  });
+});
+
+describe("BillingRules1768300000000", () => {
+  const migration = new BillingRules1768300000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("BillingRules1768300000000");
+  });
+
+  it("up adds billing rule columns and checks", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain(`"monthlyDueDay"`);
+    expect(joined).toContain(`"monthlyGenerateDay"`);
+    expect(joined).toContain(`"graceDaysBeforeOverdue"`);
+    expect(joined).toContain(`"daysBeforeDueReminder"`);
+    expect(joined).toContain(`"daysAfterOverdueReminder"`);
+    expect(joined).toContain(`"paymentInstructions"`);
+  });
+
+  it("is registered in the data source after AthleteWelcomeEmail", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names).toContain("BillingRules1768300000000");
+    expect(names.indexOf("BillingRules1768300000000")).toBe(
+      names.indexOf("AthleteWelcomeEmail1768200000000") + 1,
+    );
+  });
+});
+
+describe("AthleteWelcomeEmail1768200000000", () => {
+  const migration = new AthleteWelcomeEmail1768200000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("AthleteWelcomeEmail1768200000000");
+  });
+
+  it("up adds athlete_welcome to EmailTemplateKey and widens the optional enabled check", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain(`ALTER TYPE "EmailTemplateKey" ADD VALUE IF NOT EXISTS 'athlete_welcome'`);
+    expect(joined).toContain(`DROP CONSTRAINT IF EXISTS "EmailTemplate_enabled_optional_check"`);
+    expect(joined).toContain(`'athlete_welcome'`);
+  });
+
+  it("is registered in the data source after AssociationPostCategoryVarchar", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names).toContain("AthleteWelcomeEmail1768200000000");
+    expect(names.indexOf("AthleteWelcomeEmail1768200000000")).toBe(
+      names.indexOf("AssociationPostCategoryVarchar1768100000000") + 1,
     );
   });
 });

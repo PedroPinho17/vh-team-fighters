@@ -113,7 +113,7 @@ export type AssociationInfo = {
 export type AssociationPost = {
   id: string;
   title: string;
-  category: "NOITE_TEMATICA" | "EMENTA" | "ATIVIDADE";
+  category: string | null;
   eventDate?: string | null;
   eventTimeLabel?: string | null;
   description?: string | null;
@@ -156,7 +156,8 @@ export const SPONSOR_TIER_LABEL: Record<PublicSponsor["tier"], string> = {
   BRONZE: "Bronze",
 };
 
-export const ASSOCIATION_CATEGORY_LABEL: Record<AssociationPost["category"], string> = {
+/** @deprecated Use associationCategoryAdminLabel from association-public. */
+export const ASSOCIATION_CATEGORY_LABEL: Record<string, string> = {
   NOITE_TEMATICA: "Noite temática",
   EMENTA: "Ementa",
   ATIVIDADE: "Atividade",

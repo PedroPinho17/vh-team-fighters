@@ -27,7 +27,10 @@ export function formatMonthPeriodLabel(value: MonthPeriodValue): string {
   const trimmed = value.trim();
   if (!trimmed) return "Todos os períodos";
   if (YEAR_RE.test(trimmed) && !MONTH_RE.test(trimmed)) return `Ano de ${trimmed}`;
-  if (MONTH_RE.test(trimmed)) return periodLabelPt(trimmed);
+  if (MONTH_RE.test(trimmed)) {
+    const label = periodLabelPt(trimmed);
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
   return trimmed;
 }
 

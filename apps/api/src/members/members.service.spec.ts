@@ -157,6 +157,7 @@ describe("MembersService", () => {
       modalitiesRepo as never,
       billingAutomation as never,
       media as never,
+      { sendAthleteWelcome: vi.fn() } as never,
     );
   });
 

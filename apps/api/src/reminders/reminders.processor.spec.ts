@@ -40,6 +40,9 @@ describe("EmailRemindersProcessor", () => {
   const payments = { findOneBy: vi.fn(), createQueryBuilder: vi.fn() };
   const logs = { findOne: vi.fn(), save: vi.fn(), create: vi.fn((x) => x), createQueryBuilder: vi.fn() };
   const modules = { isEnabled: vi.fn() };
+  const billing = {
+    getSettings: vi.fn(async () => ({ paymentInstructions: null })),
+  };
   let processor: EmailRemindersProcessor;
   let sentInsert: ReturnType<typeof mockQb>;
 
@@ -60,6 +63,7 @@ describe("EmailRemindersProcessor", () => {
       payments as never,
       logs as never,
       modules as never,
+      billing as never,
     );
   });
 
@@ -139,7 +143,14 @@ describe("EmailRemindersProcessor — «Enviar teste para mim»", () => {
     vi.clearAllMocks();
     sendMail.mockResolvedValue({});
     const modules = { isEnabled: vi.fn().mockResolvedValue(false) };
-    const processor = new EmailRemindersProcessor({} as never, {} as never, {} as never, modules as never);
+    const billingStub = { getSettings: vi.fn(async () => ({ paymentInstructions: null })) };
+    const processor = new EmailRemindersProcessor(
+      {} as never,
+      {} as never,
+      {} as never,
+      modules as never,
+      billingStub as never,
+    );
     await processor.process({
       name: "email-test",
       data: { to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" },
@@ -161,7 +172,14 @@ describe("EmailRemindersProcessor — templates from «Emails»", () => {
     const payments = { createQueryBuilder: vi.fn().mockReturnValue(mockQb({ getRawOne: { sum: "0" } })) };
     const logs = { findOne: vi.fn().mockResolvedValue(null), save: vi.fn(), createQueryBuilder: vi.fn() };
     const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
-    const processor = new EmailRemindersProcessor(charges as never, payments as never, logs as never, modules as never);
+    const billingStub = { getSettings: vi.fn(async () => ({ paymentInstructions: null })) };
+    const processor = new EmailRemindersProcessor(
+      charges as never,
+      payments as never,
+      logs as never,
+      modules as never,
+      billingStub as never,
+    );
     await processor.process({ data: { type: ReminderType.OVERDUE, chargeId: "c1" } } as never);
     expect(sendMail).not.toHaveBeenCalled();
     expect(logs.save).not.toHaveBeenCalled();
@@ -180,7 +198,14 @@ describe("EmailRemindersProcessor — templates from «Emails»", () => {
     const payments = { createQueryBuilder: vi.fn().mockReturnValue(mockQb({ getRawOne: { sum: "0" } })) };
     const logs = { findOne: vi.fn().mockResolvedValue(null), save: vi.fn(), create: vi.fn((x) => x), createQueryBuilder: vi.fn().mockReturnValue(mockQb({ execute: {} })) };
     const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
-    const processor = new EmailRemindersProcessor(charges as never, payments as never, logs as never, modules as never);
+    const billingStub = { getSettings: vi.fn(async () => ({ paymentInstructions: null })) };
+    const processor = new EmailRemindersProcessor(
+      charges as never,
+      payments as never,
+      logs as never,
+      modules as never,
+      billingStub as never,
+    );
     await processor.process({ data: { type: ReminderType.BEFORE_DUE, chargeId: "c1" } } as never);
     expect(seen[0][0]).toBe("payment_before_due");
     expect(seen[0][1]).toMatchObject({ nome: "Ana", valor: "30,00 €", vencimento: "08/03/2026", periodo: "março de 2026" });

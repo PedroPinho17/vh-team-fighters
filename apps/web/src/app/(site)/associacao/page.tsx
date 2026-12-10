@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicModules } from "@/lib/modules";
 import {
@@ -15,6 +14,11 @@ import { getRequestLocale } from "@/lib/locale-server";
 import type { PublicLocale } from "@/lib/locale";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import {
+  associationCategoryPublicLabel,
+  groupAssociationPosts,
+  type AssociationSection,
+} from "@/lib/association-public";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
@@ -45,22 +49,27 @@ function PostCard({
     : null;
   const { formatDate } = getFormat(locale);
   const dateLabel = post.eventDate ? formatDate(post.eventDate) : null;
+  const categoryLabel = associationCategoryPublicLabel(post.category, copy);
 
   return (
     <article className="overflow-hidden border border-line bg-ink/40">
       {image && (
-        <div
-          className="aspect-[4/3] bg-cover bg-center"
-          style={{ backgroundImage: `url(${image})` }}
-          role="img"
-          aria-label={post.title}
-        />
+        <div className="flex max-h-[28rem] items-center justify-center bg-ink/60 p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={image}
+            alt={post.title}
+            className="max-h-[26rem] w-full object-contain"
+          />
+        </div>
       )}
       <div className="p-5">
-        <p className="text-xs uppercase tracking-widest text-accent-bright">
-          {copy.categories[post.category]}
-        </p>
-        <h3 className="mt-2 font-display text-3xl text-cream">{post.title}</h3>
+        {categoryLabel ? (
+          <p className="text-xs uppercase tracking-widest text-accent-bright">{categoryLabel}</p>
+        ) : null}
+        <h3 className={`font-display text-3xl text-cream${categoryLabel ? " mt-2" : ""}`}>
+          {post.title}
+        </h3>
         {(dateLabel || post.eventTimeLabel) && (
           <p className="mt-2 text-sm text-muted">
             {[dateLabel, post.eventTimeLabel].filter(Boolean).join(" · ")}
@@ -84,6 +93,21 @@ function PostCard({
   );
 }
 
+function sectionTitle(sectionKey: AssociationSection, copy: AssociationCopy): string {
+  switch (sectionKey) {
+    case "nights":
+      return copy.nights;
+    case "menus":
+      return copy.menu;
+    case "activities":
+      return copy.activities;
+    case "news":
+      return copy.news;
+    default:
+      return copy.otherPosts;
+  }
+}
+
 export default async function AssociacaoPage() {
   const modules = await getPublicModules();
   if (!modules.association) notFound();
@@ -98,10 +122,7 @@ export default async function AssociacaoPage() {
   const page = pageOf(content, "associacao");
   const association = payload?.association;
   const posts = payload?.posts ?? [];
-
-  const nights = posts.filter((p) => p.category === "NOITE_TEMATICA");
-  const menus = posts.filter((p) => p.category === "EMENTA");
-  const activities = posts.filter((p) => p.category === "ATIVIDADE");
+  const grouped = groupAssociationPosts(posts);
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
 
   const instagram = association?.instagram;
@@ -109,14 +130,11 @@ export default async function AssociacaoPage() {
     ? `@${instagram.split("/").filter(Boolean).pop()}`
     : instagram;
 
+  const sectionOrder: AssociationSection[] = ["nights", "menus", "activities", "news", "other"];
+
   return (
     <div className="bg-ink pb-20 pt-10 text-cream md:pt-14">
       <div className="mx-auto max-w-6xl px-5">
-        <p className="mb-6 text-sm text-muted">
-          <Link href="/" className="underline hover:text-accent-bright">
-            {messages.common.backHome}
-          </Link>
-        </p>
         <h1 className="font-display text-6xl tracking-wide md:text-7xl">
           {page?.title ?? copy.fallbackTitle}
         </h1>
@@ -132,7 +150,7 @@ export default async function AssociacaoPage() {
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-widest text-muted">{copy.address}</p>
+            <p className="text-xs uppercase tracking-widest text-muted">{copy.associationAddress}</p>
             <p className="mt-2 text-sm leading-relaxed text-cream/80">
               {association?.address ?? "Rua São Roque 214, 4525-099 Várzea/Canedo"}
             </p>
@@ -163,56 +181,34 @@ export default async function AssociacaoPage() {
           />
         )}
 
-        {nights.length > 0 && (
-          <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">{copy.nights}</h2>
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {nights.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  whatsapp={association?.whatsapp}
-                  locale={locale}
-                  copy={copy}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {menus.length > 0 && (
-          <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">{copy.menu}</h2>
-            <div className="mt-8 grid gap-6 sm:grid-cols-2">
-              {menus.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  whatsapp={association?.whatsapp}
-                  locale={locale}
-                  copy={copy}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {activities.length > 0 && (
-          <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">{copy.activities}</h2>
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {activities.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  whatsapp={association?.whatsapp}
-                  locale={locale}
-                  copy={copy}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        {sectionOrder.map((sectionKey) => {
+          const items = grouped[sectionKey];
+          if (items.length === 0) return null;
+          return (
+            <section key={sectionKey} className="mt-16">
+              <h2 className="font-display text-4xl tracking-wide">
+                {sectionTitle(sectionKey, copy)}
+              </h2>
+              <div
+                className={`mt-8 grid gap-6 ${
+                  sectionKey === "menus"
+                    ? "sm:grid-cols-2"
+                    : "sm:grid-cols-2 lg:grid-cols-3"
+                }`}
+              >
+                {items.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    whatsapp={association?.whatsapp}
+                    locale={locale}
+                    copy={copy}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
 
         {!posts.length && (
           <p className="mt-16 text-muted">

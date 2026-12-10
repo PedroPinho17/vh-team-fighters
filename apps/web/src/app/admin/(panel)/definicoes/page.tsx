@@ -201,7 +201,7 @@ export default function AdminDefinicoesPage() {
             defaultValue={settings.associationHours ?? ""}
             rows={2}
           />
-          <FieldLabel htmlFor="settings-associationAddress">Morada</FieldLabel>
+          <FieldLabel htmlFor="settings-associationAddress">Morada da associação</FieldLabel>
           <Input
             id="settings-associationAddress"
             name="associationAddress"

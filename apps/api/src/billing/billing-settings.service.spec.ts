@@ -51,6 +51,13 @@ describe("BillingSettingsService", () => {
       registrationFeeCents: 2500,
       chargeRegistrationOnReactivate: false,
       prorateFirstMonth: false,
+      monthlyDueDay: 8,
+      monthlyGenerateDay: 1,
+      graceDaysBeforeOverdue: 0,
+      daysBeforeDueReminder: 3,
+      daysAfterOverdueReminder: 1,
+      paymentInstructions: null,
+      whatsappGroupName: null,
       updatedAt: new Date(),
     });
     service = new BillingSettingsService(
@@ -123,6 +130,11 @@ describe("BillingSettingsService", () => {
         registrationFeeCents: 3000,
         chargeRegistrationOnReactivate: true,
         prorateFirstMonth: true,
+        monthlyDueDay: 8,
+        monthlyGenerateDay: 1,
+        graceDaysBeforeOverdue: 0,
+        daysBeforeDueReminder: 3,
+        daysAfterOverdueReminder: 1,
       },
       { id: "u1" },
     );
@@ -139,7 +151,16 @@ describe("BillingSettingsService", () => {
   });
 
   it("putSettings keeps the WhatsApp group name when omitted, trims it and clears it when empty", async () => {
-    const base = { registrationFeeCents: 2500, chargeRegistrationOnReactivate: false, prorateFirstMonth: false };
+    const base = {
+      registrationFeeCents: 2500,
+      chargeRegistrationOnReactivate: false,
+      prorateFirstMonth: false,
+      monthlyDueDay: 8,
+      monthlyGenerateDay: 1,
+      graceDaysBeforeOverdue: 0,
+      daysBeforeDueReminder: 3,
+      daysAfterOverdueReminder: 1,
+    };
     const first = await service.putSettings({ ...base, whatsappGroupName: "  VH Atletas  " }, {});
     expect(first.whatsappGroupName).toBe("VH Atletas");
     const kept = await service.putSettings(base, {});
