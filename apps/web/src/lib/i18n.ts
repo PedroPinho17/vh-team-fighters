@@ -433,6 +433,18 @@ export const UI_COPY = {
       "Aller au contenu",
     ),
     backHome: pack("Voltar ao início", "Back to home", "Volver al inicio", "Retour à l'accueil"),
+    pageNotFound: pack(
+      "Página não encontrada",
+      "Page not found",
+      "Página no encontrada",
+      "Page introuvable",
+    ),
+    pageNotFoundHint: pack(
+      "Esta página não existe ou ainda não foi publicada.",
+      "This page does not exist or has not been published yet.",
+      "Esta página no existe o aún no se ha publicado.",
+      "Cette page n'existe pas ou n'a pas encore été publiée.",
+    ),
     siteDescription: pack(
       "Kickboxing em Lobão: treinos, lutadores, eventos e competição.",
       "Kickboxing in Lobão: training, fighters, events and competition.",
