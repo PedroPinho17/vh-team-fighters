@@ -194,6 +194,19 @@ export function isSuperAdmin(role: unknown): boolean {
   return normalizeRole(role) === "SUPER_ADMIN";
 }
 
+/**
+ * Sistema > Utilizadores: may `actorRole` edit, deactivate, delete or reset the password of
+ * an account holding `targetRole`? SUPER_ADMIN may manage anyone; every other role only
+ * accounts of a strictly lower rank (ADMIN and PRESIDENT share a rank, so neither can
+ * touch the other, nor another ADMIN). Unknown roles rank as NONE.
+ */
+export function canModifyUser(actorRole: unknown, targetRole: unknown): boolean {
+  if (isSuperAdmin(actorRole)) return true;
+  const actor = normalizeRole(actorRole);
+  if (actor === "NONE") return false;
+  return ROLE_RANK[actor] > ROLE_RANK[normalizeRole(targetRole)];
+}
+
 /** Club management: SUPER_ADMIN, ADMIN or PRESIDENT. */
 export function isAdminOrAbove(role: unknown): boolean {
   const normalized = normalizeRole(role);

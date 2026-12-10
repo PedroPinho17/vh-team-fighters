@@ -1,4 +1,4 @@
-import { apiErrorMessage } from "@vh/shared";
+import { apiErrorMessage, csvSafeCell } from "@vh/shared";
 import { adminFetch, ApiError } from "@/lib/admin-api";
 import { getApiBase } from "@/lib/api";
 import type { MemberStatus } from "@/lib/billing";
@@ -132,20 +132,8 @@ export const IMPORT_COMMIT_STATUS_LABEL: Record<ImportCommitRowResult["status"],
 
 export { MEMBER_STATUS_LABEL as IMPORT_MEMBER_STATUS_LABEL };
 
-const CSV_FORMULA_PREFIX = /^[\s\u00a0]*[=+\-@\t\r]/;
-
-/** Neutralize spreadsheet formula injection in CSV cells (same rules as the API export). */
-export function csvSafeCell(value: string | number | null | undefined): string {
-  const raw = value == null ? "" : String(value);
-  const formula = CSV_FORMULA_PREFIX.test(raw);
-  const needsQuote = /[;"\n\r]/.test(raw) || formula;
-  let cell = raw;
-  if (formula) cell = `'${cell}`;
-  if (needsQuote || cell.includes('"')) {
-    return `"${cell.replace(/"/g, '""')}"`;
-  }
-  return cell;
-}
+/** Formula-injection-safe CSV cell: same implementation as the API exports (@vh/shared). */
+export { csvSafeCell };
 
 export function buildImportReportCsv(rows: ImportCommitRowResult[]): string {
   const headers = ["Linha", "Nome", "Estado", "Motivo"];
@@ -158,8 +146,8 @@ export function buildImportReportCsv(rows: ImportCommitRowResult[]): string {
       r.reason ?? "",
     ]);
   const lines = [
-    headers.map(csvSafeCell).join(";"),
-    ...data.map((row) => row.map(csvSafeCell).join(";")),
+    headers.map((h) => csvSafeCell(h)).join(";"),
+    ...data.map((row) => row.map((c) => csvSafeCell(c)).join(";")),
   ];
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { NamePseudonymizer, PERSON_NAME_FIELDS } from "./pseudonyms";
+
+describe("NamePseudonymizer", () => {
+  it("gives each distinct name a stable alias in order of first appearance", () => {
+    const names = new NamePseudonymizer();
+    expect(names.aliasFor("Ana Silva")).toBe("Atleta #1");
+    expect(names.aliasFor("Bruno Costa")).toBe("Atleta #2");
+    expect(names.aliasFor(" Ana Silva ")).toBe("Atleta #1");
+    expect(names.realNames).toEqual(["Ana Silva", "Bruno Costa"]);
+  });
+
+  it("replaces person-name fields of person tools, at any depth, without mutating the input", () => {
+    const names = new NamePseudonymizer();
+    const payload = {
+      count: 2,
+      items: [
+        { name: "Ana Silva", modalities: ["Muay Thai"], amountEuros: "30,00" },
+        { name: "Bruno Costa", nested: { name: "Ana Silva" } },
+        { name: "—" },
+      ],
+    };
+    const out = names.pseudonymizeToolResult("listUnpaidMembers", payload);
+    expect(out).toEqual({
+      count: 2,
+      items: [
+        { name: "Atleta #1", modalities: ["Muay Thai"], amountEuros: "30,00" },
+        { name: "Atleta #2", nested: { name: "Atleta #1" } },
+        { name: "—" },
+      ],
+    });
+    expect(payload.items[0].name).toBe("Ana Silva");
+  });
+
+  it("uses fullName for enrollments and leaves non-person tools untouched", () => {
+    const names = new NamePseudonymizer();
+    expect(
+      names.pseudonymizeToolResult("listRecentEnrollments", { items: [{ fullName: "Carla Dias", name: "x" }] }),
+    ).toEqual({ items: [{ fullName: "Atleta #1", name: "x" }] });
+
+    const sponsors = { items: [{ name: "Ginásio Central" }] };
+    expect(names.pseudonymizeToolResult("listSponsorsSummary", sponsors)).toBe(sponsors);
+    expect(names.pseudonymizeToolResult("listModalitiesWithAthleteCounts", sponsors)).toBe(sponsors);
+  });
+
+  it("covers every tool that returns people", () => {
+    expect(Object.keys(PERSON_NAME_FIELDS).sort()).toEqual(
+      [
+        "getMemberStatus",
+        "listAthletesByPaymentStatus",
+        "listAthletesByRegistrationStatus",
+        "listOverdueMembers",
+        "listRecentEnrollments",
+        "listUnpaidMembers",
+      ].sort(),
+    );
+  });
+
+  it("echoes getMemberStatus.query as the model sent it, never the restored real name", () => {
+    const names = new NamePseudonymizer();
+    names.aliasFor("Ana Silva");
+    const llmArgs = { name: "Atleta #1" };
+    expect(names.restoreArgs(llmArgs)).toEqual({ name: "Ana Silva" });
+    const out = names.pseudonymizeToolResult(
+      "getMemberStatus",
+      { query: "Ana Silva", matches: [{ name: "Ana Silva", status: "ACTIVE" }] },
+      llmArgs,
+    );
+    expect(out).toEqual({ query: "Atleta #1", matches: [{ name: "Atleta #1", status: "ACTIVE" }] });
+  });
+
+  it("restores args only for known aliases and keeps other values", () => {
+    const names = new NamePseudonymizer();
+    names.aliasFor("Ana Silva");
+    expect(names.restoreArgs({ name: " Atleta #1 ", limit: 5, other: "Atleta #9" })).toEqual({
+      name: "Ana Silva",
+      limit: 5,
+      other: "Atleta #9",
+    });
+  });
+
+  it("maps aliases in the answer back to real names (no #1 / #10 confusion)", () => {
+    const names = new NamePseudonymizer();
+    for (let i = 1; i <= 10; i++) names.aliasFor(`Pessoa ${i} $&`);
+    expect(names.restoreText("Atleta #1 e Atleta #10 devem; Atleta #11 é desconhecido.")).toBe(
+      "Pessoa 1 $& e Pessoa 10 $& devem; Atleta #11 é desconhecido.",
+    );
+  });
+});

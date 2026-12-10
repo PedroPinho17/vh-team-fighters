@@ -531,4 +531,92 @@ describe("UsersService", () => {
       ).rejects.toThrow(USER_MESSAGES.selfRoleChange);
     });
   });
+
+  describe("rank hierarchy (lateral escalation)", () => {
+    const ADMIN_ACTOR = { id: "a1", role: UserRole.ADMIN };
+    const PRESIDENT_ACTOR = { id: "p1", role: UserRole.PRESIDENT };
+
+    type Op = "update" | "deactivate" | "remove" | "resetPassword";
+    const ops: Array<[Op, (actor: { id: string; role: string }) => Promise<unknown>]> = [
+      ["update", (actor) => service.update("u1", { name: "Novo" }, actor)],
+      ["deactivate", (actor) => service.update("u1", { active: false }, actor)],
+      ["remove", (actor) => service.remove("u1", actor)],
+      ["resetPassword", (actor) => service.resetPassword("u1", actor)],
+    ];
+
+    const denied: Array<[string, { id: string; role: string }, UserRole]> = [
+      ["ADMIN → PRESIDENT", ADMIN_ACTOR, UserRole.PRESIDENT],
+      ["ADMIN → another ADMIN", ADMIN_ACTOR, UserRole.ADMIN],
+      ["PRESIDENT → ADMIN", PRESIDENT_ACTOR, UserRole.ADMIN],
+    ];
+    for (const [label, actor, targetRole] of denied) {
+      for (const [op, run] of ops) {
+        it(`${label}: ${op} is forbidden and writes nothing`, async () => {
+          users.findOne.mockResolvedValue(userRow({ role: targetRole }));
+          await expect(run(actor)).rejects.toThrow(USER_MESSAGES.cannotManagePeer);
+          expect(dataSource.transaction).not.toHaveBeenCalled();
+          expect(mailer.sendTemporaryPassword).not.toHaveBeenCalled();
+        });
+      }
+    }
+
+    it("ADMIN still manages lower ranks (EDITOR, NONE)", async () => {
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.EDITOR }));
+      await expect(service.update("u1", { name: "Novo" }, ADMIN_ACTOR)).resolves.toMatchObject({
+        name: "Novo",
+      });
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.NONE }));
+      txAccounts.findOne.mockResolvedValue(null);
+      await expect(service.resetPassword("u1", ADMIN_ACTOR)).resolves.toMatchObject({ emailed: false });
+    });
+
+    it("SUPER_ADMIN may manage ADMIN and PRESIDENT", async () => {
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.PRESIDENT }));
+      await expect(service.update("u1", { name: "Novo" }, ACTOR)).resolves.toMatchObject({ name: "Novo" });
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.ADMIN }));
+      txAccounts.findOne.mockResolvedValue(null);
+      await expect(service.resetPassword("u1", ACTOR)).resolves.toHaveProperty("temporaryPassword");
+    });
+
+    it("an ADMIN cannot reset their own password through the users admin", async () => {
+      users.findOne.mockResolvedValue(userRow({ id: "a1", role: UserRole.ADMIN }));
+      await expect(service.resetPassword("a1", ADMIN_ACTOR)).rejects.toThrow(
+        USER_MESSAGES.cannotManagePeer,
+      );
+    });
+  });
+
+  describe("temporary password fallback (SMTP down)", () => {
+    beforeEach(() => {
+      mailer.sendTemporaryPassword.mockResolvedValue(false);
+      txAccounts.findOne.mockResolvedValue(null);
+    });
+
+    it("is returned to a SUPER_ADMIN on reset and on create", async () => {
+      users.findOne.mockResolvedValue(userRow({ role: UserRole.EDITOR }));
+      const reset = await service.resetPassword("u1", ACTOR);
+      expect(reset).toMatchObject({ emailed: false });
+      expect(reset.temporaryPassword).toEqual(expect.any(String));
+
+      users.findOne.mockResolvedValue(null);
+      const created = await service.create({ name: "A B", email: "ab@x.pt", role: UserRole.EDITOR }, ACTOR);
+      expect(created.temporaryPassword).toEqual(expect.any(String));
+    });
+
+    for (const role of [UserRole.ADMIN, UserRole.PRESIDENT]) {
+      it(`is withheld from ${role} on reset and on create (password still changed)`, async () => {
+        const actor = { id: "x1", role };
+        users.findOne.mockResolvedValue(userRow({ role: UserRole.EDITOR }));
+        const reset = await service.resetPassword("u1", actor);
+        expect(reset).toMatchObject({ emailed: false });
+        expect(reset).not.toHaveProperty("temporaryPassword");
+        expect(txUsers.save).toHaveBeenCalledWith(expect.objectContaining({ mustChangePassword: true }));
+
+        users.findOne.mockResolvedValue(null);
+        const created = await service.create({ name: "A B", email: "ab@x.pt", role: UserRole.EDITOR }, actor);
+        expect(created).toMatchObject({ emailed: false });
+        expect(created).not.toHaveProperty("temporaryPassword");
+      });
+    }
+  });
 });

@@ -24,6 +24,7 @@ import {
   PlanKind,
 } from "@vh/database";
 import {
+  MAX_CHARGE_AMOUNT_CENTS,
   buildCombinedPaymentReminderMessage,
   buildWhatsAppReminderUrl,
 } from "@vh/shared";
@@ -56,7 +57,7 @@ import { ModulesService } from "../modules/modules.service";
 import { enqueueGroupedReceiptJob, enqueueReceiptJob } from "../billing/receipt-queue";
 import { EMAIL_REMINDERS_QUEUE } from "../reminders/reminders.constants";
 
-export const OVERRIDE_AMOUNT_MAX_CENTS = 100_000;
+export const OVERRIDE_AMOUNT_MAX_CENTS = MAX_CHARGE_AMOUNT_CENTS;
 import {
   CreateOneOffChargeDto,
   GenerateChargesDto,

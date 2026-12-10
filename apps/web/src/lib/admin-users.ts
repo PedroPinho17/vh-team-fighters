@@ -1,5 +1,6 @@
 import {
   can,
+  canModifyUser,
   PERMISSION_GROUPS,
   roleDescription,
   roleLabel,
@@ -131,18 +132,42 @@ export function buildResetPasswordConfirm(user: Pick<AdminUser, "name" | "email"
   );
 }
 
-/** Feedback after create / reset: the password is only shown when it could not be e-mailed. */
+/**
+ * Feedback after create / reset. The password is only shown when it could not be e-mailed,
+ * and the API only returns it to a Super Admin: anyone else is told to ask one.
+ */
 export function describeCredentialsResult(
   result: Pick<UserCredentialsResponse, "temporaryPassword" | "emailed">,
   email: string,
-): { message: string; temporaryPassword: string | null } {
-  if (result.emailed || !result.temporaryPassword) {
-    return { message: `Palavra-passe temporária enviada por email para ${email}.`, temporaryPassword: null };
+): { ok: boolean; message: string; temporaryPassword: string | null } {
+  if (result.emailed) {
+    return {
+      ok: true,
+      message: `Palavra-passe temporária enviada por email para ${email}.`,
+      temporaryPassword: null,
+    };
+  }
+  if (!result.temporaryPassword) {
+    return {
+      ok: false,
+      message:
+        "Não foi possível enviar o email com a palavra-passe temporária. Pede a um Super Administrador para a repor.",
+      temporaryPassword: null,
+    };
   }
   return {
+    ok: false,
     message: "Não foi possível enviar o email. Copia a palavra-passe temporária agora — não volta a ser mostrada.",
     temporaryPassword: result.temporaryPassword,
   };
+}
+
+export const PEER_LOCKED_TITLE =
+  "Só um Super Administrador pode gerir utilizadores com um papel igual ou superior ao teu.";
+
+/** Same rule as the API: only a Super Admin manages equal or higher ranks. */
+export function canModifyUserAccount(actorRole: unknown, target: Pick<AdminUser, "role">): boolean {
+  return canModifyUser(actorRole, target.role);
 }
 
 export function describeDeleteResult(result: UserDeleteResponse): string {

@@ -53,6 +53,7 @@ export {
   normalizeHeroImageMode,
   type HeroImageMode,
 } from "./hero-image-mode";
+export { CSV_FORMULA_PREFIX, csvSafeCell, type CsvSafeCellOptions } from "./csv";
 export { escapeHtml, markdownToHtml } from "./markdown";
 export { plural, pluralWord } from "./plural";
 export {
@@ -154,6 +155,7 @@ export {
   type Formatters,
 } from "./format";
 export {
+  MAX_CHARGE_AMOUNT_CENTS,
   buildCombinedPaymentReminderMessage,
   buildPaymentReminderMessage,
   buildWhatsAppReminderUrl,
@@ -226,6 +228,7 @@ export {
   PERMISSION_GROUPS,
   ROLE_PERMISSIONS,
   can,
+  canModifyUser,
   hasRoleAtLeast,
   isAdminOrAbove,
   isBackofficeRole,

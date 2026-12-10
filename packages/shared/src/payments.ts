@@ -10,6 +10,13 @@ export type PaymentMethod = "CASH" | "MBWAY" | "TRANSFER" | "CARD" | "OTHER";
 export type ReminderType = "RECEIPT" | "BEFORE_DUE" | "OVERDUE";
 
 /**
+ * Ceiling of a single charge amount (1 000,00 EUR): one-off charges, amount overrides,
+ * a new athlete's registration fee and imported amounts. Payments are not capped by it
+ * (a lump sum may settle several charges); they are bounded by the debt itself.
+ */
+export const MAX_CHARGE_AMOUNT_CENTS = 100_000;
+
+/**
  * Normalize a Portuguese phone number for WhatsApp (`wa.me`).
  * Returns digits only with country code `351`, or `null` if invalid.
  *

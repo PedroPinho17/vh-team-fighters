@@ -3,6 +3,7 @@ import { MemberStatus } from "@vh/database";
 import {
   INVALID_NIF_MESSAGE,
   INVALID_PHONE_MESSAGE,
+  MAX_CHARGE_AMOUNT_CENTS,
   isValidPhone,
   isValidPtNif,
   normalizePhone,
@@ -384,7 +385,7 @@ export function parseMonthlyFeeCents(raw: string): number | null {
   const euros = Number(normalized);
   if (!Number.isFinite(euros) || euros < 0) return null;
   const cents = Math.round(euros * 100);
-  if (cents > 100_000) return null;
+  if (cents > MAX_CHARGE_AMOUNT_CENTS) return null;
   return cents;
 }
 

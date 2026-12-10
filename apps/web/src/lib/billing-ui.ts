@@ -1,4 +1,4 @@
-import { formatCurrency, periodLabelPt, plural } from "@vh/shared";
+import { MAX_CHARGE_AMOUNT_CENTS, formatCurrency, periodLabelPt, plural } from "@vh/shared";
 import {
   CHARGE_KIND_LABEL,
   CHARGE_STATUS_LABEL,
@@ -130,6 +130,8 @@ export function buildOneOffBody(input: {
 } | null {
   const amountCents = eurosInputToCents(input.euros);
   if (!input.memberId || amountCents == null || amountCents < 1) return null;
+  // Same ceiling as the API for any single charge.
+  if (amountCents > MAX_CHARGE_AMOUNT_CENTS) return null;
   if (!DATE_RE.test(input.dueDate)) return null;
   const body: {
     memberId: string;
@@ -144,7 +146,7 @@ export function buildOneOffBody(input: {
   return body;
 }
 
-const OVERRIDE_MAX_CENTS = 100_000;
+const OVERRIDE_MAX_CENTS = MAX_CHARGE_AMOUNT_CENTS;
 
 /**
  * Due date only. Amount changes go through `buildChargeOverrideBody` (reason required).

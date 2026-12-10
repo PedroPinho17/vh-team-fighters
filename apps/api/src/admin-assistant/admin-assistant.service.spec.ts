@@ -71,6 +71,55 @@ describe("AdminAssistantService", () => {
     expect(JSON.stringify(meta)).not.toMatch(/email|phone|nif/i);
   });
 
+  it("never sends real names to the model and restores them in the answer (round-trip)", async () => {
+    const execute = vi.fn(async (name: string, args: Record<string, unknown>) => {
+      if (name === "getMemberStatus") {
+        return {
+          forLlm: { query: args.name, matches: [{ name: "Ana Silva", status: "ACTIVE" }] },
+          table: { title: "Membros", columns: ["Nome"], rows: [{ Nome: "Ana Silva" }] },
+        };
+      }
+      return {
+        forLlm: { count: 2, items: [{ name: "Ana Silva" }, { name: "Bruno Costa" }] },
+        table: {
+          title: "Em atraso",
+          columns: ["Nome"],
+          rows: [{ Nome: "Ana Silva" }, { Nome: "Bruno Costa" }],
+        },
+      };
+    });
+    const { service, llm } = buildService({ tools: { execute } });
+    const seenByModel: unknown[] = [];
+    llm.chatWithTools.mockImplementation(
+      async (opts: {
+        system: string;
+        executeTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+      }) => {
+        expect(opts.system).toContain("Atleta #1");
+        seenByModel.push(await opts.executeTool("listOverdueMembers", {}));
+        // The model follows up on a person using the alias it was given.
+        seenByModel.push(await opts.executeTool("getMemberStatus", { name: "Atleta #1" }));
+        return {
+          answer: "Atleta #1 e Atleta #2 estão em atraso.",
+          toolsUsed: ["listOverdueMembers", "getMemberStatus"],
+          rounds: 2,
+        };
+      },
+    );
+
+    const result = await service.query("quem está em atraso?", { id: "admin1", role: UserRole.ADMIN });
+
+    const sent = JSON.stringify(seenByModel);
+    expect(sent).not.toContain("Ana Silva");
+    expect(sent).not.toContain("Bruno Costa");
+    expect(seenByModel[0]).toEqual({ count: 2, items: [{ name: "Atleta #1" }, { name: "Atleta #2" }] });
+    expect(seenByModel[1]).toEqual({ query: "Atleta #1", matches: [{ name: "Atleta #1", status: "ACTIVE" }] });
+    // The tool itself searched by the real name.
+    expect(execute).toHaveBeenCalledWith("getMemberStatus", { name: "Ana Silva" }, UserRole.ADMIN);
+    expect(result.answer).toBe("Ana Silva e Bruno Costa estão em atraso.");
+    expect(result.tables[0].rows).toEqual([{ Nome: "Ana Silva" }, { Nome: "Bruno Costa" }]);
+  });
+
   it("soft-fails AuditLog errors without breaking the response", async () => {
     const auditRecord = vi.fn().mockRejectedValue(new Error("db down"));
     const { service } = buildService({ auditRecord });

@@ -33,7 +33,12 @@ COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/apps/api/package.json ./apps/api/
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --from=builder --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
-COPY --from=builder --chown=node:node /app/packages/database ./packages/database
+# Only the compiled database package (migrations are bundled in dist) — never src/ or a
+# local .env that `pnpm env:sync` may have written into packages/database. node_modules
+# holds pnpm's workspace symlinks (@vh/shared, typeorm, pg) that dist/migrate.js resolves.
+COPY --from=builder --chown=node:node /app/packages/database/package.json ./packages/database/
+COPY --from=builder --chown=node:node /app/packages/database/dist ./packages/database/dist
+COPY --from=builder --chown=node:node /app/packages/database/node_modules ./packages/database/node_modules
 COPY --from=builder --chown=node:node /app/packages/shared ./packages/shared
 COPY --from=builder --chown=node:node /app/docker/api-entrypoint.sh ./entrypoint.sh
 RUN chmod +x ./entrypoint.sh && chown node:node ./entrypoint.sh

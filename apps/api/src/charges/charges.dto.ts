@@ -13,6 +13,7 @@ import {
   ValidateIf,
 } from "class-validator";
 import { PaymentMethod, PlanKind } from "@vh/database";
+import { MAX_CHARGE_AMOUNT_CENTS, PG_INT_MAX } from "@vh/shared";
 
 export class GenerateChargesDto {
   /** `YYYY-MM` (monthly) or `YYYY` (annual). Cycle is validated in the service. */
@@ -47,11 +48,11 @@ export class RecordPaymentDto {
   @MaxLength(64)
   memberId?: string | null;
 
-  /** Defaults to the remaining amount of the charge. */
+  /** Defaults to the remaining amount of the charge (never more than what is owed). */
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(2147483647)
+  @Max(PG_INT_MAX)
   amountCents?: number;
 
   @IsOptional()
@@ -100,7 +101,7 @@ export class CreateOneOffChargeDto {
 
   @IsInt()
   @Min(1)
-  @Max(2147483647)
+  @Max(MAX_CHARGE_AMOUNT_CENTS)
   amountCents!: number;
 
   @Matches(ISO_DATE_RE, { message: ISO_DATE_MESSAGE })
@@ -136,7 +137,7 @@ export class EnsureMonthlyDto {
 export class OverrideChargeAmountDto {
   @IsInt()
   @Min(0)
-  @Max(100_000)
+  @Max(MAX_CHARGE_AMOUNT_CENTS)
   amountCents!: number;
 
   @Transform(trimString)
@@ -152,9 +153,10 @@ export class RecordMemberPaymentDto {
   @MaxLength(64)
   memberId!: string;
 
+  /** A lump sum may settle several charges: bounded by the total owed, not per charge. */
   @IsInt()
   @Min(1)
-  @Max(2147483647)
+  @Max(PG_INT_MAX)
   amountCents!: number;
 
   @IsEnum(PaymentMethod)
