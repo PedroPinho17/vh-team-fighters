@@ -6,6 +6,7 @@ import {
   SLOT_TIME_ORDER,
   ScheduleService,
   timesOverlap,
+  uniqueWeekDays,
 } from "./schedule.service";
 
 function mockModalityQuery(
@@ -27,6 +28,12 @@ describe("timesOverlap", () => {
     expect(timesOverlap("18:00", "19:30", "19:00", "20:00")).toBe(true);
     expect(timesOverlap("18:00", "19:00", "19:00", "20:00")).toBe(false);
     expect(timesOverlap("10:00", "11:00", "12:00", "13:00")).toBe(false);
+  });
+});
+
+describe("uniqueWeekDays", () => {
+  it("deduplicates weekdays", () => {
+    expect(uniqueWeekDays(["MONDAY", "MONDAY", "FRIDAY"])).toEqual(["MONDAY", "FRIDAY"]);
   });
 });
 
@@ -221,6 +228,28 @@ describe("ScheduleService", () => {
   it("get throws when missing", async () => {
     slots.findOneBy.mockResolvedValue(null);
     await expect(service.get("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("getAdmin loads a slot like get", async () => {
+    slots.findOneBy.mockResolvedValue({ id: "s1", modality: "Boxe", modalityId: "m1" });
+    slotModalities.createQueryBuilder.mockReturnValue(mockModalityQuery());
+    await expect(service.getAdmin("s1")).resolves.toMatchObject({ id: "s1", modality: "Boxe" });
+  });
+
+  it("update persists changes in a transaction", async () => {
+    slots.findOneBy
+      .mockResolvedValueOnce({ id: "s1", day: "MONDAY", modality: "Old", modalityId: null })
+      .mockResolvedValueOnce({ id: "s1", modality: "Treino livre", modalityId: null });
+    slots.save.mockImplementation(async (x) => x);
+    slotModalities.createQueryBuilder.mockReturnValue(mockModalityQuery());
+    await service.update("s1", {
+      day: "MONDAY",
+      startTime: "18:00",
+      endTime: "19:00",
+      modality: "Treino livre",
+    } as never);
+    expect(dataSource.transaction).toHaveBeenCalled();
+    expect(redis.del).toHaveBeenCalledWith("public:schedule");
   });
 
   it("remove invalidates cache", async () => {

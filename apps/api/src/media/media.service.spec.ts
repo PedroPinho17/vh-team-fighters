@@ -203,4 +203,23 @@ describe("MediaService", () => {
     expect(HeadBucketCommand).toHaveBeenCalled();
     expect(CreateBucketCommand).toHaveBeenCalled();
   });
+
+  it("ensureEmailSafeImage leaves jpg/png keys unchanged", async () => {
+    const service = new MediaService();
+    await expect(service.ensureEmailSafeImage("gallery/hero.jpg")).resolves.toBe("gallery/hero.jpg");
+  });
+
+  it("tryDeleteAvatar skips empty keys and tolerates delete failures", async () => {
+    const service = new MediaService();
+    await service.tryDeleteAvatar(null);
+    send.mockRejectedValue(new Error("fail"));
+    await service.tryDeleteAvatar("avatars/old.png");
+    expect(send).toHaveBeenCalled();
+  });
+
+  it("tryDeleteMemberPhoto ignores keys outside members/", async () => {
+    const service = new MediaService();
+    await service.tryDeleteMemberPhoto("avatars/old.png");
+    expect(send).not.toHaveBeenCalled();
+  });
 });
