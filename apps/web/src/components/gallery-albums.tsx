@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { BrandCover } from "@/components/brand-cover";
 import { GalleryGrid, type GalleryLabels } from "@/components/gallery-grid";
+import { getFormat } from "@/lib/format";
+import type { PublicLocale } from "@/lib/locale";
 import { mediaUrl } from "@/lib/utils";
 
 type Item = {
@@ -26,7 +28,8 @@ type Props = {
   labels: GalleryLabels;
   albumCopy: AlbumCopy;
   clubName?: string | null;
-  formatDate: (value: string) => string;
+  /** Locale for date formatting — never pass a formatDate function (RSC boundary). */
+  locale: PublicLocale;
 };
 
 type Album = {
@@ -62,7 +65,8 @@ function groupAlbums(items: Item[]): Album[] {
     .sort((a, b) => a.name.localeCompare(b.name, "pt"));
 }
 
-export function GalleryAlbums({ items, labels, albumCopy, clubName, formatDate }: Props) {
+export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Props) {
+  const { formatDate } = getFormat(locale);
   const albums = useMemo(() => groupAlbums(items), [items]);
   const uncategorized = useMemo(
     () => items.filter((i) => !i.album?.trim()),

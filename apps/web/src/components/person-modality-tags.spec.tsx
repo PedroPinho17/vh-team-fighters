@@ -14,14 +14,13 @@ describe("PersonModalityTags", () => {
           { id: "2", name: "Kick", slug: "kick" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
       />,
     );
     expect(screen.getByText("Boxe")).toBeTruthy();
     expect(screen.getByText("Kick")).toBeTruthy();
   });
 
-  it("caps visible secondaries at 2 and shows +N", () => {
+  it("caps visible secondaries at 2 and shows +N from a string template", () => {
     render(
       <PersonModalityTags
         modalities={[
@@ -32,7 +31,7 @@ describe("PersonModalityTags", () => {
           { id: "5", name: "E", slug: "e" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
+        moreLabelTemplate="+{n}"
       />,
     );
     expect(screen.getByText("A")).toBeTruthy();
@@ -52,7 +51,6 @@ describe("PersonModalityTags", () => {
           { id: "4", name: "D", slug: "d" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
         showOverflow={false}
       />,
     );
@@ -74,7 +72,6 @@ describe("PersonModalityTags", () => {
           { id: "5", name: "E", slug: "e" },
         ]}
         label="Também treina"
-        moreLabel={(n) => `+${n}`}
         showAll
         secondaryOnly
       />,
@@ -89,7 +86,7 @@ describe("PersonModalityTags", () => {
 
   it("renders nothing when there are no modalities", () => {
     const { container } = render(
-      <PersonModalityTags modalities={[]} label="Modalidades" moreLabel={(n) => `+${n}`} />,
+      <PersonModalityTags modalities={[]} label="Modalidades" />,
     );
     expect(container.innerHTML).toBe("");
   });

@@ -21,7 +21,6 @@ export type FightersRosterCopy = FighterProfileCopy & {
   competeBody: string;
   competeCta: string;
   modalitiesLabel: string;
-  moreLabel: (n: number) => string;
 };
 
 type Props = {
@@ -109,7 +108,6 @@ function FighterCard({
             <PersonModalityTags
               modalities={modalities}
               label={copy.modalitiesLabel}
-              moreLabel={copy.moreLabel}
               showAll
               secondaryOnly
               className="mt-2"

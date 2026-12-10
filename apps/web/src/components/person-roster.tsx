@@ -11,7 +11,8 @@ import { PersonPhoto } from "@/components/person-photo";
 
 export type PersonRosterCopy = {
   modalitiesLabel: string;
-  moreLabel: (n: number) => string;
+  /** Plain template with `{n}` (e.g. `+{n}`) — never a function (RSC boundary). */
+  moreLabelTemplate?: string;
   readMore: string;
   readLess: string;
   /** Optional role badge (e.g. Coach). */
@@ -211,7 +212,7 @@ function FeaturedPersonCard({
         <PersonModalityTags
           modalities={modalities}
           label={copy.modalitiesLabel}
-          moreLabel={copy.moreLabel}
+          moreLabelTemplate={copy.moreLabelTemplate}
           featured
           className="mt-2"
         />
@@ -272,7 +273,7 @@ function GridPersonCard({
         <PersonModalityTags
           modalities={modalities}
           label={copy.modalitiesLabel}
-          moreLabel={copy.moreLabel}
+          moreLabelTemplate={copy.moreLabelTemplate}
           className="mt-1"
         />
         {showWeight && person.weightKg != null ? (

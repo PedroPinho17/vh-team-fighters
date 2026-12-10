@@ -4,7 +4,6 @@ import { publicGet } from "@/lib/api";
 import { GalleryAlbums } from "@/components/gallery-albums";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
-import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
@@ -27,7 +26,6 @@ export default async function GaleriaPage() {
   if (!(await getPublicModules()).gallery) notFound();
   const locale = await getRequestLocale();
   const copy = t(locale);
-  const { formatDate } = getFormat(locale);
   const [items, counts, content] = await Promise.all([
     publicGet<Item[]>("/api/public/gallery").catch(() => [] as Item[]),
     getNovidadesCounts(),
@@ -57,7 +55,7 @@ export default async function GaleriaPage() {
             openAlbum: copy.novidades.openAlbum,
           }}
           clubName={content.settings?.clubName}
-          formatDate={formatDate}
+          locale={locale}
         />
       </div>
     </div>

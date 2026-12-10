@@ -56,7 +56,6 @@ const copy = {
   previous: "Anterior",
   next: "Seguinte",
   of: "{n} de {m}",
-  moreLabel: (n: number) => `+${n}`,
 };
 
 const person = (id: string, name: string, extras: Partial<PublicPerson> = {}): PublicPerson => ({

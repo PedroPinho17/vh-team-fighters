@@ -114,7 +114,6 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
                 previous: fightersCopy.previous,
                 next: fightersCopy.next,
                 of: fightersCopy.of,
-                moreLabel: (n) => `+${n}`,
               }}
             />
           </Suspense>

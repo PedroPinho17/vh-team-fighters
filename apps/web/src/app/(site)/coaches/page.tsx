@@ -81,7 +81,7 @@ export default async function CoachesPage({ searchParams }: PageProps) {
               titlesHeading: coachesCopy.titlesHeading,
               roleBadge: coachesCopy.roleBadge,
               roleHeadCoachBadge: coachesCopy.roleHeadCoach,
-              moreLabel: (n) => `+${n}`,
+              moreLabelTemplate: "+{n}",
               readMore: coachesCopy.readMore,
               readLess: coachesCopy.readLess,
             }}
