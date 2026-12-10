@@ -27,13 +27,16 @@ function parseJsonBody(text: string): unknown {
 }
 
 export async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers ?? {}),
-    },
+    headers: isFormData
+      ? { ...(options.headers ?? {}) }
+      : {
+          "Content-Type": "application/json",
+          ...(options.headers ?? {}),
+        },
   });
   if (!res.ok) {
     // Nest sends { message: string | string[] }; show that text, never raw JSON.

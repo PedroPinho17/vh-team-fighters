@@ -70,6 +70,7 @@ import {
 } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { Pager } from "@/components/admin/pager";
+import { ImportAthletesModal } from "@/components/admin/import-athletes-modal";
 import { NewAthleteModal, type NewAthleteOutcome } from "@/components/admin/new-athlete-modal";
 import { RegistrationBadge, RegistrationDebtBadge } from "@/components/admin/registration-badge";
 import {
@@ -309,6 +310,7 @@ export function MembersGrid({
     mode === "athlete" && isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
   const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
+  const [importAthletesOpen, setImportAthletesOpen] = useState(false);
   /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
   const [notify, setNotify] = useState<{ preselected?: PersonRef[] } | null>(null);
   const canNotify = mode === "athlete" && paymentsEnabled;
@@ -1038,6 +1040,15 @@ export function MembersGrid({
           {canNotify && (
             <Button type="button" variant="secondary" onClick={() => setNotify({})}>
               Enviar notificação
+            </Button>
+          )}
+          {mode === "athlete" && paymentsEnabled && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setImportAthletesOpen(true)}
+            >
+              Importar Excel
             </Button>
           )}
           <Button type="button" onClick={openCreate}>
@@ -1830,6 +1841,13 @@ export function MembersGrid({
           onDone={onNewAthleteDone}
         />
       )}
+
+      <ImportAthletesModal
+        open={importAthletesOpen}
+        modalities={modalityOptions}
+        onClose={() => setImportAthletesOpen(false)}
+        onCompleted={() => void refreshList(1)}
+      />
 
       {permanentDelete && (
         <PermanentDeleteMemberDialog
