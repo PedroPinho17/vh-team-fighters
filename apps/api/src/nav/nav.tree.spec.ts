@@ -82,6 +82,7 @@ describe("module and content mapping", () => {
     expect(contentKeyOf({ key: "news", href: null })).toBe("posts");
     expect(contentKeyOf({ key: "custom", href: "/lutadores#top" })).toBe("fighters");
     expect(contentKeyOf({ key: "custom", href: "/modalidades" })).toBeNull();
+    expect(contentKeyOf({ key: "graduacoes", href: "/graduacoes" })).toBe("graduacoes");
   });
 });
 

@@ -21,6 +21,7 @@ export const UI_COPY = {
     "/contactos": pack("Contactos", "Contact", "Contacto", "Contact"),
     "/modalidades": pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
     "/historia": pack("História", "History", "Historia", "Histoire"),
+    "/graduacoes": pack("Graduações", "Belts & ranks", "Graduaciones", "Graduations"),
     "group.clube": pack("O Clube", "The Club", "El Club", "Le Club"),
     "group.novidades": pack("Novidades", "Newsroom", "Novedades", "Actualités"),
     "group.treinar": pack("Treinar", "Train", "Entrenar", "S'entraîner"),
@@ -106,6 +107,28 @@ export const UI_COPY = {
       "Texto de ejemplo — sustituir en el backoffice",
       "Texte d'exemple — à remplacer dans le back-office",
     ),
+  },
+  graduacoes: {
+    title: pack("Graduações", "Belts & ranks", "Graduaciones", "Graduations"),
+    metaDescription: pack(
+      "Escalas de cintos e atletas com graduação pública na VH Team Fighters.",
+      "Belt scales and athletes with a public rank at VH Team Fighters.",
+      "Escalas de cinturones y atletas con graduación pública en VH Team Fighters.",
+      "Échelles de ceintures et athlètes avec grade public à VH Team Fighters.",
+    ),
+    intro: pack(
+      "Atletas que optaram por mostrar a graduação no site.",
+      "Athletes who chose to show their rank on the site.",
+      "Atletas que eligieron mostrar su graduación en el sitio.",
+      "Athlètes qui ont choisi d'afficher leur grade sur le site.",
+    ),
+    empty: pack(
+      "Ainda não existem graduações públicas registadas.",
+      "No public ranks are listed yet.",
+      "Aún no hay graduaciones públicas registradas.",
+      "Il n'y a pas encore de grades publics enregistrés.",
+    ),
+    promotedAt: pack("Desde", "Since", "Desde", "Depuis"),
   },
   enrollment: {
     name: pack("Nome", "Name", "Nombre", "Nom"),

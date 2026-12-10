@@ -47,16 +47,26 @@ async function historyHasContent(): Promise<boolean | undefined> {
  * Only modules that are on are fetched (the nav hides the others anyway); everything
  * runs in parallel and is served from the public data cache.
  */
+async function graduacoesHasContent(): Promise<boolean | undefined> {
+  try {
+    const list = await publicGet<unknown[]>("/api/public/graduations");
+    return Array.isArray(list) ? list.length > 0 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getNavContentFlags(modules: PublicModules): Promise<NavContentFlags> {
-  const [coaches, fighters, posts, events, gallery, history] = await Promise.all([
+  const [coaches, fighters, posts, events, gallery, history, graduacoes] = await Promise.all([
     hasItems("/api/public/people?role=COACH"),
     hasItems("/api/public/people?role=FIGHTER"),
     modules.news ? hasItems("/api/public/posts") : undefined,
     modules.events ? hasItems("/api/public/events") : undefined,
     modules.gallery ? hasItems("/api/public/gallery") : undefined,
     modules.history ? historyHasContent() : undefined,
+    graduacoesHasContent(),
   ]);
-  return { coaches, fighters, posts, events, gallery, history };
+  return { coaches, fighters, posts, events, gallery, history, graduacoes };
 }
 
 /** Sponsors are fetched by the layout anyway: reuse that list for its flag. */

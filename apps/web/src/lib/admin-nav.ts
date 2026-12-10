@@ -70,6 +70,7 @@ export type AdminNavIcon =
   | "enrollments"
   | "registrations"
   | "assistant"
+  | "graduations"
   | "home"
   | "pages"
   | "modalities"
@@ -148,6 +149,13 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
     group: "club",
     permission: "clube.assistente",
     moduleKey: "admin_assistant",
+  },
+  {
+    href: "/admin/graduacoes",
+    label: "Graduações",
+    icon: "graduations",
+    group: "club",
+    permission: "clube.graduacoes",
   },
   { href: "/admin/home", label: "Página inicial", icon: "home", group: "site", permission: "site.home" },
   {

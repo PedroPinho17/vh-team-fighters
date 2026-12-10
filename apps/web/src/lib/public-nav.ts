@@ -32,6 +32,7 @@ export type NavContentFlags = {
   events?: boolean;
   gallery?: boolean;
   history?: boolean;
+  graduacoes?: boolean;
 };
 
 /** Nav paths whose page is empty without content, and the flag that says so. */
@@ -43,6 +44,7 @@ export const CONTENT_PATH_KEYS: Record<string, keyof NavContentFlags> = {
   "/eventos": "events",
   "/galeria": "gallery",
   "/historia": "history",
+  "/graduacoes": "graduacoes",
 };
 
 /**
@@ -62,6 +64,7 @@ export const PUBLIC_NAV_TREE: PublicNavItem[] = [
       { href: "/historia", labelKey: "/historia", moduleKey: "history" },
       { href: "/coaches", labelKey: "/coaches" },
       { href: "/lutadores", labelKey: "/lutadores" },
+      { href: "/graduacoes", labelKey: "/graduacoes" },
       { href: "/patrocinadores", labelKey: "/patrocinadores", moduleKey: "sponsors" },
     ],
   },

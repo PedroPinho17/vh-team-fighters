@@ -37,7 +37,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: path === "" ? 1 : 0.7,
     }));
 
-  const [posts, events, customPages] = await Promise.all([
+  type PublicGraduationModality = { modalityId: string; ranks: unknown[] };
+
+  const [posts, events, customPages, publicGraduations] = await Promise.all([
     modules.news
       ? publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[])
       : ([] as Post[]),
@@ -45,6 +47,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ? publicGet<Event[]>("/api/public/events").catch(() => [] as Event[])
       : ([] as Event[]),
     publicGet<CustomPage[]>("/api/public/custom-pages").catch(() => [] as CustomPage[]),
+    publicGet<PublicGraduationModality[]>("/api/public/graduations").catch(
+      () => [] as PublicGraduationModality[],
+    ),
   ]);
 
   const postRoutes: MetadataRoute.Sitemap = posts.map((p) => ({
@@ -68,5 +73,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...postRoutes, ...eventRoutes, ...customPageRoutes];
+  const graduacoesRoutes: MetadataRoute.Sitemap =
+    publicGraduations.length > 0
+      ? [
+          {
+            url: `${siteUrl}/graduacoes`,
+            changeFrequency: "weekly",
+            priority: 0.6,
+          },
+        ]
+      : [];
+
+  return [
+    ...staticRoutes,
+    ...postRoutes,
+    ...eventRoutes,
+    ...customPageRoutes,
+    ...graduacoesRoutes,
+  ];
 }

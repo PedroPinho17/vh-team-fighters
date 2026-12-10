@@ -22,6 +22,7 @@ export const SITE_TAGS = [
   "modalities",
   "pages",
   "history",
+  "graduacoes",
   "nav",
 ] as const;
 
@@ -56,9 +57,23 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   ["/api/public/schedule", ["schedule", "modalities"]],
   ["/api/public/schedule-exceptions", ["schedule"]],
   ["/api/public/history", ["history"]],
+  ["/api/public/graduations", ["graduacoes"]],
   // The menu also depends on modules and on whether pages have content: those saves
   // refresh it through their own tags (people/events/posts/gallery/sponsors/history/modules).
-  ["/api/public/nav", ["nav", "modules", "history", "people", "events", "posts", "gallery", "sponsors"]],
+  [
+    "/api/public/nav",
+    [
+      "nav",
+      "modules",
+      "history",
+      "people",
+      "events",
+      "posts",
+      "gallery",
+      "sponsors",
+      "graduacoes",
+    ],
+  ],
   ["/api/public/custom-pages", ["pages"]],
 ];
 
@@ -88,6 +103,7 @@ export const ADMIN_AREA_TAGS = {
   gallery: ["gallery"],
   schedule: ["schedule"],
   history: ["history"],
+  graduacoes: ["graduacoes", "nav"],
   // Public header menu (/admin/menu). Labels are also translated per language.
   menu: ["nav"],
   // Module flags hide/show whole sections, nav links and footer blocks.
