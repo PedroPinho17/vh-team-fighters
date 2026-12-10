@@ -1163,7 +1163,7 @@ export function GraduacoesAdmin() {
                 onChange={(e) => setRankForm((f) => ({ ...f, name: e.target.value }))}
                 aria-invalid={Boolean(rankErrors.name)}
               />
-              <FieldError>{rankErrors.name}</FieldError>
+              <FieldError id="rank-name-err">{rankErrors.name}</FieldError>
             </div>
             <div>
               <FieldLabel>Cores sugeridas</FieldLabel>
@@ -1199,7 +1199,7 @@ export function GraduacoesAdmin() {
                 onChange={(e) => setRankForm((f) => ({ ...f, colorHex: e.target.value }))}
                 aria-invalid={Boolean(rankErrors.colorHex)}
               />
-              <FieldError>{rankErrors.colorHex}</FieldError>
+              <FieldError id="rank-color-err">{rankErrors.colorHex}</FieldError>
             </div>
           </div>
           <ModalActions>

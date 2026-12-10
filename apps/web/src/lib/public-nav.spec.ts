@@ -33,6 +33,7 @@ describe("resolvePublicNav", () => {
         "/historia",
         "/coaches",
         "/lutadores",
+        "/graduacoes",
         "/patrocinadores",
       ]);
     }
@@ -87,10 +88,11 @@ describe("resolvePublicNav with content flags", () => {
       fighters: false,
       history: false,
       sponsors: false,
+      graduacoes: false,
     });
     // Everything in "clube" is gone → no group, no collapsed link.
     expect(items.some((i) => i.kind === "group" && i.id === "clube")).toBe(false);
-    for (const href of ["/coaches", "/lutadores", "/historia", "/patrocinadores"]) {
+    for (const href of ["/coaches", "/lutadores", "/historia", "/graduacoes", "/patrocinadores"]) {
       expect(items.some((i) => i.kind === "link" && i.href === href)).toBe(false);
     }
   });
@@ -112,7 +114,11 @@ describe("resolvePublicNav with content flags", () => {
   });
 
   it("collapses to the one remaining child of clube", () => {
-    const items = resolvePublicNav(modules(), { history: false, coaches: false });
+    const items = resolvePublicNav(modules(), {
+      history: false,
+      coaches: false,
+      graduacoes: false,
+    });
     expect(items.some((i) => i.kind === "group" && i.id === "clube")).toBe(false);
     expect(items.find((i) => i.kind === "link" && i.href === "/lutadores")).toBeTruthy();
   });
@@ -152,6 +158,7 @@ describe("resolvePublicNav with content flags", () => {
       "/eventos": "events",
       "/galeria": "gallery",
       "/historia": "history",
+      "/graduacoes": "graduacoes",
     });
   });
 });
@@ -177,6 +184,7 @@ describe("resolveFooterColumns", () => {
       "/historia",
       "/coaches",
       "/lutadores",
+      "/graduacoes",
       "/patrocinadores",
     ]);
     expect(cols.find((c) => c.id === "treinar")?.links.map((l) => l.href)).toEqual([
@@ -199,6 +207,7 @@ describe("resolveFooterColumns", () => {
       history: false,
       posts: false,
       gallery: false,
+      graduacoes: false,
     });
     expect(cols.find((c) => c.id === "clube")?.links.map((l) => l.href)).toEqual(["/lutadores"]);
     expect(cols.find((c) => c.id === "novidades")?.links.map((l) => l.href)).toEqual(["/eventos"]);

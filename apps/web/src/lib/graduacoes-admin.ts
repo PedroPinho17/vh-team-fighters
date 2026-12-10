@@ -1,4 +1,4 @@
-import { formatCentsAsEuros, type GraduationSessionStatus } from "@vh/shared";
+import { formatCentsAsEuros, formatCentsInput, type GraduationSessionStatus } from "@vh/shared";
 
 export type GraduacoesTab = "atletas" | "convocatorias" | "escalas";
 
@@ -76,7 +76,7 @@ export function eurosToCents(raw: string): number {
 
 export function centsToEurosInput(cents: number): string {
   if (!cents) return "0";
-  return (cents / 100).toFixed(2).replace(".", ",");
+  return formatCentsInput(cents, { locale: "pt-PT" });
 }
 
 export function defaultNotifyCopy(input: {

@@ -695,7 +695,7 @@ export class GraduationsService {
         } else if (result.outcome === "FAILED" || result.outcome === "ABSENT") {
           candidate.awardedRankId = null;
           if (previousOutcome === "PASSED") {
-            let grad = await manager.findOneBy(MemberGraduation, {
+            const grad = await manager.findOneBy(MemberGraduation, {
               memberId: candidate.memberId,
               modalityId: session.modalityId,
             });

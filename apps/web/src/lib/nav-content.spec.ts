@@ -48,6 +48,7 @@ describe("getNavContentFlags", () => {
       "/api/public/events": [{ id: 1 }],
       "/api/public/gallery": [],
       "/api/public/history": { page: null, foundedYear: null, founderName: null, milestones: [] },
+      "/api/public/graduations": [{ modalityId: "m1" }],
     });
     expect(await getNavContentFlags(modules)).toEqual({
       coaches: true,
@@ -56,6 +57,7 @@ describe("getNavContentFlags", () => {
       events: true,
       gallery: false,
       history: false,
+      graduacoes: true,
     });
   });
 
@@ -67,11 +69,13 @@ describe("getNavContentFlags", () => {
       "/api/public/events": [],
       "/api/public/gallery": [],
       "/api/public/history": new Error("boom"),
+      "/api/public/graduations": new Error("boom"),
     });
     const flags = await getNavContentFlags(modules);
     expect(flags.coaches).toBeUndefined();
     expect(flags.posts).toBeUndefined();
     expect(flags.history).toBeUndefined();
+    expect(flags.graduacoes).toBeUndefined();
     expect(flags.fighters).toBe(true);
   });
 
@@ -79,16 +83,19 @@ describe("getNavContentFlags", () => {
     answer({
       "/api/public/people?role=COACH": [],
       "/api/public/people?role=FIGHTER": [],
+      "/api/public/graduations": [],
     });
     const flags = await getNavContentFlags(
       { ...PUBLIC_MODULE_DEFAULTS, news: false, events: false, gallery: false, history: false },
     );
     expect(publicGet.mock.calls.map((c) => c[0]).sort()).toEqual([
+      "/api/public/graduations",
       "/api/public/people?role=COACH",
       "/api/public/people?role=FIGHTER",
     ]);
     expect(flags.posts).toBeUndefined();
     expect(flags.history).toBeUndefined();
+    expect(flags.graduacoes).toBe(false);
   });
 });
 
