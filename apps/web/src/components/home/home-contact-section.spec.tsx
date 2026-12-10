@@ -37,4 +37,20 @@ describe("HomeContactSection map states", () => {
     expect(html).not.toContain('data-testid="lazy-map"');
     expect(html).not.toContain("Ver no mapa");
   });
+
+  it("hides the Google map column when hideMap is set (FAQ layout owns Leaflet)", () => {
+    const html = renderToStaticMarkup(
+      <HomeContactSection
+        locale="pt"
+        contact={{ mapEmbedUrl: "https://www.google.com/maps/embed?pb=!1m18" }}
+        address="Rua A"
+        phone={null}
+        email={null}
+        embedded
+        hideMap
+      />,
+    );
+    expect(html).toContain('data-testid="home-contact-card"');
+    expect(html).not.toContain('data-testid="lazy-map"');
+  });
 });

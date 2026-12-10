@@ -23,6 +23,7 @@ export const PERMISSIONS_POLICY = [
 export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
   "frame-src https://www.google.com",
+  "img-src 'self' data: blob: https: https://*.basemaps.cartocdn.com",
   "object-src 'none'",
   "base-uri 'self'",
 ].join("; ");

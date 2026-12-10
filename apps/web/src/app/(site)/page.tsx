@@ -121,7 +121,13 @@ export default async function HomePage() {
   const waDigits = whatsappDigits(content.settings?.associationWhatsapp) || whatsappDigits(phone);
   const clubIntro = home?.clubIntro?.trim() || home?.bodyText?.trim() || copy.home.teamBody;
   const hasMap = Boolean(resolveMapEmbedUrl(contact?.mapEmbedUrl, address));
+  const hasCoords =
+    typeof contact?.latitude === "number" &&
+    Number.isFinite(contact.latitude) &&
+    typeof contact?.longitude === "number" &&
+    Number.isFinite(contact.longitude);
   const clubName = content.settings?.clubName ?? null;
+  const logoUrl = mediaUrl(home?.logoKey, home?.updatedAt) ?? "/logo.png";
   const heroStats = buildHomeHeroStats(locale, {
     modalityCount: publishedModalities.length,
     foundedYear: content.settings?.historyFoundedYear,
@@ -132,7 +138,10 @@ export default async function HomePage() {
     shouldRenderHomeSection(visibility, key, hasContent);
 
   const showFaq = show("faq", faq.length > 0);
-  const showContact = show("contact", Boolean(address || phone || email || hasMap));
+  const showContact = show(
+    "contact",
+    Boolean(address || phone || email || hasMap || hasCoords),
+  );
 
   const sections: Record<HomeSectionKey, ReactNode> = {
     club: show("club", Boolean(clubIntro)) && (
@@ -230,6 +239,8 @@ export default async function HomePage() {
           address={address}
           phone={phone}
           email={email}
+          clubName={clubName}
+          logoUrl={logoUrl}
         />
       </div>
     ),

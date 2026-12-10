@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  CARTO_DARK_TILES,
   extractGoogleMapsEmbedSrc,
   isGoogleMapsEmbedUrl,
   isStoredGoogleMapsEmbedUrl,
+  mapsDirectionsUrl,
   mapsEmbedUrlFromAddress,
   mapsSearchUrl,
   resolveMapEmbedUrl,
@@ -62,6 +64,20 @@ describe("mapsSearchUrl", () => {
     expect(mapsSearchUrl("Rua A, 4525 Lobão")).toBe(
       "https://www.google.com/maps/search/?api=1&query=Rua%20A%2C%204525%20Lob%C3%A3o",
     );
+  });
+});
+
+describe("mapsDirectionsUrl", () => {
+  it("builds Google Maps directions from coordinates", () => {
+    expect(mapsDirectionsUrl(40.98, -8.47)).toBe(
+      "https://www.google.com/maps/dir/?api=1&destination=40.98,-8.47",
+    );
+  });
+});
+
+describe("CARTO dark tiles", () => {
+  it("points at the dark_all basemap", () => {
+    expect(CARTO_DARK_TILES).toContain("basemaps.cartocdn.com/dark_all/");
   });
 });
 

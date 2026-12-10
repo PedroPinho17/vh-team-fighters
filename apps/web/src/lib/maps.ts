@@ -2,6 +2,16 @@ export function mapsSearchUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
+/** Google Maps directions to a lat/lng pin. */
+export function mapsDirectionsUrl(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
+}
+
+export const CARTO_DARK_TILES =
+  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+
+export const CARTO_ATTRIBUTION = "© OpenStreetMap · © CARTO";
+
 /** Free embed (no API key): query-string form Google still serves in an iframe. */
 export function mapsEmbedUrlFromAddress(address: string): string {
   return `https://www.google.com/maps?q=${encodeURIComponent(address.trim())}&output=embed`;

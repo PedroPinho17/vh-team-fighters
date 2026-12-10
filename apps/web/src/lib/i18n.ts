@@ -623,6 +623,20 @@ export const UI_COPY = {
       "Abrir en Google Maps",
       "Ouvrir dans Google Maps",
     ),
+    mapAttribution: pack(
+      "© OpenStreetMap · © CARTO",
+      "© OpenStreetMap · © CARTO",
+      "© OpenStreetMap · © CARTO",
+      "© OpenStreetMap · © CARTO",
+    ),
+    mapZoomIn: pack("Aproximar", "Zoom in", "Acercar", "Zoom avant"),
+    mapZoomOut: pack("Afastar", "Zoom out", "Alejar", "Zoom arrière"),
+    mapClickToEnable: pack(
+      "Clica no mapa para ativar o zoom",
+      "Click the map to enable zoom",
+      "Haz clic en el mapa para activar el zoom",
+      "Clique sur la carte pour activer le zoom",
+    ),
     faqTitle: pack("Perguntas frequentes", "Frequently asked questions", "Preguntas frecuentes", "Questions fréquentes"),
     faqIntro: pack(
       "Respostas rápidas sobre treinos e inscrição.",

@@ -14,6 +14,8 @@ type Props = {
   email: string | null;
   /** When true, omit the outer section chrome (used inside the FAQ+contact grid). */
   embedded?: boolean;
+  /** Home FAQ layout owns the map — hide the Google embed under the card. */
+  hideMap?: boolean;
 };
 
 function SocialLink({ href, label }: { href: string; label: string }) {
@@ -36,6 +38,7 @@ export function HomeContactSection({
   phone,
   email,
   embedded = false,
+  hideMap = false,
 }: Props) {
   const copy = t(locale);
   const hours = [...(contact?.openingHours ?? [])].sort(
@@ -45,37 +48,32 @@ export function HomeContactSection({
   );
   const hasSocial = contact?.instagramUrl || contact?.facebookUrl || contact?.youtubeUrl;
 
-  const body = (
-    <div className={embedded ? "space-y-8" : "mx-auto grid max-w-[1200px] gap-10 px-6 py-16 md:grid-cols-2 md:py-24"}>
-      <div className={embedded ? undefined : undefined}>
-        {!embedded ? (
-          <h2 className="font-display text-5xl tracking-wide">{copy.footer.contact}</h2>
-        ) : (
-          <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.footer.contact}</h2>
-        )}
-        <div className="mt-8 rounded-xl border border-line bg-panel p-5 md:p-6">
-          <dl className="space-y-4 text-sm">
-            {address && (
+  const card = (
+    <div className="rounded-xl border border-line bg-panel p-5 md:p-6" data-testid="home-contact-card">
+      <dl className="space-y-4 text-sm">
+        {address && (
+          <div>
+            <dt className="uppercase tracking-widest text-muted">{copy.contact.address}</dt>
+            <dd className="mt-1 text-base">
+              {address}
               <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.contact.address}</dt>
-                <dd className="mt-1 text-base">
-                  {address}
-                  <div>
-                    <a
-                      href={mapsSearchUrl(address)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
-                    >
-                      {copy.howToGet}
-                      <span aria-hidden className="ml-1">
-                        →
-                      </span>
-                    </a>
-                  </div>
-                </dd>
+                <a
+                  href={mapsSearchUrl(address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+                >
+                  {copy.howToGet}
+                  <span aria-hidden className="ml-1">
+                    →
+                  </span>
+                </a>
               </div>
-            )}
+            </dd>
+          </div>
+        )}
+        {(phone || email) && (
+          <div className="grid gap-4 sm:grid-cols-2">
             {phone && (
               <div>
                 <dt className="uppercase tracking-widest text-muted">{copy.contact.phone}</dt>
@@ -87,82 +85,86 @@ export function HomeContactSection({
             {email && (
               <div>
                 <dt className="uppercase tracking-widest text-muted">{copy.contact.email}</dt>
-                <dd className="mt-1 text-base">
+                <dd className="mt-1 text-base break-all">
                   <a href={`mailto:${email}`}>{email}</a>
                 </dd>
               </div>
             )}
-            {hasSocial && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.contact.social}</dt>
-                <dd className="mt-1 flex flex-wrap gap-4">
-                  {contact?.instagramUrl && (
-                    <SocialLink href={contact.instagramUrl} label="Instagram" />
-                  )}
-                  {contact?.facebookUrl && (
-                    <SocialLink href={contact.facebookUrl} label="Facebook" />
-                  )}
-                  {contact?.youtubeUrl && (
-                    <SocialLink href={contact.youtubeUrl} label="YouTube" />
-                  )}
-                </dd>
-              </div>
-            )}
-          </dl>
-          {hours.length > 0 && (
-            <div className="mt-6 border-t border-line pt-5">
-              <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
-                {copy.contact.hoursTitle}
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm">
-                {hours.map((h) => (
-                  <li key={h.day} className="flex justify-between gap-3">
-                    <span className="font-semibold">{weekdayLabel(h.day, locale)}</span>
-                    <span className="text-cream/85">
-                      {h.closed ? copy.contact.closed : `${h.open}–${h.close}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <Link
-            href="/contactos"
-            className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-md border border-line-strong px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright sm:w-auto"
-          >
-            {copy.home.sendMessage}
-          </Link>
+          </div>
+        )}
+        {hasSocial && (
+          <div>
+            <dt className="uppercase tracking-widest text-muted">{copy.contact.social}</dt>
+            <dd className="mt-1 flex flex-wrap gap-4">
+              {contact?.instagramUrl && (
+                <SocialLink href={contact.instagramUrl} label="Instagram" />
+              )}
+              {contact?.facebookUrl && (
+                <SocialLink href={contact.facebookUrl} label="Facebook" />
+              )}
+              {contact?.youtubeUrl && (
+                <SocialLink href={contact.youtubeUrl} label="YouTube" />
+              )}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {hours.length > 0 && (
+        <div className="mt-6 border-t border-line pt-5">
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
+            {copy.contact.hoursTitle}
+          </h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            {hours.map((h) => (
+              <li key={h.day} className="flex justify-between gap-3">
+                <span className="font-semibold">{weekdayLabel(h.day, locale)}</span>
+                <span className={h.closed ? "text-muted" : "text-cream/85"}>
+                  {h.closed ? copy.contact.closed : `${h.open}–${h.close}`}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
-      {!embedded ? (
-        <div>
-          <PublicContactMap
-            mapEmbedUrl={contact?.mapEmbedUrl}
-            address={address}
-            title={copy.contact.mapTitle}
-            privacyHint={copy.home.mapPrivacy}
-            loadLabel={copy.home.loadMap}
-            openMapExternalLabel={copy.home.openMapExternal}
-            externalMapLabel={copy.footer.map}
-          />
-        </div>
-      ) : (
-        <PublicContactMap
-          mapEmbedUrl={contact?.mapEmbedUrl}
-          address={address}
-          title={copy.contact.mapTitle}
-          privacyHint={copy.home.mapPrivacy}
-          loadLabel={copy.home.loadMap}
-          openMapExternalLabel={copy.home.openMapExternal}
-          externalMapLabel={copy.footer.map}
-        />
       )}
+      <Link
+        href="/contactos"
+        className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-md border border-line-strong px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright sm:w-auto"
+      >
+        {copy.home.sendMessage}
+      </Link>
     </div>
   );
 
-  if (embedded) return body;
+  if (embedded) {
+    return (
+      <div>
+        <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.footer.contact}</h2>
+        <div className="mt-8">{card}</div>
+      </div>
+    );
+  }
 
   return (
-    <section className="border-t border-line bg-panel text-cream">{body}</section>
+    <section className="border-t border-line bg-panel text-cream">
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-6 py-16 md:grid-cols-2 md:py-24">
+        <div>
+          <h2 className="font-display text-5xl tracking-wide">{copy.footer.contact}</h2>
+          <div className="mt-8">{card}</div>
+        </div>
+        {!hideMap ? (
+          <div>
+            <PublicContactMap
+              mapEmbedUrl={contact?.mapEmbedUrl}
+              address={address}
+              title={copy.contact.mapTitle}
+              privacyHint={copy.home.mapPrivacy}
+              loadLabel={copy.home.loadMap}
+              openMapExternalLabel={copy.home.openMapExternal}
+              externalMapLabel={copy.footer.map}
+            />
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }

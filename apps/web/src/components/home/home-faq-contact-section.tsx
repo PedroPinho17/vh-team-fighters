@@ -1,4 +1,5 @@
 import { FaqAccordion } from "@/components/faq-accordion";
+import { ClubMap } from "@/components/club-map";
 import { HomeContactSection } from "@/components/home/home-contact-section";
 import type { HomeContact } from "@/components/home/types";
 import type { PublicLocale } from "@/lib/locale";
@@ -14,9 +15,14 @@ type Props = {
   address: string | null;
   phone: string | null;
   email: string | null;
+  clubName?: string | null;
+  logoUrl?: string | null;
 };
 
-/** FAQ accordion and contact card side by side on desktop. */
+/**
+ * Left: FAQ + dark Leaflet map. Right: contactos card.
+ * Mobile order: FAQ → map → contacts.
+ */
 export function HomeFaqContactSection({
   locale,
   faq,
@@ -26,22 +32,50 @@ export function HomeFaqContactSection({
   address,
   phone,
   email,
+  clubName,
+  logoUrl,
 }: Props) {
   const copy = t(locale);
   if (!showFaq && !showContact) return null;
 
+  const brand = clubName?.trim() || "VH Team Fighters";
+  const crest = logoUrl?.trim() || "/logo.png";
+  const showMap = Boolean(
+    address ||
+      (typeof contact?.latitude === "number" && typeof contact?.longitude === "number"),
+  );
+
   return (
     <section className="border-b border-line bg-ink text-cream" data-testid="home-faq-contact">
-      <div className="mx-auto grid max-w-[1200px] gap-10 px-6 py-16 md:grid-cols-2 md:gap-12 md:py-24">
-        {showFaq ? (
-          <div>
-            <h2 className="font-display text-5xl tracking-wide">{copy.home.faqTitle}</h2>
-            <p className="mt-3 text-muted">{copy.home.faqIntro}</p>
-            <div className="mt-8">
-              <FaqAccordion items={faq} tone="dark" />
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-6 py-16 md:grid-cols-2 md:items-start md:gap-12 md:py-24">
+        <div className="space-y-10">
+          {showFaq ? (
+            <div>
+              <h2 className="font-display text-5xl tracking-wide">{copy.home.faqTitle}</h2>
+              <p className="mt-3 text-muted">{copy.home.faqIntro}</p>
+              <div className="mt-8">
+                <FaqAccordion items={faq} tone="dark" />
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+          {showMap ? (
+            <ClubMap
+              latitude={contact?.latitude}
+              longitude={contact?.longitude}
+              address={address}
+              clubName={brand}
+              logoUrl={crest}
+              copy={{
+                loadLabel: copy.home.loadMap,
+                privacyHint: copy.home.mapPrivacy,
+                howToGet: copy.howToGet,
+                zoomInLabel: copy.home.mapZoomIn,
+                zoomOutLabel: copy.home.mapZoomOut,
+              }}
+            />
+          ) : null}
+        </div>
+
         {showContact ? (
           <HomeContactSection
             locale={locale}
@@ -50,6 +84,7 @@ export function HomeFaqContactSection({
             phone={phone}
             email={email}
             embedded
+            hideMap
           />
         ) : null}
       </div>
