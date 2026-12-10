@@ -34,6 +34,7 @@ import {
   ScrollText,
   Settings2,
   SlidersHorizontal,
+  BarChart3,
   UserCog,
   Users,
   Wallet,
@@ -65,6 +66,7 @@ import { AdminPermissionGate } from "@/components/admin/admin-permission-gate";
 
 const ICONS: Record<AdminNavIcon, typeof Home> = {
   dashboard: LayoutDashboard,
+  stats: BarChart3,
   athletes: IdCard,
   members: BadgePercent,
   payments: Wallet,

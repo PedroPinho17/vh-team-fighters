@@ -8,7 +8,17 @@ import {
   useMemo,
   useState,
 } from "react";
-import { formatCentsAsEuros, parseEurosToCents, plural } from "@vh/shared";
+import {
+  formatCentsAsEuros,
+  INVALID_NIF_MESSAGE,
+  INVALID_PHONE_MESSAGE,
+  isValidPhone,
+  isValidPtNif,
+  normalizePhone,
+  normalizePtNif,
+  parseEurosToCents,
+  plural,
+} from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { authClient } from "@/lib/auth-client";
@@ -623,8 +633,8 @@ export function MembersGrid({
     const body: Record<string, unknown> = {
       fullName: form.fullName.trim(),
       email: normalizeTextInput(form.email, "email") || null,
-      phone: form.phone.trim() || null,
-      nif: form.nif.trim() || null,
+      phone: normalizePhone(form.phone) ?? (form.phone.trim() || null),
+      nif: normalizePtNif(form.nif),
       birthDate: form.birthDate || null,
       status: form.status,
       joinedAt: form.joinedAt || null,
@@ -636,7 +646,9 @@ export function MembersGrid({
       isAthlete: form.isAthlete,
       isMember: form.isMember,
       guardianName: form.showGuardian ? form.guardianName.trim() || null : null,
-      guardianPhone: form.showGuardian ? form.guardianPhone.trim() || null : null,
+      guardianPhone: form.showGuardian
+        ? normalizePhone(form.guardianPhone) ?? (form.guardianPhone.trim() || null)
+        : null,
       guardianEmail: form.showGuardian
         ? normalizeTextInput(form.guardianEmail, "email") || null
         : null,
@@ -666,6 +678,18 @@ export function MembersGrid({
     }
     if (form.isAthlete && !form.modalityIds.length) {
       setMsg("Escolhe pelo menos uma modalidade.");
+      return;
+    }
+    if (form.phone.trim() && !isValidPhone(form.phone)) {
+      setMsg(INVALID_PHONE_MESSAGE);
+      return;
+    }
+    if (form.nif.trim() && !isValidPtNif(form.nif)) {
+      setMsg(INVALID_NIF_MESSAGE);
+      return;
+    }
+    if (form.showGuardian && form.guardianPhone.trim() && !isValidPhone(form.guardianPhone)) {
+      setMsg(INVALID_PHONE_MESSAGE);
       return;
     }
     if (form.isAthlete && form.monthlyFeeEuros.trim()) {

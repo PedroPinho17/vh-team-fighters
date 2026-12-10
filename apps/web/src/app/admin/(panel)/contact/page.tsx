@@ -17,6 +17,7 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
+import { INVALID_PHONE_MESSAGE, isValidPhone, normalizePhone } from "@vh/shared";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 type OpeningHour = {
@@ -127,9 +128,15 @@ export default function AdminContactPage() {
       }
       mapEmbedUrl = extracted;
     }
+    const rawPhone = normalizeTextInput(String(form.get("phone") || ""));
+    if (rawPhone && !isValidPhone(rawPhone)) {
+      setFieldErrors({ phone: INVALID_PHONE_MESSAGE });
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
     const payload = {
       address: normalizeTextInput(String(form.get("address") || "")) || undefined,
-      phone: normalizeTextInput(String(form.get("phone") || "")) || undefined,
+      phone: normalizePhone(rawPhone) ?? undefined,
       email: normalizeTextInput(String(form.get("email") || ""), "email") || undefined,
       instagramUrl: normalizeTextInput(String(form.get("instagramUrl") || "")) || undefined,
       facebookUrl: normalizeTextInput(String(form.get("facebookUrl") || "")) || undefined,

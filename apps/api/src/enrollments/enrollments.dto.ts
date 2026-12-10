@@ -8,6 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from "class-validator";
+import { IsOptionalPhone } from "../common/validators";
 
 export class CreateEnrollmentDto {
   @IsString()
@@ -22,6 +23,7 @@ export class CreateEnrollmentDto {
   @IsOptional()
   @IsString()
   @MaxLength(40)
+  @IsOptionalPhone()
   phone?: string;
 
   @IsOptional()
@@ -55,6 +57,7 @@ export class AdminCreateEnrollmentDto {
   @IsOptional()
   @IsString()
   @MaxLength(40)
+  @IsOptionalPhone()
   phone?: string;
 
   @IsOptional()
@@ -84,6 +87,7 @@ export class AdminUpdateEnrollmentDto {
   @IsOptional()
   @IsString()
   @MaxLength(40)
+  @IsOptionalPhone()
   phone?: string | null;
 
   @IsOptional()

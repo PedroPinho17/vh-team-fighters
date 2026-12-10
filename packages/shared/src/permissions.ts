@@ -2,6 +2,7 @@ type UserRole = "SUPER_ADMIN" | "ADMIN" | "PRESIDENT" | "EDITOR" | "NONE";
 
 export const PERMISSION_AREAS = [
   "clube.painel",
+  "clube.estatisticas",
   "clube.atletas",
   "clube.inscritos",
   "clube.socios",
@@ -45,6 +46,7 @@ export type PermissionAreaMeta = {
 
 export const PERMISSION_AREA_META: Record<PermissionArea, PermissionAreaMeta> = {
   "clube.painel": { label: "Painel", group: "club" },
+  "clube.estatisticas": { label: "Estatísticas", group: "club" },
   "clube.atletas": { label: "Atletas", group: "club" },
   "clube.inscritos": { label: "Inscritos", group: "club" },
   "clube.socios": { label: "Sócios", group: "club" },
@@ -127,6 +129,7 @@ export const PERMISSION_GROUPS: ReadonlyArray<{
 /** Map backoffice routes to permission areas (nav gating). */
 export const AREA_TO_HREF: Partial<Record<PermissionArea, string>> = {
   "clube.painel": "/admin",
+  "clube.estatisticas": "/admin/estatisticas",
   "clube.atletas": "/admin/atletas",
   "clube.inscritos": "/admin/inscritos",
   "clube.socios": "/admin/socios",

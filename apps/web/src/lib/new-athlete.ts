@@ -1,4 +1,9 @@
-import { parseEurosToCents } from "@vh/shared";
+import {
+  INVALID_PHONE_MESSAGE,
+  isValidPhone,
+  normalizePhone,
+  parseEurosToCents,
+} from "@vh/shared";
 import { ApiError } from "@/lib/admin-api";
 import type { MemberStatus } from "@/lib/billing";
 import { formatEuroDisplay } from "@/lib/billing-ui";
@@ -206,6 +211,10 @@ export function firstPaymentSummary(
 /** First problem of the form in pt-PT, or null (native validation covers the name). */
 export function newAthleteFormError(form: NewAthleteForm, pricing: AthletePricing | null): string | null {
   if (!form.modalityIds.length) return "Escolhe pelo menos uma modalidade.";
+  if (form.phone.trim() && !isValidPhone(form.phone)) return INVALID_PHONE_MESSAGE;
+  if (form.guardianPhone.trim() && !isValidPhone(form.guardianPhone)) {
+    return INVALID_PHONE_MESSAGE;
+  }
   if (form.registrationMode === "CHARGE") {
     const cents = registrationCents(form, pricing);
     if (cents == null || cents < 1) return "Indica um valor de inscrição válido.";
@@ -230,7 +239,7 @@ export function buildNewAthleteBody(
 ): Record<string, unknown> {
   const guardian = {
     guardianName: form.guardianName.trim() || null,
-    guardianPhone: form.guardianPhone.trim() || null,
+    guardianPhone: normalizePhone(form.guardianPhone) ?? (form.guardianPhone.trim() || null),
     guardianEmail: normalizeTextInput(form.guardianEmail, "email") || null,
   };
   const registration: Record<string, unknown> = { mode: form.registrationMode };
@@ -242,7 +251,7 @@ export function buildNewAthleteBody(
   const body: Record<string, unknown> = {
     fullName: form.fullName.trim(),
     email: normalizeTextInput(form.email, "email") || null,
-    phone: form.phone.trim() || null,
+    phone: normalizePhone(form.phone) ?? (form.phone.trim() || null),
     birthDate: form.birthDate || null,
     joinedAt: form.joinedAt || null,
     notes: form.notes.trim() || null,

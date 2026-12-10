@@ -206,6 +206,19 @@ export {
   type TranslationStatus,
 } from "./translatable-fields";
 export {
+  INVALID_NIF_MESSAGE,
+  digitsOnlyNif,
+  isValidPtNif,
+  normalizePtNif,
+} from "./pt-nif";
+export {
+  INVALID_PHONE_MESSAGE,
+  isValidPhone,
+  isValidPtNationalDigits,
+  normalizePhone,
+  stripPhoneDecoration,
+} from "./pt-phone";
+export {
   AREA_TO_HREF,
   BACKOFFICE_ROLES,
   PERMISSION_AREAS,

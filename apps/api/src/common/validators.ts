@@ -1,4 +1,10 @@
 import { ValidateBy, type ValidationOptions } from "class-validator";
+import {
+  INVALID_NIF_MESSAGE,
+  INVALID_PHONE_MESSAGE,
+  isValidPhone,
+  isValidPtNif,
+} from "@vh/shared";
 import { isMediaKey } from "../media/media-folders";
 
 /** Max length for any stored URL / path. */
@@ -66,6 +72,36 @@ export function IsSafeUrl(options: SafeUrlOptions = {}, validationOptions?: Vali
             : options.allowRelative
               ? "$property tem de ser um URL http(s) ou um caminho do site começado por /."
               : "$property tem de ser um URL http(s) válido.",
+      },
+    },
+    validationOptions,
+  );
+}
+
+/** Optional Portuguese NIF (blank allowed; non-empty must pass check digit). */
+export function IsOptionalPtNif(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isOptionalPtNif",
+      validator: {
+        validate: (value: unknown) =>
+          value == null || value === "" || (typeof value === "string" && isValidPtNif(value)),
+        defaultMessage: () => INVALID_NIF_MESSAGE,
+      },
+    },
+    validationOptions,
+  );
+}
+
+/** Optional phone (blank allowed; PT national or international E.164). */
+export function IsOptionalPhone(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isOptionalPhone",
+      validator: {
+        validate: (value: unknown) =>
+          value == null || value === "" || (typeof value === "string" && isValidPhone(value)),
+        defaultMessage: () => INVALID_PHONE_MESSAGE,
       },
     },
     validationOptions,

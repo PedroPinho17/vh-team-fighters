@@ -169,4 +169,38 @@ describe("members-import parser", () => {
     expect(row.errors.some((e) => e.includes("email"))).toBe(true);
     expect(row.errors.some((e) => e.includes("Modalidade desconhecida"))).toBe(true);
   });
+
+  it("validates Portuguese NIF and phone when present", () => {
+    const bad = buildParsedAthleteRow(
+      4,
+      {
+        fullName: "Ana",
+        modalities: "Muay Thai",
+        phone: "951234567",
+        nif: "502757192",
+        guardianPhone: "912",
+      },
+      lookup,
+      defaults,
+    );
+    expect(bad.errors.some((e) => e.includes("telefone"))).toBe(true);
+    expect(bad.errors.some((e) => e.includes("NIF"))).toBe(true);
+
+    const ok = buildParsedAthleteRow(
+      5,
+      {
+        fullName: "Bruno",
+        modalities: "Muay Thai",
+        phone: "912 345 678",
+        nif: "502 757 191",
+        guardianPhone: "+351 212 345 678",
+      },
+      lookup,
+      defaults,
+    );
+    expect(ok.errors).toEqual([]);
+    expect(ok.phone).toBe("912345678");
+    expect(ok.nif).toBe("502757191");
+    expect(ok.guardianPhone).toBe("+351212345678");
+  });
 });

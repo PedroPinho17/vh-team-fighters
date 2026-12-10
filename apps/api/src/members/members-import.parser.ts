@@ -1,6 +1,14 @@
 import ExcelJS from "exceljs";
 import { MemberStatus } from "@vh/database";
 import {
+  INVALID_NIF_MESSAGE,
+  INVALID_PHONE_MESSAGE,
+  isValidPhone,
+  isValidPtNif,
+  normalizePhone,
+  normalizePtNif,
+} from "@vh/shared";
+import {
   CANONICAL_IMPORT_FIELDS,
   HEADER_ALIASES,
   IMPORT_EMPTY_FILE,
@@ -549,6 +557,27 @@ export function buildParsedAthleteRow(
     }
   }
 
+  const rawPhone = values.phone?.trim() || undefined;
+  let phone: string | undefined;
+  if (rawPhone) {
+    if (!isValidPhone(rawPhone)) errors.push(INVALID_PHONE_MESSAGE);
+    else phone = normalizePhone(rawPhone) ?? rawPhone;
+  }
+
+  const rawGuardianPhone = values.guardianPhone?.trim() || undefined;
+  let guardianPhone: string | undefined;
+  if (rawGuardianPhone) {
+    if (!isValidPhone(rawGuardianPhone)) errors.push(INVALID_PHONE_MESSAGE);
+    else guardianPhone = normalizePhone(rawGuardianPhone) ?? rawGuardianPhone;
+  }
+
+  const rawNif = values.nif?.trim() || undefined;
+  let nif: string | undefined;
+  if (rawNif) {
+    if (!isValidPtNif(rawNif)) errors.push(INVALID_NIF_MESSAGE);
+    else nif = normalizePtNif(rawNif) ?? rawNif;
+  }
+
   if (
     lookup.paymentsEnabled &&
     monthlyFeeCents == null &&
@@ -561,8 +590,8 @@ export function buildParsedAthleteRow(
     rowNumber,
     fullName: fullName || "(sem nome)",
     email,
-    phone: values.phone?.trim() || undefined,
-    nif: values.nif?.trim() || undefined,
+    phone,
+    nif,
     birthDate,
     joinedAt,
     modalityIds,
@@ -575,7 +604,7 @@ export function buildParsedAthleteRow(
     memberNumber: isMember ? memberNumber : undefined,
     membershipPlanId,
     guardianName: values.guardianName?.trim() || undefined,
-    guardianPhone: values.guardianPhone?.trim() || undefined,
+    guardianPhone,
     guardianEmail,
     address: values.address?.trim() || undefined,
     notes: values.notes?.trim() || undefined,

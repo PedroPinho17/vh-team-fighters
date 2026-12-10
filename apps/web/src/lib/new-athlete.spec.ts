@@ -87,6 +87,8 @@ describe("«Novo atleta» validation", () => {
     expect(newAthleteFormError(form(), unpriced)).toMatch(/Indica o valor da mensalidade/);
     expect(newAthleteFormError(form({ monthlyEuros: "30" }), unpriced)).toBeNull();
     expect(newAthleteFormError(form(), pricing)).toBeNull();
+    expect(newAthleteFormError(form({ phone: "951234567" }), pricing)).toMatch(/telefone inválido/i);
+    expect(newAthleteFormError(form({ phone: "912345678" }), pricing)).toBeNull();
   });
 });
 
