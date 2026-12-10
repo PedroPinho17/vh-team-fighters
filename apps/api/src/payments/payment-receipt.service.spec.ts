@@ -12,33 +12,26 @@ import {
 describe("PaymentReceiptService", () => {
   const charges = { findOne: vi.fn(), find: vi.fn() };
   const payments = { find: vi.fn(), findOne: vi.fn(), createQueryBuilder: vi.fn() };
-  const settings = { find: vi.fn() };
-  const homes = { find: vi.fn() };
   const modules = { isEnabled: vi.fn() };
-  const media = { tryGetObjectBuffer: vi.fn() };
+  const pdfBrand = { loadClubBrand: vi.fn() };
   let service: PaymentReceiptService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     modules.isEnabled.mockResolvedValue(true);
-    settings.find.mockResolvedValue([
-      {
-        clubName: "VH Team Fighters",
-        associationAddress: "Rua X",
-        associationWhatsapp: null,
-        associationInstagram: null,
-      },
-    ]);
-    homes.find.mockResolvedValue([{ logoKey: null }]);
-    media.tryGetObjectBuffer.mockResolvedValue(null);
+    pdfBrand.loadClubBrand.mockResolvedValue({
+      name: "VH Team Fighters",
+      address: "Rua X",
+      whatsapp: null,
+      instagram: null,
+      logo: null,
+    });
     payments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "3500" } }));
     service = new PaymentReceiptService(
       charges as never,
       payments as never,
-      settings as never,
-      homes as never,
       modules as never,
-      media as never,
+      pdfBrand as never,
     );
   });
 

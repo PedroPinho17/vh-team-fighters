@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import {
@@ -29,7 +30,14 @@ import {
 } from "../billing/billing.utils";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { escapeLike, parsePagination } from "../billing/pagination";
-import { renderTablePdf } from "../charges/charges-export";
+import {
+  joinPdfParts,
+  lisbonPdfTimestamp,
+  PdfBrandService,
+  renderBrandedTablePdf,
+  type PdfClubBrand,
+  type PdfTableColumn,
+} from "../pdf";
 import {
   LEGACY_BULK_MAX,
   REGISTRATION_FILTER_STATUS,
@@ -145,14 +153,7 @@ function formatDatePt(iso: string | null): string {
 
 /** «8 de dezembro de 2026, 18:45» in Europe/Lisbon (always pt-PT for exports). */
 export function lisbonDateTimeLabel(now = new Date()): string {
-  return new Intl.DateTimeFormat("pt-PT", {
-    timeZone: "Europe/Lisbon",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(now);
+  return lisbonPdfTimestamp(now);
 }
 
 /**
@@ -166,6 +167,7 @@ export class RegistrationsService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
+    @Optional() @Inject(PdfBrandService) private readonly pdfBrand?: PdfBrandService,
   ) {}
 
   // ── consultation ─────────────────────────────────────────────────────────
@@ -228,11 +230,13 @@ export class RegistrationsService {
       contentType = "text/csv; charset=utf-8";
     } else {
       const filterLine = await this.filtersLabel(status, filters);
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
       buffer = await renderRegistrationsPdf(rows, {
         title: naming.title,
         generatedAt: now,
         filters: filterLine,
         truncated,
+        brand,
       });
       contentType = "application/pdf";
     }
@@ -624,35 +628,52 @@ export function buildRegistrationsCsv(rows: RegistrationRow[]): string {
 
 export function renderRegistrationsPdf(
   rows: RegistrationRow[],
-  meta: { title: string; generatedAt: Date; filters: string; truncated?: boolean },
+  meta: {
+    title: string;
+    generatedAt: Date;
+    filters: string;
+    truncated?: boolean;
+    brand?: PdfClubBrand | null;
+  },
 ): Promise<Buffer> {
   const totalOwed = rows.reduce((sum, r) => sum + r.owedCents, 0);
-  const lines = [
-    "VH Team Fighters",
-    `Gerado a ${lisbonDateTimeLabel(meta.generatedAt)} (hora de Lisboa)`,
+  const filterLine = joinPdfParts([
     meta.filters,
+    meta.truncated ? `Lista limitada aos primeiros ${REGISTRATIONS_EXPORT_MAX_ROWS} atletas.` : null,
+  ]);
+  const columns: Array<PdfTableColumn<RegistrationRow>> = [
+    { label: "Nome", width: 150, get: (r) => r.fullName },
+    {
+      label: "Estado do atleta",
+      width: 70,
+      get: (r) => MEMBER_STATUS_LABEL[r.memberStatus] ?? r.memberStatus,
+    },
+    {
+      label: "Modalidades",
+      width: 105,
+      get: (r) => r.modalities.map((m) => m.name).join(", ") || "-",
+    },
+    { label: "Data de entrada", width: 72, get: (r) => formatDatePt(r.joinedAt) },
+    { label: "Inscrição", width: 65, get: registrationCell },
+    {
+      label: "Valor em falta",
+      width: 60,
+      align: "right",
+      get: (r) => (r.owedCents > 0 ? `${formatEurosCsv(r.owedCents)} €` : "-"),
+    },
   ];
-  if (meta.truncated) {
-    lines.push(`Lista limitada aos primeiros ${REGISTRATIONS_EXPORT_MAX_ROWS} atletas.`);
-  }
-  return renderTablePdf(rows, {
+
+  return renderBrandedTablePdf(rows, {
     title: meta.title,
-    lines,
+    filters: filterLine,
+    generatedAt: meta.generatedAt,
+    brand: meta.brand,
     layout: "portrait",
     emptyText: "Nenhum atleta corresponde aos filtros.",
-    columns: [
-      { label: "Nome", width: 150, get: (r) => r.fullName },
-      { label: "Estado do atleta", width: 70, get: (r) => MEMBER_STATUS_LABEL[r.memberStatus] ?? r.memberStatus },
-      { label: "Modalidades", width: 105, get: (r) => r.modalities.map((m) => m.name).join(", ") || "—" },
-      { label: "Data de entrada", width: 65, get: (r) => formatDatePt(r.joinedAt) },
-      { label: "Inscrição", width: 65, get: registrationCell },
-      {
-        label: "Valor em falta",
-        width: 60,
-        align: "right",
-        get: (r) => (r.owedCents > 0 ? `${formatEurosCsv(r.owedCents)} €` : "—"),
-      },
-    ],
-    totals: `${rows.length} ${rows.length === 1 ? "atleta" : "atletas"} · Total em falta: ${formatEurosCsv(totalOwed)} €`,
+    columns,
+    summary: joinPdfParts([
+      `${rows.length} ${rows.length === 1 ? "atleta" : "atletas"}`,
+      `Total em falta: ${formatEurosCsv(totalOwed)} €`,
+    ]),
   });
 }

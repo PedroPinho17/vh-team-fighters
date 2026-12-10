@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, EntityManager, In, Repository } from "typeorm";
@@ -77,6 +78,7 @@ import {
   UpsertMemberDto,
 } from "./members.dto";
 import { deriveRegistrationStatus, type RegistrationStatus } from "../registrations/registration-status";
+import { PdfBrandService } from "../pdf";
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
 import { MembersWelcomeMailer } from "./members-welcome.mailer";
 import {
@@ -206,6 +208,7 @@ export class MembersService {
     @Inject(BillingAutomationService) private readonly billingAutomation: BillingAutomationService,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(MembersWelcomeMailer) private readonly welcomeMailer: MembersWelcomeMailer,
+    @Optional() @Inject(PdfBrandService) private readonly pdfBrand?: PdfBrandService,
   ) {}
 
   async list(filters: MemberListFilters) {
@@ -255,7 +258,7 @@ export class MembersService {
         : scoped.paymentStatus === "unpaid"
           ? "Em falta"
           : "Todos",
-    ].join(" · ");
+    ].join(" | ");
 
     let buffer: Buffer;
     let contentType: string;
@@ -263,9 +266,11 @@ export class MembersService {
       buffer = Buffer.from(buildMembersCsv(exportRows), "utf8");
       contentType = "text/csv; charset=utf-8";
     } else {
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
       buffer = await renderMembersPdf(exportRows, {
-        title: "VH Team Fighters — Atletas e sócios",
+        title: "Atletas e sócios",
         subtitle,
+        brand,
       });
       contentType = "application/pdf";
     }

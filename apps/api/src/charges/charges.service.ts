@@ -64,6 +64,7 @@ import {
   UpdateChargeDto,
   WaiveChargeDto,
 } from "./charges.dto";
+import { PdfBrandService } from "../pdf";
 import { buildChargesCsv, renderChargesPdf, type ChargeRow } from "./charges-export";
 import { contactsOf } from "../notifications/notification-contacts";
 
@@ -148,6 +149,7 @@ export class ChargesService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
     @Optional() @InjectQueue(EMAIL_REMINDERS_QUEUE) private readonly queue?: Queue,
+    @Optional() @Inject(PdfBrandService) private readonly pdfBrand?: PdfBrandService,
   ) {}
 
   // ── generate ─────────────────────────────────────────────────────────────
@@ -623,9 +625,11 @@ export class ChargesService {
         effective.status ? `Estado: ${effective.status}` : null,
         parseBool(effective.overdueOnly) ? "Apenas em atraso" : null,
       ].filter(Boolean);
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
       buffer = await renderChargesPdf(rows, {
-        title: "VH Team Fighters - Cobranças",
-        subtitle: subtitleParts.join(" · ") || undefined,
+        title: "Cobranças",
+        subtitle: subtitleParts.join(" | ") || undefined,
+        brand,
       });
       contentType = "application/pdf";
     }
