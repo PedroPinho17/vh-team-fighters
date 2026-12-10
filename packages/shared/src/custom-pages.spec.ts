@@ -71,6 +71,7 @@ describe("validatePageBlocks / normalizePageBlocks", () => {
     ).toBeGreaterThan(0);
     expect(isSafeImageUrl("/media/pages/ok.jpg")).toBe(true);
     expect(isSafeImageUrl("https://cdn.example/ok.jpg")).toBe(true);
+    expect(isSafeImageUrl("pages/foto.jpg")).toBe(true);
   });
 
   it("enforces the 30-block limit", () => {

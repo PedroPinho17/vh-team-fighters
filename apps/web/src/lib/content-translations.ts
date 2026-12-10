@@ -197,7 +197,7 @@ const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   contact_settings: ADMIN_AREA_TAGS.contact,
   gallery_item: ADMIN_AREA_TAGS.gallery,
   nav_item: ADMIN_AREA_TAGS.menu,
-  custom_page: ADMIN_AREA_TAGS.pages,
+  custom_page: [...ADMIN_AREA_TAGS.pages, ...ADMIN_AREA_TAGS.menu],
 };
 
 /** Data Cache tags to revalidate after changing a translation of this entity type. */

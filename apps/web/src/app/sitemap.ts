@@ -8,6 +8,7 @@ const siteUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").rep
 
 type Post = { slug: string; publishedAt?: string | null; updatedAt?: string };
 type Event = { id: string; date: string; updatedAt?: string };
+type CustomPage = { slug: string; title: string; updatedAt?: string };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const modules = await getPublicModules();
@@ -36,13 +37,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: path === "" ? 1 : 0.7,
     }));
 
-  const [posts, events] = await Promise.all([
+  const [posts, events, customPages] = await Promise.all([
     modules.news
       ? publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[])
       : ([] as Post[]),
     modules.events
       ? publicGet<Event[]>("/api/public/events").catch(() => [] as Event[])
       : ([] as Event[]),
+    publicGet<CustomPage[]>("/api/public/custom-pages").catch(() => [] as CustomPage[]),
   ]);
 
   const postRoutes: MetadataRoute.Sitemap = posts.map((p) => ({
@@ -59,5 +61,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...postRoutes, ...eventRoutes];
+  const customPageRoutes: MetadataRoute.Sitemap = customPages.map((page) => ({
+    url: `${siteUrl}/${page.slug}`,
+    lastModified: page.updatedAt ? new Date(page.updatedAt) : undefined,
+    changeFrequency: "weekly",
+    priority: 0.6,
+  }));
+
+  return [...staticRoutes, ...postRoutes, ...eventRoutes, ...customPageRoutes];
 }

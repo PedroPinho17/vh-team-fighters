@@ -59,6 +59,7 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   // The menu also depends on modules and on whether pages have content: those saves
   // refresh it through their own tags (people/events/posts/gallery/sponsors/history/modules).
   ["/api/public/nav", ["nav", "modules", "history", "people", "events", "posts", "gallery", "sponsors"]],
+  ["/api/public/custom-pages", ["pages"]],
 ];
 
 /** Tags for a public GET path (query and locale ignored). Unknown paths get none. */

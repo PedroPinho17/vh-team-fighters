@@ -86,9 +86,13 @@ export function isCustomPageStatus(value: unknown): value is CustomPageStatus {
   return value === "DRAFT" || value === "PUBLISHED";
 }
 
-/** Media path under /media/… or an absolute http(s) URL. */
+/** Storage key from media presign, same-site /media/… path, or absolute https URL. */
+const MEDIA_KEY_RE =
+  /^(?:uploads|gallery|people|posts|events|branding|home|sponsors|associacao|modalities|members|history|avatars|pages)\/[A-Za-z0-9._-]+$/;
+
 export function isSafeImageUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 500) return false;
+  if (MEDIA_KEY_RE.test(value)) return true;
   if (value.startsWith("/media/") && !value.startsWith("//") && isSafeHref(value)) return true;
   return isSafeHref(value) && /^https:\/\//i.test(value);
 }
