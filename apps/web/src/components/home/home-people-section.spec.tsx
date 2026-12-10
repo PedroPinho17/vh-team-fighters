@@ -46,9 +46,10 @@ describe("HomePeopleSection", () => {
     );
     expect(screen.getByRole("heading", { name: "Coaches" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Lutadores" })).toBeNull();
-    expect(screen.getByRole("link", { name: /ver todos/i }).getAttribute("href")).toBe(
-      "/coaches",
-    );
+    const link = screen.getByRole("link", { name: /ver todos/i });
+    expect(link.getAttribute("href")).toBe("/coaches");
+    expect(link.className).toMatch(/whitespace-nowrap/);
+    expect(link.className).toMatch(/shrink-0/);
   });
 
   it("uses a wider featured card when there is a single coach", () => {
@@ -71,7 +72,7 @@ describe("HomePeopleSection", () => {
     expect(screen.queryByTestId("home-person-card")).toBeNull();
   });
 
-  it("shows secondary modality tags and +N on the card", () => {
+  it("shows primary + up to 2 secondary modalities without +N on Home", () => {
     render(
       <HomePeopleSection
         locale="pt"
@@ -93,7 +94,25 @@ describe("HomePeopleSection", () => {
     expect(screen.getByText("Kick")).toBeTruthy();
     expect(screen.getByText("BJJ")).toBeTruthy();
     expect(screen.queryByText("MMA")).toBeNull();
-    expect(screen.getByText("+1")).toBeTruthy();
+    expect(screen.queryByText("+1")).toBeNull();
+  });
+
+  it("prefers a title highlight over a bullet-dump bio", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={pickHomeFeatured([
+          person("c1", "Ana", {
+            featuredOnHome: true,
+            titles: ["Campeã nacional"],
+            bio: "Primeira linha • Segunda conquista • Terceira nota",
+          }),
+        ])}
+        fighters={[]}
+      />,
+    );
+    expect(screen.getByText("Campeã nacional")).toBeTruthy();
+    expect(screen.queryByText(/Primeira linha/)).toBeNull();
   });
 
   it("shows up to three cards in a grid when several are featured", () => {
@@ -110,6 +129,19 @@ describe("HomePeopleSection", () => {
     expect(screen.getByText("Bruno")).toBeTruthy();
     expect(screen.getByText("Carla")).toBeTruthy();
     expect(screen.queryByText("Diogo")).toBeNull();
+  });
+
+  it("constrains pair cards to max-w-[360px]", () => {
+    const coaches = pickHomeFeatured([
+      person("c1", "Ana", { featuredOnHome: true }),
+      person("c2", "Bruno", { featuredOnHome: true }),
+    ]);
+    render(<HomePeopleSection locale="pt" coaches={coaches} fighters={[]} />);
+    const cards = screen.getAllByTestId("home-person-card");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.className).toMatch(/max-w-\[360px\]/);
+    }
   });
 
   it("falls back to the first three when none is featured", () => {

@@ -42,6 +42,25 @@ export function peopleEmptyFiltered(template: string, modalityName: string): str
   return template.replaceAll("{modality}", modalityName);
 }
 
+/**
+ * Home card snippet: prefer the first achievement, otherwise a cleaned bio
+ * (no inline `•` dumps). Empty when neither is usable.
+ */
+export function homePersonSnippet(person: {
+  bio?: string | null;
+  titles?: string[] | null;
+}): string {
+  const title = (person.titles ?? []).map((t) => t.trim()).find(Boolean);
+  if (title) return title;
+  const bio = (person.bio ?? "").trim();
+  if (!bio) return "";
+  const chunks = bio
+    .split(/\s*[•·]\s*|\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return chunks[0] ?? bio;
+}
+
 /** Modalities for display: API list (principal first) or legacy single name. */
 export function displayPersonModalities(person: PublicPerson): PublicPersonModality[] {
   if (person.modalities?.length) return person.modalities;

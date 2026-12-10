@@ -67,6 +67,8 @@ describe("WeeklySchedule", () => {
   it("renders a desktop grid with day columns and Today badge", () => {
     const html = render();
     expect(html).toContain("lg:grid");
+    expect(html).toContain("items-start");
+    expect(html).toContain("flex flex-wrap gap-1.5");
     expect(html).toContain("border-accent");
     expect(html.match(/>Today</g)?.length).toBeGreaterThanOrEqual(1);
     expect(html).toContain("Boxing");

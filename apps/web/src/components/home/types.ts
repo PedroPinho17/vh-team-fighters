@@ -26,6 +26,7 @@ export type HomePerson = {
   name: string;
   role: string;
   bio: string;
+  titles?: string[];
   photoKey?: string | null;
   featuredOnHome?: boolean | null;
   modalityId?: string | null;

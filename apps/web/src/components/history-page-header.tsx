@@ -18,6 +18,7 @@ function crestAlt(locale: PublicLocale, clubName?: string | null): string {
 /**
  * História page masthead: kicker + title + intro with the club logo
  * (desktop two-column; mobile stacked, title first).
+ * Crest is frameless on the dark page background (same treatment as Home).
  */
 export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: Props) {
   const copy = t(locale).history;
@@ -33,14 +34,14 @@ export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: P
 
       <div className="order-2 flex justify-start md:justify-end">
         <div
-          className="flex h-28 w-28 items-center justify-center border border-line bg-panel/40 p-3 sm:h-32 sm:w-32 md:h-40 md:w-40 md:p-4"
+          className="relative aspect-square w-28 sm:w-32 md:w-40"
           data-testid="history-header-logo"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={logoUrl}
             alt={alt}
-            className="max-h-full max-w-full object-contain"
+            className="h-full w-full object-contain"
           />
         </div>
       </div>

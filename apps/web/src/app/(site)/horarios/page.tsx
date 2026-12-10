@@ -1,16 +1,16 @@
 import { publicGet } from "@/lib/api";
 import { getRequestLocale } from "@/lib/locale-server";
-import { t, weekdayLabel } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import {
-  groupSlotsByDay,
   scheduleExceptionQueryRange,
+  slotsForModality,
   withLocalizedSlotModalities,
   type ScheduleException,
   type ScheduleSlot,
 } from "@/lib/schedule-week";
 import type { Metadata } from "next";
 import { getSiteContent } from "@/lib/site-content";
-import { WeeklySchedule } from "@/components/weekly-schedule";
+import { HorariosSchedule } from "@/components/horarios-schedule";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).schedule;
@@ -22,6 +22,7 @@ export default async function HorariosPage() {
   const copy = t(locale);
   const scheduleCopy = copy.schedule;
   const exceptionRange = scheduleExceptionQueryRange();
+  const nowIso = new Date().toISOString();
   const [rawSlots, exceptions, content] = await Promise.all([
     publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]),
     publicGet<ScheduleException[]>(
@@ -35,12 +36,10 @@ export default async function HorariosPage() {
   const slots = withLocalizedSlotModalities(rawSlots, catalog);
   const modalityBlocks = catalog
     .map((m) => {
-      const items = slots.filter((s) =>
-        s.modalities?.some((mod) => mod.id === m.id || mod.slug === m.slug),
-      );
-      return { modality: m, byDay: groupSlotsByDay(items) };
+      const items = slotsForModality(slots, m);
+      return { id: m.id, name: m.name, slug: m.slug, slots: items };
     })
-    .filter((b) => b.byDay.length > 0);
+    .filter((b) => b.slots.length > 0);
 
   return (
     <div className="bg-ink text-cream">
@@ -55,15 +54,15 @@ export default async function HorariosPage() {
             {scheduleCopy.empty}
           </p>
         ) : (
-          <WeeklySchedule
-            className="mt-12"
+          <HorariosSchedule
+            locale={locale}
             slots={slots}
             exceptions={exceptions}
             week={exceptionRange.week}
             todayYmd={exceptionRange.todayYmd}
             todayWeekday={exceptionRange.todayWeekday}
-            locale={locale}
-            copy={{
+            nowIso={nowIso}
+            weeklyCopy={{
               todayLabel: copy.home.today,
               filterAll: scheduleCopy.filterAll,
               closed: scheduleCopy.closed,
@@ -72,40 +71,9 @@ export default async function HorariosPage() {
               upcomingNotice: scheduleCopy.upcomingNotice,
               dayPickerLabel: scheduleCopy.dayPickerLabel,
             }}
+            modalityBlocks={modalityBlocks}
           />
         )}
-
-        {/* Anchors for /horarios#slug (only modalities with published slots). */}
-        {modalityBlocks.length > 0 ? (
-          <div className="mt-16 space-y-10">
-            {modalityBlocks.map(({ modality, byDay: groups }) => (
-              <section
-                key={modality.id}
-                id={modality.slug}
-                className="scroll-mt-24 border border-line bg-panel p-5"
-              >
-                <h2 className="font-display text-3xl tracking-wide">{modality.name}</h2>
-                <div className="mt-4 space-y-4">
-                  {groups.map((g) => (
-                    <div key={g.day}>
-                      <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
-                        {weekdayLabel(g.day, locale)}
-                      </h3>
-                      <ul className="mt-2 space-y-1">
-                        {g.items.map((s) => (
-                          <li key={s.id} className="text-sm text-cream/85">
-                            {s.startTime}–{s.endTime}
-                            {s.level ? ` · ${s.level}` : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        ) : null}
       </div>
     </div>
   );

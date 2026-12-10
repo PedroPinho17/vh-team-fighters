@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   displayPersonModalities,
+  homePersonSnippet,
   localizePersonModalities,
   modalitiesWithPeople,
   peopleEmptyFiltered,
@@ -9,6 +10,25 @@ import {
   peopleRosterClass,
   withLocalizedModalities,
 } from "./people-public";
+
+describe("homePersonSnippet", () => {
+  it("prefers the first title", () => {
+    expect(
+      homePersonSnippet({
+        titles: ["Campeã nacional", "Outra"],
+        bio: "Bio com • bullets",
+      }),
+    ).toBe("Campeã nacional");
+  });
+
+  it("cleans bullet dumps from the bio", () => {
+    expect(
+      homePersonSnippet({
+        bio: "Primeira linha • Segunda conquista • Terceira",
+      }),
+    ).toBe("Primeira linha");
+  });
+});
 
 describe("displayPersonModalities", () => {
   it("uses API modalities when present", () => {
