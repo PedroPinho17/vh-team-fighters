@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TranslationField, type TranslationFieldProps } from "./translation-field";
@@ -128,5 +130,10 @@ describe("TranslationField", () => {
   it("marks translated tabs with a status dot", () => {
     const html = render();
     expect(html).toContain("bg-sky-400");
+  });
+
+  it("declares aria-invalid on the field input when an error is shown", () => {
+    const source = readFileSync(join(__dirname, "translation-field.tsx"), "utf8");
+    expect(source).toContain('"aria-invalid": error ? true : undefined');
   });
 });

@@ -9,7 +9,11 @@ import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
-import { normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
+import { can, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   EntityTranslationsPanel,
@@ -24,7 +28,13 @@ import type { SiteSettings } from "@/lib/site-content";
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [formVersion, setFormVersion] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -36,7 +46,11 @@ export default function AdminDefinicoesPage() {
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
-  const button = saveButtonState({ saving, dirty, idleLabel: "Guardar definições" });
+  const button = saveButtonState({
+    saving: saving || translating,
+    dirty,
+    idleLabel: "Guardar definições",
+  });
 
   useEffect(() => {
     if (!session) return;
@@ -45,29 +59,68 @@ export default function AdminDefinicoesPage() {
       .catch(console.error);
   }, [userId]);
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!dirty || saving) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
+  useEffect(() => {
+    if (!settings) return;
+    if (typeof window !== "undefined" && window.location.hash === "#traducoes") {
+      scrollToTranslationsSection();
     }
+  }, [settings]);
+
+  function buildSettingsPayload(formEl: HTMLFormElement) {
     const form = new FormData(formEl);
-    // navigationLinks is deliberately not sent: the public menu comes from the fixed IA
-    // (see public-nav.ts) and the stored column is left untouched.
-    const payload = {
+    return {
       clubName: String(form.get("clubName") || "").trim(),
       footerSlogan: String(form.get("footerSlogan") || "") || null,
       defaultSeoTitle: String(form.get("defaultSeoTitle") || "") || null,
       defaultSeoDescription: String(form.get("defaultSeoDescription") || "") || null,
       associationHours: String(form.get("associationHours") || "") || null,
       associationAddress: String(form.get("associationAddress") || "") || null,
-      // The API stores full URLs: "@handle" → instagram.com URL, phone → wa.me link.
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
+  }
+
+  async function onSaveAndTranslate() {
+    if (!formRef.current || !dirty || saving || translating) return;
+    const formEl = formRef.current;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const payload = buildSettingsPayload(formEl);
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "site_settings",
+        save: async () => {
+          const saved = await adminFetch<SiteSettings>("/api/admin/site-settings", {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          setSettings(saved);
+          setFormVersion((v) => v + 1);
+          return saved.id;
+        },
+      });
+      showSuccess(outcome.message);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!dirty || saving || translating) return;
+    const formEl = e.currentTarget;
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const payload = buildSettingsPayload(formEl);
     await run(
       async () => {
         const saved = await adminFetch<SiteSettings>("/api/admin/site-settings", {
@@ -179,10 +232,20 @@ export default function AdminDefinicoesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
           </Button>
+          {canTranslate && deeplConfigured ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || translating || !dirty}
+              onClick={() => void onSaveAndTranslate()}
+            >
+              Guardar e traduzir
+            </Button>
+          ) : null}
         </div>
       </form>
       <div className="mx-auto mt-8 max-w-3xl">

@@ -37,6 +37,11 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
 
 const SELECT_CLASS =
@@ -47,6 +52,9 @@ export default function AdminMenuPage() {
   const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const allowed = can(role, "sistema.menu");
+  const canTranslate = can(role, "sistema.traducoes");
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("nav_item", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
 
   const [tree, setTree] = useState<AdminNavNode[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -54,15 +62,74 @@ export default function AdminMenuPage() {
   const [form, setForm] = useState<MenuForm>(EMPTY_MENU_FORM);
   // The key follows the label until the admin types one (never for an existing item).
   const [keyTouched, setKeyTouched] = useState(false);
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { toast, dismiss, showError, showSuccess, saving, run } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editing ? "Guardar alterações" : "Adicionar ao menu",
   });
+
+  useAdminEditQuery({
+    ready: tree !== null,
+    onOpen: (id, focusTranslations) => {
+      const flat = flattenMenu(tree ?? []);
+      const match = flat.find(({ node }) => node.id === id);
+      if (!match) return;
+      void (async () => {
+        await startEdit(match.node);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  async function onSaveAndTranslate() {
+    if (!dirty || saving || translating) return;
+    if (editing && !dirty) return;
+    const formEl = document.getElementById("menu-form") as HTMLFormElement | null;
+    if (formEl && !formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const problem = validateMenuForm(form);
+    if (problem) {
+      showError(problem);
+      return;
+    }
+    const payload = buildMenuPayload(form);
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "nav_item",
+        save: async () => {
+          if (editing) {
+            await adminFetch(`/api/admin/nav/${editing.id}`, {
+              method: "PATCH",
+              body: JSON.stringify(payload),
+            });
+            return editing.id;
+          }
+          const created = await adminFetch<AdminNavNode>("/api/admin/nav", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      resetForm();
+      await load();
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -110,7 +177,7 @@ export default function AdminMenuPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
     if (!formEl.checkValidity()) {
       formEl.reportValidity();
@@ -131,6 +198,7 @@ export default function AdminMenuPage() {
       { tags: ADMIN_AREA_TAGS.menu },
     );
     if (ok) {
+      void refreshTranslationSummary();
       resetForm();
       await load();
     }
@@ -165,6 +233,7 @@ export default function AdminMenuPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       if (editing?.id === node.id) resetForm();
       await load();
     }
@@ -209,6 +278,7 @@ export default function AdminMenuPage() {
       )}
 
       <form
+        id="menu-form"
         onSubmit={onSubmit}
         className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
       >
@@ -286,10 +356,20 @@ export default function AdminMenuPage() {
           />
           Abrir num novo separador (links externos abrem sempre num novo separador)
         </label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
           </Button>
+          {canTranslate && deeplConfigured ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || translating || (!dirty && !!editing)}
+              onClick={() => void onSaveAndTranslate()}
+            >
+              Guardar e traduzir
+            </Button>
+          ) : null}
           {(editing || dirty) && (
             <Button type="button" variant="outline" onClick={() => resetForm()}>
               Cancelar
@@ -330,6 +410,15 @@ export default function AdminMenuPage() {
                 <p className={node.visible ? "font-medium" : "font-medium text-muted line-through"}>
                   {node.label}
                 </p>
+                {canTranslate ? (
+                  <TranslationStatusBadges
+                    summary={summary?.items[node.id]}
+                    onClick={() => {
+                      void startEdit(node);
+                      scrollToTranslationsSection();
+                    }}
+                  />
+                ) : null}
                 <p className="mt-1 break-all text-xs text-muted">{menuItemSummary(node)}</p>
                 {hint && (
                   <p className="mt-1 text-xs text-amber-200">

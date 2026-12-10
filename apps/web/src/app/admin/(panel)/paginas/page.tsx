@@ -22,6 +22,13 @@ import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { PageContent } from "@/lib/site-content";
+import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type PageForm = {
   title: string;
@@ -54,7 +61,17 @@ const PAGE_KEYS = [
 export default function AdminPaginasPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary(
+    "page_content",
+    canTranslate,
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const [pages, setPages] = useState<PageContent[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>(PAGE_KEYS[0].key);
   const [form, setForm] = useState<PageForm>(() => pageToForm(null));
@@ -62,7 +79,79 @@ export default function AdminPaginasPage() {
   const { dirty, markClean } = useDirtyState(form);
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
-  const button = saveButtonState({ saving, dirty, idleLabel: "Guardar página" });
+  const button = saveButtonState({
+    saving: saving || translating,
+    dirty,
+    idleLabel: "Guardar página",
+  });
+
+  useAdminEditQuery({
+    param: "page",
+    ready: !loading && pages.length >= 0,
+    onOpen: (id, focusTranslations) => {
+      const page = pages.find((p) => p.id === id);
+      if (!page) return;
+      void (async () => {
+        await selectPage(page.key);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  useEffect(() => {
+    if (loading || pages.length === 0) return;
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("focus") === "translations") {
+      scrollToTranslationsSection();
+    }
+  }, [loading, pages.length, selectedKey]);
+
+  function buildPagePayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      title: normalizeTextInput(form.title) || selectedKey,
+      intro: form.intro || null,
+      bodyMarkdown: form.bodyMarkdown || null,
+      seoTitle: normalizeTextInput(form.seoTitle) || null,
+      seoDescription: form.seoDescription || null,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (!dirty || saving || translating) return;
+    const formEl = document.getElementById("page-editor-form") as HTMLFormElement | null;
+    const payload = buildPagePayload(formEl);
+    if (!payload) return;
+    const entityId = pages.find((p) => p.key === selectedKey)?.id;
+    if (!entityId) {
+      showError("Não foi possível identificar a página.");
+      return;
+    }
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "page_content",
+        save: async () => {
+          await adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          return entityId;
+        },
+      });
+      showSuccess(outcome.message);
+      await load().catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     await runLoad(async () => {
@@ -89,27 +178,20 @@ export default function AdminPaginasPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    const payload = buildPagePayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         adminFetch(`/api/admin/pages/${encodeURIComponent(selectedKey)}`, {
           method: "PUT",
-          body: JSON.stringify({
-            title: normalizeTextInput(form.title) || selectedKey,
-            intro: form.intro || null,
-            bodyMarkdown: form.bodyMarkdown || null,
-            seoTitle: normalizeTextInput(form.seoTitle) || null,
-            seoDescription: form.seoDescription || null,
-          }),
+          body: JSON.stringify(payload),
         }),
       { tags: ADMIN_AREA_TAGS.pages },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await load().catch(console.error);
     }
   }
@@ -132,23 +214,38 @@ export default function AdminPaginasPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {PAGE_KEYS.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => selectPage(p.key)}
-            className={`min-h-11 rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
-              selectedKey === p.key
-                ? "border-accent bg-accent text-white"
-                : "border-line-strong text-cream/70 hover:border-accent hover:text-cream"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+        {PAGE_KEYS.map((p) => {
+          const pageId = pages.find((row) => row.key === p.key)?.id;
+          return (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => selectPage(p.key)}
+              className={`min-h-11 rounded-md border px-3 py-1.5 text-xs uppercase tracking-widest transition sm:pointer-fine:min-h-0 ${
+                selectedKey === p.key
+                  ? "border-accent bg-accent text-white"
+                  : "border-line-strong text-cream/70 hover:border-accent hover:text-cream"
+              }`}
+            >
+              <span className="inline-flex flex-wrap items-center gap-1">
+                {p.label}
+                {canTranslate && pageId ? (
+                  <TranslationStatusBadges
+                    summary={summary?.items[pageId]}
+                    onClick={() => {
+                      void selectPage(p.key);
+                      scrollToTranslationsSection();
+                    }}
+                  />
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <form
+        id="page-editor-form"
         onSubmit={onSubmit}
         noValidate
         className="space-y-3 border border-line bg-panel p-5 text-cream"
@@ -188,10 +285,20 @@ export default function AdminPaginasPage() {
           onChange={(e) => setForm((f) => ({ ...f, seoDescription: e.target.value }))}
           rows={2}
         />
-        <div className="flex items-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-3 pt-2">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
           </Button>
+          {canTranslate && deeplConfigured ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || translating || !dirty}
+              onClick={() => void onSaveAndTranslate()}
+            >
+              Guardar e traduzir
+            </Button>
+          ) : null}
         </div>
       </form>
       <EntityTranslationsPanel
