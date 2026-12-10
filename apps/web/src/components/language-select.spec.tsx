@@ -119,5 +119,8 @@ describe("language selector markup", () => {
     expect(other).not.toContain("lucide-check");
     expect(html).toContain('aria-activedescendant="lang-pt"');
     expect(html).toContain("font-bold");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("rounded-lg");
+    expect(html).toContain("p-2");
   });
 });

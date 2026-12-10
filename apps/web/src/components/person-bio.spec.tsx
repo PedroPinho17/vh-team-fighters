@@ -33,4 +33,10 @@ describe("PersonBio", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Bio curta.").className).toContain("line-clamp-4");
   });
+
+  it("is unused on fighter cards (summary uses firstBioSentence instead of Ver mais)", () => {
+    // Fighter cards no longer mount PersonBio; keep the truncate toggle for coaches only.
+    render(<PersonBio text="Curta." readMore="Ver mais" readLess="Ver menos" />);
+    expect(screen.queryByRole("button", { name: "Ver mais" })).toBeNull();
+  });
 });

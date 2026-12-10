@@ -158,7 +158,7 @@ export function SiteHeader({
             : "border-transparent bg-transparent backdrop-blur-none",
         )}
       >
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5">
+        <div className="mx-auto flex h-20 max-w-[1200px] items-center justify-between gap-3 px-6">
           <Link
             href="/"
             className="flex min-w-0 shrink items-center gap-2.5 sm:gap-3"
@@ -206,9 +206,9 @@ export function SiteHeader({
                     openInNewTab={item.openInNewTab}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative whitespace-nowrap py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
+                      "relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
                       active &&
-                        "text-cream after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
+                        "text-cream after:absolute after:inset-x-2.5 after:bottom-1 after:h-0.5 after:bg-accent",
                     )}
                   >
                     {navLabelFor(item)}
@@ -237,7 +237,7 @@ export function SiteHeader({
             {enrollmentsOpen && (
               <Link
                 href="/contactos"
-                className="hidden h-10 items-center bg-accent px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex min-[1280px]:px-4 min-[1280px]:text-xs min-[1280px]:tracking-[0.12em]"
+                className="hidden h-11 min-h-11 items-center rounded-md bg-accent px-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex min-[1280px]:px-5 min-[1280px]:text-xs min-[1280px]:tracking-[0.12em]"
               >
                 {copy.cta.enroll}
               </Link>
@@ -266,7 +266,7 @@ export function SiteHeader({
           className="fixed inset-x-0 bottom-0 top-[calc(5rem+env(safe-area-inset-top))] z-30 overflow-y-auto overscroll-contain border-t border-line bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] min-[1200px]:hidden"
         >
           <nav
-            className="mx-auto flex max-w-7xl flex-col px-5 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-4"
+            className="mx-auto flex max-w-[1200px] flex-col px-6 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-4"
             aria-label={copy.mobileMenu}
           >
             <div className="border-b border-line pb-4 pt-1">
@@ -352,7 +352,7 @@ export function SiteHeader({
               <Link
                 href="/contactos"
                 onClick={() => setOpen(false)}
-                className="mt-6 inline-flex min-h-12 items-center justify-center bg-accent px-5 text-sm font-semibold uppercase tracking-[0.14em] text-white hover:bg-accent-strong"
+                className="mt-6 inline-flex min-h-12 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold uppercase tracking-[0.14em] text-white hover:bg-accent-strong"
               >
                 {copy.cta.enroll}
               </Link>

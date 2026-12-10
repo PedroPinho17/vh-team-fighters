@@ -58,6 +58,15 @@ describe("NavDropdownList markup (open)", () => {
     expect(html).toContain('aria-label="Submenu"');
   });
 
+  it("uses the redesign panel: 12px radius, strong border, 8px padding, 44px items", () => {
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("border-line-strong");
+    expect(html).toContain("p-2");
+    expect(html).toContain("min-h-11");
+    expect(html).toContain("rounded-lg");
+    expect(html).toContain("hover:bg-panel-2");
+  });
+
   it("marks only the current section", () => {
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     const eventos = html.split("<li>").find((li) => li.includes('href="/eventos"')) ?? "";
@@ -79,5 +88,11 @@ describe("NavDropdown source contract", () => {
     expect(source).toContain("onPointerLeave");
     expect(source).toContain("isHoverPointer(e.pointerType)");
     expect(source).toContain("aria-controls={open ? listId : undefined}");
+  });
+
+  it("highlights the open trigger with panel background (no Phase 2 descriptions)", () => {
+    expect(source).toContain('open && "bg-panel text-cream"');
+    expect(source).not.toContain("description");
+    expect(source).not.toContain("badge");
   });
 });

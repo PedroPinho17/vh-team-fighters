@@ -90,6 +90,9 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: buildRemotePatterns(),
+    // Dev: skip sharp /_next/image re-encoding so local media loads instantly.
+    // Prod: keep full Next.js image optimization.
+    unoptimized: !isProd,
   },
 };
 

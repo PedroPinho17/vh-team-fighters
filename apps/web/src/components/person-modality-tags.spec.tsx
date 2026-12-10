@@ -14,14 +14,13 @@ describe("PersonModalityTags", () => {
           { id: "2", name: "Kick", slug: "kick" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
       />,
     );
     expect(screen.getByText("Boxe")).toBeTruthy();
     expect(screen.getByText("Kick")).toBeTruthy();
   });
 
-  it("caps visible secondaries at 2 and shows +N", () => {
+  it("caps visible secondaries at 2 and shows +N from a string template", () => {
     render(
       <PersonModalityTags
         modalities={[
@@ -32,7 +31,7 @@ describe("PersonModalityTags", () => {
           { id: "5", name: "E", slug: "e" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
+        moreLabelTemplate="+{n}"
       />,
     );
     expect(screen.getByText("A")).toBeTruthy();
@@ -52,7 +51,6 @@ describe("PersonModalityTags", () => {
           { id: "4", name: "D", slug: "d" },
         ]}
         label="Modalidades"
-        moreLabel={(n) => `+${n}`}
         showOverflow={false}
       />,
     );
@@ -63,9 +61,32 @@ describe("PersonModalityTags", () => {
     expect(screen.queryByText("+1")).toBeNull();
   });
 
+  it("showAll + secondaryOnly lists every secondary without +N", () => {
+    render(
+      <PersonModalityTags
+        modalities={[
+          { id: "1", name: "A", slug: "a" },
+          { id: "2", name: "B", slug: "b" },
+          { id: "3", name: "C", slug: "c" },
+          { id: "4", name: "D", slug: "d" },
+          { id: "5", name: "E", slug: "e" },
+        ]}
+        label="Também treina"
+        showAll
+        secondaryOnly
+      />,
+    );
+    expect(screen.queryByText("A")).toBeNull();
+    expect(screen.getByText("B")).toBeTruthy();
+    expect(screen.getByText("C")).toBeTruthy();
+    expect(screen.getByText("D")).toBeTruthy();
+    expect(screen.getByText("E")).toBeTruthy();
+    expect(screen.queryByText(/\+\d/)).toBeNull();
+  });
+
   it("renders nothing when there are no modalities", () => {
     const { container } = render(
-      <PersonModalityTags modalities={[]} label="Modalidades" moreLabel={(n) => `+${n}`} />,
+      <PersonModalityTags modalities={[]} label="Modalidades" />,
     );
     expect(container.innerHTML).toBe("");
   });

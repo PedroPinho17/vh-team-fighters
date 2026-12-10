@@ -1,4 +1,6 @@
 import type { AssociationPost } from "@/lib/site-content";
+import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
+import { addDaysYmd, lisbonTodayYmd, SCHEDULE_TIMEZONE } from "@/lib/schedule-week";
 
 export const ASSOCIATION_CATEGORY_QUICK_PICKS = [
   "Noite temática",
@@ -6,6 +8,236 @@ export const ASSOCIATION_CATEGORY_QUICK_PICKS = [
   "Atividade",
   "Novidade",
 ] as const;
+
+export type AssociationEventState = "today" | "tomorrow" | "soon";
+
+export type NextAssociationEvent = {
+  post: AssociationPost;
+  state: AssociationEventState;
+  daysLeft: number;
+};
+
+/** localStorage value for smart dismissal: `${postId}:${state}`. */
+export function associationAnnouncementDismissKey(
+  postId: string,
+  state: AssociationEventState,
+): string {
+  return `${postId}:${state}`;
+}
+
+/** Calendar noon UTC for a `YYYY-MM-DD` — same Lisbon calendar day in WET/WEST. */
+export function associationYmdToUtcNoon(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+}
+
+/** Whole calendar days from `fromYmd` to `toYmd` (ISO dates). */
+export function daysBetweenYmd(fromYmd: string, toYmd: string): number {
+  const from = associationYmdToUtcNoon(fromYmd).getTime();
+  const to = associationYmdToUtcNoon(toYmd).getTime();
+  return Math.round((to - from) / 86_400_000);
+}
+
+function eventStateFromDaysLeft(daysLeft: number): AssociationEventState {
+  if (daysLeft <= 0) return "today";
+  if (daysLeft === 1) return "tomorrow";
+  return "soon";
+}
+
+/**
+ * Nearest published association post with `eventDate` in `[today, today+7]`
+ * on the Europe/Lisbon calendar. Past the event day → `null`.
+ */
+export function getNextAssociationEvent(
+  posts: AssociationPost[],
+  now: Date = new Date(),
+): NextAssociationEvent | null {
+  const today = lisbonTodayYmd(now);
+  const limit = addDaysYmd(today, 7);
+  const candidates = posts
+    .filter((p) => p.published && Boolean(p.eventDate?.trim()))
+    .map((p) => ({ post: p, ymd: p.eventDate!.trim() }))
+    .filter(({ ymd }) => ymd >= today && ymd <= limit)
+    .sort((a, b) => {
+      const byDate = a.ymd.localeCompare(b.ymd);
+      if (byDate !== 0) return byDate;
+      return (a.post.order ?? 0) - (b.post.order ?? 0);
+    });
+
+  const first = candidates[0];
+  if (!first) return null;
+
+  const daysLeft = daysBetweenYmd(today, first.ymd);
+  return {
+    post: first.post,
+    state: eventStateFromDaysLeft(daysLeft),
+    daysLeft,
+  };
+}
+
+/** Compact bar date: `sexta, 27 nov` (locale-aware, Lisbon). */
+export function formatAssociationBarDate(
+  eventDate: string,
+  locale: PublicLocale,
+): string {
+  const d = associationYmdToUtcNoon(eventDate.trim());
+  const parts = new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    timeZone: SCHEDULE_TIMEZONE,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).formatToParts(d);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value?.replace(/\.$/, "") ?? "";
+  const weekday = get("weekday");
+  const day = get("day");
+  const month = get("month");
+  return `${weekday}, ${day} ${month}`.toLocaleLowerCase(DATE_LOCALE[locale]);
+}
+
+/** Full card date: weekday + day + month + year (locale-aware, Lisbon). */
+export function formatAssociationEventDate(
+  eventDate: string,
+  locale: PublicLocale,
+): string {
+  const d = associationYmdToUtcNoon(eventDate.trim());
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    timeZone: SCHEDULE_TIMEZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+/** Short weekday for the featured card (e.g. `Sexta-feira`). */
+export function formatAssociationWeekday(
+  eventDate: string,
+  locale: PublicLocale,
+): string {
+  const d = associationYmdToUtcNoon(eventDate.trim());
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    timeZone: SCHEDULE_TIMEZONE,
+    weekday: "long",
+  }).format(d);
+}
+
+/** `{ day: "27", month: "NOV" }` for the featured date box. */
+export function associationEventDateBox(
+  eventDate: string,
+  locale: PublicLocale,
+): { day: string; month: string } {
+  const d = associationYmdToUtcNoon(eventDate.trim());
+  const parts = new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    timeZone: SCHEDULE_TIMEZONE,
+    day: "numeric",
+    month: "short",
+  }).formatToParts(d);
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = (parts.find((p) => p.type === "month")?.value ?? "")
+    .replace(/\.$/, "")
+    .toLocaleUpperCase(DATE_LOCALE[locale]);
+  return { day, month };
+}
+
+/** First hour:minute found in a free-text time label, or null → all-day ICS. */
+export function parseAssociationEventTime(
+  eventTimeLabel?: string | null,
+): { hour: number; minute: number } | null {
+  if (!eventTimeLabel?.trim()) return null;
+  const match = eventTimeLabel.match(/(\d{1,2})\s*(?:[:hH]|hours?)(?:\s*(\d{2}))?/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  if (!Number.isFinite(hour) || hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** Escape TEXT values per RFC 5545. */
+export function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r\n|\n|\r/g, "\\n");
+}
+
+function icsStamp(date: Date = new Date()): string {
+  return (
+    date.getUTCFullYear() +
+    pad2(date.getUTCMonth() + 1) +
+    pad2(date.getUTCDate()) +
+    "T" +
+    pad2(date.getUTCHours()) +
+    pad2(date.getUTCMinutes()) +
+    pad2(date.getUTCSeconds()) +
+    "Z"
+  );
+}
+
+export type AssociationIcsInput = {
+  id: string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  eventDate: string;
+  eventTimeLabel?: string | null;
+  now?: Date;
+};
+
+/**
+ * Client-safe RFC 5545 `.ics` for an association event.
+ * Timed when `eventTimeLabel` yields an hour; otherwise all-day (`VALUE=DATE`).
+ */
+export function buildAssociationEventIcs(input: AssociationIcsInput): string {
+  const ymd = input.eventDate.trim().replaceAll("-", "");
+  const time = parseAssociationEventTime(input.eventTimeLabel);
+  const uid = `assoc-${input.id}@vh-team-fighters`;
+  const summary = escapeIcsText(input.title.trim() || "Evento");
+  const description = escapeIcsText((input.description ?? "").trim());
+  const location = escapeIcsText((input.location ?? "").trim());
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//VH Team Fighters//Association//PT",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${icsStamp(input.now ?? new Date())}`,
+  ];
+
+  if (time) {
+    const start = `${ymd}T${pad2(time.hour)}${pad2(time.minute)}00`;
+    lines.push(`DTSTART;TZID=${SCHEDULE_TIMEZONE}:${start}`);
+  } else {
+    lines.push(`DTSTART;VALUE=DATE:${ymd}`);
+  }
+
+  lines.push(`SUMMARY:${summary}`);
+  if (description) lines.push(`DESCRIPTION:${description}`);
+  if (location) lines.push(`LOCATION:${location}`);
+  lines.push("END:VEVENT", "END:VCALENDAR", "");
+
+  return lines.join("\r\n");
+}
+
+/** Fill `{title}` / `{data}` / `{n}` placeholders in announcement copy. */
+export function fillAssociationCopy(
+  template: string,
+  vars: { title?: string; data?: string; n?: number | string },
+): string {
+  let out = template;
+  if (vars.title != null) out = out.replaceAll("{title}", vars.title);
+  if (vars.data != null) out = out.replaceAll("{data}", vars.data);
+  if (vars.n != null) out = out.replaceAll("{n}", String(vars.n));
+  return out;
+}
 
 /** Legacy enum keys still stored in older rows. */
 const LEGACY_SECTION: Record<string, AssociationSection> = {
@@ -78,4 +310,25 @@ export function associationCategoryAdminLabel(category: AssociationPost["categor
     ATIVIDADE: "Atividade",
   };
   return legacy[raw] ?? raw;
+}
+
+/** Split posts with an eventDate into upcoming (≥ today) and past (< today). */
+export function splitAssociationPostsByDate(
+  posts: AssociationPost[],
+  todayYmd: string,
+): { upcoming: AssociationPost[]; past: AssociationPost[] } {
+  const upcoming: AssociationPost[] = [];
+  const past: AssociationPost[] = [];
+  for (const post of posts) {
+    const date = post.eventDate?.trim();
+    if (!date) {
+      past.push(post);
+      continue;
+    }
+    if (date >= todayYmd) upcoming.push(post);
+    else past.push(post);
+  }
+  upcoming.sort((a, b) => (a.eventDate ?? "").localeCompare(b.eventDate ?? ""));
+  past.sort((a, b) => (b.eventDate ?? "").localeCompare(a.eventDate ?? ""));
+  return { upcoming, past };
 }

@@ -53,7 +53,7 @@ export function NavDropdownList<T extends DropdownLink>({
     <ul
       id={id}
       aria-label={submenuLabel}
-      className="absolute left-0 top-full z-50 mt-2 min-w-[12rem] border border-line bg-panel py-1 shadow-lg shadow-black/40"
+      className="absolute left-0 top-full z-50 mt-2 min-w-[14rem] rounded-xl border border-line-strong bg-panel p-2 shadow-xl shadow-black/50"
     >
       {items.map((child, index) => {
         const childActive = linkIsActive(pathname, child.href);
@@ -65,8 +65,8 @@ export function NavDropdownList<T extends DropdownLink>({
               aria-current={childActive ? "page" : undefined}
               onClick={onLinkClick}
               className={cn(
-                "block px-4 py-2.5 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:bg-white/5 hover:text-cream",
-                childActive && "bg-accent-soft text-cream",
+                "flex min-h-11 items-center rounded-lg px-3 text-xs font-medium uppercase tracking-[0.1em] text-cream/80 transition-colors hover:bg-panel-2 hover:text-cream",
+                childActive && "bg-panel-2 text-cream",
               )}
             >
               {labelFor(child)}
@@ -176,9 +176,12 @@ export function NavDropdown<T extends DropdownLink>({
           }
         }}
         className={cn(
-          "relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
-          (open || active) && "text-cream",
-          active && "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent",
+          "relative inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
+          open && "bg-panel text-cream",
+          !open && active && "text-cream",
+          !open &&
+            active &&
+            "after:absolute after:inset-x-2.5 after:bottom-1 after:h-0.5 after:bg-accent",
         )}
       >
         {label}

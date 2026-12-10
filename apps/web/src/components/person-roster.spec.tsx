@@ -23,7 +23,7 @@ const person = (id: string, name: string): PublicPerson => ({
 
 const copy = {
   modalitiesLabel: "Modalidades",
-  moreLabel: (n: number) => `+${n}`,
+  moreLabelTemplate: "+{n}",
   readMore: "Ver mais",
   readLess: "Ver menos",
 };
@@ -57,5 +57,32 @@ describe("PersonRoster", () => {
     expect(roster.getAttribute("data-layout")).toBe("grid");
     expect(roster.className).toContain("lg:grid-cols-3");
     expect(screen.getAllByTestId("person-card")).toHaveLength(3);
+  });
+
+  it("renders large profile cards listing every modality", () => {
+    const coach: PublicPerson = {
+      ...person("1", "Vítor"),
+      modalities: [
+        { id: "1", name: "Kickboxing", slug: "kick" },
+        { id: "2", name: "Muay Thai", slug: "muay" },
+        { id: "3", name: "Boxe", slug: "boxe" },
+        { id: "4", name: "MMA", slug: "mma" },
+      ],
+      titles: ["Fundador"],
+    };
+    render(
+      <PersonRoster
+        people={[coach]}
+        variant="profile"
+        founderName="Vítor"
+        copy={{ ...copy, roleBadge: "Coach", roleHeadCoachBadge: "Head coach" }}
+      />,
+    );
+    expect(screen.getByTestId("person-roster").getAttribute("data-layout")).toBe("profile");
+    expect(screen.getByTestId("person-card-profile")).toBeTruthy();
+    expect(screen.getByText("Head coach")).toBeTruthy();
+    expect(screen.getByText("Kickboxing")).toBeTruthy();
+    expect(screen.getByText("MMA")).toBeTruthy();
+    expect(screen.getByText("Fundador")).toBeTruthy();
   });
 });

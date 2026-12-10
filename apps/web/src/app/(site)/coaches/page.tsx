@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
-import { getSiteContent } from "@/lib/site-content";
+import { getSiteContent, whatsappDigits } from "@/lib/site-content";
 import {
   modalitiesWithPeople,
   peopleEmptyFiltered,
@@ -25,7 +26,8 @@ type PageProps = {
 
 export default async function CoachesPage({ searchParams }: PageProps) {
   const locale = await getRequestLocale();
-  const copy = t(locale).coaches;
+  const copy = t(locale);
+  const coachesCopy = copy.coaches;
   const params = (await searchParams) ?? {};
   const modalitySlug = params.modality?.trim() || null;
   const lang = params.lang?.trim() || null;
@@ -45,38 +47,81 @@ export default async function CoachesPage({ searchParams }: PageProps) {
       catalog.find((m) => m.slug === modalitySlug)?.name ??
       modalitySlug)
     : null;
+  const ctaName = people[0]?.name || localizedPeople[0]?.name || "";
+  const waDigits = whatsappDigits(content.settings?.associationWhatsapp);
 
   return (
-    <div className="bg-ink pt-10 md:pt-14">
-      <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
-        <p className="mt-3 max-w-2xl text-cream/70">{copy.intro}</p>
+    <div className="bg-ink">
+      <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
+        <p className="text-sm text-muted">
+          {copy.history.breadcrumbClub} / <span className="text-cream">{coachesCopy.title}</span>
+        </p>
+        <h1 className="mt-3 font-display text-6xl tracking-wide text-cream md:text-7xl lg:text-[5.5rem]">
+          {coachesCopy.title}
+        </h1>
+        <p className="mt-3 max-w-2xl text-lg text-cream/70">{coachesCopy.intro}</p>
         <PersonModalityFilter
           path="/coaches"
           options={filterOptions.map((m) => ({ slug: m.slug, name: m.name }))}
           activeSlug={modalitySlug}
           lang={lang}
-          allLabel={copy.filterAll}
-          filterLabel={copy.filterLabel}
+          allLabel={coachesCopy.filterAll}
+          filterLabel={coachesCopy.filterLabel}
+          peopleCount={localizedPeople.length}
         />
         {people.length ? (
           <PersonRoster
             people={people}
+            variant="profile"
+            clubName={content.settings?.clubName}
+            founderName={content.settings?.historyFounderName}
             copy={{
-              modalitiesLabel: copy.modalitiesLabel,
-              moreLabel: (n) => `+${n}`,
-              readMore: copy.readMore,
-              readLess: copy.readLess,
+              modalitiesLabel: coachesCopy.modalitiesLabel,
+              modalitiesHeading: coachesCopy.modalitiesHeading,
+              titlesHeading: coachesCopy.titlesHeading,
+              roleBadge: coachesCopy.roleBadge,
+              roleHeadCoachBadge: coachesCopy.roleHeadCoach,
+              moreLabelTemplate: "+{n}",
+              readMore: coachesCopy.readMore,
+              readLess: coachesCopy.readLess,
             }}
           />
         ) : (
-          <p className="mt-12 text-muted">
+          <p className="mt-12 rounded-xl border border-line bg-panel p-6 text-muted">
             {activeModalityName
-              ? peopleEmptyFiltered(copy.emptyFiltered, activeModalityName)
-              : copy.empty}
+              ? peopleEmptyFiltered(coachesCopy.emptyFiltered, activeModalityName)
+              : coachesCopy.empty}
           </p>
         )}
       </div>
+
+      {ctaName ? (
+        <section className="bg-accent text-white" data-testid="coaches-cta">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-12 md:flex-row md:items-center md:justify-between md:py-14">
+            <h2 className="font-display text-4xl tracking-wide md:text-5xl">
+              {coachesCopy.trainWith.replace("{name}", ctaName)}
+            </h2>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/contactos"
+                className="inline-flex min-h-12 items-center rounded-md bg-ink px-6 font-semibold text-cream transition hover:bg-ink/90"
+              >
+                {coachesCopy.bookFreeClass}
+              </Link>
+              {waDigits ? (
+                <a
+                  href={`https://wa.me/${waDigits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-12 items-center rounded-md border border-white/70 px-6 font-semibold text-white transition hover:bg-white/10"
+                >
+                  {copy.home.whatsapp}
+                </a>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

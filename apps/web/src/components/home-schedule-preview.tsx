@@ -37,25 +37,28 @@ export function HomeSchedulePreview({
 }: Props) {
   if (!slots.length && !exceptions.length) {
     return (
-      <section className="border-t border-line bg-panel text-cream">
-        <div className="mx-auto max-w-6xl px-5 py-16 md:py-20">
+      <section className="border-b border-line bg-panel text-cream">
+        <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-20">
           <h2 className="font-display text-5xl tracking-wide">{title}</h2>
-          <p className="mt-6 border border-line bg-ink px-5 py-6 text-muted">{empty}</p>
+          <p className="mt-6 rounded-xl border border-line bg-ink px-5 py-6 text-muted">{empty}</p>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="border-t border-line bg-panel text-cream">
-      <div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
+    <section className="border-b border-line bg-panel text-cream">
+      <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-display text-5xl tracking-wide">{title}</h2>
+          <h2 className="font-display text-5xl tracking-wide md:text-6xl">{title}</h2>
           <Link
             href="/horarios"
             className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
           >
             {fullLink}
+            <span aria-hidden className="ml-2">
+              →
+            </span>
           </Link>
         </div>
 

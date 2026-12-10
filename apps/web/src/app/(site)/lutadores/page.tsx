@@ -1,16 +1,19 @@
+import { Suspense } from "react";
+import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { getSiteContent } from "@/lib/site-content";
 import {
+  countPersonTitles,
   modalitiesWithPeople,
   peopleEmptyFiltered,
   withLocalizedModalities,
   type PublicPerson,
 } from "@/lib/people-public";
+import { FightersRoster } from "@/components/fighters-roster";
 import { PersonModalityFilter } from "@/components/person-modality-filter";
-import { PersonRoster } from "@/components/person-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -20,15 +23,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type PageProps = {
-  searchParams?: Promise<{ modality?: string; lang?: string }>;
+  searchParams?: Promise<{ modality?: string; lang?: string; atleta?: string }>;
 };
 
 export default async function LutadoresPage({ searchParams }: PageProps) {
   const locale = await getRequestLocale();
-  const copy = t(locale).fighters;
+  const copy = t(locale);
+  const fightersCopy = copy.fighters;
   const params = (await searchParams) ?? {};
   const modalitySlug = params.modality?.trim() || null;
   const lang = params.lang?.trim() || null;
+  const atletaId = params.atleta?.trim() || null;
 
   const [allPeople, content] = await Promise.all([
     publicGet<PublicPerson[]>("/api/public/people?role=FIGHTER").catch(
@@ -48,38 +53,103 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
       modalitySlug)
     : null;
 
+  const athleteCount = localizedPeople.length;
+  const titlesCount = countPersonTitles(localizedPeople);
+
   return (
-    <div className="bg-ink pt-10 md:pt-14">
-      <div className="mx-auto max-w-6xl px-5 pb-20">
-        <h1 className="font-display text-6xl tracking-wide text-cream">{copy.title}</h1>
-        <p className="mt-3 max-w-2xl text-cream/70">{copy.intro}</p>
+    <div className="bg-ink">
+      <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
+        <p className="text-sm text-muted">
+          {copy.history.breadcrumbClub} /{" "}
+          <span className="text-cream">{fightersCopy.title}</span>
+        </p>
+
+        <div className="mt-3 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-2xl">
+            <h1 className="font-display text-6xl tracking-wide text-cream md:text-7xl lg:text-[5.5rem]">
+              {fightersCopy.title}
+            </h1>
+            <p className="mt-3 text-lg text-cream/70">{fightersCopy.intro}</p>
+          </div>
+          {athleteCount > 0 ? (
+            <dl className="flex gap-8 md:shrink-0" data-testid="fighters-kpis">
+              <div>
+                <dt className="text-sm text-muted">{fightersCopy.athletesStat}</dt>
+                <dd className="font-display text-4xl text-cream md:text-5xl">{athleteCount}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">{fightersCopy.titlesStat}</dt>
+                <dd className="font-display text-4xl text-cream md:text-5xl">{titlesCount}</dd>
+              </div>
+            </dl>
+          ) : null}
+        </div>
+
         <PersonModalityFilter
           path="/lutadores"
           options={filterOptions.map((m) => ({ slug: m.slug, name: m.name }))}
           activeSlug={modalitySlug}
           lang={lang}
-          allLabel={copy.filterAll}
-          filterLabel={copy.filterLabel}
+          allLabel={fightersCopy.filterAll}
+          filterLabel={fightersCopy.filterLabel}
+          peopleCount={localizedPeople.length}
         />
+
         {people.length ? (
-          <PersonRoster
-            people={people}
-            showWeight
-            copy={{
-              modalitiesLabel: copy.modalitiesLabel,
-              moreLabel: (n) => `+${n}`,
-              readMore: copy.readMore,
-              readLess: copy.readLess,
-            }}
-          />
+          <Suspense fallback={null}>
+            <FightersRoster
+              people={people}
+              clubName={content.settings?.clubName}
+              initialAtletaId={atletaId}
+              copy={{
+                modalitiesLabel: fightersCopy.modalitiesLabel,
+                modalitiesHeading: fightersCopy.modalitiesHeading,
+                titlesHeading: fightersCopy.titlesHeading,
+                alsoTrains: fightersCopy.alsoTrains,
+                viewProfile: fightersCopy.viewProfile,
+                competeTitle: fightersCopy.competeTitle,
+                competeBody: fightersCopy.competeBody,
+                competeCta: fightersCopy.competeCta,
+                closeProfile: fightersCopy.closeProfile,
+                previous: fightersCopy.previous,
+                next: fightersCopy.next,
+                of: fightersCopy.of,
+              }}
+            />
+          </Suspense>
         ) : (
-          <p className="mt-12 text-muted">
+          <p className="mt-12 rounded-xl border border-line bg-panel p-6 text-muted">
             {activeModalityName
-              ? peopleEmptyFiltered(copy.emptyFiltered, activeModalityName)
-              : copy.empty}
+              ? peopleEmptyFiltered(fightersCopy.emptyFiltered, activeModalityName)
+              : fightersCopy.empty}
           </p>
         )}
       </div>
+
+      <section className="bg-accent text-white" data-testid="fighters-cta">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-12 md:flex-row md:items-center md:justify-between md:py-14">
+          <div className="max-w-xl">
+            <h2 className="font-display text-4xl tracking-wide md:text-5xl">
+              {fightersCopy.ctaTitle}
+            </h2>
+            <p className="mt-2 text-white/90">{fightersCopy.ctaBody}</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/contactos"
+              className="inline-flex min-h-12 items-center rounded-md bg-ink px-6 font-semibold text-cream transition hover:bg-ink/90"
+            >
+              {fightersCopy.bookFreeClass}
+            </Link>
+            <Link
+              href="/horarios"
+              className="inline-flex min-h-12 items-center rounded-md border border-white/70 px-6 font-semibold text-white transition hover:bg-white/10"
+            >
+              {fightersCopy.seeSchedule}
+            </Link>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

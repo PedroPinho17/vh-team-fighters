@@ -124,11 +124,47 @@ export function modalitiesWithPeople(
 /** Build a same-page filter href keeping `lang` and setting/clearing `modality`. */
 export function peopleFilterHref(
   path: string,
-  opts: { modality?: string | null; lang?: string | null },
+  opts: { modality?: string | null; lang?: string | null; atleta?: string | null },
 ): string {
   const params = new URLSearchParams();
   if (opts.lang) params.set("lang", opts.lang);
   if (opts.modality) params.set("modality", opts.modality);
+  if (opts.atleta) params.set("atleta", opts.atleta);
   const q = params.toString();
   return q ? `${path}?${q}` : path;
+}
+
+/** Strip lightweight markdown markers for plain-text card summaries. */
+export function stripMarkdownLite(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[[^\]]*]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/^[-*+]\s+/gm, "")
+    .replace(/^\d+\.\s+/gm, "")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/(\*|_)(.*?)\1/g, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * First sentence of a bio for fighter cards: plain text, never cuts mid-word.
+ * Falls back to the full cleaned text when no sentence end is found.
+ */
+export function firstBioSentence(bio: string | null | undefined): string {
+  const plain = stripMarkdownLite(bio ?? "");
+  if (!plain) return "";
+  const match = plain.match(/^(.+?[.!?])(\s|$)/);
+  if (match?.[1]) return match[1].trim();
+  // No terminator — keep whole text, but avoid orphan partial words if truncated elsewhere.
+  return plain;
+}
+
+/** Sum of `titles.length` across a roster (KPI). */
+export function countPersonTitles(people: Array<{ titles?: string[] | null }>): number {
+  return people.reduce((sum, p) => sum + (p.titles?.length ?? 0), 0);
 }

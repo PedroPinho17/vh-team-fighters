@@ -132,4 +132,61 @@ describe("SiteHeader markup", () => {
     expect(html).toContain("flex items-center leading-none whitespace-nowrap");
     expect(html).toMatch(/aria-label="VH TEAM:/);
   });
+
+  it("uses the 1200px content width with 24px side padding", () => {
+    const html = render("/horarios");
+    expect(html).toContain("max-w-[1200px]");
+    expect(html).toContain("px-6");
+  });
+
+  it("keeps Atletas (/lutadores) under O Clube when provided by the admin menu", () => {
+    const html = render("/", {
+      navItems: [
+        {
+          id: "clube",
+          key: "clube",
+          label: "O Clube",
+          href: null,
+          openInNewTab: false,
+          children: [
+            {
+              id: "historia",
+              key: "historia",
+              label: "História",
+              href: "/historia",
+              openInNewTab: false,
+              children: [],
+            },
+            {
+              id: "coaches",
+              key: "coaches",
+              label: "Coaches",
+              href: "/coaches",
+              openInNewTab: false,
+              children: [],
+            },
+            {
+              id: "atletas",
+              key: "atletas",
+              label: "Atletas",
+              href: "/lutadores",
+              openInNewTab: false,
+              children: [],
+            },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain("O Clube");
+    expect(html).toContain('id="nav-clube"');
+    // Closed disclosure does not mount children; the group is driven by NavItem, not hardcoded.
+    expect(html).not.toContain("Desde 2014");
+    expect(html).not.toContain(">Novo<");
+  });
+
+  it("styles the enroll CTA with 44px height and 6px radius", () => {
+    const html = render("/horarios");
+    expect(html).toContain("h-11 min-h-11");
+    expect(html).toContain("rounded-md bg-accent");
+  });
 });

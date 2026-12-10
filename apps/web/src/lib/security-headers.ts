@@ -19,6 +19,8 @@ export const PERMISSIONS_POLICY = [
 /**
  * Only directives that cannot break Next's inline runtime: nobody may frame the site,
  * no plugins, and <base> cannot redirect relative URLs.
+ * No img-src on purpose: CARTO tiles (https://*.basemaps.cartocdn.com) and media from
+ * S3/Garage (plain http in dev, where images are unoptimized) must all load as <img>.
  */
 export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",

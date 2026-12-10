@@ -1,3 +1,4 @@
+import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 
@@ -16,34 +17,47 @@ function crestAlt(locale: PublicLocale, clubName?: string | null): string {
 }
 
 /**
- * História page masthead: kicker + title + intro with the club logo
- * (desktop two-column; mobile stacked, title first).
- * Crest is frameless on the dark page background (same treatment as Home).
+ * História page hero: breadcrumb, H1, intro, and free-floating crest on the right.
  */
 export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: Props) {
   const copy = t(locale).history;
   const alt = crestAlt(locale, clubName);
 
   return (
-    <header className="grid gap-8 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:items-center md:gap-12">
-      <div className="min-w-0 order-1">
-        <p className="text-xs uppercase tracking-[0.2em] text-accent-bright">{copy.title}</p>
-        <h1 className="mt-3 font-display text-6xl tracking-wide md:text-7xl">{title}</h1>
-        {intro ? <p className="mt-5 max-w-2xl text-lg text-cream/85">{intro}</p> : null}
+    <header className="grid gap-10 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-center md:gap-12">
+      <div className="min-w-0">
+        <nav aria-label="Breadcrumb" className="text-sm text-muted">
+          <ol className="flex flex-wrap items-center gap-2">
+            <li>{copy.breadcrumbClub}</li>
+            <li aria-hidden>/</li>
+            <li className="font-medium text-cream" aria-current="page">
+              {copy.title}
+            </li>
+          </ol>
+        </nav>
+        <h1 className="mt-4 font-display text-6xl tracking-wide text-cream md:text-7xl lg:text-[5.5rem]">
+          {title}
+        </h1>
+        {intro ? (
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-cream/85">{intro}</p>
+        ) : null}
       </div>
 
-      <div className="order-2 flex justify-start md:justify-end">
-        <div
-          className="relative aspect-square w-28 sm:w-32 md:w-40"
-          data-testid="history-header-logo"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div
+        className="relative mx-auto flex w-full max-w-[260px] items-center justify-center md:max-w-[400px]"
+        data-testid="history-header-crest"
+      >
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logoUrl}
             alt={alt}
-            className="h-full w-full object-contain"
+            className="h-auto w-full object-contain"
+            data-testid="history-header-logo"
           />
-        </div>
+        ) : (
+          <BrandCover clubName={clubName} subtitle={copy.title} />
+        )}
       </div>
     </header>
   );

@@ -10,6 +10,8 @@ export type HomeData = {
   ctaSecondaryLabel?: string | null;
   ctaSecondaryHref?: string | null;
   heroImageKey?: string | null;
+  /** Club crest for map pin / chrome; same key as branding. */
+  logoKey?: string | null;
   /** CSS background-position; keywords or `x% y%`. */
   heroImagePosition?: string | null;
   /** Full-bleed photo vs contained emblem; identical across locales. */
@@ -55,5 +57,7 @@ export type HomeContact = {
   facebookUrl?: string | null;
   youtubeUrl?: string | null;
   mapEmbedUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   openingHours?: Array<{ day: string; open?: string; close?: string; closed?: boolean }> | null;
 };

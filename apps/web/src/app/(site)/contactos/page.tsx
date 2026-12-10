@@ -1,10 +1,12 @@
+import Link from "next/link";
+import { Mail, MessageCircle, Phone } from "lucide-react";
 import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { EnrollmentsClosed } from "@/components/enrollments-closed";
 import { PublicContactMap } from "@/components/public-contact-map";
 import { getPublicModules } from "@/lib/modules";
-import { resolveMapEmbedUrl } from "@/lib/maps";
-import { getSiteContent, pageOf } from "@/lib/site-content";
+import { mapsSearchUrl, resolveMapEmbedUrl } from "@/lib/maps";
+import { getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
 import type { Metadata } from "next";
@@ -50,6 +52,7 @@ const dayOrder = [
 export default async function ContactosPage() {
   const locale = await getRequestLocale();
   const copy = t(locale).contact;
+  const messages = t(locale);
   const [contact, modules, content] = await Promise.all([
     publicGet<Contact>("/api/public/contact").catch(() => null),
     getPublicModules(),
@@ -59,60 +62,170 @@ export default async function ContactosPage() {
   const hours = [...(contact?.openingHours ?? [])].sort(
     (a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day),
   );
-  const homeCopy = t(locale).home;
-  const footerCopy = t(locale).footer;
+  const homeCopy = messages.home;
+  const footerCopy = messages.footer;
   const showMap = Boolean(
     resolveMapEmbedUrl(contact?.mapEmbedUrl, contact?.address) || contact?.address?.trim(),
   );
+  const phone = contact?.phone?.trim() || null;
+  const email = contact?.email?.trim() || null;
+  const address = contact?.address?.trim() || null;
+  const waDigits =
+    whatsappDigits(content.settings?.associationWhatsapp) || whatsappDigits(phone);
+  const associationAddress = content.settings?.associationAddress?.trim() || null;
+  const associationInstagram = content.settings?.associationInstagram?.trim() || null;
 
   return (
     <div className="bg-ink pt-10 text-cream md:pt-14">
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-20 lg:grid-cols-2">
-        <div>
-          <h1 className="font-display text-6xl tracking-wide">
-            {page?.title ?? copy.fallbackTitle}
-          </h1>
-          <p className="mt-4 text-cream/85">
-            {page?.intro ?? copy.fallbackIntro}
-          </p>
-          <dl className="mt-10 space-y-4 text-sm">
-            {contact?.address && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.address}</dt>
-                <dd className="mt-1 text-base">{contact.address}</dd>
+      <div className="mx-auto max-w-[1200px] px-6 pb-20">
+        <h1 className="font-display text-6xl tracking-wide md:text-7xl lg:text-[5.5rem]">
+          {page?.title?.trim() || copy.talkTitle}
+        </h1>
+        <p className="mt-4 max-w-2xl text-lg text-cream/85">
+          {page?.intro?.trim() || copy.talkIntro}
+        </p>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-3">
+          {phone ? (
+            <a
+              href={`tel:${phone.replace(/\s/g, "")}`}
+              className="flex min-h-[5.5rem] items-center gap-4 rounded-xl border border-line bg-panel p-4 transition hover:border-accent"
+            >
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-lg bg-accent text-white">
+                <Phone className="h-5 w-5" aria-hidden />
+              </span>
+              <span>
+                <span className="block text-xs uppercase tracking-widest text-muted">{copy.callLabel}</span>
+                <span className="mt-1 block font-semibold text-cream">{phone}</span>
+              </span>
+            </a>
+          ) : null}
+          {waDigits ? (
+            <a
+              href={`https://wa.me/${waDigits}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[5.5rem] items-center gap-4 rounded-xl border border-line bg-panel p-4 transition hover:border-accent"
+            >
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-lg border border-line-strong text-cream">
+                <MessageCircle className="h-5 w-5" aria-hidden />
+              </span>
+              <span>
+                <span className="block text-xs uppercase tracking-widest text-muted">
+                  {copy.whatsappLabel}
+                </span>
+                <span className="mt-1 block font-semibold text-cream">{copy.whatsappAction}</span>
+              </span>
+            </a>
+          ) : null}
+          {email ? (
+            <a
+              href={`mailto:${email}`}
+              className="flex min-h-[5.5rem] items-center gap-4 rounded-xl border border-line bg-panel p-4 transition hover:border-accent"
+            >
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-lg border border-line-strong text-cream">
+                <Mail className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs uppercase tracking-widest text-muted">{copy.emailLabel}</span>
+                <span className="mt-1 block break-all font-semibold text-cream">{email}</span>
+              </span>
+            </a>
+          ) : null}
+        </div>
+
+        <div className="mt-14 grid gap-10 lg:grid-cols-2">
+          <div>
+            <h2 className="font-display text-4xl tracking-wide">{copy.leaveRequest}</h2>
+            <p className="mt-2 text-sm text-muted">{copy.responseTime}</p>
+            <div className="mt-6">
+              {modules.enrollments ? (
+                <EnrollmentForm locale={locale} />
+              ) : (
+                <EnrollmentsClosed locale={locale} />
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <div className="rounded-xl border border-line bg-panel p-5">
+              {showMap ? (
+                <PublicContactMap
+                  mapEmbedUrl={contact?.mapEmbedUrl}
+                  address={address}
+                  title={copy.mapTitle}
+                  privacyHint={homeCopy.mapPrivacy}
+                  loadLabel={homeCopy.loadMap}
+                  openMapExternalLabel={homeCopy.openMapExternal}
+                  externalMapLabel={footerCopy.map}
+                />
+              ) : null}
+              {address ? (
+                <div className={showMap ? "mt-5 border-t border-line pt-5" : ""}>
+                  <p className="text-xs uppercase tracking-widest text-muted">{copy.address}</p>
+                  <p className="mt-2 text-base">{address}</p>
+                  <a
+                    href={mapsSearchUrl(address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+                  >
+                    {messages.howToGet}
+                    <span aria-hidden className="ml-1">
+                      →
+                    </span>
+                  </a>
+                </div>
+              ) : null}
+            </div>
+
+            {!!hours.length && (
+              <div className="rounded-xl border border-line bg-panel p-5">
+                <h2 className="font-display text-2xl tracking-wide">{copy.hoursTitle}</h2>
+                <ul className="mt-4 space-y-2 text-sm">
+                  {hours.map((h) => (
+                    <li key={h.day} className="flex justify-between gap-3 border-b border-line py-2 last:border-0">
+                      <span className="font-semibold">{weekdayLabel(h.day, locale)}</span>
+                      <span className="text-cream/85">
+                        {h.closed ? copy.closed : `${h.open}–${h.close}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href="/horarios"
+                  className="mt-4 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+                >
+                  {copy.classScheduleLink}
+                  <span aria-hidden className="ml-1">
+                    →
+                  </span>
+                </Link>
               </div>
             )}
-            {contact?.phone && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.phone}</dt>
-                <dd className="mt-1 text-base">
-                  <a href={`tel:${contact.phone.replace(/\s/g, "")}`}>{contact.phone}</a>
-                </dd>
-              </div>
-            )}
-            {contact?.email && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.email}</dt>
-                <dd className="mt-1 text-base">
-                  <a href={`mailto:${contact.email}`}>{contact.email}</a>
-                </dd>
-              </div>
-            )}
-            {(contact?.instagramUrl || contact?.facebookUrl || contact?.youtubeUrl) && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.social}</dt>
-                <dd className="mt-1 flex flex-wrap gap-4">
-                  {contact.instagramUrl && (
+
+            {(associationAddress || associationInstagram) && (
+              <div className="rounded-xl border border-line bg-panel p-5">
+                <h2 className="font-display text-2xl tracking-wide">{copy.associationCard}</h2>
+                {associationAddress ? (
+                  <p className="mt-3 text-sm text-cream/85">{associationAddress}</p>
+                ) : null}
+                <div className="mt-3 flex flex-wrap gap-4">
+                  {associationInstagram ? (
                     <a
-                      href={contact.instagramUrl}
+                      href={
+                        associationInstagram.startsWith("http")
+                          ? associationInstagram
+                          : `https://instagram.com/${associationInstagram.replace(/^@/, "")}`
+                      }
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex min-h-11 items-center text-accent-bright underline"
                     >
                       Instagram
                     </a>
-                  )}
-                  {contact.facebookUrl && (
+                  ) : null}
+                  {contact?.facebookUrl ? (
                     <a
                       href={contact.facebookUrl}
                       target="_blank"
@@ -121,56 +234,10 @@ export default async function ContactosPage() {
                     >
                       Facebook
                     </a>
-                  )}
-                  {contact.youtubeUrl && (
-                    <a
-                      href={contact.youtubeUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-h-11 items-center text-accent-bright underline"
-                    >
-                      YouTube
-                    </a>
-                  )}
-                </dd>
+                  ) : null}
+                </div>
               </div>
             )}
-          </dl>
-
-          {!!hours.length && (
-            <div className="mt-10">
-              <h2 className="font-display text-3xl tracking-wide">{copy.hoursTitle}</h2>
-              <ul className="mt-4 divide-y divide-line border border-line bg-panel">
-                {hours.map((h) => (
-                  <li key={h.day} className="flex justify-between px-4 py-3 text-sm">
-                    <span className="font-semibold">{weekdayLabel(h.day, locale)}</span>
-                    <span className="text-cream/85">
-                      {h.closed ? copy.closed : `${h.open}–${h.close}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {showMap && (
-            <div className="mt-10">
-              <PublicContactMap
-                mapEmbedUrl={contact?.mapEmbedUrl}
-                address={contact?.address}
-                title={copy.mapTitle}
-                privacyHint={homeCopy.mapPrivacy}
-                loadLabel={homeCopy.loadMap}
-                openMapExternalLabel={homeCopy.openMapExternal}
-                externalMapLabel={footerCopy.map}
-              />
-            </div>
-          )}
-        </div>
-        <div>
-          <h2 className="font-display text-4xl tracking-wide">{copy.enrollTitle}</h2>
-          <div className="mt-6">
-            {modules.enrollments ? <EnrollmentForm locale={locale} /> : <EnrollmentsClosed locale={locale} />}
           </div>
         </div>
       </div>

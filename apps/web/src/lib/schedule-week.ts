@@ -430,3 +430,69 @@ export function scheduleExceptionQueryRange(now: Date = new Date()): {
     week,
   };
 }
+
+/** Ordered unique weekdays that have at least one slot. */
+export function trainingDaysFromSlots(slots: ScheduleSlot[]): WeekDayCode[] {
+  const present = new Set(
+    slots
+      .map((s) => s.day)
+      .filter((d): d is WeekDayCode => (WEEK_DAY_ORDER as readonly string[]).includes(d)),
+  );
+  return WEEK_DAY_ORDER.filter((d) => present.has(d));
+}
+
+/**
+ * Compact training-day range for hero stats (e.g. «Seg–Sáb»).
+ * Uses the first and last weekday that has slots (span), even with mid-week gaps.
+ */
+export function formatTrainingDayRange(
+  days: WeekDayCode[],
+  shortLabel: (day: WeekDayCode) => string,
+): string {
+  if (!days.length) return "";
+  if (days.length === 1) return shortLabel(days[0]);
+  return `${shortLabel(days[0])}–${shortLabel(days[days.length - 1])}`;
+}
+
+/** Unique sorted time bands `startTime|endTime` across slots (for hours×days tables). */
+export function uniqueTimeBands(slots: ScheduleSlot[]): Array<{ startTime: string; endTime: string }> {
+  const map = new Map<string, { startTime: string; endTime: string }>();
+  for (const slot of slots) {
+    const key = `${slot.startTime}|${slot.endTime}`;
+    if (!map.has(key)) map.set(key, { startTime: slot.startTime, endTime: slot.endTime });
+  }
+  return [...map.values()].sort(
+    (a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime),
+  );
+}
+
+/**
+ * Summary line for a modality card: «Seg–Sex · 18:30–20:00».
+ * Uses the most common start–end among that modality's slots.
+ */
+export function modalityScheduleSummary(
+  slots: ScheduleSlot[],
+  modality: { id: string; slug?: string | null },
+  shortLabel: (day: WeekDayCode) => string,
+): string | null {
+  const matched = slotsForModality(slots, modality);
+  if (!matched.length) return null;
+  const days = trainingDaysFromSlots(matched);
+  const dayPart = formatTrainingDayRange(days, shortLabel);
+  const bands = new Map<string, number>();
+  for (const slot of matched) {
+    const key = `${slot.startTime}|${slot.endTime}`;
+    bands.set(key, (bands.get(key) ?? 0) + 1);
+  }
+  let best = "";
+  let bestCount = 0;
+  for (const [key, count] of bands) {
+    if (count > bestCount) {
+      best = key;
+      bestCount = count;
+    }
+  }
+  const [start, end] = best.split("|");
+  if (!dayPart || !start || !end) return dayPart || null;
+  return `${dayPart} · ${start}–${end}`;
+}
