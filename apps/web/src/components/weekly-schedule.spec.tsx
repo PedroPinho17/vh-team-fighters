@@ -64,15 +64,18 @@ function render(opts?: {
 }
 
 describe("WeeklySchedule", () => {
-  it("renders a desktop grid with day columns and Today badge", () => {
+  it("renders a desktop hours×days table with Today badge", () => {
     const html = render();
-    expect(html).toContain("lg:grid");
-    expect(html).toContain("items-start");
-    expect(html).toContain("flex flex-wrap gap-1.5");
-    expect(html).toContain("border-accent");
+    expect(html).toContain("<table");
+    expect(html).toContain("lg:block");
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("bg-accent-soft");
+    expect(html).toContain("border-l-accent");
     expect(html.match(/>Today</g)?.length).toBeGreaterThanOrEqual(1);
     expect(html).toContain("Boxing");
     expect(html).toContain("Kickboxing");
+    expect(html).toContain("18:00");
+    expect(html).toContain("19:00");
   });
 
   it("renders mobile day picker tabs defaulting to today", () => {

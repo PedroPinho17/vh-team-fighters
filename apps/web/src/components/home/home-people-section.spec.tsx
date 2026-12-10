@@ -36,40 +36,31 @@ describe("HomePeopleSection", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("hides a block when that role has no people (keeps the other)", () => {
+  it("merges coaches and athletes into one grid with role badges", () => {
     render(
       <HomePeopleSection
         locale="pt"
         coaches={pickHomeFeatured([person("c1", "Ana")])}
-        fighters={[]}
+        fighters={pickHomeFeatured([person("f1", "Eva", { role: "FIGHTER" })])}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Coaches" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Lutadores" })).toBeNull();
-    const link = screen.getByRole("link", { name: /ver todos/i });
-    expect(link.getAttribute("href")).toBe("/coaches");
-    expect(link.className).toMatch(/whitespace-nowrap/);
-    expect(link.className).toMatch(/shrink-0/);
+    expect(screen.getByRole("heading", { name: "A nossa equipa" })).toBeTruthy();
+    expect(screen.getByText("Coach")).toBeTruthy();
+    expect(screen.getByText("Atleta")).toBeTruthy();
+    expect(screen.getAllByTestId("home-person-card")).toHaveLength(2);
+    expect(screen.getByTestId("home-people-see-all")).toBeTruthy();
   });
 
-  it("uses a wider featured card when there is a single coach", () => {
+  it("marks the founder as Head coach when names match", () => {
     render(
       <HomePeopleSection
         locale="pt"
-        coaches={pickHomeFeatured([
-          person("c1", "Ana", {
-            featuredOnHome: true,
-            modalityName: "Muay Thai",
-            bio: "Treinadora principal.",
-          }),
-        ])}
+        coaches={pickHomeFeatured([person("c1", "Vítor Hugo")])}
         fighters={[]}
+        founderName="Vítor Hugo"
       />,
     );
-    expect(screen.getByTestId("home-person-featured")).toBeTruthy();
-    expect(screen.getByText("Muay Thai")).toBeTruthy();
-    expect(screen.getByText("Treinadora principal.")).toBeTruthy();
-    expect(screen.queryByTestId("home-person-card")).toBeNull();
+    expect(screen.getByText("Head coach")).toBeTruthy();
   });
 
   it("shows primary + up to 2 secondary modalities without +N on Home", () => {
@@ -115,73 +106,27 @@ describe("HomePeopleSection", () => {
     expect(screen.queryByText(/Primeira linha/)).toBeNull();
   });
 
-  it("shows up to three cards in a grid when several are featured", () => {
-    const coaches = pickHomeFeatured([
-      person("c1", "Ana", { featuredOnHome: true }),
-      person("c2", "Bruno", { featuredOnHome: true }),
-      person("c3", "Carla", { featuredOnHome: true }),
-      person("c4", "Diogo", { featuredOnHome: true }),
-    ]);
-    render(<HomePeopleSection locale="pt" coaches={coaches} fighters={[]} />);
-    expect(screen.getAllByTestId("home-person-card")).toHaveLength(3);
-    expect(screen.queryByTestId("home-person-featured")).toBeNull();
-    expect(screen.getByText("Ana")).toBeTruthy();
-    expect(screen.getByText("Bruno")).toBeTruthy();
-    expect(screen.getByText("Carla")).toBeTruthy();
-    expect(screen.queryByText("Diogo")).toBeNull();
-  });
-
-  it("constrains pair cards to max-w-[360px]", () => {
-    const coaches = pickHomeFeatured([
-      person("c1", "Ana", { featuredOnHome: true }),
-      person("c2", "Bruno", { featuredOnHome: true }),
-    ]);
-    render(<HomePeopleSection locale="pt" coaches={coaches} fighters={[]} />);
-    const cards = screen.getAllByTestId("home-person-card");
-    expect(cards).toHaveLength(2);
-    for (const card of cards) {
-      expect(card.className).toMatch(/max-w-\[360px\]/);
-    }
-  });
-
-  it("hides the see-all link when the target path is not in the public menu", () => {
-    const fighters = pickHomeFeatured([
-      person("f1", "Eva", { role: "FIGHTER" }),
-    ]);
+  it("hides the see-all card when neither team path is in the public menu", () => {
+    const fighters = pickHomeFeatured([person("f1", "Eva", { role: "FIGHTER" })]);
     render(
       <HomePeopleSection
         locale="pt"
         coaches={[]}
         fighters={fighters}
-        publicNavPaths={new Set(["/coaches"])}
+        publicNavPaths={new Set(["/horarios"])}
       />,
     );
-    expect(screen.queryByRole("link", { name: /ver todos/i })).toBeNull();
+    expect(screen.queryByTestId("home-people-see-all")).toBeNull();
   });
 
-  it("shows fighters subtitle from copy by default", () => {
+  it("links the see-all card to /coaches when available", () => {
     render(
       <HomePeopleSection
         locale="pt"
-        coaches={[]}
-        fighters={pickHomeFeatured([person("f1", "Eva", { role: "FIGHTER" })])}
+        coaches={pickHomeFeatured([person("c1", "Ana")])}
+        fighters={[]}
       />,
     );
-    expect(screen.getByText(/atletas que representam o clube/i)).toBeTruthy();
-  });
-
-  it("falls back to the first three when none is featured", () => {
-    const fighters = pickHomeFeatured([
-      person("f1", "Eva", { role: "FIGHTER" }),
-      person("f2", "Fábio", { role: "FIGHTER" }),
-      person("f3", "Gina", { role: "FIGHTER" }),
-      person("f4", "Hugo", { role: "FIGHTER" }),
-    ]);
-    render(<HomePeopleSection locale="pt" coaches={[]} fighters={fighters} />);
-    expect(screen.getAllByTestId("home-person-card")).toHaveLength(3);
-    expect(screen.queryByText("Hugo")).toBeNull();
-    expect(screen.getByRole("link", { name: /ver todos/i }).getAttribute("href")).toBe(
-      "/lutadores",
-    );
+    expect(screen.getByTestId("home-people-see-all").getAttribute("href")).toBe("/coaches");
   });
 });

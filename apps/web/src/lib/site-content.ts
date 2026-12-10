@@ -17,6 +17,10 @@ export type SiteSettings = {
   associationAddress?: string | null;
   associationInstagram?: string | null;
   associationWhatsapp?: string | null;
+  /** Club founding year (from SiteSettings; never translated). */
+  historyFoundedYear?: number | null;
+  /** Founder / head coach name (from SiteSettings; never translated). */
+  historyFounderName?: string | null;
 };
 
 export type PageContent = {

@@ -5,17 +5,17 @@ import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { getPublicModules } from "@/lib/modules";
 import { getPublicSponsors, getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
-import { FaqAccordion } from "@/components/faq-accordion";
 import { PublicPlansSection } from "@/components/public-plans";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { HomeSchedulePreview } from "@/components/home-schedule-preview";
 import { HomeClubSection } from "@/components/home/home-club-section";
 import { HomeContactSection } from "@/components/home/home-contact-section";
-import { HomeHero } from "@/components/home/home-hero";
+import { HomeCtaBand } from "@/components/home/home-cta-band";
+import { HomeFaqContactSection } from "@/components/home/home-faq-contact-section";
+import { buildHomeHeroStats, HomeHero } from "@/components/home/home-hero";
 import { HomeModalitiesSection } from "@/components/home/home-modalities-section";
 import { HomeNewsEventsSection } from "@/components/home/home-news-events-section";
 import { HomePeopleSection } from "@/components/home/home-people-section";
-import { HomeQuickInfo } from "@/components/home/home-quick-info";
 import type {
   HomeContact,
   HomeData,
@@ -74,7 +74,6 @@ export default async function HomePage() {
   const copy = t(locale);
   const exceptionRange = scheduleExceptionQueryRange();
 
-  // Everything that decides what to show, in parallel.
   const [home, content, contact, modules, rawSlots, exceptions] = await Promise.all([
     publicGet<HomeData>("/api/public/home").catch(() => null),
     getSiteContent(),
@@ -88,7 +87,6 @@ export default async function HomePage() {
   const order = normalizeHomeSectionOrder(home?.sectionOrder);
   const visibility = normalizeHomeSectionVisibility(home?.sectionVisibility);
 
-  // Then only the lists of sections that are visible and whose module is on.
   const wantsNews = visibility.newsEvents && modules.news;
   const wantsEvents = visibility.newsEvents && modules.events;
   const [fighters, coaches, events, posts, sponsors, apiNav, navContent] = await Promise.all([
@@ -105,14 +103,14 @@ export default async function HomePage() {
     : resolvedPublicNavPaths(modules, navContent);
 
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
-  // Featured modalities (max 3, by order); none featured → the first 3 published.
-  const modalities = pickHomeFeatured(content.modalities.filter((m) => m.published !== false));
-  const modalityCatalog = content.modalities
-    .filter((m) => m.published !== false)
-    .map((m) => ({ id: m.id, name: m.name, slug: m.slug }));
+  const publishedModalities = content.modalities.filter((m) => m.published !== false);
+  const modalities = pickHomeFeatured(publishedModalities);
+  const modalityCatalog = publishedModalities.map((m) => ({
+    id: m.id,
+    name: m.name,
+    slug: m.slug,
+  }));
   const slots = withLocalizedSlotModalities(rawSlots, modalityCatalog);
-  // Featured coaches / fighters (max 3 each); none featured → first 3 published by order.
-  // Catalog names are already localized (same as filters / Modalidades).
   const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog));
   const homeFighters = pickHomeFeatured(withLocalizedModalities(fighters, modalityCatalog));
   const faq = modules.faq ? content.faq : [];
@@ -123,16 +121,32 @@ export default async function HomePage() {
   const waDigits = whatsappDigits(content.settings?.associationWhatsapp) || whatsappDigits(phone);
   const clubIntro = home?.clubIntro?.trim() || home?.bodyText?.trim() || copy.home.teamBody;
   const hasMap = Boolean(resolveMapEmbedUrl(contact?.mapEmbedUrl, address));
+  const clubName = content.settings?.clubName ?? null;
+  const heroStats = buildHomeHeroStats(locale, {
+    modalityCount: publishedModalities.length,
+    foundedYear: content.settings?.historyFoundedYear,
+    slots,
+  });
 
   const show = (key: HomeSectionKey, hasContent: boolean) =>
     shouldRenderHomeSection(visibility, key, hasContent);
+
+  const showFaq = show("faq", faq.length > 0);
+  const showContact = show("contact", Boolean(address || phone || email || hasMap));
 
   const sections: Record<HomeSectionKey, ReactNode> = {
     club: show("club", Boolean(clubIntro)) && (
       <HomeClubSection key="club" locale={locale} intro={clubIntro} showHistoryLink={modules.history} />
     ),
     modalities: show("modalities", modalities.length > 0) && (
-      <HomeModalitiesSection key="modalities" locale={locale} modalities={modalities} />
+      <HomeModalitiesSection
+        key="modalities"
+        locale={locale}
+        modalities={modalities}
+        totalCount={publishedModalities.length}
+        slots={slots}
+        clubName={clubName}
+      />
     ),
     schedule: show("schedule", slots.length > 0 || exceptions.length > 0) && (
       <HomeSchedulePreview
@@ -154,6 +168,7 @@ export default async function HomePage() {
           noClasses: copy.schedule.noClasses,
           upcomingNotice: copy.schedule.upcomingNotice,
           dayPickerLabel: copy.schedule.dayPickerLabel,
+          until: copy.home.until,
         }}
       />
     ),
@@ -166,12 +181,14 @@ export default async function HomePage() {
         fightersTitle={pageOf(content, "home.team")?.title}
         fightersSubtitle={pageOf(content, "home.team")?.intro}
         publicNavPaths={publicNavPaths}
+        clubName={clubName}
+        founderName={content.settings?.historyFounderName}
       />
     ),
     plans: show("plans", modules.payments) && (
       <div key="plans">
         <PublicPlansSection />
-        <div className="border-t border-line bg-panel px-5 py-8 text-center">
+        <div className="border-t border-line bg-panel px-6 py-8 text-center">
           <Link
             href="/contactos"
             className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
@@ -200,28 +217,40 @@ export default async function HomePage() {
         seeAll={copy.footer.seeAll}
       />
     ),
-    faq: show("faq", faq.length > 0) && (
-      <section key="faq" className="border-t border-line bg-ink text-cream">
-        <div className="mx-auto max-w-3xl px-5 py-16 md:py-24">
-          <h2 className="font-display text-5xl tracking-wide">{copy.home.faqTitle}</h2>
-          <p className="mt-3 text-muted">{copy.home.faqIntro}</p>
-          <div className="mt-8">
-            <FaqAccordion items={faq} tone="dark" />
-          </div>
-        </div>
-      </section>
+    // FAQ + contact share one side-by-side section; contact alone still renders if FAQ is off.
+    faq: (showFaq || showContact) && (
+      <div key="faq-contact">
+        <HomeCtaBand locale={locale} waDigits={waDigits} phone={phone} />
+        <HomeFaqContactSection
+          locale={locale}
+          faq={faq}
+          showFaq={showFaq}
+          showContact={showContact}
+          contact={contact}
+          address={address}
+          phone={phone}
+          email={email}
+        />
+      </div>
     ),
-    contact: show("contact", Boolean(address || phone || email || hasMap)) && (
-      <HomeContactSection
-        key="contact"
-        locale={locale}
-        contact={contact}
-        address={address}
-        phone={phone}
-        email={email}
-      />
-    ),
+    contact: null,
   };
+
+  // If FAQ is hidden but contact is ordered alone, still show CTA + contact.
+  if (!showFaq && showContact && !order.includes("faq")) {
+    sections.contact = (
+      <div key="contact-only">
+        <HomeCtaBand locale={locale} waDigits={waDigits} phone={phone} />
+        <HomeContactSection
+          locale={locale}
+          contact={contact}
+          address={address}
+          phone={phone}
+          email={email}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -229,20 +258,12 @@ export default async function HomePage() {
         locale={locale}
         home={home}
         heroImage={heroImage}
-        clubName={content.settings?.clubName}
+        clubName={clubName}
         footerSlogan={content.settings?.footerSlogan}
+        stats={heroStats}
+        today={exceptionRange.todayWeekday}
+        nextSlot={nextSlot}
       />
-      {(nextSlot || address || phone || waDigits) && (
-        <HomeQuickInfo
-          locale={locale}
-          today={exceptionRange.todayWeekday}
-          nextSlot={nextSlot}
-          address={address}
-          phone={phone}
-          waDigits={waDigits}
-          trialLabel={home?.quickInfoCtaLabel?.trim() || copy.home.trialCta}
-        />
-      )}
       {order.map((key) => sections[key] || null)}
     </>
   );

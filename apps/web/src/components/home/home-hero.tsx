@@ -1,10 +1,26 @@
 import Image from "next/image";
 import Link from "next/link";
-import { normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
+import { normalizeHeroImagePosition } from "@vh/shared";
+import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
-import { t } from "@/lib/i18n";
-import { isConfiguredMediaUrl } from "@/lib/utils";
+import { t, weekdayLabel, weekdayShortLabel } from "@/lib/i18n";
+import {
+  formatSlotModalities,
+  formatTrainingDayRange,
+  relativeDayLabel,
+  trainingDaysFromSlots,
+  type ScheduleSlot,
+  type WeekDayCode,
+} from "@/lib/schedule-week";
+import { getFormat } from "@/lib/format";
+import { cn, isConfiguredMediaUrl } from "@/lib/utils";
 import type { HomeData } from "./types";
+
+export type HomeHeroStats = {
+  modalityCount: number;
+  foundedYear: number | null;
+  trainingDaysLabel: string;
+};
 
 type Props = {
   locale: PublicLocale;
@@ -12,6 +28,9 @@ type Props = {
   heroImage: string | null;
   clubName?: string | null;
   footerSlogan?: string | null;
+  stats: HomeHeroStats;
+  today: WeekDayCode;
+  nextSlot: ScheduleSlot | null;
 };
 
 function crestAlt(locale: PublicLocale, clubName?: string | null): string {
@@ -19,137 +38,178 @@ function crestAlt(locale: PublicLocale, clubName?: string | null): string {
   return t(locale).home.heroCrestAlt.replace("{clubName}", name);
 }
 
-function HeroCopy({
+function NextTrainingCard({
+  locale,
+  today,
+  nextSlot,
+}: {
+  locale: PublicLocale;
+  today: WeekDayCode;
+  nextSlot: ScheduleSlot;
+}) {
+  const copy = t(locale);
+  const { formatList } = getFormat(locale);
+  const relative = relativeDayLabel(nextSlot.day, today);
+  const dayLabel =
+    relative === "today"
+      ? copy.home.today
+      : relative === "tomorrow"
+        ? copy.home.tomorrow
+        : weekdayLabel(nextSlot.day, locale);
+  const label =
+    relative === "today"
+      ? copy.home.nextTrainingToday
+      : `${dayLabel} · ${copy.home.nextTraining}`;
+
+  return (
+    <div
+      className="absolute bottom-4 left-4 right-4 z-10 max-w-sm rounded-xl border border-line-strong bg-ink/95 p-4 shadow-xl shadow-black/50 backdrop-blur-md sm:right-auto"
+      data-testid="home-hero-next-training"
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-bright">
+        {label}
+      </p>
+      <p className="mt-1 font-display text-2xl tracking-wide text-cream">
+        {nextSlot.startTime}–{nextSlot.endTime}
+      </p>
+      <p className="mt-1 text-sm text-cream/80">{formatSlotModalities(nextSlot, formatList)}</p>
+    </div>
+  );
+}
+
+function HeroStats({ locale, stats }: { locale: PublicLocale; stats: HomeHeroStats }) {
+  const copy = t(locale);
+
+  const items: Array<{ key: string; value: string; label: string } | null> = [
+    stats.modalityCount > 0
+      ? {
+          key: "modalities",
+          value: String(stats.modalityCount),
+          label: copy.home.modalitiesStat,
+        }
+      : null,
+    stats.foundedYear
+      ? { key: "founded", value: String(stats.foundedYear), label: copy.home.foundedStat }
+      : null,
+    stats.trainingDaysLabel
+      ? {
+          key: "days",
+          value: stats.trainingDaysLabel,
+          label: copy.home.trainingDaysStat,
+        }
+      : null,
+  ];
+  const visible = items.filter(Boolean) as Array<{ key: string; value: string; label: string }>;
+  if (!visible.length) return null;
+
+  return (
+    <dl
+      className="mt-10 grid gap-4 border-t border-line pt-6 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line"
+      data-testid="home-hero-stats"
+    >
+      {visible.map((item) => (
+        <div key={item.key} className="min-w-0 sm:px-5 first:sm:pl-0 last:sm:pr-0">
+          <dt className="sr-only">{item.label}</dt>
+          <dd className="font-display text-3xl tracking-wide text-cream sm:text-4xl">{item.value}</dd>
+          <p className="mt-1 text-xs uppercase tracking-[0.12em] text-muted">{item.label}</p>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function buildHomeHeroStats(
+  locale: PublicLocale,
+  opts: {
+    modalityCount: number;
+    foundedYear: number | null | undefined;
+    slots: ScheduleSlot[];
+  },
+): HomeHeroStats {
+  const days = trainingDaysFromSlots(opts.slots);
+  return {
+    modalityCount: opts.modalityCount,
+    foundedYear: opts.foundedYear ?? null,
+    trainingDaysLabel: formatTrainingDayRange(days, (d) => weekdayShortLabel(d, locale)),
+  };
+}
+
+export function HomeHero({
   locale,
   home,
+  heroImage,
   clubName,
   footerSlogan,
-}: Omit<Props, "heroImage">) {
+  stats,
+  today,
+  nextSlot,
+}: Props) {
   const copy = t(locale);
-  return (
-    <>
-      <span aria-hidden className="animate-rise mb-6 block h-1 w-14 bg-accent" />
-      <h1 className="animate-rise break-words font-display text-6xl leading-[0.9] tracking-wide text-cream sm:text-7xl md:text-8xl lg:text-9xl">
-        {home?.heroTitle ?? clubName ?? "VH Team Fighters"}
-      </h1>
-      <p className="animate-rise-delay mt-4 max-w-xl text-lg text-cream/80 md:text-xl">
-        {home?.heroSubtitle ?? footerSlogan ?? copy.home.subtitle}
-      </p>
-      <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
-        <Link
-          href={home?.ctaPrimaryHref ?? "/contactos"}
-          className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
-        >
-          {home?.ctaPrimaryLabel ?? copy.cta.enroll}
-        </Link>
-        {home?.ctaSecondaryHref && (
-          <Link
-            href={home.ctaSecondaryHref}
-            className="inline-flex h-12 items-center rounded-md border border-cream/30 px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
-          >
-            {home.ctaSecondaryLabel ?? copy.cta.learnMore}
-          </Link>
-        )}
-      </div>
-    </>
-  );
-}
+  const brand = clubName?.trim() || "VH Team Fighters";
+  const position = normalizeHeroImagePosition(home?.heroImagePosition);
+  const alt = heroImage ? (home?.heroTitle ?? brand) : crestAlt(locale, clubName);
 
-function BackgroundHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
-  const backgroundPosition = normalizeHeroImagePosition(home?.heroImagePosition);
-  return (
-    <section className="relative min-h-[100svh] overflow-hidden" data-testid="home-hero-background">
-      <div
-        className="absolute inset-0 bg-ink bg-cover"
-        style={
-          heroImage
-            ? { backgroundImage: `url(${heroImage})`, backgroundPosition }
-            : undefined
-        }
-        role={heroImage ? "img" : undefined}
-        aria-label={heroImage ? home?.heroTitle ?? "VH Team Fighters" : undefined}
-      />
-      {/* Dark overlay so cream text stays AA over any photo. */}
-      {heroImage && <div className="absolute inset-0 bg-ink/75" data-testid="hero-overlay" />}
-      <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
-      <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-5 pb-20 pt-32">
-        <HeroCopy locale={locale} home={home} clubName={clubName} footerSlogan={footerSlogan} />
-      </div>
-    </section>
-  );
-}
-
-function FeatureHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
-  const alt = crestAlt(locale, clubName);
   return (
     <section
-      className="relative overflow-hidden bg-gradient-to-br from-ink via-ink to-panel"
-      data-testid="home-hero-feature"
+      className="relative overflow-hidden border-b border-line bg-ink"
+      data-testid="home-hero"
     >
-      <div className="absolute inset-x-0 bottom-0 h-px bg-line" />
-      <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
+      <div className="relative mx-auto grid max-w-[1200px] gap-10 px-6 pb-16 pt-28 md:grid-cols-2 md:items-center md:gap-12 md:pb-20 md:pt-32">
+        <div className="order-2 min-w-0 md:order-1" data-testid="home-hero-copy">
+          <h1 className="animate-rise break-words font-display text-[3.5rem] leading-[0.9] tracking-wide text-cream sm:text-7xl md:text-8xl lg:text-[7rem]">
+            {home?.heroTitle ?? brand}
+          </h1>
+          <p className="animate-rise-delay mt-5 max-w-xl text-base leading-relaxed text-cream/80 md:text-lg">
+            {home?.heroSubtitle ?? footerSlogan ?? copy.home.subtitle}
+          </p>
+          <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
+            <Link
+              href={home?.ctaPrimaryHref ?? "/contactos"}
+              className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
+            >
+              {home?.ctaPrimaryLabel ?? copy.cta.enroll}
+            </Link>
+            {home?.ctaSecondaryHref ? (
+              <Link
+                href={home.ctaSecondaryHref}
+                className="inline-flex min-h-12 items-center rounded-md border border-line-strong px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
+              >
+                {home.ctaSecondaryLabel ?? copy.cta.learnMore}
+              </Link>
+            ) : null}
+          </div>
+          <HeroStats locale={locale} stats={stats} />
+        </div>
+
         <div
-          className="order-1 flex w-full justify-center md:order-2"
-          data-testid="home-hero-feature-media"
+          className="relative order-1 w-full md:order-2"
+          data-testid="home-hero-media"
         >
-          {heroImage ? (
-            // Width on this box (not a shrink-to-fit card): fill needs a non-zero containing block.
-            // No bordered panel — transparent crest sits on the section gradient (no hero cards).
-            <div className="relative aspect-square w-full max-w-[280px] md:max-w-[460px]">
+          <div
+            className={cn(
+              "relative aspect-[4/5] overflow-hidden rounded-2xl border border-line bg-panel sm:aspect-[5/6] md:min-h-[520px] md:aspect-auto",
+            )}
+          >
+            {heroImage ? (
               <Image
                 src={heroImage}
                 alt={alt}
                 fill
                 priority
-                sizes="(max-width: 768px) 70vw, 460px"
+                sizes="(max-width: 768px) 100vw, 560px"
                 unoptimized={!isConfiguredMediaUrl(heroImage)}
-                className="object-contain"
+                className="object-cover"
+                style={{ objectPosition: position }}
               />
-            </div>
-          ) : null}
-        </div>
-        <div className="order-2 md:order-1" data-testid="home-hero-feature-copy">
-          <HeroCopy locale={locale} home={home} clubName={clubName} footerSlogan={footerSlogan} />
+            ) : (
+              <BrandCover clubName={brand} subtitle={copy.home.brandCoverClub} />
+            )}
+            {nextSlot ? (
+              <NextTrainingCard locale={locale} today={today} nextSlot={nextSlot} />
+            ) : null}
+          </div>
         </div>
       </div>
     </section>
-  );
-}
-
-export function HomeHero({ locale, home, heroImage, clubName, footerSlogan }: Props) {
-  const mode = normalizeHeroImageMode(home?.heroImageMode);
-
-  if (!heroImage) {
-    return (
-      <BackgroundHero
-        locale={locale}
-        home={home}
-        heroImage={null}
-        clubName={clubName}
-        footerSlogan={footerSlogan}
-      />
-    );
-  }
-
-  if (mode === "FEATURE") {
-    return (
-      <FeatureHero
-        locale={locale}
-        home={home}
-        heroImage={heroImage}
-        clubName={clubName}
-        footerSlogan={footerSlogan}
-      />
-    );
-  }
-
-  return (
-    <BackgroundHero
-      locale={locale}
-      home={home}
-      heroImage={heroImage}
-      clubName={clubName}
-      footerSlogan={footerSlogan}
-    />
   );
 }

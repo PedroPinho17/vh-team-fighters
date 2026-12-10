@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { BrandCover } from "@/components/brand-cover";
 import { cn, isConfiguredMediaUrl } from "@/lib/utils";
 
 type Props = {
@@ -8,13 +9,15 @@ type Props = {
   sizes: string;
   className?: string;
   priority?: boolean;
+  /** Club name for the branded fallback cover when `src` is missing. */
+  clubName?: string | null;
 };
 
 /**
  * Person portrait frame: always 4:5. Existing (non-4:5) uploads keep the face via
  * object-cover + object-top; new admin crops match this box exactly.
  */
-export function PersonPhoto({ src, alt, sizes, className, priority }: Props) {
+export function PersonPhoto({ src, alt, sizes, className, priority, clubName }: Props) {
   return (
     <div className={cn("relative aspect-[4/5] overflow-hidden bg-panel-2", className)}>
       {src ? (
@@ -27,7 +30,9 @@ export function PersonPhoto({ src, alt, sizes, className, priority }: Props) {
           unoptimized={!isConfiguredMediaUrl(src)}
           className="object-cover object-top"
         />
-      ) : null}
+      ) : (
+        <BrandCover clubName={clubName} subtitle={alt} />
+      )}
     </div>
   );
 }
