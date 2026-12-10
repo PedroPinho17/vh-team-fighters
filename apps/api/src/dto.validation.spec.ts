@@ -165,10 +165,16 @@ describe("DTO validation", () => {
     expect(await errorsOf(UpdateModuleFlagDto, {})).not.toHaveLength(0);
   });
 
-  it("UpdateContactDto validates email when present", async () => {
+  it("UpdateContactDto validates email and phone when present", async () => {
     expect(await errorsOf(UpdateContactDto, { email: "not-an-email" })).not.toHaveLength(0);
     expect(
       await errorsOf(UpdateContactDto, { email: "contacto@vhteamfighters.pt", phone: "912" }),
+    ).not.toHaveLength(0);
+    expect(
+      await errorsOf(UpdateContactDto, {
+        email: "contacto@vhteamfighters.pt",
+        phone: "912345678",
+      }),
     ).toHaveLength(0);
   });
 
@@ -200,11 +206,18 @@ describe("DTO validation", () => {
         await errorsOf(UpsertMemberDto, {
           ...valid,
           fullName: "x".repeat(200),
-          phone: "9".repeat(40),
-          nif: "1".repeat(20),
+          phone: "912345678",
+          nif: "502757191",
           memberNumber: "7".repeat(40),
         }),
       ).toHaveLength(0);
+    });
+
+    it("rejects invalid Portuguese phone and NIF when non-empty", async () => {
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, phone: "951234567" }, "phone")).not.toHaveLength(0);
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, nif: "502757192" }, "nif")).not.toHaveLength(0);
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, phone: "" }, "phone")).toHaveLength(0);
+      expect(await fieldErrors(UpsertMemberDto, { ...valid, nif: "" }, "nif")).toHaveLength(0);
     });
 
     it.each(["email", "guardianEmail"])("%s must be a valid email when provided", async (field) => {

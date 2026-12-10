@@ -21,6 +21,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAdminAutoRefresh } from "@/hooks/use-admin-auto-refresh";
 import { useListLoading } from "@/hooks/use-admin-list-load";
+import { INVALID_PHONE_MESSAGE, isValidPhone, normalizePhone } from "@vh/shared";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { formatDateTime } from "@/lib/format";
@@ -201,6 +202,10 @@ export default function AdminEnrollmentsPage() {
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
+    if (editForm.phone.trim() && !isValidPhone(editForm.phone)) {
+      setEditError(INVALID_PHONE_MESSAGE);
+      return;
+    }
     setBusy(true);
     setMsg("");
     setEditError("");
@@ -210,7 +215,7 @@ export default function AdminEnrollmentsPage() {
         body: JSON.stringify({
           name: normalizeTextInput(editForm.name),
           email: normalizeTextInput(editForm.email, "email"),
-          phone: editForm.phone.trim(),
+          phone: normalizePhone(editForm.phone) ?? editForm.phone.trim(),
           message: editForm.message.trim(),
         }),
       });

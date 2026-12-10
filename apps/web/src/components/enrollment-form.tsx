@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { INVALID_PHONE_MESSAGE, isValidPhone, normalizePhone } from "@vh/shared";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
@@ -34,6 +35,14 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
       });
       return;
     }
+    if (phone.trim() && !isValidPhone(phone)) {
+      setStatus("error");
+      setError(locale === "pt" ? INVALID_PHONE_MESSAGE : copy.error);
+      requestAnimationFrame(() => {
+        document.getElementById("phone")?.focus();
+      });
+      return;
+    }
     try {
       const res = await fetch("/api/public/enrollments", {
         method: "POST",
@@ -41,7 +50,7 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
         body: JSON.stringify({
           name: normalizeTextInput(name),
           email: normalizeTextInput(email, "email"),
-          phone: phone.trim() || undefined,
+          phone: normalizePhone(phone) ?? undefined,
           message: message.trim() || undefined,
           privacyConsent: true,
           website: String(new FormData(form).get("website") || ""),

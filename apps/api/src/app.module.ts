@@ -41,6 +41,7 @@ import { UsersModule } from "./users/users.module";
 import { NavModule } from "./nav/nav.module";
 import { CustomPagesModule } from "./custom-pages/custom-pages.module";
 import { GraduationsModule } from "./graduations/graduations.module";
+import { AnalyticsModule } from "./analytics/analytics.module";
 
 @Module({
   imports: [
@@ -90,6 +91,7 @@ import { GraduationsModule } from "./graduations/graduations.module";
     NavModule,
     CustomPagesModule,
     GraduationsModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}

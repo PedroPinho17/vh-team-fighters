@@ -11,6 +11,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import { IsOptionalPhone } from "../common/validators";
 
 export const MAP_EMBED_URL_PATTERN = /^https:\/\/www\.google\.com\/maps\/embed(?:[/?][^\s"'<>]*)?$/;
 
@@ -57,6 +58,7 @@ export class UpdateContactDto {
 
   @IsOptional()
   @IsString()
+  @IsOptionalPhone()
   phone?: string;
 
   @IsOptional()

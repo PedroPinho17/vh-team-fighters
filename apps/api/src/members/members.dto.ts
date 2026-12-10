@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { MemberStatus } from "@vh/database";
+import { IsOptionalPhone, IsOptionalPtNif } from "../common/validators";
 
 /** Column sizes from the MembersPaymentsCharges migration (VARCHAR(n)) — over-long input is a 400, not a 500. */
 export const MEMBER_LIMITS = {
@@ -109,9 +110,11 @@ export class UpsertMemberDto {
   email?: string | null;
 
   @OptionalString(MEMBER_LIMITS.phone)
+  @IsOptionalPhone()
   phone?: string | null;
 
   @OptionalString(MEMBER_LIMITS.nif)
+  @IsOptionalPtNif()
   nif?: string | null;
 
   @OptionalString(MEMBER_LIMITS.date)
@@ -121,6 +124,7 @@ export class UpsertMemberDto {
   guardianName?: string | null;
 
   @OptionalString(MEMBER_LIMITS.phone)
+  @IsOptionalPhone()
   guardianPhone?: string | null;
 
   @OptionalEmail()
@@ -210,9 +214,11 @@ export class PatchMemberDto {
   email?: string | null;
 
   @OptionalString(MEMBER_LIMITS.phone)
+  @IsOptionalPhone()
   phone?: string | null;
 
   @OptionalString(MEMBER_LIMITS.nif)
+  @IsOptionalPtNif()
   nif?: string | null;
 
   @OptionalString(MEMBER_LIMITS.date)
@@ -222,6 +228,7 @@ export class PatchMemberDto {
   guardianName?: string | null;
 
   @OptionalString(MEMBER_LIMITS.phone)
+  @IsOptionalPhone()
   guardianPhone?: string | null;
 
   @OptionalEmail()

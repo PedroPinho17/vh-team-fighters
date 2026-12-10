@@ -142,6 +142,7 @@ describe("grouped admin sidebar", () => {
     expect(groups.map((g) => g.label)).toEqual(["Gestão do Clube", "Site & Conteúdos", "Sistema"]);
     expect(groups[0].items.map((s) => s.label)).toEqual([
       "Painel",
+      "Estatísticas",
       "Atletas",
       "Inscritos",
       "Sócios",
@@ -176,7 +177,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(29);
+    expect(hrefs).toHaveLength(30);
   });
 
   it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {

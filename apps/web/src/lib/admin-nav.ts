@@ -63,6 +63,7 @@ export function isAdminNavActive(section: Pick<AdminNavSection, "href" | "exact"
 
 export type AdminNavIcon =
   | "dashboard"
+  | "stats"
   | "athletes"
   | "members"
   | "payments"
@@ -95,6 +96,13 @@ export type AdminNavIcon =
 /** Every backoffice section, in sidebar order (visibility still goes through filterAdminSections). */
 export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
   { href: "/admin", label: "Painel", icon: "dashboard", group: "club", exact: true, permission: "clube.painel" },
+  {
+    href: "/admin/estatisticas",
+    label: "Estatísticas",
+    icon: "stats",
+    group: "club",
+    permission: "clube.estatisticas",
+  },
   {
     href: "/admin/atletas",
     label: "Atletas",
