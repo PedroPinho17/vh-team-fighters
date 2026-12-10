@@ -164,7 +164,7 @@ export async function parseImportBuffer(
 
 async function parseXlsx(buffer: Buffer): Promise<ParsedTable> {
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as ExcelJS.Buffer);
+  await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
   const sheet =
     workbook.getWorksheet("Atletas") ??
     workbook.worksheets.find((ws) => ws.rowCount > 0) ??
