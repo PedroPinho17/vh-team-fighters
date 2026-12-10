@@ -112,22 +112,27 @@ describe("custom page editor helpers", () => {
         ...form,
         blocks: [
           {
-            ...split,
+            id: split.id,
+            type: "split",
             content: "Texto",
             imageUrl: "pages/a.jpg",
             alt: "Foto",
             imagePosition: "left",
           },
           {
-            ...gallery,
+            id: gallery.id,
+            type: "gallery",
+            columns: 2,
             items: [{ id: "gi1", imageUrl: "pages/b.jpg", alt: "B" }],
           },
           {
-            ...faq,
+            id: faq.id,
+            type: "faq",
             items: [{ id: "qi1", question: "Quando?", answer: "Já" }],
           },
           {
-            ...stats,
+            id: stats.id,
+            type: "stats",
             items: [{ id: "si1", value: "15+", caption: "Anos" }],
           },
         ],
