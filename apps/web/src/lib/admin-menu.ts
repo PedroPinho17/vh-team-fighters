@@ -157,6 +157,7 @@ const CONTENT_ADMIN: Record<string, { href: string; linkLabel: string }> = {
   events: { href: "/admin/events", linkLabel: "Abrir Eventos" },
   gallery: { href: "/admin/gallery", linkLabel: "Abrir Galeria" },
   sponsors: { href: "/admin/patrocinadores", linkLabel: "Abrir Patrocinadores" },
+  graduacoes: { href: "/admin/graduacoes", linkLabel: "Abrir Graduações" },
 };
 
 const HREF_KEY: Record<string, string> = {
@@ -166,6 +167,7 @@ const HREF_KEY: Record<string, string> = {
   "/eventos": "events",
   "/galeria": "gallery",
   "/patrocinadores": "sponsors",
+  "/graduacoes": "graduacoes",
 };
 
 /** Explains why an item that is on is not shown publicly, with a link to fix it. */

@@ -253,8 +253,17 @@ export class NotificationsService implements OnModuleInit {
     };
   }
 
-  async create(dto: CreateNotificationDto, actor: Actor) {
-    const flags = await assertBillingEnabled(this.modules);
+  async create(
+    dto: CreateNotificationDto,
+    actor: Actor,
+    opts?: { skipBillingGate?: boolean },
+  ) {
+    const flags = opts?.skipBillingGate
+      ? {
+          payments: await this.modules.isEnabled("payments"),
+          membership: await this.modules.isEnabled("membership"),
+        }
+      : await assertBillingEnabled(this.modules);
     if (!(await this.limiter.allow(actor.id ?? "anonymous"))) {
       throw new HttpException(
         "Demasiadas notificações seguidas. Espera uns minutos antes de enviar outra.",
@@ -295,7 +304,7 @@ export class NotificationsService implements OnModuleInit {
         }),
       );
       await this.recordAudit(saved, actor, { group: true });
-      return { ...(await this.detail(saved.id)), excludedArchivedCount: 0 };
+      return { ...(await this.detail(saved.id, opts)), excludedArchivedCount: 0 };
     }
 
     if (dto.audience.type === NotificationAudience.WHATSAPP_GROUP) {
@@ -425,7 +434,7 @@ export class NotificationsService implements OnModuleInit {
       skippedCount,
       excludedArchivedCount,
     });
-    return { ...(await this.detail(saved.id)), excludedArchivedCount };
+    return { ...(await this.detail(saved.id, opts)), excludedArchivedCount };
   }
 
   async list(page = 1, limit = 20) {
@@ -465,8 +474,8 @@ export class NotificationsService implements OnModuleInit {
     };
   }
 
-  async detail(id: string) {
-    await assertBillingEnabled(this.modules);
+  async detail(id: string, opts?: { skipBillingGate?: boolean }) {
+    if (!opts?.skipBillingGate) await assertBillingEnabled(this.modules);
     const n = await this.notifications.findOne({ where: { id }, relations: { createdBy: true } });
     if (!n) throw new NotFoundException("Notificação não encontrada.");
     const recipients = await this.recipients.find({

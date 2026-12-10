@@ -34,6 +34,7 @@ import { PresidentRole1767700000000 } from "./migrations/1767700000000-President
 import { PresidentUnique1767710000000 } from "./migrations/1767710000000-PresidentUnique";
 import { ScheduleException1767800000000 } from "./migrations/1767800000000-ScheduleException";
 import { CustomPage1767900000000 } from "./migrations/1767900000000-CustomPage";
+import { Graduations1768000000000 } from "./migrations/1768000000000-Graduations";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -101,6 +102,7 @@ export function createTypeOrmOptions(
       PresidentUnique1767710000000,
       ScheduleException1767800000000,
       CustomPage1767900000000,
+      Graduations1768000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

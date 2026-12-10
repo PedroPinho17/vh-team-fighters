@@ -31,7 +31,8 @@ export type NavContentKey =
   | "posts"
   | "events"
   | "gallery"
-  | "history";
+  | "history"
+  | "graduacoes";
 
 /** Item keys that belong to a module (stable ids from the seed). */
 const MODULE_BY_KEY: Record<string, ModuleFlagKey> = {
@@ -61,6 +62,7 @@ const CONTENT_BY_KEY: Record<string, NavContentKey> = {
   events: "events",
   gallery: "gallery",
   history: "history",
+  graduacoes: "graduacoes",
 };
 
 /** Same paths as CONTENT_PATH_KEYS in apps/web/src/lib/public-nav.ts. */
@@ -72,6 +74,7 @@ const CONTENT_BY_HREF: Record<string, NavContentKey> = {
   "/eventos": "events",
   "/galeria": "gallery",
   "/historia": "history",
+  "/graduacoes": "graduacoes",
 };
 
 /** Path without query string / hash / trailing slash, for matching against the maps. */

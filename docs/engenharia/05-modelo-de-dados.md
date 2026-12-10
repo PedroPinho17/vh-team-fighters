@@ -271,6 +271,22 @@ Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroI
 
 Páginas CMS personalizadas montadas por blocos. PK `id` UUID; `slug` VARCHAR(120) único (`CustomPage_slug_key`); `status` VARCHAR(20) `DRAFT`\|`PUBLISHED` (CHECK + default `DRAFT`); `publishedAt` TIMESTAMPTZ opcional; `title` VARCHAR(160); `intro` texto opcional; `seoTitle` / `seoDescription` opcionais; `blocks` JSONB (default `[]`, CHECK array — heading / text / image / callout; tipos novos sem migração); `createdAt` / `updatedAt` TIMESTAMPTZ. Índice (`status`,`updatedAt`).
 
+### GraduationRank (`GraduationRank`)
+
+Nível/cinto de uma modalidade. PK `id` UUID; `modalityId` FK → Modality CASCADE; `name` VARCHAR(80); `colorHex` VARCHAR(7) (default `#F8FAFC`); `sortOrder` int; `createdAt` / `updatedAt`. Índice (`modalityId`,`sortOrder`).
+
+### MemberGraduation (`MemberGraduation`)
+
+Graduação actual de um atleta numa modalidade. UK (`memberId`,`modalityId`); `currentRankId` FK → GraduationRank SET NULL (null = «Sem graduação»); `promotedAt` DATE; `showOnPublicPage` bool (default false); `notes` texto opcional.
+
+### GraduationSession (`GraduationSession`)
+
+Convocatória de exame. `modalityId` FK → Modality RESTRICT; `title`; `examDate` DATE; `examTime` / `location` opcionais; `priceCents` ≥ 0; `status` DRAFT\|NOTIFIED\|COMPLETED; `notificationId` FK → Notification SET NULL; `notifiedAt` / `completedAt`.
+
+### GraduationSessionCandidate (`GraduationSessionCandidate`)
+
+Atleta convocado. UK (`sessionId`,`memberId`); `startingRankId` / `targetRankId` / `awardedRankId` FK → GraduationRank SET NULL; `outcome` PENDING\|PASSED\|FAILED\|ABSENT; `notes`; `decidedAt`.
+
 ### NavItem (`NavItem`)
 
 Menu CMS; `key` único; `parentId` auto-FK (migração); `href`, `label`, `sortOrder`, `visible`.
@@ -491,6 +507,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767710000000-PresidentUnique.ts` | 1767710000000 | Índice único parcial `User_role_president_unique` (um presidente); o `down` repõe presidentes como `ADMIN` e remove o índice |
 | `1767800000000-ScheduleException.ts` | 1767800000000 | Enum `ScheduleExceptionKind` + tabela `ScheduleException` (feriados / horário especial por intervalo de datas); o `down` remove índices, tabela e enum |
 | `1767900000000-CustomPage.ts` | 1767900000000 | Tabela `CustomPage` (páginas por blocos JSONB, slug único, estado DRAFT/PUBLISHED); o `down` remove índice e tabela |
+| `1768000000000-Graduations.ts` | 1768000000000 | Tabelas `GraduationRank`, `MemberGraduation`, `GraduationSession`, `GraduationSessionCandidate` (escalas de cintos, graduação actual, convocatórias e resultados); o `down` remove as quatro tabelas |
 
 ---
 

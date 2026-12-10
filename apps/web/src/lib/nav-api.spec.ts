@@ -170,6 +170,7 @@ describe("fromResolvedNav (fallback to PUBLIC_NAV_TREE)", () => {
       "/historia",
       "/coaches",
       "/lutadores",
+      "/graduacoes",
       "/patrocinadores",
     ]);
     expect(items.every((i) => (i.kind === "link" ? !i.openInNewTab : true))).toBe(true);

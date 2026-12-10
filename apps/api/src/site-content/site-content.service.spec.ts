@@ -33,6 +33,17 @@ describe("SiteContentService", () => {
     );
   });
 
+  it("getPublicBundle returns a cache hit without querying Postgres", async () => {
+    redis.getJson.mockResolvedValue({ settings: null, pages: {}, modalities: [], faq: [] });
+    await expect(service.getPublicBundle()).resolves.toEqual({
+      settings: null,
+      pages: {},
+      modalities: [],
+      faq: [],
+    });
+    expect(settings.find).not.toHaveBeenCalled();
+  });
+
   it("getPublicBundle falls back to Postgres when Redis fails", async () => {
     redis.getJson.mockRejectedValue(new Error("down"));
     settings.find.mockResolvedValue([{ id: "1", clubName: "VH" }]);
@@ -46,6 +57,35 @@ describe("SiteContentService", () => {
       faq: [],
     });
     expect(faq.find).not.toHaveBeenCalled();
+  });
+
+  it("getPublicBundle falls back to the FAQ module default when the flag lookup fails", async () => {
+    redis.getJson.mockResolvedValue(null);
+    settings.find.mockResolvedValue([]);
+    pages.find.mockResolvedValue([]);
+    modalities.find.mockResolvedValue([]);
+    faq.find.mockResolvedValue([{ id: "f1", question: "Q", answer: "A" }]);
+    modules.isEnabled.mockRejectedValue(new Error("down"));
+    const bundle = (await service.getPublicBundle()) as { faq: unknown[] };
+    expect(Array.isArray(bundle.faq)).toBe(true);
+  });
+
+  it("getSettingsAdmin returns the first row or null", async () => {
+    settings.find.mockResolvedValue([{ id: "1", clubName: "VH" }]);
+    await expect(service.getSettingsAdmin()).resolves.toEqual({ id: "1", clubName: "VH" });
+    settings.find.mockResolvedValue([]);
+    await expect(service.getSettingsAdmin()).resolves.toBeNull();
+  });
+
+  it("listPagesAdmin and getPageAdmin load stored pages", async () => {
+    pages.find.mockResolvedValue([{ key: "sobre", title: "Sobre" }]);
+    await expect(service.listPagesAdmin()).resolves.toEqual([{ key: "sobre", title: "Sobre" }]);
+
+    pages.findOneBy.mockResolvedValue({ key: "sobre", title: "Sobre" });
+    await expect(service.getPageAdmin("sobre")).resolves.toEqual({ key: "sobre", title: "Sobre" });
+
+    pages.findOneBy.mockResolvedValue(null);
+    await expect(service.getPageAdmin("missing")).rejects.toMatchObject({ status: 404 });
   });
 
   it("includes published FAQ when faq module is enabled", async () => {

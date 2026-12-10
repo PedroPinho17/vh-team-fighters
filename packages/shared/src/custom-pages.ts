@@ -21,6 +21,7 @@ export const RESERVED_CUSTOM_PAGE_SLUGS = [
   "faq",
   "favicon.ico",
   "galeria",
+  "graduacoes",
   "historia",
   "horarios",
   "icons",

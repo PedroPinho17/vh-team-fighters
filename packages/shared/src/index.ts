@@ -225,6 +225,18 @@ export {
   type PermissionGroupKey,
 } from "./permissions";
 export {
+  DEFAULT_BELT_PRESET,
+  GRADUATION_CANDIDATE_OUTCOMES,
+  GRADUATION_SESSION_STATUSES,
+  HEX_COLOR_PATTERN,
+  isGraduationCandidateOutcome,
+  isGraduationSessionStatus,
+  isHexColor,
+  nextRankId,
+  type GraduationCandidateOutcome,
+  type GraduationSessionStatus,
+} from "./graduations";
+export {
   DEFAULT_CLUB_NAME,
   DEFAULT_EMAIL_LAYOUT,
   DEFAULT_EMAIL_PRIMARY_COLOR,

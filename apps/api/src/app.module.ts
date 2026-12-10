@@ -40,6 +40,7 @@ import { ContentTranslationsModule } from "./content-translations/content-transl
 import { UsersModule } from "./users/users.module";
 import { NavModule } from "./nav/nav.module";
 import { CustomPagesModule } from "./custom-pages/custom-pages.module";
+import { GraduationsModule } from "./graduations/graduations.module";
 
 @Module({
   imports: [
@@ -88,6 +89,7 @@ import { CustomPagesModule } from "./custom-pages/custom-pages.module";
     UsersModule,
     NavModule,
     CustomPagesModule,
+    GraduationsModule,
   ],
 })
 export class AppModule {}

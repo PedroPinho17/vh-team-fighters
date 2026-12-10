@@ -249,6 +249,18 @@ export class NavService {
         return !(await this.gallery.exists({ where: { published: true } }));
       case "history":
         return historyPayloadIsEmpty(await this.history.getPublic());
+      case "graduacoes": {
+        const rows: unknown[] = await this.dataSource.query(
+          `SELECT 1
+             FROM "MemberGraduation" mg
+             INNER JOIN "Member" m ON m.id = mg."memberId"
+            WHERE mg."showOnPublicPage" = true
+              AND mg."currentRankId" IS NOT NULL
+              AND m.status = 'ACTIVE'
+            LIMIT 1`,
+        );
+        return rows.length === 0;
+      }
     }
   }
 

@@ -28,6 +28,7 @@ import { EmailLayoutAppearance1767600000000 } from "./1767600000000-EmailLayoutA
 import { PresidentRole1767700000000 } from "./1767700000000-PresidentRole";
 import { PresidentUnique1767710000000 } from "./1767710000000-PresidentUnique";
 import { CustomPage1767900000000 } from "./1767900000000-CustomPage";
+import { Graduations1768000000000 } from "./1768000000000-Graduations";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1317,6 +1318,48 @@ describe("CustomPage1767900000000", () => {
     expect(names).toContain("CustomPage1767900000000");
     expect(names.indexOf("CustomPage1767900000000")).toBe(
       names.indexOf("ScheduleException1767800000000") + 1,
+    );
+  });
+});
+
+describe("Graduations1768000000000", () => {
+  const migration = new Graduations1768000000000();
+
+  it("up creates the four graduation tables with FKs and checks", async () => {
+    const sql = (await run(migration, "up")).join("\n");
+    expect(sql).toContain('CREATE TABLE "GraduationRank"');
+    expect(sql).toContain('CREATE TABLE "MemberGraduation"');
+    expect(sql).toContain('CREATE TABLE "GraduationSession"');
+    expect(sql).toContain('CREATE TABLE "GraduationSessionCandidate"');
+    expect(sql).toContain(
+      'CREATE INDEX "GraduationRank_modalityId_sortOrder_idx" ON "GraduationRank" ("modalityId", "sortOrder")',
+    );
+    expect(sql).toContain('CONSTRAINT "MemberGraduation_memberId_modalityId_key" UNIQUE');
+    expect(sql).toContain(
+      `CONSTRAINT "GraduationSession_status_check" CHECK ("status" IN ('DRAFT', 'NOTIFIED', 'COMPLETED'))`,
+    );
+    expect(sql).toContain(
+      `CONSTRAINT "GraduationSessionCandidate_outcome_check" CHECK ("outcome" IN ('PENDING', 'PASSED', 'FAILED', 'ABSENT'))`,
+    );
+    expect(sql).toContain('REFERENCES "GraduationRank"("id") ON DELETE SET NULL');
+    expect(sql).toContain('REFERENCES "GraduationSession"("id") ON DELETE CASCADE');
+  });
+
+  it("down drops candidates, sessions, member rows and ranks", async () => {
+    const sql = (await run(migration, "down")).join("\n");
+    expect(sql).toContain('DROP TABLE IF EXISTS "GraduationSessionCandidate"');
+    expect(sql).toContain('DROP TABLE IF EXISTS "GraduationSession"');
+    expect(sql).toContain('DROP TABLE IF EXISTS "MemberGraduation"');
+    expect(sql).toContain('DROP TABLE IF EXISTS "GraduationRank"');
+  });
+
+  it("is registered in the data source after CustomPage", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names).toContain("Graduations1768000000000");
+    expect(names.indexOf("Graduations1768000000000")).toBe(
+      names.indexOf("CustomPage1767900000000") + 1,
     );
   });
 });

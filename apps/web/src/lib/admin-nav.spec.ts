@@ -149,6 +149,7 @@ describe("grouped admin sidebar", () => {
       "Planos",
       "Pedidos de inscrição",
       "Assistente",
+      "Graduações",
     ]);
     expect(groups[2].items.map((s) => s.label)).toEqual([
       "Definições",
@@ -175,7 +176,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(28);
+    expect(hrefs).toHaveLength(29);
   });
 
   it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {
