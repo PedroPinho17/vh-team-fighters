@@ -311,6 +311,7 @@ export class AssistantToolsService {
       .addSelect("c.amountCents", "amountCents")
       .addSelect("c.dueDate", "dueDate")
       .addSelect("c.status", "status")
+      .addSelect("m.id", "memberId")
       .addSelect("m.fullName", "fullName")
       .addSelect("m.memberNumber", "memberNumber")
       .addSelect("p.name", "planName")
@@ -327,6 +328,7 @@ export class AssistantToolsService {
       amountCents: string;
       dueDate: string;
       status: ChargeStatus;
+      memberId: string | null;
       fullName: string | null;
       memberNumber: string | null;
       planName: string | null;
@@ -339,6 +341,7 @@ export class AssistantToolsService {
       const remaining = remainingCents(amountCents, paid);
       const overdue = isChargeOverdue(c.status, c.dueDate, today);
       return {
+        memberId: c.memberId,
         name: c.fullName ?? "—",
         memberNumber: c.memberNumber,
         kind: c.kind,
@@ -378,6 +381,7 @@ export class AssistantToolsService {
           "Em falta (€)": r.remainingEuros,
           Vencimento: r.dueDate,
           "Em atraso": r.isOverdue,
+          _registo: r.memberId,
         })),
       },
     };
@@ -535,10 +539,11 @@ export class AssistantToolsService {
       table: {
         title: `Membros encontrados (${matches.length})`,
         columns,
-        rows: matches.map((m) => {
+        rows: matches.map((m, index) => {
           const row: Record<string, string | number | boolean | null> = {
             Nome: m.name as string,
             Estado: m.status as string,
+            _registo: members[index]?.id ?? null,
           };
           if (flags.payments) {
             row.Atleta = Boolean(m.isAthlete);
@@ -884,6 +889,7 @@ export class AssistantToolsService {
           overdue: Number(row.overdue ?? 0),
         });
         return {
+          id: row.memberId,
           name: row.fullName,
           memberNumber: row.memberNumber,
           status,
@@ -899,7 +905,7 @@ export class AssistantToolsService {
         paymentStatus: filter,
         count: items.length,
         cappedAt: ATHLETE_PAYMENT_CAP,
-        items,
+        items: items.map(({ id: _id, ...rest }) => rest),
       },
       table: {
         title: `Pagamentos ${period}`,
@@ -909,6 +915,7 @@ export class AssistantToolsService {
           "N.º Sócio": item.memberNumber,
           Estado: item.status,
           "Valor (€)": item.amountEuros,
+          _registo: item.id,
         })),
       },
     };
@@ -1108,6 +1115,7 @@ export class AssistantToolsService {
     const status = parseRegistrationFilter(raw);
     const { items, total } = await this.registrations.list({ status, limit: TOOL_ROW_CAP });
     const rows = items.map((r) => ({
+      id: r.memberId,
       name: r.fullName,
       athleteStatus: r.memberStatus,
       modalities: r.modalities.map((m) => m.name),
@@ -1115,7 +1123,12 @@ export class AssistantToolsService {
       owedEuros: eurosFromCents(r.owedCents),
     }));
     return {
-      forLlm: { status, total, cappedAt: TOOL_ROW_CAP, items: rows },
+      forLlm: {
+        status,
+        total,
+        cappedAt: TOOL_ROW_CAP,
+        items: rows.map(({ id: _id, ...rest }) => rest),
+      },
       table: {
         title: `Inscrições: ${status === "all" ? "todas" : REGISTRATION_STATUS_LABEL[REGISTRATION_FILTER_STATUS[status]].toLowerCase()} (${total})`,
         columns: ["Nome", "Estado do atleta", "Modalidades", "Inscrição", "Em falta (€)"],
@@ -1125,6 +1138,7 @@ export class AssistantToolsService {
           Modalidades: r.modalities.join(", ") || null,
           Inscrição: r.registration,
           "Em falta (€)": r.owedEuros,
+          _registo: r.id,
         })),
       },
     };
