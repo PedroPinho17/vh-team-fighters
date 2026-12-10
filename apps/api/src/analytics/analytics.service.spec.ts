@@ -35,8 +35,15 @@ describe("buildEmptyClubAnalytics", () => {
 
 describe("AnalyticsService.getClubAnalytics", () => {
   let service: AnalyticsService;
+  let memberQbs: Array<ReturnType<typeof mockQb>>;
+  let paymentQbs: Array<ReturnType<typeof mockQb>>;
+  let chargeQbs: Array<ReturnType<typeof mockQb>>;
 
   beforeEach(() => {
+    memberQbs = [];
+    paymentQbs = [];
+    chargeQbs = [];
+
     const memberResults = [
       { count: "3" }, // joined this month
       { count: "1" }, // left/paused this month
@@ -56,7 +63,11 @@ describe("AnalyticsService.getClubAnalytics", () => {
     let memberCall = 0;
     const members = {
       count: vi.fn().mockResolvedValue(12),
-      createQueryBuilder: vi.fn(() => mockQb(memberResults[memberCall++] ?? { count: "0" })),
+      createQueryBuilder: vi.fn(() => {
+        const qb = mockQb(memberResults[memberCall++] ?? { count: "0" });
+        memberQbs.push(qb);
+        return qb;
+      }),
     };
 
     const paymentResults = [
@@ -68,7 +79,11 @@ describe("AnalyticsService.getClubAnalytics", () => {
     ];
     let paymentCall = 0;
     const payments = {
-      createQueryBuilder: vi.fn(() => mockQb(paymentResults[paymentCall++] ?? { cents: "0" })),
+      createQueryBuilder: vi.fn(() => {
+        const qb = mockQb(paymentResults[paymentCall++] ?? { cents: "0" });
+        paymentQbs.push(qb);
+        return qb;
+      }),
     };
 
     const chargeResults = [
@@ -78,7 +93,11 @@ describe("AnalyticsService.getClubAnalytics", () => {
     ];
     let chargeCall = 0;
     const charges = {
-      createQueryBuilder: vi.fn(() => mockQb(chargeResults[chargeCall++] ?? { cents: "0" })),
+      createQueryBuilder: vi.fn(() => {
+        const qb = mockQb(chargeResults[chargeCall++] ?? { cents: "0" });
+        chargeQbs.push(qb);
+        return qb;
+      }),
     };
 
     const modalities = {
@@ -136,6 +155,25 @@ describe("AnalyticsService.getClubAnalytics", () => {
       enrollmentsConverted: 5,
       enrollmentsPending: 3,
     });
+  });
+
+  it("groups month series by to_char expressions, not the period alias", async () => {
+    await service.getClubAnalytics("6", new Date("2026-03-15T12:00:00.000Z"));
+
+    // member QB order: joined range, left/paused, newByMonth, leftByMonth, status, converted, beforeWindow
+    expect(memberQbs[2]?.groupBy).toHaveBeenCalledWith(
+      `to_char(COALESCE(m."joinedAt", m."createdAt"::date), 'YYYY-MM')`,
+    );
+    expect(memberQbs[3]?.groupBy).toHaveBeenCalledWith(
+      `to_char(m."updatedAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`,
+    );
+    // payment QB order: sum this month, paymentsByMonth
+    expect(paymentQbs[1]?.groupBy).toHaveBeenCalledWith(
+      `to_char(p."paidAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`,
+    );
+    // charge QB order: onTimeCounts, sumPendingOverdue, unpaidByDueMonth
+    expect(chargeQbs[2]?.groupBy).toHaveBeenCalledWith(`to_char(c."dueDate", 'YYYY-MM')`);
+    expect(chargeQbs[2]?.groupBy).not.toHaveBeenCalledWith("period");
   });
 
   it("defaults months to 12", async () => {
