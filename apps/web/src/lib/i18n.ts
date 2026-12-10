@@ -450,6 +450,31 @@ export const UI_COPY = {
     closed: pack("Encerrado", "Closed", "Cerrado", "Fermé"),
     enrollTitle: pack("Inscrição", "Join", "Inscripción", "Inscription"),
     mapTitle: pack("Mapa VH Team Fighters", "VH Team Fighters map", "Mapa VH Team Fighters", "Plan VH Team Fighters"),
+    talkTitle: pack("Fala connosco", "Talk to us", "Habla con nosotros", "Parle-nous"),
+    talkIntro: pack(
+      "Dúvidas, inscrição ou aula experimental — a forma mais rápida é ligar ou mandar mensagem.",
+      "Questions, sign-up or a trial class — the fastest way is to call or send a message.",
+      "Dudas, inscripción o clase de prueba: lo más rápido es llamar o enviar un mensaje.",
+      "Questions, inscription ou cours d'essai — le plus rapide est d'appeler ou d'envoyer un message.",
+    ),
+    callLabel: pack("Ligar", "Call", "Llamar", "Appeler"),
+    whatsappLabel: pack("WhatsApp", "WhatsApp", "WhatsApp", "WhatsApp"),
+    whatsappAction: pack("Enviar mensagem", "Send a message", "Enviar mensaje", "Envoyer un message"),
+    emailLabel: pack("Email", "Email", "Email", "E-mail"),
+    leaveRequest: pack("Deixa o teu pedido", "Leave your request", "Deja tu pedido", "Laisse ta demande"),
+    responseTime: pack(
+      "Respondemos em breve.",
+      "We reply soon.",
+      "Respondemos en breve.",
+      "Nous répondons bientôt.",
+    ),
+    classScheduleLink: pack(
+      "Ver horário das aulas",
+      "See class schedule",
+      "Ver horario de las clases",
+      "Voir l'horaire des cours",
+    ),
+    associationCard: pack("Associação", "Association", "Asociación", "Association"),
   },
   home: {
     heroCrestAlt: pack(

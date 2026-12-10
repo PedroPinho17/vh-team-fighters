@@ -88,21 +88,41 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="relative space-y-4 rounded-lg border border-line bg-panel p-5 sm:p-6" noValidate>
-      <div className="space-y-2">
-        <FieldLabel htmlFor="name" required>
-          {copy.name}
-        </FieldLabel>
-        <Input
-          id="name"
-          name="name"
-          required
-          autoComplete="name"
-          maxLength={120}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          aria-invalid={status === "error" && !name.trim() ? true : undefined}
-        />
+    <form
+      onSubmit={onSubmit}
+      className="relative space-y-4 rounded-xl border border-line bg-panel p-5 sm:p-6"
+      noValidate
+      data-testid="enrollment-form"
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <FieldLabel htmlFor="name" required>
+            {copy.name}
+          </FieldLabel>
+          <Input
+            id="name"
+            name="name"
+            required
+            autoComplete="name"
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={status === "error" && !name.trim() ? true : undefined}
+          />
+        </div>
+        <div className="space-y-2">
+          <FieldLabel htmlFor="phone">{copy.phone}</FieldLabel>
+          <Input
+            id="phone"
+            name="phone"
+            type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            maxLength={40}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </div>
       </div>
       <div className="space-y-2">
         <FieldLabel htmlFor="email" required>
@@ -123,19 +143,6 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
         />
       </div>
       <div className="space-y-2">
-        <FieldLabel htmlFor="phone">{copy.phone}</FieldLabel>
-        <Input
-          id="phone"
-          name="phone"
-          type="tel"
-          autoComplete="tel"
-          inputMode="tel"
-          maxLength={40}
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-        />
-      </div>
-      <div className="space-y-2">
         <FieldLabel htmlFor="message">{copy.message}</FieldLabel>
         <Textarea
           id="message"
@@ -146,17 +153,17 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
           onChange={(e) => setMessage(e.target.value)}
         />
       </div>
-      <div className="flex items-start gap-2 text-sm text-cream/85">
+      <div className="flex items-start gap-3 text-sm text-cream/85">
         <input
           id="privacyConsent"
           name="privacyConsent"
           type="checkbox"
           required
-          className="mt-1"
+          className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
         />
         <FieldLabel htmlFor="privacyConsent" className="font-normal leading-snug" required>
           {copy.privacyBefore}{" "}
-          <Link href="/privacidade" className="underline hover:text-accent-bright" target="_blank">
+          <Link href="/privacidade" className="text-accent-bright underline hover:text-cream" target="_blank">
             {copy.privacyLink}
           </Link>
           {copy.privacyAfter}
@@ -166,7 +173,7 @@ export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
         <FieldLabel htmlFor="website">Website</FieldLabel>
         <Input id="website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
-      <Button type="submit" disabled={status === "loading"}>
+      <Button type="submit" disabled={status === "loading"} className="min-h-12 w-full sm:w-auto">
         {status === "loading" ? copy.sending : copy.submit}
       </Button>
       {status === "ok" && (
