@@ -29,6 +29,13 @@ import { getPublicModules } from "@/lib/modules";
 import { mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
+import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type Milestone = {
   id: string;
@@ -82,7 +89,18 @@ export default function AdminHistoriaPage() {
   const [form, setForm] = useState(emptyMilestone);
   const [metaFieldErrors, setMetaFieldErrors] = useState<Record<string, string>>({});
   const [milestoneFieldErrors, setMilestoneFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary: milestoneSummary, refresh: refreshMilestoneSummary } = useTranslationSummary(
+    "history_milestone",
+    canTranslate,
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translatingMeta, setTranslatingMeta] = useState(false);
+  const [translatingMilestone, setTranslatingMilestone] = useState(false);
   const { loading, runLoad } = useListLoading(false);
   const metaDirty = useDirtyState(meta);
   const milestoneDirty = useDirtyState(form);
@@ -95,12 +113,141 @@ export default function AdminHistoriaPage() {
       milestoneTranslationDirty,
     saving,
   );
-  const metaButton = saveButtonState({ saving, dirty: metaDirty.dirty, idleLabel: "Guardar intro" });
+  const metaButton = saveButtonState({
+    saving: saving || translatingMeta,
+    dirty: metaDirty.dirty,
+    idleLabel: "Guardar intro",
+  });
   const milestoneButton = saveButtonState({
-    saving,
+    saving: saving || translatingMilestone,
     dirty: milestoneDirty.dirty,
     idleLabel: editingId ? "Guardar marco" : "Adicionar marco",
   });
+
+  useAdminEditQuery({
+    ready: !loading && enabled === true,
+    onOpen: (id, focusTranslations) => {
+      const item = milestones.find((m) => m.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  useEffect(() => {
+    if (enabled !== true || loading) return;
+    if (typeof window !== "undefined" && window.location.hash === "#traducoes") {
+      scrollToTranslationsSection();
+    }
+  }, [enabled, loading]);
+
+  function buildMetaPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setMetaFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const year = meta.foundedYear.trim() ? Number(meta.foundedYear) : null;
+    if (year != null && (!Number.isInteger(year) || year < 1800 || year > 2100)) {
+      setMetaFieldErrors({ foundedYear: "Ano de fundação inválido." });
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      title: normalizeTextInput(meta.title) || "História",
+      intro: meta.intro || null,
+      bodyMarkdown: meta.bodyMarkdown || null,
+      seoTitle: normalizeTextInput(meta.seoTitle) || null,
+      seoDescription: meta.seoDescription || null,
+      foundedYear: year,
+      founderName: normalizeTextInput(meta.founderName) || null,
+    };
+  }
+
+  async function onSaveMetaAndTranslate() {
+    if (!metaDirty.dirty || saving || translatingMeta) return;
+    const formEl = document.getElementById("historia-intro-form") as HTMLFormElement | null;
+    const payload = buildMetaPayload(formEl);
+    if (!payload) return;
+    setTranslatingMeta(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "history_page",
+        save: async () => {
+          await adminFetch("/api/admin/history", {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          return "historia";
+        },
+      });
+      showSuccess(outcome.message);
+      metaDirty.markClean(meta);
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslatingMeta(false);
+    }
+  }
+
+  function buildMilestonePayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setMilestoneFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const year = Number(form.year);
+    if (!Number.isInteger(year) || year < 1800 || year > 2100) {
+      setMilestoneFieldErrors({ year: "Ano do marco inválido." });
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      year,
+      title: normalizeTextInput(form.title),
+      body: normalizeTextInput(form.body),
+      imageKey: form.imageKey,
+    };
+  }
+
+  async function onSaveMilestoneAndTranslate() {
+    if (saving || translatingMilestone) return;
+    if (editingId && !milestoneDirty.dirty) return;
+    const formEl = document.getElementById("historia-milestone-form") as HTMLFormElement | null;
+    const payload = buildMilestonePayload(formEl);
+    if (!payload) return;
+    setTranslatingMilestone(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "history_milestone",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/history/milestones/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<Milestone>("/api/admin/history/milestones", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      resetMilestone();
+      await load();
+      void refreshMilestoneSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslatingMilestone(false);
+    }
+  }
   useAdminFormDraft({
     screen: "historia-milestone",
     draftId: milestoneModalOpen ? (editingId ?? "new") : null,
@@ -192,32 +339,15 @@ export default function AdminHistoriaPage() {
 
   async function saveMeta(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!metaDirty.dirty || saving) return;
-    setMetaFieldErrors({});
+    if (!metaDirty.dirty || saving || translatingMeta) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const year = meta.foundedYear.trim() ? Number(meta.foundedYear) : null;
-    if (year != null && (!Number.isInteger(year) || year < 1800 || year > 2100)) {
-      setMetaFieldErrors({ foundedYear: "Ano de fundação inválido." });
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    const payload = buildMetaPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         adminFetch("/api/admin/history", {
           method: "PUT",
-          body: JSON.stringify({
-            title: normalizeTextInput(meta.title) || "História",
-            intro: meta.intro || null,
-            bodyMarkdown: meta.bodyMarkdown || null,
-            seoTitle: normalizeTextInput(meta.seoTitle) || null,
-            seoDescription: meta.seoDescription || null,
-            foundedYear: year,
-            founderName: normalizeTextInput(meta.founderName) || null,
-          }),
+          body: JSON.stringify(payload),
         }),
       { tags: ADMIN_AREA_TAGS.history },
     );
@@ -229,25 +359,10 @@ export default function AdminHistoriaPage() {
 
   async function saveMilestone(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!milestoneDirty.dirty || saving) return;
-    setMilestoneFieldErrors({});
+    if (!milestoneDirty.dirty || saving || translatingMilestone) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const year = Number(form.year);
-    if (!Number.isInteger(year) || year < 1800 || year > 2100) {
-      setMilestoneFieldErrors({ year: "Ano do marco inválido." });
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      year,
-      title: normalizeTextInput(form.title),
-      body: normalizeTextInput(form.body),
-      imageKey: form.imageKey,
-    };
+    const payload = buildMilestonePayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -262,6 +377,7 @@ export default function AdminHistoriaPage() {
       { tags: ADMIN_AREA_TAGS.history },
     );
     if (ok) {
+      void refreshMilestoneSummary();
       resetMilestone();
       await load();
     }
@@ -274,6 +390,7 @@ export default function AdminHistoriaPage() {
       { tags: ADMIN_AREA_TAGS.history, kind: "delete" },
     );
     if (ok) {
+      void refreshMilestoneSummary();
       if (editingId === id) resetMilestone();
       await load();
     }
@@ -323,6 +440,7 @@ export default function AdminHistoriaPage() {
       </div>
 
       <form
+        id="historia-intro-form"
         onSubmit={saveMeta}
         noValidate
         className="space-y-3 border border-line bg-panel p-5 text-cream"
@@ -390,9 +508,21 @@ export default function AdminHistoriaPage() {
           onChange={(e) => setMeta((m) => ({ ...m, seoDescription: e.target.value }))}
           rows={2}
         />
-        <Button type="submit" disabled={metaButton.disabled}>
-          {metaButton.label}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={metaButton.disabled}>
+            {metaButton.label}
+          </Button>
+          {canTranslate && deeplConfigured ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || translatingMeta || !metaDirty.dirty}
+              onClick={() => void onSaveMetaAndTranslate()}
+            >
+              Guardar e traduzir
+            </Button>
+          ) : null}
+        </div>
       </form>
 
       <EntityTranslationsPanel
@@ -450,6 +580,15 @@ export default function AdminHistoriaPage() {
                   <p className="font-medium">
                     {item.year} — {item.title}
                   </p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={milestoneSummary?.items[item.id]}
+                      onClick={() => {
+                        void startEdit(item);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
                   <p className="truncate text-muted">{item.body}</p>
                 </div>
               </div>
@@ -565,6 +704,18 @@ export default function AdminHistoriaPage() {
               <Button type="button" variant="outline" onClick={() => void closeMilestoneModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={
+                    saving || translatingMilestone || (!milestoneDirty.dirty && !!editingId)
+                  }
+                  onClick={() => void onSaveMilestoneAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="historia-milestone-form" disabled={milestoneButton.disabled}>
                 {milestoneButton.label}
               </Button>

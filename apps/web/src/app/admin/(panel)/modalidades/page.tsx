@@ -10,12 +10,18 @@ import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import {
+  can,
   HOME_FEATURED_MAX,
   homeFeaturedLimitMessage,
   parseNonNegativeInt,
   SLUG_PATTERN,
   slugify,
 } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
 import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -35,6 +41,7 @@ import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { Modality } from "@/lib/site-content";
+import { normalizeRole } from "@/lib/roles";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
@@ -57,7 +64,17 @@ const FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const { toast, dismiss, saving, run, showError } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary(
+    "modality",
+    canTranslate,
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Modality[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -80,10 +97,96 @@ export default function AdminModalidadesPage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Criar",
   });
+
+  useAdminEditQuery({
+    ready: !loading,
+    onOpen: (id, focusTranslations) => {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildModalityPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const slug = normalizeTextInput(form.slug) || slugify(form.name);
+    const nextErrors: Record<string, string> = {};
+    if (!SLUG_PATTERN.test(slug)) {
+      nextErrors.slug =
+        "Endereço inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.";
+    }
+    const orderParsed = parseNonNegativeInt(form.order);
+    if (!orderParsed.ok) {
+      nextErrors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
+    }
+    if (form.featuredOnHome && featuredCount(editingId) >= HOME_FEATURED_MAX) {
+      nextErrors.featuredOnHome = FEATURED_LIMIT;
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      name: normalizeTextInput(form.name),
+      slug,
+      shortDescription: normalizeTextInput(form.shortDescription) || null,
+      description: normalizeTextInput(form.description) || null,
+      imageUrl: imageUrl || null,
+      order: orderParsed.ok ? orderParsed.value : 0,
+      published: form.published,
+      featuredOnHome: form.featuredOnHome,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("modality-form") as HTMLFormElement | null;
+    const payload = buildModalityPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "modality",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/modalities/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<Modality>("/api/admin/modalities", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     const data = await adminFetch<Modality[]>("/api/admin/modalities");
@@ -158,41 +261,10 @@ export default function AdminModalidadesPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    setFieldErrors({});
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const slug = normalizeTextInput(form.slug) || slugify(form.name);
-    const nextErrors: Record<string, string> = {};
-    if (!SLUG_PATTERN.test(slug)) {
-      nextErrors.slug =
-        "Endereço inválido — usa letras minúsculas, números e hífens (ex.: muay-thai), sem acentos nem espaços.";
-    }
-    const orderParsed = parseNonNegativeInt(form.order);
-    if (!orderParsed.ok) {
-      nextErrors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
-    }
-    if (form.featuredOnHome && featuredCount(editingId) >= HOME_FEATURED_MAX) {
-      nextErrors.featuredOnHome = FEATURED_LIMIT;
-    }
-    if (Object.keys(nextErrors).length) {
-      setFieldErrors(nextErrors);
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      name: normalizeTextInput(form.name),
-      slug,
-      shortDescription: normalizeTextInput(form.shortDescription) || null,
-      description: normalizeTextInput(form.description) || null,
-      imageUrl: imageUrl || null,
-      order: orderParsed.ok ? orderParsed.value : 0,
-      published: form.published,
-      featuredOnHome: form.featuredOnHome,
-    };
+    const payload = buildModalityPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -207,6 +279,7 @@ export default function AdminModalidadesPage() {
       { tags: ADMIN_AREA_TAGS.modalities },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         resetForm(data);
@@ -250,6 +323,7 @@ export default function AdminModalidadesPage() {
       message: "Modalidade apagada e retirada do site.",
     });
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         if (editingId === id) resetForm(data);
@@ -301,6 +375,15 @@ export default function AdminModalidadesPage() {
                 ) : null}
                 <div className="min-w-0">
                   <p className="font-medium">{item.name}</p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[item.id]}
+                      onClick={() => {
+                        void startEdit(item);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
                   <p className="text-muted">
                     /{item.slug} · ordem {item.order}
                     {!item.published ? " · rascunho" : ""}
@@ -501,6 +584,16 @@ export default function AdminModalidadesPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="modality-form" disabled={button.disabled}>
                 {button.label}
               </Button>

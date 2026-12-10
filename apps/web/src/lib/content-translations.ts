@@ -223,9 +223,41 @@ const EDIT_HREFS: Record<ContentEntityType, string | null> = {
   nav_item: "/admin/menu",
 };
 
-/** Admin screen where an entity (and its translations) is edited. */
-export function editHrefForEntity(entityType: ContentEntityType): string | null {
-  return EDIT_HREFS[entityType];
+export type EditHrefOptions = {
+  /** Scroll/open the Traduções section after the item opens. */
+  focusTranslations?: boolean;
+};
+
+/**
+ * Admin screen where an entity (and its translations) is edited.
+ * With `entityId`, adds `?edit=` (or `?page=` for page_content). Single-form pages
+ * (home, definições, history_page) use `#traducoes` when focusing translations.
+ */
+export function editHrefForEntity(
+  entityType: ContentEntityType,
+  entityId?: string | null,
+  options: EditHrefOptions = {},
+): string | null {
+  const base = EDIT_HREFS[entityType];
+  if (!base) return null;
+
+  const focus = options.focusTranslations === true;
+  const singleFormHash = focus ? "#traducoes" : "";
+
+  if (entityType === "site_home" || entityType === "site_settings" || entityType === "history_page") {
+    return `${base}${singleFormHash}`;
+  }
+
+  if (!entityId) return base;
+
+  const params = new URLSearchParams();
+  if (entityType === "page_content") {
+    params.set("page", entityId);
+  } else {
+    params.set("edit", entityId);
+  }
+  if (focus) params.set("focus", "translations");
+  return `${base}?${params.toString()}`;
 }
 
 export function areaLabel(area: TranslationArea | null): string {
@@ -458,4 +490,94 @@ export function generateSummary(result: { generated: number; skipped: number }):
       ? ` (${result.skipped} ${result.skipped === 1 ? "mantida" : "mantidas"} como estava)`
       : "";
   return `${done}${kept}. Podes revê-las e editá-las.`;
+}
+
+// ----------------------------------------------------- summary + bulk generate
+
+export type LocaleSummaryStatus = "empty" | "missing" | "stale" | "complete";
+
+export type EntityTranslationSummary = {
+  en: LocaleSummaryStatus;
+  es: LocaleSummaryStatus;
+  fr: LocaleSummaryStatus;
+  missingCount: number;
+  staleCount: number;
+};
+
+export type TranslationsSummary = {
+  entityType: ContentEntityType;
+  items: Record<string, EntityTranslationSummary>;
+};
+
+export type GenerateMissingResult = {
+  processedEntities: number;
+  translatedFields: number;
+  skippedManual: number;
+  failedEntities: Array<{
+    entityType: string;
+    entityId: string;
+    label: string;
+    reason: string;
+  }>;
+  remainingEntities: number;
+  tags: string[];
+};
+
+export function fetchTranslationSummary(entityType: ContentEntityType): Promise<TranslationsSummary> {
+  const query = new URLSearchParams({ entityType });
+  return adminFetch<TranslationsSummary>(`${BASE}/summary?${query}`);
+}
+
+export function generateMissingTranslations(params: {
+  area?: TranslationArea;
+  entityType?: ContentEntityType;
+  locale?: NonPtLocale;
+  limit?: number;
+}): Promise<GenerateMissingResult> {
+  return adminFetch(`${BASE}/generate-missing`, {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
+/** Plain pt-PT label for a locale glance status (badges / aria). */
+export function localeSummaryLabel(status: LocaleSummaryStatus): string {
+  switch (status) {
+    case "complete":
+      return "tradução completa";
+    case "stale":
+      return "tradução desatualizada";
+    case "missing":
+      return "tradução em falta";
+    default:
+      return "sem texto em português";
+  }
+}
+
+/** Feedback after «Guardar e traduzir». */
+export function saveAndTranslateSummary(generated: number): string {
+  if (generated === 0) return "Guardado. As traduções já estavam atualizadas.";
+  const n = generated === 1 ? "1 campo atualizado" : `${generated} campos atualizados`;
+  return `Guardado e traduzido automaticamente (${n}).`;
+}
+
+export function saveButTranslateFailed(reason: string): string {
+  return `Guardado em português, mas a tradução automática falhou: ${reason}.`;
+}
+
+/** Accessible summary of a bulk «Traduzir tudo em falta» run. */
+export function bulkGenerateSummary(result: GenerateMissingResult): string {
+  const fields =
+    result.translatedFields === 1
+      ? "1 campo traduzido"
+      : `${result.translatedFields} campos traduzidos`;
+  const items =
+    result.processedEntities === 1
+      ? "1 item processado"
+      : `${result.processedEntities} itens processados`;
+  const manual =
+    result.skippedManual > 0
+      ? ` ${result.skippedManual === 1 ? "1 tradução manual preservada." : `${result.skippedManual} traduções manuais preservadas.`}`
+      : "";
+  return `${fields} · ${items}.${manual}`.trim();
 }

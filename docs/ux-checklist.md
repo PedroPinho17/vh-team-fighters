@@ -75,7 +75,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
 | Definições gerais | Parcial | FieldLabel; focus; trim / Instagram / WhatsApp. Sem `aria-invalid` por campo |
 | Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |
-| Traduções | Parcial | filtros FieldLabel; skeleton; empty. Sem `aria-invalid` por campo |
+| Traduções | OK | filtros FieldLabel; skeleton; empty; `aria-invalid` nos campos; estado EN/ES/FR nas listas; Traduzir tudo em falta; Guardar e traduzir |
 | Módulos | OK | `TableSkeleton` no load; toggle com busy |
 | Assistente | Parcial | FieldLabel; disabled enquanto envia. Sem `aria-invalid` por campo |
 | Segurança | OK | Sem formulário — só ligação ao Perfil; skeleton no load de sessão |

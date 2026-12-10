@@ -25,7 +25,13 @@ import { Input } from "@/components/ui/input";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Textarea } from "@/components/ui/textarea";
-import { parseNonNegativeInt } from "@vh/shared";
+import { can, parseNonNegativeInt } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 import { getPublicModules } from "@/lib/modules";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import type { FaqItem } from "@/lib/site-content";
@@ -51,7 +57,14 @@ export default function AdminFaqPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("faq_item", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -64,10 +77,81 @@ export default function AdminFaqPage() {
     onRestore: (draft) => setForm(draft),
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar",
   });
+
+  useAdminEditQuery({
+    ready: !loading && enabled === true,
+    onOpen: (id, focusTranslations) => {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildFaqPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const order = parseNonNegativeInt(form.order);
+    if (!order.ok) {
+      setFieldErrors({ order: "Ordem inválida — usa um número inteiro igual ou superior a 0." });
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      question: normalizeTextInput(form.question),
+      answer: normalizeTextInput(form.answer),
+      category: normalizeTextInput(form.category) || null,
+      order: order.value,
+      published: form.published,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("faq-form") as HTMLFormElement | null;
+    const payload = buildFaqPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "faq_item",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/faq/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<FaqItem>("/api/admin/faq", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   useEffect(() => {
     getPublicModules()
@@ -143,26 +227,10 @@ export default function AdminFaqPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    setFieldErrors({});
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const order = parseNonNegativeInt(form.order);
-    if (!order.ok) {
-      setFieldErrors({ order: "Ordem inválida — usa um número inteiro igual ou superior a 0." });
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      question: normalizeTextInput(form.question),
-      answer: normalizeTextInput(form.answer),
-      category: normalizeTextInput(form.category) || null,
-      order: order.value,
-      published: form.published,
-    };
+    const payload = buildFaqPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -177,6 +245,7 @@ export default function AdminFaqPage() {
       { tags: ADMIN_AREA_TAGS.faq },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         resetForm(data);
@@ -191,6 +260,7 @@ export default function AdminFaqPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         if (editingId === id) resetForm(data);
@@ -248,6 +318,15 @@ export default function AdminFaqPage() {
             >
               <div className="min-w-0">
                 <p className="font-medium">{item.question}</p>
+                {canTranslate ? (
+                  <TranslationStatusBadges
+                    summary={summary?.items[item.id]}
+                    onClick={() => {
+                      void startEdit(item);
+                      scrollToTranslationsSection();
+                    }}
+                  />
+                ) : null}
                 <p className="mt-1 line-clamp-2 text-muted">{item.answer}</p>
                 <p className="mt-1 text-xs text-muted">
                   {item.category || "Sem categoria"} · ordem {item.order}
@@ -366,6 +445,16 @@ export default function AdminFaqPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="faq-form" disabled={button.disabled}>
                 {button.label}
               </Button>

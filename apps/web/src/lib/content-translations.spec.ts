@@ -172,6 +172,7 @@ describe("entity helpers", () => {
       if (TRANSLATABLE_FIELDS[type].length > 0) expect(editHrefForEntity(type)).toMatch(/^\/admin\//);
     }
     expect(editHrefForEntity("history_milestone")).toBe("/admin/historia");
+    expect(editHrefForEntity("history_milestone", "m1")).toBe("/admin/historia?edit=m1");
     expect(editHrefForEntity("sponsor")).toBeNull();
   });
 
@@ -326,5 +327,36 @@ describe("summaries", () => {
     expect(generateSummary({ generated: 0, skipped: 4 })).toContain("Nada para traduzir");
     expect(generateSummary({ generated: 1, skipped: 0 })).toContain("1 tradução gerada");
     expect(generateSummary({ generated: 6, skipped: 2 })).toContain("6 traduções geradas (2 mantidas");
+  });
+
+  it("describes Guardar e traduzir outcomes", async () => {
+    const { saveAndTranslateSummary, saveButTranslateFailed } = await import("./content-translations");
+    expect(saveAndTranslateSummary(0)).toBe("Guardado. As traduções já estavam atualizadas.");
+    expect(saveAndTranslateSummary(6)).toBe(
+      "Guardado e traduzido automaticamente (6 campos atualizados).",
+    );
+    expect(saveButTranslateFailed("timeout")).toContain("a tradução automática falhou: timeout");
+  });
+});
+
+describe("summary and bulk API helpers", () => {
+  beforeEach(() => {
+    adminFetch.mockReset();
+    adminFetch.mockResolvedValue({ tags: [] });
+  });
+
+  it("fetchTranslationSummary and generateMissingTranslations hit the right routes", async () => {
+    const { fetchTranslationSummary, generateMissingTranslations } = await import(
+      "./content-translations"
+    );
+    await fetchTranslationSummary("post");
+    expect(adminFetch.mock.calls[0][0]).toContain("/api/admin/translations/summary?entityType=post");
+    await generateMissingTranslations({ area: "posts", locale: "en", limit: 10 });
+    expect(adminFetch.mock.calls[1][0]).toContain("/api/admin/translations/generate-missing");
+    expect(JSON.parse(adminFetch.mock.calls[1][1].body)).toEqual({
+      area: "posts",
+      locale: "en",
+      limit: 10,
+    });
   });
 });

@@ -10,7 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { can, HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -121,6 +127,12 @@ function personFormFrom(p: Person) {
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("person", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
   const [people, setPeople] = useState<Person[]>([]);
   const [modalities, setModalities] = useState<Modality[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -128,7 +140,8 @@ export default function AdminPeoplePage() {
   const [form, setForm] = useState(() => emptyForm());
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run, showError } = useAdminSave();
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState({ form, photoKey });
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -144,11 +157,100 @@ export default function AdminPeoplePage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar",
   });
   const selectedModalities = modalities.filter((m) => form.modalityIds.includes(m.id));
+
+  useAdminEditQuery({
+    ready: !loading,
+    onOpen: (id, focusTranslations) => {
+      const person = people.find((p) => p.id === id);
+      if (!person) return;
+      void (async () => {
+        await startEdit(person);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildPersonPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const nextErrors: Record<string, string> = {};
+    if (form.published && !form.publicationConsent) {
+      nextErrors.publicationConsent = CONSENT_REQUIRED;
+    }
+    if (form.featuredOnHome && featuredCount(form.role, editingId) >= HOME_FEATURED_MAX) {
+      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role);
+    }
+    if (form.modalityIds.length > 1 && !form.primaryModalityId) {
+      nextErrors.primaryModalityId = PRIMARY_REQUIRED;
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const primary =
+      form.modalityIds.length === 1 ? form.modalityIds[0] : form.primaryModalityId || null;
+    return {
+      role: form.role,
+      name: normalizeTextInput(form.name),
+      bio: normalizeTextInput(form.bio),
+      weightKg: form.weightKg ? Number(form.weightKg) : null,
+      titles: parsePersonTitles(form.titles).map((t) => normalizeTextInput(t)),
+      photoKey: photoKey,
+      sortOrder: Number(form.sortOrder) || 0,
+      published: form.published,
+      publicationConsent: form.publicationConsent,
+      featuredOnHome: form.featuredOnHome,
+      modalityIds: form.modalityIds,
+      primaryModalityId: primary,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("people-form") as HTMLFormElement | null;
+    const payload = buildPersonPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "person",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/people/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<Person>("/api/admin/people", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     const [data, mods] = await Promise.all([
@@ -243,46 +345,10 @@ export default function AdminPeoplePage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
-    setFieldErrors({});
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const nextErrors: Record<string, string> = {};
-    if (form.published && !form.publicationConsent) {
-      nextErrors.publicationConsent = CONSENT_REQUIRED;
-    }
-    if (form.featuredOnHome && featuredCount(form.role, editingId) >= HOME_FEATURED_MAX) {
-      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role);
-    }
-    if (form.modalityIds.length > 1 && !form.primaryModalityId) {
-      nextErrors.primaryModalityId = PRIMARY_REQUIRED;
-    }
-    if (Object.keys(nextErrors).length) {
-      setFieldErrors(nextErrors);
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const primary =
-      form.modalityIds.length === 1
-        ? form.modalityIds[0]
-        : form.primaryModalityId || null;
-    const payload = {
-      role: form.role,
-      name: normalizeTextInput(form.name),
-      bio: normalizeTextInput(form.bio),
-      weightKg: form.weightKg ? Number(form.weightKg) : null,
-      titles: parsePersonTitles(form.titles).map((t) => normalizeTextInput(t)),
-      photoKey: photoKey,
-      sortOrder: Number(form.sortOrder) || 0,
-      published: form.published,
-      publicationConsent: form.publicationConsent,
-      featuredOnHome: form.featuredOnHome,
-      modalityIds: form.modalityIds,
-      primaryModalityId: primary,
-    };
+    const payload = buildPersonPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -297,6 +363,7 @@ export default function AdminPeoplePage() {
       { tags: ADMIN_AREA_TAGS.people },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         resetForm(data);
@@ -332,6 +399,7 @@ export default function AdminPeoplePage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         if (editingId === id) resetForm(data);
@@ -398,6 +466,15 @@ export default function AdminPeoplePage() {
                           <span className="ml-2 text-xs text-muted">sem autorização</span>
                         )}
                       </p>
+                      {canTranslate ? (
+                        <TranslationStatusBadges
+                          summary={summary?.items[p.id]}
+                          onClick={() => {
+                            void startEdit(p);
+                            scrollToTranslationsSection();
+                          }}
+                        />
+                      ) : null}
                       <p className="text-sm text-cream/85">{p.bio}</p>
                       {chips.length > 0 ? (
                         <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modalidades">
@@ -712,6 +789,16 @@ export default function AdminPeoplePage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="people-form" disabled={button.disabled}>
                 {button.label}
               </Button>

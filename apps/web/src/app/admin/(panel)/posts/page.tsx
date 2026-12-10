@@ -26,6 +26,13 @@ import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type Post = {
   id: string;
@@ -57,6 +64,12 @@ const empty = {
 export default function AdminPostsPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("post", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [posts, setPosts] = useState<Post[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -64,7 +77,8 @@ export default function AdminPostsPage() {
   const [form, setForm] = useState(empty);
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState({ form, coverKey });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -80,10 +94,75 @@ export default function AdminPostsPage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : form.published ? "Publicar" : "Guardar rascunho",
   });
+
+  useAdminEditQuery({
+    ready: !loading,
+    onOpen: (id, focusTranslations) => {
+      const item = posts.find((p) => p.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildPostPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      title: normalizeTextInput(form.title),
+      slug: normalizeTextInput(form.slug) || slugify(form.title),
+      excerpt: normalizeTextInput(form.excerpt) || null,
+      body: normalizeTextInput(form.body),
+      coverKey: coverKey,
+      published: form.published,
+      publishedAt: form.published ? new Date().toISOString() : undefined,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("post-form") as HTMLFormElement | null;
+    const payload = buildPostPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "post",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/posts/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<Post>("/api/admin/posts", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      resetForm();
+      await runLoad(() => load()).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     setPosts(await adminFetch<Post[]>("/api/admin/posts"));
@@ -147,22 +226,10 @@ export default function AdminPostsPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    setFieldErrors({});
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      title: normalizeTextInput(form.title),
-      slug: normalizeTextInput(form.slug) || slugify(form.title),
-      excerpt: normalizeTextInput(form.excerpt) || null,
-      body: normalizeTextInput(form.body),
-      coverKey: coverKey,
-      published: form.published,
-      publishedAt: form.published ? new Date().toISOString() : undefined,
-    };
+    const payload = buildPostPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -177,6 +244,7 @@ export default function AdminPostsPage() {
       { tags: ADMIN_AREA_TAGS.posts },
     );
     if (ok) {
+      void refreshTranslationSummary();
       resetForm();
       await runLoad(() => load()).catch(console.error);
     }
@@ -189,6 +257,7 @@ export default function AdminPostsPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       if (editingId === id) resetForm();
       await runLoad(() => load()).catch(console.error);
     }
@@ -226,11 +295,22 @@ export default function AdminPostsPage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={mediaUrl(p.coverKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
                 ) : null}
-                <span className="min-w-0 break-words">
-                  {p.title}{" "}
-                  <span className="text-muted">/{p.slug}</span>
-                  {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
-                </span>
+                <div className="min-w-0 break-words">
+                  <span>
+                    {p.title}{" "}
+                    <span className="text-muted">/{p.slug}</span>
+                    {!p.published && <span className="ml-2 text-xs text-muted">rascunho</span>}
+                  </span>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[p.id]}
+                      onClick={() => {
+                        void startEdit(p);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
+                </div>
               </div>
               <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(p)}>
@@ -335,6 +415,16 @@ export default function AdminPostsPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="post-form" disabled={button.disabled}>
                 {button.label}
               </Button>

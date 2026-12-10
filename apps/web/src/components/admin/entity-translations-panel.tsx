@@ -138,8 +138,9 @@ export function EntityTranslationsPanel({
 
   return (
     <section
+      id="traducoes"
       aria-label={title}
-      className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6"
+      className="scroll-mt-4 space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

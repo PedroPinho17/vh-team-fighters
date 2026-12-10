@@ -205,6 +205,7 @@ export function TranslationField({
     id: inputId,
     name: inputId,
     className: "w-full",
+    "aria-invalid": error ? true : undefined,
   };
 
   return (

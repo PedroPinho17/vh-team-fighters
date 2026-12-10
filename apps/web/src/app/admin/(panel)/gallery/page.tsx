@@ -26,6 +26,13 @@ import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type Item = {
   id: string;
@@ -39,6 +46,15 @@ type Item = {
 export default function AdminGalleryPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary(
+    "gallery_item",
+    canTranslate,
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -49,7 +65,8 @@ export default function AdminGalleryPage() {
   const [sortOrder, setSortOrder] = useState("1");
   const [published, setPublished] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<{ image?: string; order?: string }>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState({ imageKey, alt, album, sortOrder, published });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -68,10 +85,84 @@ export default function AdminGalleryPage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar à galeria",
   });
+
+  useAdminEditQuery({
+    ready: !loading,
+    onOpen: (id, focusTranslations) => {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildGalleryPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    const nextErrors: { image?: string; order?: string } = {};
+    if (!imageKey) nextErrors.image = "Escolhe uma imagem.";
+    if (sortOrder.trim() === "" || !Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 0) {
+      nextErrors.order = "Indica uma ordem inteira igual ou superior a zero.";
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      imageKey,
+      alt: normalizeTextInput(alt) || null,
+      album: normalizeTextInput(album) || null,
+      sortOrder: Number(sortOrder) || 0,
+      published,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("gallery-form") as HTMLFormElement | null;
+    const payload = buildGalleryPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "gallery_item",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/gallery/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<Item>("/api/admin/gallery", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     const data = await adminFetch<Item[]>("/api/admin/gallery");
@@ -160,25 +251,10 @@ export default function AdminGalleryPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    const nextErrors: { image?: string; order?: string } = {};
-    if (!imageKey) nextErrors.image = "Escolhe uma imagem.";
-    if (sortOrder.trim() === "" || !Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 0) {
-      nextErrors.order = "Indica uma ordem inteira igual ou superior a zero.";
-    }
-    setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || !formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      imageKey,
-      alt: normalizeTextInput(alt) || null,
-      album: normalizeTextInput(album) || null,
-      sortOrder: Number(sortOrder) || 0,
-      published,
-    };
+    const payload = buildGalleryPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -193,6 +269,7 @@ export default function AdminGalleryPage() {
       { tags: ADMIN_AREA_TAGS.gallery },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         resetForm(data);
@@ -207,6 +284,7 @@ export default function AdminGalleryPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         if (editingId === id) resetForm(data);
@@ -259,6 +337,15 @@ export default function AdminGalleryPage() {
                       <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
                     )}
                   </p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[item.id]}
+                      onClick={() => {
+                        void startEdit(item);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
                   {item.album && <p className="text-muted">{item.album}</p>}
                 </div>
               </div>
@@ -363,6 +450,16 @@ export default function AdminGalleryPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="gallery-form" disabled={button.disabled || !imageKey}>
                 {button.label}
               </Button>

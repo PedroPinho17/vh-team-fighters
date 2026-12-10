@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
@@ -62,11 +63,15 @@ import {
 } from "./content-translation-refresh.constants";
 import { staleRefreshQuery } from "./stale-refresh-query";
 import {
+  GENERATE_MISSING_DEFAULT_LIMIT,
+  GENERATE_MISSING_MAX_LIMIT,
   OVERVIEW_PAGE_SIZE,
   type DeleteTranslationQueryDto,
+  type GenerateMissingTranslationsDto,
   type GenerateTranslationsDto,
   type UpsertTranslationDto,
 } from "./content-translations.dto";
+import { DEEPL_NOT_CONFIGURED } from "../translate/translate.service";
 
 export const ENTITY_NOT_FOUND = "Conteúdo não encontrado.";
 export const NO_TRANSLATABLE_FIELDS = "Este tipo de conteúdo não tem textos traduzíveis.";
@@ -121,7 +126,51 @@ export type TranslationsOverview = {
   items: OverviewItem[];
 };
 
+/** Per-locale glance status for admin list badges. */
+export type LocaleSummaryStatus = "empty" | "missing" | "stale" | "complete";
+
+export type EntityTranslationSummary = {
+  en: LocaleSummaryStatus;
+  es: LocaleSummaryStatus;
+  fr: LocaleSummaryStatus;
+  /** Non-empty PT fields × locales that are still missing a translation. */
+  missingCount: number;
+  /** Non-empty PT fields × locales that are stale (PT changed since translation). */
+  staleCount: number;
+};
+
+export type TranslationsSummary = {
+  entityType: ContentEntityType;
+  items: Record<string, EntityTranslationSummary>;
+};
+
+export type GenerateMissingFailedEntity = {
+  entityType: string;
+  entityId: string;
+  label: string;
+  reason: string;
+};
+
+export type GenerateMissingResult = {
+  processedEntities: number;
+  translatedFields: number;
+  skippedManual: number;
+  failedEntities: GenerateMissingFailedEntity[];
+  remainingEntities: number;
+  tags: string[];
+};
+
 export type MutationResult<T> = T & { tags: string[] };
+
+/** Aggregate field statuses into one locale badge status. */
+export function computeLocaleSummaryStatus(
+  statuses: readonly TranslationStatus[],
+): LocaleSummaryStatus {
+  if (statuses.length === 0) return "empty";
+  if (statuses.some((status) => status === "missing")) return "missing";
+  if (statuses.some((status) => status === "stale")) return "stale";
+  return "complete";
+}
 
 type LoadedEntity = { id: string; label: string; values: Record<string, string> };
 
@@ -298,7 +347,14 @@ export class ContentTranslationsService {
     return entity.values[field] ?? "";
   }
 
-  private async listEntities(type: ContentEntityType): Promise<LoadedEntity[]> {
+  /**
+   * @param options.includeDrafts when true, skips the public published/active filters so
+   * admin list badges and bulk translate cover every editable row.
+   */
+  private async listEntities(
+    type: ContentEntityType,
+    options: { includeDrafts?: boolean } = {},
+  ): Promise<LoadedEntity[]> {
     const repo = this.repoFor(type);
     const select = listColumns(type) as never;
     if (type === "site_home" || type === "site_settings") {
@@ -309,7 +365,7 @@ export class ContentTranslationsService {
       const page = await repo.findOne({ select, where: { key: HISTORY_PAGE_KEY } });
       return page ? [this.toLoaded(type, page, HISTORY_PAGE_KEY)] : [];
     }
-    const where = LIST_WHERE[type];
+    const where = options.includeDrafts ? undefined : LIST_WHERE[type];
     const rows = await repo.find(where ? { select, where } : { select });
     return rows
       .filter((row) => !(type === "page_content" && row.key === HISTORY_PAGE_KEY))
@@ -357,6 +413,165 @@ export class ContentTranslationsService {
       pt: entity.values,
       items: this.buildItems(type, entity, rows),
     };
+  }
+
+  /**
+   * Per-entity EN/ES/FR glance status for admin list badges. One entity query + one
+   * ContentTranslation query (no N+1). Includes drafts so unpublished rows get badges too.
+   */
+  async summarizeEntityType(entityType: ContentEntityType): Promise<TranslationsSummary> {
+    if (TRANSLATABLE_FIELDS[entityType].length === 0) {
+      return { entityType, items: {} };
+    }
+    const entities = await this.listEntities(entityType, { includeDrafts: true });
+    if (!entities.length) return { entityType, items: {} };
+
+    const stored = await this.rows.find({
+      select: ["entityId", "field", "locale", "source", "sourceHash"],
+      where: { entityType },
+    });
+    const byCell = new Map(stored.map((row) => [cellKey(row.entityId, row.field, row.locale), row]));
+    const fields = TRANSLATABLE_FIELDS[entityType];
+    const items: Record<string, EntityTranslationSummary> = {};
+
+    for (const entity of entities) {
+      let missingCount = 0;
+      let staleCount = 0;
+      const perLocale: Record<NonPtLocale, LocaleSummaryStatus> = {
+        en: "empty",
+        es: "empty",
+        fr: "empty",
+      };
+      for (const locale of PUBLIC_LOCALES_NON_PT) {
+        const statuses: TranslationStatus[] = [];
+        for (const field of fields) {
+          const pt = entity.values[field] ?? "";
+          if (!pt.trim()) continue;
+          const status = translationStatus(
+            byCell.get(cellKey(entity.id, field, locale)),
+            hashSourceText(pt),
+          );
+          statuses.push(status);
+          if (status === "missing") missingCount += 1;
+          else if (status === "stale") staleCount += 1;
+        }
+        perLocale[locale] = computeLocaleSummaryStatus(statuses);
+      }
+      items[entity.id] = { ...perLocale, missingCount, staleCount };
+    }
+
+    return { entityType, items };
+  }
+
+  /**
+   * Bulk "Traduzir tudo em falta": up to `limit` entities with missing/stale automatic
+   * fields. Manual overrides are never replaced (`overwriteManual: false`). Each entity is
+   * saved as it succeeds so a later failure keeps earlier progress.
+   */
+  async generateMissing(
+    dto: GenerateMissingTranslationsDto,
+    userId: string | null,
+  ): Promise<GenerateMissingResult> {
+    if (!this.translate.isConfigured()) {
+      throw new ServiceUnavailableException(DEEPL_NOT_CONFIGURED);
+    }
+
+    const limit = Math.min(
+      Math.max(dto.limit ?? GENERATE_MISSING_DEFAULT_LIMIT, 1),
+      GENERATE_MISSING_MAX_LIMIT,
+    );
+    const types = this.typesForMissingFilters(dto);
+    const locales: readonly NonPtLocale[] = dto.locale ? [dto.locale] : PUBLIC_LOCALES_NON_PT;
+    const candidates: Array<{ type: ContentEntityType; entity: LoadedEntity }> = [];
+
+    for (const type of types) {
+      if (TRANSLATABLE_FIELDS[type].length === 0) continue;
+      const entities = await this.listEntities(type, { includeDrafts: true });
+      if (!entities.length) continue;
+      const stored = await this.rows.find({
+        select: ["entityId", "field", "locale", "source", "sourceHash"],
+        where: { entityType: type },
+      });
+      const byCell = new Map(stored.map((row) => [cellKey(row.entityId, row.field, row.locale), row]));
+      for (const entity of entities) {
+        if (this.entityNeedsAutoTranslate(type, entity, byCell, locales)) {
+          candidates.push({ type, entity });
+        }
+      }
+    }
+
+    const batch = candidates.slice(0, limit);
+    const remainingEntities = Math.max(0, candidates.length - batch.length);
+    let translatedFields = 0;
+    let skippedManual = 0;
+    const failedEntities: GenerateMissingFailedEntity[] = [];
+    const tagSet = new Set<string>();
+
+    for (const { type, entity } of batch) {
+      try {
+        const result = await this.generate(
+          {
+            entityType: type,
+            entityId: entity.id,
+            locale: dto.locale,
+            overwriteManual: false,
+          },
+          userId,
+        );
+        translatedFields += result.generated;
+        skippedManual += result.keptManual.length;
+        for (const tag of result.tags) tagSet.add(tag);
+      } catch (error) {
+        failedEntities.push({
+          entityType: type,
+          entityId: entity.id,
+          label: entity.label,
+          reason: error instanceof Error ? error.message : "Falha na tradução automática.",
+        });
+      }
+    }
+
+    return {
+      processedEntities: batch.length,
+      translatedFields,
+      skippedManual,
+      failedEntities,
+      remainingEntities,
+      tags: [...tagSet],
+    };
+  }
+
+  private typesForMissingFilters(dto: GenerateMissingTranslationsDto): ContentEntityType[] {
+    if (dto.entityType) {
+      if (dto.area) {
+        const areaTypes = TRANSLATION_AREAS[dto.area].entityTypes as readonly ContentEntityType[];
+        return areaTypes.includes(dto.entityType) ? [dto.entityType] : [];
+      }
+      return [dto.entityType];
+    }
+    if (dto.area) return [...TRANSLATION_AREAS[dto.area].entityTypes];
+    return translatableEntityTypes();
+  }
+
+  /** True when at least one non-empty PT field is missing or has a stale non-manual translation. */
+  private entityNeedsAutoTranslate(
+    type: ContentEntityType,
+    entity: LoadedEntity,
+    byCell: Map<string, Pick<ContentTranslation, "source" | "sourceHash">>,
+    locales: readonly NonPtLocale[],
+  ): boolean {
+    for (const field of TRANSLATABLE_FIELDS[type]) {
+      const pt = entity.values[field] ?? "";
+      if (!pt.trim()) continue;
+      const hash = hashSourceText(pt);
+      for (const locale of locales) {
+        const row = byCell.get(cellKey(entity.id, field, locale));
+        const status = translationStatus(row, hash);
+        if (status === "missing") return true;
+        if (status === "stale" && row?.source !== "manual") return true;
+      }
+    }
+    return false;
   }
 
   /** Every (entity, field, language) with Portuguese text and its status, for /admin/traducoes. */

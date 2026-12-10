@@ -29,6 +29,13 @@ import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { can } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type EventItem = {
   id: string;
@@ -65,6 +72,12 @@ const empty = {
 export default function AdminEventsPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("event", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -72,7 +85,8 @@ export default function AdminEventsPage() {
   const [form, setForm] = useState(empty);
   const [imageKey, setImageKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState({ form, imageKey });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -88,10 +102,83 @@ export default function AdminEventsPage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Adicionar",
   });
+
+  useAdminEditQuery({
+    ready: !loading,
+    onOpen: (id, focusTranslations) => {
+      const item = events.find((e) => e.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildEventPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    const nextErrors: Record<string, string> = {};
+    if (!form.date) nextErrors.date = "Indique a data";
+    if (!form.time) nextErrors.time = "Indique a hora";
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      title: normalizeTextInput(form.title),
+      date: new Date(`${form.date}T${form.time}`).toISOString(),
+      location: normalizeTextInput(form.location) || null,
+      description: normalizeTextInput(form.description) || null,
+      opponent: normalizeTextInput(form.opponent) || null,
+      result: normalizeTextInput(form.result) || null,
+      imageKey: imageKey,
+      published: form.published,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("event-form") as HTMLFormElement | null;
+    const payload = buildEventPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "event",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/events/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<EventItem>("/api/admin/events", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      resetForm();
+      await runLoad(() => load()).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function load() {
     setEvents(await adminFetch<EventItem[]>("/api/admin/events"));
@@ -159,30 +246,10 @@ export default function AdminEventsPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    const nextErrors: Record<string, string> = {};
-    if (!form.date) nextErrors.date = "Indique a data";
-    if (!form.time) nextErrors.time = "Indique a hora";
-    setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      title: normalizeTextInput(form.title),
-      date: new Date(`${form.date}T${form.time}`).toISOString(),
-      location: normalizeTextInput(form.location) || null,
-      description: normalizeTextInput(form.description) || null,
-      opponent: normalizeTextInput(form.opponent) || null,
-      result: normalizeTextInput(form.result) || null,
-      imageKey: imageKey,
-      published: form.published,
-    };
+    const payload = buildEventPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -197,6 +264,7 @@ export default function AdminEventsPage() {
       { tags: ADMIN_AREA_TAGS.events },
     );
     if (ok) {
+      void refreshTranslationSummary();
       resetForm();
       await runLoad(() => load()).catch(console.error);
     }
@@ -209,6 +277,7 @@ export default function AdminEventsPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       if (editingId === id) resetForm();
       await runLoad(() => load()).catch(console.error);
     }
@@ -246,12 +315,23 @@ export default function AdminEventsPage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={mediaUrl(e.imageKey)!} alt="" className="h-12 w-12 shrink-0 object-cover" />
                 ) : null}
-                <span className="min-w-0 break-words">
-                  {e.title} · {formatDateTime(e.date)}
-                  {e.published === false && (
-                    <span className="ml-2 text-xs text-muted">rascunho</span>
-                  )}
-                </span>
+                <div className="min-w-0 break-words">
+                  <span>
+                    {e.title} · {formatDateTime(e.date)}
+                    {e.published === false && (
+                      <span className="ml-2 text-xs text-muted">rascunho</span>
+                    )}
+                  </span>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[e.id]}
+                      onClick={() => {
+                        void startEdit(e);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
+                </div>
               </div>
               <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => startEdit(e)}>
@@ -397,6 +477,16 @@ export default function AdminEventsPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="event-form" disabled={button.disabled}>
                 {button.label}
               </Button>

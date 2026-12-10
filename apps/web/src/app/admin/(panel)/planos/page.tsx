@@ -3,7 +3,14 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS_REDIRECT_PATH, trainingPlansOn } from "@/lib/modules";
-import { formatCentsAsEuros } from "@vh/shared";
+import { can, formatCentsAsEuros } from "@vh/shared";
+import { authClient } from "@/lib/auth-client";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -83,6 +90,13 @@ function planToForm(plan: AdminPlan): PlanForm {
 }
 
 export default function AdminPlanosPage() {
+  const { data: session } = authClient.useSession();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary("plan", canTranslate);
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
   const access = useBillingAccess({ requireEither: true });
   const router = useRouter();
   /** Training plans need the optional «plans» module; quota plans come with «membership». */
@@ -95,7 +109,8 @@ export default function AdminPlanosPage() {
   const [form, setForm] = useState<PlanForm>(() =>
     emptyForm(trainingOn ? "TRAINING" : "MEMBERSHIP"),
   );
-  const { toast, dismiss, showError, saving, run } = useAdminSave();
+  const { toast, dismiss, showError, showSuccess, saving, run } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -108,10 +123,66 @@ export default function AdminPlanosPage() {
     onRestore: (draft) => setForm(draft),
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Criar",
   });
+
+  useAdminEditQuery({
+    ready: !listLoading && access.ready,
+    onOpen: (id, focusTranslations) => {
+      const plan = items.find((p) => p.id === id);
+      if (!plan) return;
+      void (async () => {
+        await startEdit(plan);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("plan-form") as HTMLFormElement | null;
+    if (formEl && !formEl.checkValidity()) {
+      formEl.reportValidity();
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return;
+    }
+    const built = buildPayload();
+    if ("error" in built) {
+      showError(built.error);
+      return;
+    }
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "plan",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/plans/${editingId}`, {
+              method: "PATCH",
+              body: JSON.stringify(built.payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<AdminPlan>("/api/admin/plans", {
+            method: "POST",
+            body: JSON.stringify({ ...built.payload, kind: form.kind }),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      const data = await load().catch(console.error);
+      if (data) resetForm(data);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   const enabledKinds = useMemo(() => {
     const k: PlanKind[] = [];
@@ -240,7 +311,7 @@ export default function AdminPlanosPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
     if (!formEl.checkValidity()) {
       formEl.reportValidity();
@@ -266,6 +337,7 @@ export default function AdminPlanosPage() {
       { tags: ADMIN_AREA_TAGS.plans },
     );
     if (ok) {
+      void refreshTranslationSummary();
       const data = await load().catch(console.error);
       if (data) resetForm(data);
     }
@@ -301,6 +373,7 @@ export default function AdminPlanosPage() {
       message: "Plano removido (ou desativado, se tiver cobranças) e retirado do site.",
     });
     if (ok) {
+      void refreshTranslationSummary();
       const data = await load().catch(console.error);
       if (editingId === plan.id && data) resetForm(data);
     }
@@ -368,6 +441,15 @@ export default function AdminPlanosPage() {
               cell: (plan) => (
                 <>
                   <p className="font-medium">{plan.name}</p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[plan.id]}
+                      onClick={() => {
+                        void startEdit(plan);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
                   <p className="text-xs font-normal text-muted">
                     {billingCycleLabel(plan.billingCycle)}
                     {plan.isPublic ? " · público" : ""}
@@ -556,6 +638,16 @@ export default function AdminPlanosPage() {
                 <Button type="button" variant="outline" onClick={() => void closeModal()}>
                   Cancelar
                 </Button>
+                {canTranslate && deeplConfigured ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={saving || translating || (!dirty && !!editingId)}
+                    onClick={() => void onSaveAndTranslate()}
+                  >
+                    Guardar e traduzir
+                  </Button>
+                ) : null}
                 <Button type="submit" form="plan-form" disabled={button.disabled}>
                   {button.label}
                 </Button>

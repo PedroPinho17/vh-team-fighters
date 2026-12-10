@@ -21,12 +21,15 @@ import { RedisRateLimiter } from "../common/rate-limit";
 import { RedisService } from "../redis/redis.service";
 import {
   DeleteTranslationQueryDto,
+  GenerateMissingTranslationsDto,
   GenerateTranslationsDto,
   GetTranslationsQueryDto,
+  TranslationSummaryQueryDto,
   TranslationsOverviewQueryDto,
   UpsertTranslationDto,
 } from "./content-translations.dto";
 import { ContentTranslationsService } from "./content-translations.service";
+import { DEEPL_NOT_CONFIGURED } from "../translate/translate.service";
 
 type MutationOutcome = {
   deleted: number;
@@ -40,12 +43,18 @@ export const GENERATE_WINDOW_MS = 10 * 60 * 1000;
 export const GENERATE_RATE_LIMITED =
   "Demasiados pedidos ao DeepL. Espera alguns minutos e tenta novamente.";
 
+export const BULK_GENERATE_LIMIT = 10;
+export const BULK_GENERATE_WINDOW_MS = 10 * 60 * 1000;
+export const BULK_GENERATE_RATE_LIMITED =
+  "Demasiados pedidos de tradução em lote. Espera alguns minutos e tenta novamente.";
+
 @Controller("api/admin/translations")
 @UseGuards(AdminGuard, PermissionGuard)
 @RequirePermission("sistema.traducoes")
 export class ContentTranslationsController implements OnModuleInit {
   private readonly logger = new Logger(ContentTranslationsController.name);
   private limiter!: RedisRateLimiter;
+  private bulkLimiter!: RedisRateLimiter;
 
   constructor(
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
@@ -60,6 +69,12 @@ export class ContentTranslationsController implements OnModuleInit {
       GENERATE_LIMIT,
       GENERATE_WINDOW_MS,
       "rl:admin-content-translate",
+    );
+    this.bulkLimiter = new RedisRateLimiter(
+      this.redis.client,
+      BULK_GENERATE_LIMIT,
+      BULK_GENERATE_WINDOW_MS,
+      "rl:admin-content-translate-bulk",
     );
   }
 
@@ -77,6 +92,11 @@ export class ContentTranslationsController implements OnModuleInit {
       limit: query.limit,
       offset: query.offset,
     });
+  }
+
+  @Get("summary")
+  summary(@Query() query: TranslationSummaryQueryDto) {
+    return this.translations.summarizeEntityType(query.entityType);
   }
 
   @Get("deepl-status")
@@ -141,6 +161,37 @@ export class ContentTranslationsController implements OnModuleInit {
         generated: result.generated,
         skipped: result.skipped,
         overwriteManual: dto.overwriteManual === true,
+      },
+    });
+    return result;
+  }
+
+  @Post("generate-missing")
+  async generateMissing(
+    @Body() dto: GenerateMissingTranslationsDto,
+    @CurrentUser() user: SessionUser,
+  ) {
+    if (!(await this.bulkLimiter.allow(user.id))) {
+      throw new HttpException(BULK_GENERATE_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!this.translations.isDeeplConfigured()) {
+      throw new HttpException(DEEPL_NOT_CONFIGURED, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    const result = await this.translations.generateMissing(dto, user.id);
+    await this.record(user, {
+      action: "content_translation.bulk_generate",
+      entityType: dto.entityType ?? dto.area ?? "all",
+      entityId: null,
+      metadata: {
+        area: dto.area ?? null,
+        entityType: dto.entityType ?? null,
+        locale: dto.locale ?? null,
+        limit: dto.limit ?? null,
+        processedEntities: result.processedEntities,
+        translatedFields: result.translatedFields,
+        skippedManual: result.skippedManual,
+        failedCount: result.failedEntities.length,
+        remainingEntities: result.remainingEntities,
       },
     });
     return result;

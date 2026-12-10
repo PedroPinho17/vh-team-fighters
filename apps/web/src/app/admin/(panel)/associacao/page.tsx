@@ -27,7 +27,13 @@ import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { parseNonNegativeInt } from "@vh/shared";
+import { can, parseNonNegativeInt } from "@vh/shared";
+import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
+import { useTranslationSummary } from "@/hooks/use-translation-summary";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 import { getPublicModules } from "@/lib/modules";
 import { ASSOCIATION_CATEGORY_LABEL, type AssociationPost } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
@@ -63,7 +69,17 @@ export default function AdminAssociacaoPage() {
   const [form, setForm] = useState(() => emptyForm());
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { summary, refresh: refreshTranslationSummary } = useTranslationSummary(
+    "association_post",
+    canTranslate,
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const { loading, runLoad } = useListLoading(false);
   const { dirty, markClean } = useDirtyState({ form, imageUrl });
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -79,10 +95,85 @@ export default function AdminAssociacaoPage() {
     },
   });
   const button = saveButtonState({
-    saving,
+    saving: saving || translating,
     dirty,
     idleLabel: editingId ? "Guardar alterações" : "Criar",
   });
+
+  useAdminEditQuery({
+    ready: !loading && enabled === true,
+    onOpen: (id, focusTranslations) => {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      void (async () => {
+        await startEdit(item);
+        if (focusTranslations) scrollToTranslationsSection();
+      })();
+    },
+  });
+
+  function buildAssociacaoPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
+    setFieldErrors({});
+    if (formEl && !formEl.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    const order = parseNonNegativeInt(form.order);
+    if (!order.ok) {
+      setFieldErrors({ order: "Ordem inválida — usa um número inteiro igual ou superior a 0." });
+      if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+      return null;
+    }
+    return {
+      title: normalizeTextInput(form.title),
+      category: form.category,
+      eventDate: form.eventDate ? new Date(form.eventDate).toISOString() : null,
+      eventTimeLabel: normalizeTextInput(form.eventTimeLabel) || null,
+      description: form.description || null,
+      imageUrl: imageUrl || null,
+      order: order.value,
+      published: form.published,
+      whatsappReservationEnabled: form.whatsappReservationEnabled,
+    };
+  }
+
+  async function onSaveAndTranslate() {
+    if (saving || translating) return;
+    if (editingId && !dirty) return;
+    const formEl = document.getElementById("associacao-form") as HTMLFormElement | null;
+    const payload = buildAssociacaoPayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "association_post",
+        save: async () => {
+          if (editingId) {
+            await adminFetch(`/api/admin/associacao/${editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            return editingId;
+          }
+          const created = await adminFetch<AssociationPost>("/api/admin/associacao", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          return created.id;
+        },
+      });
+      showSuccess(outcome.message);
+      await runLoad(async () => {
+        const data = await load();
+        resetForm(data);
+      }).catch(console.error);
+      void refreshTranslationSummary();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   useEffect(() => {
     getPublicModules()
@@ -164,30 +255,10 @@ export default function AdminAssociacaoPage() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dirty || saving) return;
-    setFieldErrors({});
+    if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const order = parseNonNegativeInt(form.order);
-    if (!order.ok) {
-      setFieldErrors({ order: "Ordem inválida — usa um número inteiro igual ou superior a 0." });
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const payload = {
-      title: normalizeTextInput(form.title),
-      category: form.category,
-      eventDate: form.eventDate ? new Date(form.eventDate).toISOString() : null,
-      eventTimeLabel: normalizeTextInput(form.eventTimeLabel) || null,
-      description: form.description || null,
-      imageUrl: imageUrl || null,
-      order: order.value,
-      published: form.published,
-      whatsappReservationEnabled: form.whatsappReservationEnabled,
-    };
+    const payload = buildAssociacaoPayload(formEl);
+    if (!payload) return;
     const ok = await run(
       () =>
         editingId
@@ -202,6 +273,7 @@ export default function AdminAssociacaoPage() {
       { tags: ADMIN_AREA_TAGS.associacao },
     );
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         resetForm(data);
@@ -216,6 +288,7 @@ export default function AdminAssociacaoPage() {
       kind: "delete",
     });
     if (ok) {
+      void refreshTranslationSummary();
       await runLoad(async () => {
         const data = await load();
         if (editingId === id) resetForm(data);
@@ -288,6 +361,15 @@ export default function AdminAssociacaoPage() {
                 ) : null}
                 <div className="min-w-0">
                   <p className="font-medium">{item.title}</p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[item.id]}
+                      onClick={() => {
+                        void startEdit(item);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
                   <p className="text-muted">
                     {ASSOCIATION_CATEGORY_LABEL[item.category]}
                     {item.eventTimeLabel ? ` · ${item.eventTimeLabel}` : ""}
@@ -440,6 +522,16 @@ export default function AdminAssociacaoPage() {
               <Button type="button" variant="outline" onClick={() => void closeModal()}>
                 Cancelar
               </Button>
+              {canTranslate && deeplConfigured ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving || translating || (!dirty && !!editingId)}
+                  onClick={() => void onSaveAndTranslate()}
+                >
+                  Guardar e traduzir
+                </Button>
+              ) : null}
               <Button type="submit" form="associacao-form" disabled={button.disabled}>
                 {button.label}
               </Button>

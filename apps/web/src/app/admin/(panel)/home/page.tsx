@@ -30,10 +30,15 @@ import {
 } from "@/lib/home-sections";
 import { buildHomeUpdatePayload } from "@/lib/home-admin-payload";
 import {
+  can,
   normalizeHeroImageMode,
   normalizeHeroImagePosition,
   type HeroImageMode,
 } from "@vh/shared";
+import { useDeeplStatus } from "@/hooks/use-deepl-status";
+import { scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
+import { saveAndTranslate } from "@/lib/save-and-translate";
+import { normalizeRole } from "@/lib/roles";
 
 type Home = {
   id?: string;
@@ -85,7 +90,13 @@ function fieldsFromHome(data: Home): FormFields {
 export default function AdminHomeContentPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const { toast, dismiss, saving, run } = useAdminSave();
+  const canTranslate = can(
+    normalizeRole((session?.user as { role?: string } | undefined)?.role),
+    "sistema.traducoes",
+  );
+  const { deeplConfigured } = useDeeplStatus(canTranslate);
+  const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const [translating, setTranslating] = useState(false);
   const [home, setHome] = useState<Home | null>(null);
   const [fields, setFields] = useState<FormFields | null>(null);
   const [logoKey, setLogoKey] = useState<string | null>(null);
@@ -143,18 +154,24 @@ export default function AdminHomeContentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
+  useEffect(() => {
+    if (!home || loading) return;
+    if (typeof window !== "undefined" && window.location.hash === "#traducoes") {
+      scrollToTranslationsSection();
+    }
+  }, [home, loading]);
+
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
-  const button = saveButtonState({ saving, dirty });
+  const button = saveButtonState({ saving: saving || translating, dirty });
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!fields || !dirty || saving) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
+  function buildHomePayload(formEl?: HTMLFormElement | null): ReturnType<typeof buildHomeUpdatePayload> | null {
+    if (!fields) return null;
+    const el = formEl ?? null;
+    if (el && !el.checkValidity()) {
+      requestAnimationFrame(() => focusFirstInvalidField(el));
+      return null;
     }
     const normalizedFields: FormFields = {
       heroTitle: normalizeTextInput(fields.heroTitle),
@@ -167,7 +184,7 @@ export default function AdminHomeContentPage() {
       clubIntro: normalizeTextInput(fields.clubIntro),
       quickInfoCtaLabel: normalizeTextInput(fields.quickInfoCtaLabel),
     };
-    const payload = buildHomeUpdatePayload({
+    return buildHomeUpdatePayload({
       fields: normalizedFields,
       sectionOrder,
       sectionVisibility,
@@ -177,6 +194,41 @@ export default function AdminHomeContentPage() {
       logoKey,
       faviconKey,
     });
+  }
+
+  async function onSaveAndTranslate() {
+    if (!fields || saving || translating) return;
+    if (!dirty) return;
+    const formEl = document.querySelector("form") as HTMLFormElement | null;
+    const payload = buildHomePayload(formEl);
+    if (!payload) return;
+    setTranslating(true);
+    try {
+      const outcome = await saveAndTranslate({
+        entityType: "site_home",
+        save: async () => {
+          const updated = await adminFetch<Home>("/api/admin/home", {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          applyHome(updated);
+          return updated.id ?? home?.id ?? "";
+        },
+      });
+      showSuccess(outcome.message);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : null);
+    } finally {
+      setTranslating(false);
+    }
+  }
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!fields || !dirty || saving || translating) return;
+    const formEl = e.currentTarget;
+    const payload = buildHomePayload(formEl);
+    if (!payload) return;
     await run(
       async () => {
         const updated = await adminFetch<Home>("/api/admin/home", {
@@ -400,9 +452,21 @@ export default function AdminHomeContentPage() {
           </ul>
         </section>
 
-        <Button type="submit" disabled={button.disabled}>
-          {button.label}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={button.disabled}>
+            {button.label}
+          </Button>
+          {canTranslate && deeplConfigured ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || translating || !dirty}
+              onClick={() => void onSaveAndTranslate()}
+            >
+              Guardar e traduzir
+            </Button>
+          ) : null}
+        </div>
       </form>
       <div className="mt-6 max-w-3xl">
         <EntityTranslationsPanel
