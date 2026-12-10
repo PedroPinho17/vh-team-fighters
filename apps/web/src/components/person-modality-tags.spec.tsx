@@ -63,6 +63,30 @@ describe("PersonModalityTags", () => {
     expect(screen.queryByText("+1")).toBeNull();
   });
 
+  it("showAll + secondaryOnly lists every secondary without +N", () => {
+    render(
+      <PersonModalityTags
+        modalities={[
+          { id: "1", name: "A", slug: "a" },
+          { id: "2", name: "B", slug: "b" },
+          { id: "3", name: "C", slug: "c" },
+          { id: "4", name: "D", slug: "d" },
+          { id: "5", name: "E", slug: "e" },
+        ]}
+        label="Também treina"
+        moreLabel={(n) => `+${n}`}
+        showAll
+        secondaryOnly
+      />,
+    );
+    expect(screen.queryByText("A")).toBeNull();
+    expect(screen.getByText("B")).toBeTruthy();
+    expect(screen.getByText("C")).toBeTruthy();
+    expect(screen.getByText("D")).toBeTruthy();
+    expect(screen.getByText("E")).toBeTruthy();
+    expect(screen.queryByText(/\+\d/)).toBeNull();
+  });
+
   it("renders nothing when there are no modalities", () => {
     const { container } = render(
       <PersonModalityTags modalities={[]} label="Modalidades" moreLabel={(n) => `+${n}`} />,

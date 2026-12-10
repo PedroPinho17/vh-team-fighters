@@ -47,8 +47,6 @@ export default async function CoachesPage({ searchParams }: PageProps) {
       catalog.find((m) => m.slug === modalitySlug)?.name ??
       modalitySlug)
     : null;
-  // Filters only from 3+ coaches (unfiltered roster size).
-  const showFilters = localizedPeople.length >= 3;
   const ctaName = people[0]?.name || localizedPeople[0]?.name || "";
   const waDigits = whatsappDigits(content.settings?.associationWhatsapp);
 
@@ -62,16 +60,15 @@ export default async function CoachesPage({ searchParams }: PageProps) {
           {coachesCopy.title}
         </h1>
         <p className="mt-3 max-w-2xl text-lg text-cream/70">{coachesCopy.intro}</p>
-        {showFilters ? (
-          <PersonModalityFilter
-            path="/coaches"
-            options={filterOptions.map((m) => ({ slug: m.slug, name: m.name }))}
-            activeSlug={modalitySlug}
-            lang={lang}
-            allLabel={coachesCopy.filterAll}
-            filterLabel={coachesCopy.filterLabel}
-          />
-        ) : null}
+        <PersonModalityFilter
+          path="/coaches"
+          options={filterOptions.map((m) => ({ slug: m.slug, name: m.name }))}
+          activeSlug={modalitySlug}
+          lang={lang}
+          allLabel={coachesCopy.filterAll}
+          filterLabel={coachesCopy.filterLabel}
+          peopleCount={localizedPeople.length}
+        />
         {people.length ? (
           <PersonRoster
             people={people}

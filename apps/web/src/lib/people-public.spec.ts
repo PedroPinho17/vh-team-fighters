@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  countPersonTitles,
   displayPersonModalities,
+  firstBioSentence,
   homePersonSnippet,
   localizePersonModalities,
   modalitiesWithPeople,
@@ -8,6 +10,7 @@ import {
   peopleFilterHref,
   peopleLayoutMode,
   peopleRosterClass,
+  stripMarkdownLite,
   withLocalizedModalities,
 } from "./people-public";
 
@@ -27,6 +30,31 @@ describe("homePersonSnippet", () => {
         bio: "Primeira linha • Segunda conquista • Terceira",
       }),
     ).toBe("Primeira linha");
+  });
+});
+
+describe("firstBioSentence", () => {
+  it("strips markdown and returns the first sentence", () => {
+    expect(stripMarkdownLite("**Olá** mundo")).toBe("Olá mundo");
+    expect(firstBioSentence("Primeira frase. Segunda frase.")).toBe("Primeira frase.");
+    expect(firstBioSentence("**Bold** start. More.")).toBe("Bold start.");
+  });
+
+  it("keeps the whole cleaned text when there is no terminator", () => {
+    expect(firstBioSentence("Sem ponto final")).toBe("Sem ponto final");
+  });
+});
+
+describe("countPersonTitles", () => {
+  it("sums titles across the roster", () => {
+    expect(
+      countPersonTitles([
+        { titles: ["A", "B"] },
+        { titles: ["C"] },
+        { titles: [] },
+        {},
+      ]),
+    ).toBe(3);
   });
 });
 

@@ -10,6 +10,12 @@ type Props = {
   lang: string | null;
   allLabel: string;
   filterLabel: string;
+  /**
+   * When set, hide the filter unless there are at least this many people
+   * (lutadores / coaches: 3). Still requires 2+ modality options.
+   */
+  peopleCount?: number;
+  minPeople?: number;
 };
 
 /** Link/chip filter by modality (works without JS; keeps ?lang=). Hidden when fewer than 2 options. */
@@ -20,7 +26,10 @@ export function PersonModalityFilter({
   lang,
   allLabel,
   filterLabel,
+  peopleCount,
+  minPeople = 3,
 }: Props) {
+  if (typeof peopleCount === "number" && peopleCount < minPeople) return null;
   if (options.length < 2) return null;
 
   const chip = (active: boolean) =>

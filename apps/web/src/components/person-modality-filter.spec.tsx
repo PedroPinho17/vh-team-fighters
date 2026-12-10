@@ -5,6 +5,11 @@ import { PersonModalityFilter } from "./person-modality-filter";
 
 afterEach(cleanup);
 
+const twoOptions = [
+  { slug: "boxe", name: "Boxe" },
+  { slug: "kick", name: "Kick" },
+];
+
 describe("PersonModalityFilter", () => {
   it("hides when fewer than two modalities have people", () => {
     const { container } = render(
@@ -15,23 +20,37 @@ describe("PersonModalityFilter", () => {
         lang={null}
         allLabel="Todas"
         filterLabel="Filtrar"
+        peopleCount={5}
       />,
     );
     expect(container.innerHTML).toBe("");
   });
 
-  it("renders chips that keep lang and set modality", () => {
+  it("hides when peopleCount is below 3 even with enough modalities", () => {
+    const { container } = render(
+      <PersonModalityFilter
+        path="/lutadores"
+        options={twoOptions}
+        activeSlug={null}
+        lang={null}
+        allLabel="Todas"
+        filterLabel="Filtrar"
+        peopleCount={2}
+      />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("renders chips that keep lang and set modality when peopleCount >= 3", () => {
     render(
       <PersonModalityFilter
         path="/lutadores"
-        options={[
-          { slug: "boxe", name: "Boxe" },
-          { slug: "kick", name: "Kick" },
-        ]}
+        options={twoOptions}
         activeSlug="boxe"
         lang="en"
         allLabel="All"
         filterLabel="Filter"
+        peopleCount={3}
       />,
     );
     expect(screen.getByRole("link", { name: "All" }).getAttribute("href")).toBe(
