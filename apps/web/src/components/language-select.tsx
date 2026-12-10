@@ -57,7 +57,7 @@ export function LanguageListbox({
       aria-activedescendant={languageOptionId(id, PUBLIC_LOCALES[activeIndex] ?? locale)}
       onKeyDown={onKeyDown}
       className={cn(
-        "z-50 overflow-hidden rounded-md border border-line-strong bg-panel py-1 shadow-xl shadow-black/50",
+        "z-50 overflow-hidden rounded-xl border border-line-strong bg-panel p-2 shadow-xl shadow-black/50",
         FOCUS_RING,
         variant === "compact" ? "absolute right-0 top-full mt-2 w-52" : "mt-2 w-full",
       )}
@@ -76,7 +76,7 @@ export function LanguageListbox({
             onClick={() => onChoose(code)}
             onMouseMove={() => onHover(index)}
             className={cn(
-              "flex min-h-11 cursor-pointer select-none items-center gap-3 border-l-2 px-3 text-sm transition-colors",
+              "flex min-h-11 cursor-pointer select-none items-center gap-3 rounded-lg border-l-2 px-3 text-sm transition-colors",
               selected ? "border-accent text-cream" : "border-transparent text-cream/80",
               active && "bg-panel-2 text-cream",
             )}
