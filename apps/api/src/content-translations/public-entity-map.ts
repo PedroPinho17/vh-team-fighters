@@ -133,6 +133,11 @@ export function collectContentSlots(path: string, payload: unknown): CollectedSl
     collectAll(out, payload.milestones, "history_milestone");
   } else if (pathname === "/api/public/nav") {
     collectNav(out, payload);
+  } else if (
+    pathname === "/api/public/custom-pages" ||
+    pathname.startsWith("/api/public/custom-pages/")
+  ) {
+    collectAll(out, payload, "custom_page");
   }
   return out;
 }

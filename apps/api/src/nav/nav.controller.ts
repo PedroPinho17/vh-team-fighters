@@ -13,12 +13,16 @@ import {
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
+import { CustomPagesService } from "../custom-pages/custom-pages.service";
 import { CreateNavItemDto, ReorderNavDto, UpdateNavItemDto } from "./nav.dto";
 import { NavService } from "./nav.service";
 
 @Controller()
 export class NavController {
-  constructor(@Inject(NavService) private readonly nav: NavService) {}
+  constructor(
+    @Inject(NavService) private readonly nav: NavService,
+    @Inject(CustomPagesService) private readonly customPages: CustomPagesService,
+  ) {}
 
   /** Visible menu tree for the public header. `?lang=` is applied by PublicLocaleInterceptor. */
   @Get("api/public/nav")
@@ -31,6 +35,14 @@ export class NavController {
   @RequirePermission("sistema.menu")
   listAdmin() {
     return this.nav.listAdmin();
+  }
+
+  /** Custom pages for the menu picker (sistema.menu only — no site.paginas required). */
+  @Get("api/admin/nav/page-options")
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("sistema.menu")
+  pageOptions() {
+    return this.customPages.listNavPageOptions();
   }
 
   @Get("api/admin/nav/:id")

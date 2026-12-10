@@ -197,6 +197,7 @@ const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   contact_settings: ADMIN_AREA_TAGS.contact,
   gallery_item: ADMIN_AREA_TAGS.gallery,
   nav_item: ADMIN_AREA_TAGS.menu,
+  custom_page: ADMIN_AREA_TAGS.pages,
 };
 
 /** Data Cache tags to revalidate after changing a translation of this entity type. */
@@ -221,6 +222,7 @@ const EDIT_HREFS: Record<ContentEntityType, string | null> = {
   contact_settings: null,
   gallery_item: "/admin/gallery",
   nav_item: "/admin/menu",
+  custom_page: "/admin/paginas",
 };
 
 export type EditHrefOptions = {

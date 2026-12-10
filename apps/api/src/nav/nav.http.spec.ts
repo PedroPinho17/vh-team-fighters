@@ -7,6 +7,7 @@ import { UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
+import { CustomPagesService } from "../custom-pages/custom-pages.service";
 import { CreateNavItemDto, ReorderNavDto, UpdateNavItemDto } from "./nav.dto";
 import { NavController } from "./nav.controller";
 import { NavService } from "./nav.service";
@@ -33,6 +34,10 @@ const service = {
   reorder: vi.fn(),
 };
 
+const customPages = {
+  listNavPageOptions: vi.fn(),
+};
+
 describe("nav HTTP", () => {
   let app: INestApplication;
 
@@ -40,7 +45,13 @@ describe("nav HTTP", () => {
   async function boot(dto: Type<unknown>) {
     const moduleRef = await Test.createTestingModule({
       controllers: [NavController],
-      providers: [Reflector, AdminGuard, PermissionGuard, { provide: NavService, useValue: service }],
+      providers: [
+        Reflector,
+        AdminGuard,
+        PermissionGuard,
+        { provide: NavService, useValue: service },
+        { provide: CustomPagesService, useValue: customPages },
+      ],
     }).compile();
     const instance = moduleRef.createNestApplication();
     instance.useGlobalPipes(new BodyValidationPipe(dto));
@@ -70,6 +81,7 @@ describe("nav HTTP", () => {
     service.update.mockResolvedValue({ id: "n1" });
     service.remove.mockResolvedValue({ ok: true });
     service.reorder.mockResolvedValue({ ok: true, updated: 1 });
+    customPages.listNavPageOptions.mockResolvedValue([]);
   });
 
   describe("GET /api/public/nav", () => {
@@ -122,6 +134,17 @@ describe("nav HTTP", () => {
       const res = await request(app.getHttpServer()).get("/api/admin/nav");
       expect(res.status).toBe(200);
       expect(res.body[0].publicHiddenReason).toBe("history_empty");
+    });
+
+    it("GET /api/admin/nav/page-options lists custom pages for the picker", async () => {
+      customPages.listNavPageOptions.mockResolvedValue([
+        { slug: "equipa-junior", title: "Equipa Júnior", status: "DRAFT" },
+      ]);
+      const res = await request(app.getHttpServer()).get("/api/admin/nav/page-options");
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([
+        { slug: "equipa-junior", title: "Equipa Júnior", status: "DRAFT" },
+      ]);
     });
 
     it("GET /api/admin/nav/:id → 404 when missing", async () => {

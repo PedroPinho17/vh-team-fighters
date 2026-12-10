@@ -25,6 +25,7 @@ import { PUBLIC_NAV_CACHE_KEY } from "../common/cache-keys";
 import { isForeignKeyViolation, isUniqueViolation } from "../common/db-errors";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { CustomPagesService } from "../custom-pages/custom-pages.service";
 import { HistoryService } from "../history/history.service";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
@@ -139,6 +140,7 @@ export class NavService {
     @Inject(HistoryService) private readonly history: HistoryService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(CustomPagesService) private readonly customPages: CustomPagesService,
   ) {}
 
   // ------------------------------------------------------------------------ public
@@ -199,6 +201,14 @@ export class NavService {
       ctx.modules = await this.modules.listPublicEnabledMap();
     } catch (error) {
       this.logger.warn(`Module flags unavailable for the menu, keeping all items: ${String(error)}`);
+    }
+
+    try {
+      ctx.draftPagePaths = await this.customPages.draftPagePaths();
+    } catch (error) {
+      this.logger.warn(
+        `Custom page drafts unavailable for the menu, keeping all items: ${String(error)}`,
+      );
     }
 
     const needed = new Set<NavContentKey>();

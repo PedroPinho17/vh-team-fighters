@@ -4,6 +4,7 @@ export const PUBLIC_SITE_CONTENT_CACHE_KEY = "public:site-content";
 export const PUBLIC_ASSOCIACAO_CACHE_KEY = "public:associacao";
 export const PUBLIC_HISTORY_CACHE_KEY = "public:history";
 export const PUBLIC_NAV_CACHE_KEY = "public:nav";
+export const PUBLIC_CUSTOM_PAGES_CACHE_KEY = "public:custom-pages";
 
 /** Prefix for flag-scoped public chat context snapshots (`public-chat:context:${flagKey}`). */
 export const PUBLIC_CHAT_CONTEXT_CACHE_PREFIX = "public-chat:context:";

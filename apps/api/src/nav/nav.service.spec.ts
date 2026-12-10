@@ -129,6 +129,10 @@ function setup(initial: Row[] = seedRows()) {
     enqueueStaleDeeplRefresh: vi.fn().mockResolvedValue(true),
     deleteForEntity: vi.fn().mockResolvedValue(0),
   };
+  const customPages = {
+    draftPagePaths: vi.fn().mockResolvedValue(new Set<string>()),
+    listNavPageOptions: vi.fn().mockResolvedValue([]),
+  };
   const service = new NavService(
     store.repo as never,
     people as never,
@@ -142,8 +146,23 @@ function setup(initial: Row[] = seedRows()) {
     history as never,
     audit as never,
     translations as never,
+    customPages as never,
   );
-  return { service, store, people, posts, events, gallery, sponsors, redis, modules, history, audit, translations };
+  return {
+    service,
+    store,
+    people,
+    posts,
+    events,
+    gallery,
+    sponsors,
+    redis,
+    modules,
+    history,
+    audit,
+    translations,
+    customPages,
+  };
 }
 
 const keysOf = (nodes: Array<{ key: string; children: unknown[] }>) => nodes.map((n) => n.key);
@@ -299,6 +318,21 @@ describe("NavService.listPublic", () => {
   it("honours an admin who hid every item (no fallback to the defaults)", async () => {
     const ctx = setup(seedRows().map((r) => ({ ...r, visible: false })));
     expect(await ctx.service.listPublic()).toEqual([]);
+  });
+
+  it("hides menu items that point at a draft custom page", async () => {
+    const rows = [
+      nav("nav_home", null, 0, { href: "/", label: "Início", key: "home" }),
+      nav("nav_custom", null, 1, {
+        href: "/equipa-junior",
+        label: "Júnior",
+        key: "custom_junior",
+      }),
+    ];
+    const ctx = setup(rows);
+    ctx.customPages.draftPagePaths.mockResolvedValue(new Set(["/equipa-junior"]));
+    const tree = await ctx.service.listPublic();
+    expect(keysOf(tree)).toEqual(["home"]);
   });
 });
 
