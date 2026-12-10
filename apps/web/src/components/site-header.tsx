@@ -21,10 +21,18 @@ import {
   type HeaderLink,
 } from "@/lib/nav-api";
 import { resolvePublicNav, type NavContentFlags } from "@/lib/public-nav";
+import {
+  headerBrandAccessibleName,
+  resolveHeaderBrandLines,
+} from "@/lib/header-brand";
 
 type Props = {
   logoUrl?: string | null;
   clubName?: string | null;
+  /** Primary crest wordmark line (default «VH TEAM»). */
+  headerBrandLine1?: string | null;
+  /** Secondary crest wordmark line (default «FIGHTERS»; empty = single line). */
+  headerBrandLine2?: string | null;
   modules?: PublicModules;
   /** Which content-backed pages actually have content (hidden from the nav when false). */
   hasContent?: NavContentFlags;
@@ -47,6 +55,8 @@ type Props = {
 export function SiteHeader({
   logoUrl,
   clubName,
+  headerBrandLine1,
+  headerBrandLine2,
   modules = PUBLIC_MODULE_DEFAULTS,
   hasContent,
   navItems,
@@ -58,6 +68,11 @@ export function SiteHeader({
 }: Props) {
   const copy = t(locale);
   const brand = clubName?.trim() || "VH Team Fighters";
+  const wordmark = resolveHeaderBrandLines({
+    line1: headerBrandLine1,
+    line2: headerBrandLine2,
+  });
+  const brandLabel = headerBrandAccessibleName(wordmark);
   const items = navItems
     ? toHeaderNav(navItems)
     : fromResolvedNav(resolvePublicNav(modules, hasContent), (key) => copy.nav[key] ?? key);
@@ -70,7 +85,6 @@ export function SiteHeader({
   const wasOpen = useRef(false);
   const onHome = pathname === "/";
   const spacer = showSpacer ?? !onHome;
-  const brandShort = brand.replace(/Team Fighters/i, "TEAM").toUpperCase();
   const phoneHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
   const mailHref = email ? `mailto:${email}` : null;
 
@@ -147,19 +161,34 @@ export function SiteHeader({
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5">
           <Link
             href="/"
-            className="flex min-w-0 shrink items-center gap-3"
-            aria-label={`${brand}: ${copy.homeLink}`}
+            className="flex min-w-0 shrink items-center gap-2.5 sm:gap-3"
+            aria-label={`${brandLabel}: ${copy.homeLink}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={src}
               alt=""
-              className="h-11 w-11 object-contain"
+              className="h-11 w-11 shrink-0 object-contain"
               onError={() => setSrc("/logo.png")}
             />
-            <span className="max-w-[6.5rem] truncate font-display text-2xl leading-none tracking-wide text-cream sm:max-w-none">
-              {brandShort}
+            <span
+              className={
+                wordmark.line2
+                  ? "flex flex-col justify-center leading-none whitespace-nowrap"
+                  : "flex items-center leading-none whitespace-nowrap"
+              }
+              aria-hidden="true"
+            >
+              <span className="font-display text-[1.05rem] tracking-[0.06em] text-cream sm:text-xl sm:tracking-[0.08em]">
+                {wordmark.line1}
+              </span>
+              {wordmark.line2 ? (
+                <span className="mt-0.5 font-display text-[0.95rem] tracking-[0.08em] text-cream sm:text-lg sm:tracking-[0.1em]">
+                  {wordmark.line2}
+                </span>
+              ) : null}
             </span>
+            <span className="sr-only">{brand}</span>
           </Link>
 
           {/* Desktop nav from 1200px up (drawer below). Tighter tracking/gap so 7 items fit at 1280. */}

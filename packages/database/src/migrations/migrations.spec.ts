@@ -19,6 +19,7 @@ import { Notifications1766700000000 } from "./1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 import { PaymentReceiptsModuleFlag1768400000000 } from "./1768400000000-PaymentReceiptsModuleFlag";
+import { HeaderBrandWordmark1768500000000 } from "./1768500000000-HeaderBrandWordmark";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -977,6 +978,25 @@ describe("PaymentReceiptsModuleFlag1768400000000", () => {
     expect(await run(migration, "down")).toEqual([
       `DELETE FROM "ModuleFlag" WHERE "key" = 'payment_receipts'`,
     ]);
+  });
+});
+
+describe("HeaderBrandWordmark1768500000000", () => {
+  const migration = new HeaderBrandWordmark1768500000000();
+
+  it("up adds the two header brand columns with defaults", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.join("\n")).toContain('ALTER TABLE "SiteSettings"');
+    expect(sql.join("\n")).toContain('"headerBrandLine1"');
+    expect(sql.join("\n")).toContain('"headerBrandLine2"');
+    expect(sql.join("\n")).toContain("VH TEAM");
+    expect(sql.join("\n")).toContain("FIGHTERS");
+  });
+
+  it("down drops both columns", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain("DROP COLUMN IF EXISTS \"headerBrandLine1\"");
+    expect(sql.join("\n")).toContain("DROP COLUMN IF EXISTS \"headerBrandLine2\"");
   });
 });
 

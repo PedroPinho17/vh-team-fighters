@@ -35,6 +35,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <SiteHeader
         logoUrl={logoUrl}
         clubName={settings?.clubName}
+        headerBrandLine1={settings?.headerBrandLine1}
+        headerBrandLine2={settings?.headerBrandLine2}
         modules={modules}
         hasContent={hasContent}
         navItems={navItems}

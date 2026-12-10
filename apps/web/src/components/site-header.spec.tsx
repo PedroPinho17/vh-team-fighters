@@ -116,4 +116,20 @@ describe("SiteHeader markup", () => {
     expect(html).toContain("min-[1200px]:flex");
     expect(html).toContain("min-[1200px]:hidden");
   });
+
+  it("renders a stacked VH TEAM / FIGHTERS wordmark by default", () => {
+    const html = render("/");
+    expect(html).toContain("VH TEAM");
+    expect(html).toContain("FIGHTERS");
+    expect(html).toContain("flex flex-col justify-center leading-none whitespace-nowrap");
+    expect(html).toMatch(/aria-label="VH TEAM FIGHTERS:/);
+  });
+
+  it("centers a single line when line 2 is empty", () => {
+    const html = render("/", { headerBrandLine1: "VH TEAM", headerBrandLine2: "" });
+    expect(html).toContain("VH TEAM");
+    expect(html).not.toContain(">FIGHTERS<");
+    expect(html).toContain("flex items-center leading-none whitespace-nowrap");
+    expect(html).toMatch(/aria-label="VH TEAM:/);
+  });
 });

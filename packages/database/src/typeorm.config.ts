@@ -39,6 +39,7 @@ import { AssociationPostCategoryVarchar1768100000000 } from "./migrations/176810
 import { AthleteWelcomeEmail1768200000000 } from "./migrations/1768200000000-AthleteWelcomeEmail";
 import { BillingRules1768300000000 } from "./migrations/1768300000000-BillingRules";
 import { PaymentReceiptsModuleFlag1768400000000 } from "./migrations/1768400000000-PaymentReceiptsModuleFlag";
+import { HeaderBrandWordmark1768500000000 } from "./migrations/1768500000000-HeaderBrandWordmark";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -111,6 +112,7 @@ export function createTypeOrmOptions(
       AthleteWelcomeEmail1768200000000,
       BillingRules1768300000000,
       PaymentReceiptsModuleFlag1768400000000,
+      HeaderBrandWordmark1768500000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

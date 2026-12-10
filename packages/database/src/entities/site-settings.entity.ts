@@ -7,6 +7,14 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text" })
   clubName!: string;
 
+  /** Primary line of the crest wordmark in the public header (default «VH TEAM»). */
+  @Column({ type: "text", default: "VH TEAM" })
+  headerBrandLine1!: string;
+
+  /** Secondary line of the crest wordmark (default «FIGHTERS»; empty = single-line). */
+  @Column({ type: "text", default: "FIGHTERS" })
+  headerBrandLine2!: string;
+
   @Column({ type: "text", nullable: true })
   footerSlogan!: string | null;
 

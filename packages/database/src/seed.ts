@@ -258,6 +258,8 @@ async function main() {
       await siteSettings.save(
         siteSettings.create({
           clubName: "VH Team Fighters",
+          headerBrandLine1: "VH TEAM",
+          headerBrandLine2: "FIGHTERS",
           // History facts are filled in at the backoffice; never seeded.
           historyFoundedYear: null,
           historyFounderName: null,
