@@ -53,8 +53,7 @@ describe("MembersImportService", () => {
     expect(file.filename).toBe("modelo-atletas-vh.xlsx");
     expect(file.contentType).toContain("spreadsheetml");
     const wb = new ExcelJS.Workbook();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await wb.xlsx.load(file.buffer as any);
+    await wb.xlsx.load(file.buffer as ExcelJS.Buffer);
     expect(wb.getWorksheet("Atletas")?.getRow(1).getCell(1).value).toBe("Nome completo");
     const instructions = wb.getWorksheet("Instruções");
     expect(instructions?.getRow(4).getCell(1).value).toContain("Muay Thai");

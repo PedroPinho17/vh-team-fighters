@@ -164,9 +164,7 @@ export async function parseImportBuffer(
 
 async function parseXlsx(buffer: Buffer): Promise<ParsedTable> {
   const workbook = new ExcelJS.Workbook();
-  // exceljs accepts Buffer; load without trusting zip slip paths beyond our size check.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await workbook.xlsx.load(buffer as any);
+  await workbook.xlsx.load(buffer as ExcelJS.Buffer);
   const sheet =
     workbook.getWorksheet("Atletas") ??
     workbook.worksheets.find((ws) => ws.rowCount > 0) ??

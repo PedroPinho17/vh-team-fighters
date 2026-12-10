@@ -29,6 +29,7 @@ import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/respo
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type ImportAthletesModality = { id: string; name: string; published?: boolean };
@@ -48,9 +49,11 @@ const SELECT_CLASS =
 const FILE_TOO_LARGE_MSG = "O ficheiro é demasiado grande (máximo 2 MB).";
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+  if (bytes < 1024) return `${formatNumber(bytes, { maximumFractionDigits: 0 })} B`;
+  if (bytes < 1024 * 1024) {
+    return `${formatNumber(bytes / 1024, { maximumFractionDigits: 0 })} KB`;
+  }
+  return `${formatNumber(bytes / (1024 * 1024), { maximumFractionDigits: 1 })} MB`;
 }
 
 function previewRowReason(row: ImportPreviewRow): string {
