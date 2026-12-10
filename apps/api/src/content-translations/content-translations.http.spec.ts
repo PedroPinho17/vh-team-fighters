@@ -11,12 +11,16 @@ import { RedisService } from "../redis/redis.service";
 import { ContentTranslationsController } from "./content-translations.controller";
 import {
   DeleteTranslationQueryDto,
+  GenerateMissingTranslationsDto,
   GenerateTranslationsDto,
   GetTranslationsQueryDto,
+  TranslationSummaryQueryDto,
   TranslationsOverviewQueryDto,
   UpsertTranslationDto,
 } from "./content-translations.dto";
 import { ContentTranslationsService } from "./content-translations.service";
+import { DEEPL_NOT_CONFIGURED } from "../translate/translate.service";
+import { BULK_GENERATE_RATE_LIMITED } from "./content-translations.controller";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 
@@ -26,10 +30,12 @@ vi.mock("better-auth/node", () => ({ fromNodeHeaders: (headers: unknown) => head
 const ROUTES: Array<{ method: "get" | "put" | "delete" | "post"; path: string }> = [
   { method: "get", path: "/api/admin/translations?entityType=post&entityId=p1" },
   { method: "get", path: "/api/admin/translations/overview" },
+  { method: "get", path: "/api/admin/translations/summary?entityType=post" },
   { method: "get", path: "/api/admin/translations/deepl-status" },
   { method: "put", path: "/api/admin/translations" },
   { method: "delete", path: "/api/admin/translations?entityType=post&entityId=p1&field=title&locale=en" },
   { method: "post", path: "/api/admin/translations/generate" },
+  { method: "post", path: "/api/admin/translations/generate-missing" },
 ];
 
 const body = { entityType: "post", entityId: "p1", field: "title", locale: "en", value: "Boxing" };
@@ -39,11 +45,13 @@ describe("content translations over HTTP", () => {
   const service = {
     listByEntity: vi.fn(),
     listStaleMissing: vi.fn(),
+    summarizeEntityType: vi.fn(),
     isDeeplConfigured: vi.fn(),
     upsertManual: vi.fn(),
     deleteOverride: vi.fn(),
     resetToAutomatic: vi.fn(),
     generate: vi.fn(),
+    generateMissing: vi.fn(),
   };
   const audit = { record: vi.fn() };
   const limiterRedis = { client: null };
@@ -56,9 +64,11 @@ describe("content translations over HTTP", () => {
       Reflect.defineMetadata("design:paramtypes", types, proto, method);
     declare("list", GetTranslationsQueryDto);
     declare("overview", TranslationsOverviewQueryDto);
+    declare("summary", TranslationSummaryQueryDto);
     declare("upsert", UpsertTranslationDto, Object);
     declare("remove", DeleteTranslationQueryDto, Object);
     declare("generate", GenerateTranslationsDto, Object);
+    declare("generateMissing", GenerateMissingTranslationsDto, Object);
 
     const moduleRef = await Test.createTestingModule({
       controllers: [ContentTranslationsController],
@@ -90,6 +100,7 @@ describe("content translations over HTTP", () => {
     });
     service.listByEntity.mockResolvedValue({ items: [] });
     service.listStaleMissing.mockResolvedValue({ items: [], counts: {}, total: 0, limit: 100, offset: 0 });
+    service.summarizeEntityType.mockResolvedValue({ entityType: "post", items: {} });
     service.resetToAutomatic.mockResolvedValue({ deleted: 1, regenerated: true, tags: ["posts"] });
     service.isDeeplConfigured.mockReturnValue(true);
     service.upsertManual.mockResolvedValue({ item: {}, tags: ["posts"] });
@@ -99,6 +110,14 @@ describe("content translations over HTTP", () => {
       skipped: 1,
       items: [],
       keptManual: [],
+      tags: ["posts"],
+    });
+    service.generateMissing.mockResolvedValue({
+      processedEntities: 1,
+      translatedFields: 3,
+      skippedManual: 0,
+      failedEntities: [],
+      remainingEntities: 0,
       tags: ["posts"],
     });
     audit.record.mockResolvedValue({});
@@ -296,5 +315,66 @@ describe("content translations over HTTP", () => {
       ).status;
     }
     expect(last).toBe(429);
+  });
+
+  it("GET summary returns per-entity status and rejects invalid entityType", async () => {
+    const server = app.getHttpServer();
+    const ok = await request(server).get("/api/admin/translations/summary?entityType=post");
+    expect(ok.status).toBe(200);
+    expect(service.summarizeEntityType).toHaveBeenCalledWith("post");
+    expect((await request(server).get("/api/admin/translations/summary?entityType=nope")).status).toBe(400);
+    expect((await request(server).get("/api/admin/translations/summary")).status).toBe(400);
+  });
+
+  it("POST generate-missing audits bulk progress and returns the service payload", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/translations/generate-missing")
+      .send({ area: "posts", locale: "en", limit: 10 });
+    expect(res.status).toBe(201);
+    expect(service.generateMissing).toHaveBeenCalledWith(
+      expect.objectContaining({ area: "posts", locale: "en", limit: 10 }),
+      "sa-1",
+    );
+    expect(res.body).toMatchObject({ processedEntities: 1, translatedFields: 3, remainingEntities: 0 });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "content_translation.bulk_generate",
+        metadata: expect.objectContaining({
+          area: "posts",
+          locale: "en",
+          processedEntities: 1,
+          translatedFields: 3,
+          failedCount: 0,
+        }),
+      }),
+    );
+  });
+
+  it("POST generate-missing is 503 when DeepL is not configured", async () => {
+    service.isDeeplConfigured.mockReturnValue(false);
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/translations/generate-missing")
+      .send({ area: "posts" });
+    expect(res.status).toBe(503);
+    expect(res.body.message).toBe(DEEPL_NOT_CONFIGURED);
+    expect(service.generateMissing).not.toHaveBeenCalled();
+  });
+
+  it("rate limits bulk generate-missing per user (429)", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "bulk-burst", role: "SUPER_ADMIN", mustChangePassword: false },
+      session: {},
+    });
+    let last = 0;
+    let lastBody: { message?: string } = {};
+    for (let i = 0; i < 11; i += 1) {
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/translations/generate-missing")
+        .send({ area: "posts" });
+      last = res.status;
+      lastBody = res.body;
+    }
+    expect(last).toBe(429);
+    expect(lastBody.message).toBe(BULK_GENERATE_RATE_LIMITED);
   });
 });

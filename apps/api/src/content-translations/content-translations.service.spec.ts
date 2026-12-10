@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { PageContent, Post, SiteHome } from "@vh/database";
+import { DEEPL_NOT_CONFIGURED } from "../translate/translate.service";
 import { hashSourceText } from "./content-hash";
 import {
+  computeLocaleSummaryStatus,
   ContentTranslationsService,
   EMPTY_SOURCE,
   EMPTY_TRANSLATION,
@@ -600,6 +602,167 @@ describe("ContentTranslationsService", () => {
     it("never fails a save when Redis is down", async () => {
       redis.del.mockRejectedValue(new Error("redis down"));
       await expect(service.invalidateCachesFor("post")).resolves.toEqual(["posts"]);
+    });
+  });
+
+  describe("computeLocaleSummaryStatus", () => {
+    it("maps field statuses to empty, missing, stale or complete", () => {
+      expect(computeLocaleSummaryStatus([])).toBe("empty");
+      expect(computeLocaleSummaryStatus(["missing", "deepl"])).toBe("missing");
+      expect(computeLocaleSummaryStatus(["stale", "manual"])).toBe("stale");
+      expect(computeLocaleSummaryStatus(["deepl", "manual"])).toBe("complete");
+      expect(computeLocaleSummaryStatus(["missing", "stale"])).toBe("missing");
+    });
+  });
+
+  describe("summarizeEntityType", () => {
+    it("reports empty when the entity has no Portuguese text", async () => {
+      post = { id: "p1", title: "", excerpt: null, body: "   " };
+      const summary = await service.summarizeEntityType("post");
+      expect(summary.items.p1).toEqual({
+        en: "empty",
+        es: "empty",
+        fr: "empty",
+        missingCount: 0,
+        staleCount: 0,
+      });
+    });
+
+    it("reports missing, stale and complete per locale with field counts", async () => {
+      stored = [
+        row({ field: "title", locale: "en", source: "deepl", sourceHash: hashSourceText("Treino") }),
+        row({ field: "excerpt", locale: "en", source: "deepl", sourceHash: hashSourceText("Resumo") }),
+        row({ field: "body", locale: "en", source: "manual", sourceHash: hashSourceText("Corpo") }),
+        row({ field: "title", locale: "es", source: "deepl", sourceHash: "old" }),
+        row({ field: "excerpt", locale: "es", source: "deepl", sourceHash: hashSourceText("Resumo") }),
+        row({ field: "body", locale: "es", source: "deepl", sourceHash: hashSourceText("Corpo") }),
+      ];
+      const summary = await service.summarizeEntityType("post");
+      expect(summary.entityType).toBe("post");
+      expect(summary.items.p1).toEqual({
+        en: "complete",
+        es: "stale",
+        fr: "missing",
+        missingCount: 3,
+        staleCount: 1,
+      });
+    });
+
+    it("loads entities and translations in two queries (no N+1)", async () => {
+      const many = Array.from({ length: 5 }, (_, i) => ({
+        id: `p${i}`,
+        title: `T${i}`,
+        excerpt: "e",
+        body: "b",
+      }));
+      posts.find.mockResolvedValue(many);
+      await service.summarizeEntityType("post");
+      expect(posts.find).toHaveBeenCalledTimes(1);
+      expect(rows.find).toHaveBeenCalledTimes(1);
+      expect(posts.find).toHaveBeenCalledWith(
+        expect.objectContaining({ select: ["id", "title", "excerpt", "body"] }),
+      );
+      // Admin badges include drafts: no published filter.
+      expect(posts.find.mock.calls[0][0]).not.toHaveProperty("where");
+    });
+
+    it("returns an empty map for types without translatable text", async () => {
+      await expect(service.summarizeEntityType("sponsor")).resolves.toEqual({
+        entityType: "sponsor",
+        items: {},
+      });
+      expect(posts.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("generateMissing", () => {
+    it("fails fast with 503 when DeepL is not configured", async () => {
+      translate.isConfigured.mockReturnValue(false);
+      await expect(service.generateMissing({ area: "posts" }, "u")).rejects.toThrow(DEEPL_NOT_CONFIGURED);
+      expect(translate.translateForContent).not.toHaveBeenCalled();
+    });
+
+    it("filters by area, entityType and locale", async () => {
+      const result = await service.generateMissing(
+        { area: "posts", entityType: "post", locale: "en", limit: 10 },
+        "u",
+      );
+      expect(result.processedEntities).toBe(1);
+      expect(result.translatedFields).toBe(3);
+      expect(translate.translateForContent).toHaveBeenCalledWith(["Treino", "Resumo", "Corpo"], "en");
+      expect(translate.translateForContent).toHaveBeenCalledTimes(1);
+      expect(result.tags).toEqual(["posts"]);
+    });
+
+    it("never overwrites manual translations", async () => {
+      stored = [
+        row({ field: "title", locale: "en", source: "manual", sourceHash: "old", id: "man", value: "Mine" }),
+      ];
+      const result = await service.generateMissing({ entityType: "post", locale: "en" }, "u");
+      expect(result.skippedManual).toBe(1);
+      const saved = (rows.save.mock.calls[0]?.[0] ?? []) as Row[];
+      expect(saved.some((r) => r.id === "man")).toBe(false);
+      expect(saved.every((r) => r.source === "deepl")).toBe(true);
+    });
+
+    it("skips entities that only have stale manual rows for the target locale", async () => {
+      stored = [
+        row({ field: "title", locale: "en", source: "manual", sourceHash: "old" }),
+        row({ field: "excerpt", locale: "en", source: "manual", sourceHash: "old" }),
+        row({ field: "body", locale: "en", source: "manual", sourceHash: "old" }),
+      ];
+      const result = await service.generateMissing({ entityType: "post", locale: "en" }, "u");
+      expect(result.processedEntities).toBe(0);
+      expect(result.translatedFields).toBe(0);
+      expect(translate.translateForContent).not.toHaveBeenCalled();
+    });
+
+    it("preserves partial progress when a later entity fails", async () => {
+      const many = [
+        { id: "p1", title: "A", excerpt: "e", body: "b" },
+        { id: "p2", title: "B", excerpt: "e", body: "b" },
+        { id: "p3", title: "C", excerpt: "e", body: "b" },
+      ];
+      posts.find.mockResolvedValue(many);
+      posts.findOneBy.mockImplementation(async ({ id }: { id: string }) => many.find((p) => p.id === id) ?? null);
+      translate.translateForContent.mockImplementation(async (texts: string[], locale: string) => {
+        if (texts[0] === "B") throw new ServiceUnavailableException("DeepL falhou");
+        return texts.map((text) => `${locale}:${text}`);
+      });
+      const result = await service.generateMissing({ entityType: "post", locale: "en", limit: 10 }, "u");
+      expect(result.processedEntities).toBe(3);
+      expect(result.failedEntities).toEqual([
+        expect.objectContaining({ entityId: "p2", label: "B", reason: "DeepL falhou" }),
+      ]);
+      expect(result.translatedFields).toBe(6);
+      expect(rows.save).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports remainingEntities beyond the batch limit", async () => {
+      const many = Array.from({ length: 5 }, (_, i) => ({
+        id: `p${i}`,
+        title: `T${i}`,
+        excerpt: "e",
+        body: "b",
+      }));
+      posts.find.mockResolvedValue(many);
+      posts.findOneBy.mockImplementation(async ({ id }: { id: string }) => many.find((p) => p.id === id) ?? null);
+      const result = await service.generateMissing({ entityType: "post", locale: "fr", limit: 2 }, "u");
+      expect(result.processedEntities).toBe(2);
+      expect(result.remainingEntities).toBe(3);
+      expect(result.translatedFields).toBe(6);
+    });
+
+    it("returns empty when area and entityType do not overlap", async () => {
+      const result = await service.generateMissing({ area: "faq", entityType: "post" }, "u");
+      expect(result).toEqual({
+        processedEntities: 0,
+        translatedFields: 0,
+        skippedManual: 0,
+        failedEntities: [],
+        remainingEntities: 0,
+        tags: [],
+      });
     });
   });
 });

@@ -150,3 +150,33 @@ export class TranslationsOverviewQueryDto {
   @Min(0, { message: "Deslocamento inválido." })
   offset?: number;
 }
+
+export class TranslationSummaryQueryDto {
+  @IsIn([...CONTENT_ENTITY_TYPES], { message: ENTITY_TYPE_MESSAGE })
+  entityType!: ContentEntityType;
+}
+
+export const GENERATE_MISSING_DEFAULT_LIMIT = 25;
+export const GENERATE_MISSING_MAX_LIMIT = 50;
+
+export class GenerateMissingTranslationsDto {
+  @IsOptional()
+  @IsIn(Object.keys(TRANSLATION_AREAS), { message: "Área desconhecida." })
+  area?: TranslationArea;
+
+  @IsOptional()
+  @IsIn([...CONTENT_ENTITY_TYPES], { message: ENTITY_TYPE_MESSAGE })
+  entityType?: ContentEntityType;
+
+  @IsOptional()
+  @IsIn([...PUBLIC_LOCALES_NON_PT], { message: LOCALE_MESSAGE })
+  locale?: NonPtLocale;
+
+  /** Entities per batch (default 25, at most 50). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: "Limite inválido." })
+  @Min(1, { message: "Limite inválido." })
+  @Max(GENERATE_MISSING_MAX_LIMIT, { message: "Limite inválido." })
+  limit?: number;
+}

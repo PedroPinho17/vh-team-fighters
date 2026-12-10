@@ -4,9 +4,11 @@ import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import {
   DeleteTranslationQueryDto,
+  GenerateMissingTranslationsDto,
   GenerateTranslationsDto,
   GetTranslationsQueryDto,
   TRANSLATION_VALUE_MAX,
+  TranslationSummaryQueryDto,
   TranslationsOverviewQueryDto,
   UpsertTranslationDto,
 } from "./content-translations.dto";
@@ -123,5 +125,28 @@ describe("content translation DTOs", () => {
     expect(
       await errorProps(TranslationsOverviewQueryDto, { area: "nope", locale: "pt", status: "weird" }),
     ).toEqual(["area", "locale", "status"]);
+  });
+
+  it("summary requires a known entityType", async () => {
+    expect(await errorProps(TranslationSummaryQueryDto, { entityType: "post" })).toEqual([]);
+    expect(await errorProps(TranslationSummaryQueryDto, {})).toEqual(["entityType"]);
+    expect(await errorProps(TranslationSummaryQueryDto, { entityType: "nope" })).toEqual(["entityType"]);
+  });
+
+  it("generate-missing filters are optional and limit is 1..50", async () => {
+    expect(await errorProps(GenerateMissingTranslationsDto, {})).toEqual([]);
+    expect(
+      await errorProps(GenerateMissingTranslationsDto, {
+        area: "posts",
+        entityType: "post",
+        locale: "en",
+        limit: "25",
+      }),
+    ).toEqual([]);
+    expect(await errorProps(GenerateMissingTranslationsDto, { limit: "0" })).toEqual(["limit"]);
+    expect(await errorProps(GenerateMissingTranslationsDto, { limit: "51" })).toEqual(["limit"]);
+    expect(
+      await errorProps(GenerateMissingTranslationsDto, { area: "nope", locale: "pt", entityType: "user" }),
+    ).toEqual(["area", "entityType", "locale"]);
   });
 });
