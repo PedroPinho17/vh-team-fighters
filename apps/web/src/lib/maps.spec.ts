@@ -1,6 +1,10 @@
+/** @vitest-environment jsdom */
+
 import { describe, expect, it } from "vitest";
 import {
   CARTO_DARK_TILES,
+  clubPinIconHtml,
+  DEFAULT_PIN_LOGO,
   extractGoogleMapsEmbedSrc,
   isGoogleMapsEmbedUrl,
   isStoredGoogleMapsEmbedUrl,
@@ -8,6 +12,7 @@ import {
   mapsEmbedUrlFromAddress,
   mapsSearchUrl,
   resolveMapEmbedUrl,
+  safePinLogoUrl,
 } from "./maps";
 
 describe("isGoogleMapsEmbedUrl", () => {
@@ -72,6 +77,54 @@ describe("mapsDirectionsUrl", () => {
     expect(mapsDirectionsUrl(40.98, -8.47)).toBe(
       "https://www.google.com/maps/dir/?api=1&destination=40.98,-8.47",
     );
+  });
+});
+
+describe("safePinLogoUrl", () => {
+  it("keeps same-origin paths and http(s) URLs", () => {
+    expect(safePinLogoUrl("/logo.png")).toBe("/logo.png");
+    expect(safePinLogoUrl(" https://cdn.example/crest.png ")).toBe("https://cdn.example/crest.png");
+    expect(safePinLogoUrl("http://127.0.0.1:3902/vh-media/crest.png")).toBe(
+      "http://127.0.0.1:3902/vh-media/crest.png",
+    );
+  });
+
+  it("falls back to the default crest for anything else", () => {
+    for (const bad of [
+      null,
+      undefined,
+      "",
+      "  ",
+      "javascript:alert(1)",
+      "data:image/svg+xml,<svg onload=alert(1)>",
+      "//evil.example/x.png",
+      "/\\evil.example/x.png",
+      "not a url",
+    ]) {
+      expect(safePinLogoUrl(bad)).toBe(DEFAULT_PIN_LOGO);
+    }
+  });
+});
+
+describe("clubPinIconHtml", () => {
+  it("cannot break out of the img src attribute", () => {
+    const html = clubPinIconHtml('/x.png" onerror="alert(1)"><script>alert(2)</script>');
+    expect(html).not.toContain('" onerror=');
+    expect(html).not.toContain("<script>");
+    expect(html).toContain('src="/x.png&quot; onerror=&quot;alert(1)&quot;&gt;&lt;script&gt;');
+
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const imgs = doc.querySelectorAll("img");
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute("onerror")).toBeNull();
+    expect(doc.querySelector("script")).toBeNull();
+  });
+
+  it("renders a safe logo URL and the default crest for unsafe ones", () => {
+    expect(clubPinIconHtml("https://cdn.example/crest.png")).toContain(
+      'src="https://cdn.example/crest.png"',
+    );
+    expect(clubPinIconHtml("javascript:alert(1)")).toContain(`src="${DEFAULT_PIN_LOGO}"`);
   });
 });
 

@@ -100,6 +100,12 @@ describe("LoginForm", () => {
     });
     expect(screen.getByTestId("login-alert").getAttribute("role")).toBe("alert");
     expect(screen.getByLabelText(/Palavra-passe/).getAttribute("aria-invalid")).toBe("true");
+    const alertId = screen.getByTestId("login-alert").id;
+    expect(alertId).toBeTruthy();
+    for (const field of [screen.getByLabelText(/^Email/), screen.getByLabelText(/Palavra-passe/)]) {
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(field.getAttribute("aria-describedby") ?? "").toContain(alertId);
+    }
   });
 
   it("shows the 429 rate-limit alert", async () => {

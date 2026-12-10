@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
-import { CARTO_ATTRIBUTION, CARTO_DARK_TILES } from "@/lib/maps";
+import { CARTO_ATTRIBUTION, CARTO_DARK_TILES, clubPinIconHtml } from "@/lib/maps";
 import "leaflet/dist/leaflet.css";
 
 type Props = {
@@ -16,16 +16,9 @@ type Props = {
 };
 
 function ClubPinIcon(logoUrl: string) {
-  const safe = logoUrl.replace(/"/g, "&quot;");
   return L.divIcon({
     className: "",
-    html: `<div style="position:relative;width:76px;height:92px" aria-hidden="true" data-testid="club-leaflet-pin">
-      <div style="position:absolute;left:50%;top:38px;width:76px;height:76px;transform:translate(-50%,-50%);border-radius:9999px;box-shadow:0 0 0 8px rgba(217,31,38,.18);pointer-events:none"></div>
-      <div style="position:absolute;left:50%;top:0;display:flex;width:76px;height:76px;transform:translateX(-50%);align-items:center;justify-content:center;border-radius:9999px;border:3px solid #d91f26;background:#0b0b0c">
-        <img src="${safe}" alt="" style="width:40px;height:40px;object-fit:contain" data-testid="club-leaflet-pin-logo" />
-      </div>
-      <div style="position:absolute;left:50%;bottom:0;width:0;height:0;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-top:14px solid #d91f26"></div>
-    </div>`,
+    html: clubPinIconHtml(logoUrl),
     iconSize: [76, 92],
     iconAnchor: [38, 92],
     popupAnchor: [0, -76],

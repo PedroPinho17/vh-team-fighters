@@ -294,6 +294,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
           onChange={(e) => setEmail(e.target.value)}
           required
           aria-invalid={credentialsInvalid ? true : undefined}
+          aria-describedby={alert ? alertId : undefined}
           className="h-12 rounded-lg border-line-strong bg-field text-cream"
         />
       </div>
