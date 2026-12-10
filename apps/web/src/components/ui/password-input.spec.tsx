@@ -19,7 +19,7 @@ describe("PasswordInput", () => {
   it("keeps toggle as type=button so Enter still submits the form", () => {
     const src = readFileSync(join(process.cwd(), "src/components/ui/password-input.tsx"), "utf8");
     expect(src).toContain('type="button"');
-    expect(src).toContain("Ocultar palavra-passe");
+    expect(src).toContain("Esconder palavra-passe");
     expect(src).toContain("Caps Lock está ativo");
     expect(src).toContain("getModifierState");
     expect(src).toContain("setSelectionRange");

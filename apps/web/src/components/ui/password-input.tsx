@@ -103,9 +103,9 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
             type="button"
             tabIndex={0}
             disabled={disabled}
-            aria-label={visible ? "Ocultar palavra-passe" : "Mostrar palavra-passe"}
+            aria-label={visible ? "Esconder palavra-passe" : "Mostrar palavra-passe"}
             aria-pressed={visible}
-            className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-md text-muted hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:opacity-50"
+            className="absolute inset-y-0 right-0 inline-flex h-11 w-11 items-center justify-center rounded-r-lg text-muted hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:opacity-50"
             onClick={toggleVisible}
           >
             {visible ? (
