@@ -4,9 +4,12 @@ import {
   ConflictException,
   NotFoundException,
 } from "@nestjs/common";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
 import { NotificationAudience, NotificationChannel } from "@vh/database";
 import { nextRankId } from "@vh/shared";
 import { PUBLIC_GRADUATIONS_CACHE_KEY } from "../common/cache-keys";
+import { ReorderRanksDto } from "./graduations.dto";
 import { GRADUATION_MESSAGES, GraduationsService } from "./graduations.service";
 
 const actor = {
@@ -64,6 +67,7 @@ describe("GraduationsService", () => {
   const memberGrads = {
     find: vi.fn(),
     findOneBy: vi.fn(),
+    count: vi.fn(),
     create: vi.fn((x) => ({ id: "mg1", ...x })),
     save: vi.fn(async (x) => ({ id: "mg1", ...x })),
   };
@@ -76,6 +80,7 @@ describe("GraduationsService", () => {
   };
   const candidates = {
     find: vi.fn(),
+    count: vi.fn(),
     create: vi.fn((x) => x),
     save: vi.fn(),
     createQueryBuilder: vi.fn(),
@@ -84,7 +89,7 @@ describe("GraduationsService", () => {
     createQueryBuilder: vi.fn(),
     findOneBy: vi.fn(),
   };
-  const memberMods = { find: vi.fn() };
+  const memberMods = { find: vi.fn(), findOneBy: vi.fn() };
   const modalities = { findOneBy: vi.fn() };
   const dataSource = {
     query: vi.fn().mockResolvedValue([]),
@@ -122,6 +127,10 @@ describe("GraduationsService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    memberGrads.count.mockResolvedValue(0);
+    candidates.count.mockResolvedValue(0);
+    members.findOneBy.mockResolvedValue({ id: "m1", fullName: "Ana" });
+    memberMods.findOneBy.mockResolvedValue({ memberId: "m1", modalityId: MOD, endedAt: null });
     ranks.createQueryBuilder.mockReturnValue({
       select: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
@@ -289,6 +298,30 @@ describe("GraduationsService", () => {
       await expect(service.deleteRank("r1", actor as never)).resolves.toEqual({ ok: true });
       expect(ranks.remove).toHaveBeenCalled();
     });
+
+    it("refuses to delete a rank still referenced by athletes or sessions", async () => {
+      ranks.findOneBy.mockResolvedValue(beltRanks()[0]);
+      memberGrads.count.mockResolvedValue(1);
+      await expect(service.deleteRank("r1", actor as never)).rejects.toThrow(
+        GRADUATION_MESSAGES.rankInUse,
+      );
+      expect(ranks.remove).not.toHaveBeenCalled();
+
+      memberGrads.count.mockResolvedValue(0);
+      candidates.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+      await expect(service.deleteRank("r1", actor as never)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it("rejects duplicate ids in reorderRanks DTO", async () => {
+      const dto = plainToInstance(ReorderRanksDto, {
+        modalityId: MOD,
+        orderedIds: ["r1", "r1", "r2"],
+      });
+      const errors = await validate(dto);
+      expect(errors.some((e) => e.property === "orderedIds")).toBe(true);
+    });
   });
 
   describe("members", () => {
@@ -367,6 +400,19 @@ describe("GraduationsService", () => {
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: "MEMBER_GRADUATION_UPDATED" }),
       );
+    });
+
+    it("upsert rejects missing member and inactive enrollment", async () => {
+      members.findOneBy.mockResolvedValue(null);
+      await expect(
+        service.upsertMemberGraduation("missing", { modalityId: MOD, currentRankId: null }, actor as never),
+      ).rejects.toThrow(GRADUATION_MESSAGES.memberNotFound);
+
+      members.findOneBy.mockResolvedValue({ id: "m1", fullName: "Ana" });
+      memberMods.findOneBy.mockResolvedValue(null);
+      await expect(
+        service.upsertMemberGraduation("m1", { modalityId: MOD, currentRankId: null }, actor as never),
+      ).rejects.toThrow(GRADUATION_MESSAGES.memberNotEnrolled);
     });
 
     it("memberHistory maps candidate rows", async () => {
@@ -559,6 +605,9 @@ describe("GraduationsService", () => {
         actor as never,
       );
       expect(dataSource.transaction).toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "GRADUATION_SESSION_UPDATED" }),
+      );
     });
 
     it("updateSession without memberIds only patches session fields", async () => {
@@ -591,6 +640,9 @@ describe("GraduationsService", () => {
     it("deleteSession allows draft only", async () => {
       sessions.findOneBy.mockResolvedValue({ id: "s1", status: "DRAFT" });
       await expect(service.deleteSession("s1", actor as never)).resolves.toEqual({ ok: true });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "GRADUATION_SESSION_DELETED" }),
+      );
 
       sessions.findOneBy.mockResolvedValue({ id: "s1", status: "NOTIFIED" });
       await expect(service.deleteSession("s1", actor as never)).rejects.toThrow(
@@ -678,23 +730,52 @@ describe("GraduationsService", () => {
       status: "NOTIFIED",
     };
 
-    function mockRecordTransaction(
-      gradRow: { memberId: string; modalityId: string; currentRankId: string; showOnPublicPage?: boolean } | null,
-    ) {
-      dataSource.transaction.mockImplementation(async (fn) => {
-        const manager = {
-          save: vi.fn(async (row) => row),
-          findOneBy: vi.fn(async (_Entity, where: { memberId?: string }) => {
-            if (where.memberId === "m1" && gradRow) return { ...gradRow };
-            if (where.memberId === "m1") return null;
-            return null;
+    function lockedManager(opts: {
+      locked: Array<Record<string, unknown>>;
+      gradRow?: {
+        memberId: string;
+        modalityId: string;
+        currentRankId: string | null;
+        showOnPublicPage?: boolean;
+      } | null;
+      onSave?: (row: unknown) => void;
+      onCreate?: (data: unknown) => void;
+      setLock?: ReturnType<typeof vi.fn>;
+    }) {
+      const setLock = opts.setLock ?? vi.fn().mockReturnThis();
+      return {
+        getRepository: vi.fn().mockReturnValue({
+          createQueryBuilder: vi.fn().mockReturnValue({
+            setLock,
+            where: vi.fn().mockReturnThis(),
+            getMany: vi.fn().mockResolvedValue(opts.locked.map((row) => ({ ...row }))),
           }),
-          create: vi.fn((_E, data) => data),
-          find: vi.fn(),
-          delete: vi.fn(),
-        };
-        return fn(manager);
-      });
+        }),
+        save: vi.fn(async (row: unknown) => {
+          opts.onSave?.(row);
+          return row;
+        }),
+        findOneBy: vi.fn(
+          async (
+            _Entity: unknown,
+            where: { memberId?: string; id?: string; modalityId?: string },
+          ) => {
+            if (where.id) return { id: where.id, fullName: "Ana" };
+            if (where.memberId && where.modalityId !== undefined) {
+              return opts.gradRow ? { ...opts.gradRow } : null;
+            }
+            if (where.memberId) return { id: where.memberId, fullName: "Ana" };
+            return null;
+          },
+        ),
+        create: vi.fn((_E: unknown, data: object) => {
+          opts.onCreate?.(data);
+          return data;
+        }),
+        find: vi.fn(),
+        delete: vi.fn(),
+        setLock,
+      };
     }
 
     it("PASSED auto-promotes and finalize completes session", async () => {
@@ -709,23 +790,26 @@ describe("GraduationsService", () => {
         outcome: "PENDING",
         awardedRankId: null,
       };
-      candidates.find
-        .mockResolvedValueOnce([passCandidate])
-        .mockResolvedValueOnce([{ ...passCandidate, outcome: "PASSED" }]);
-      mockRecordTransaction({
-        memberId: "m1",
-        modalityId: MOD,
-        currentRankId: "r1",
-        showOnPublicPage: true,
+      candidates.find.mockResolvedValue([{ ...passCandidate, outcome: "PASSED" }]);
+      const manager = lockedManager({
+        locked: [passCandidate],
+        gradRow: {
+          memberId: "m1",
+          modalityId: MOD,
+          currentRankId: "r1",
+          showOnPublicPage: true,
+        },
       });
-      members.findOneBy.mockResolvedValue({ id: "m1", fullName: "Ana" });
+      dataSource.transaction.mockImplementation(async (fn) => fn(manager));
 
       const result = await service.recordResults(
         "s1",
         { finalize: true, results: [{ memberId: "m1", outcome: "PASSED" }] },
         actor as never,
       );
+      expect(manager.setLock).toHaveBeenCalledWith("pessimistic_write");
       expect(result.passedCount).toBe(1);
+      expect(result.warnings).toEqual([]);
       expect(result.promotedMembers[0]).toMatchObject({
         memberId: "m1",
         newRankName: "Amarelo",
@@ -744,27 +828,17 @@ describe("GraduationsService", () => {
         outcome: "PENDING",
         awardedRankId: null,
       };
-      candidates.find
-        .mockResolvedValueOnce([candidate])
-        .mockResolvedValueOnce([{ ...candidate, outcome: "FAILED" }]);
+      candidates.find.mockResolvedValue([{ ...candidate, outcome: "FAILED" }]);
       const saves: unknown[] = [];
-      dataSource.transaction.mockImplementation(async (fn) => {
-        const manager = {
-          save: vi.fn(async (row) => {
-            saves.push(row);
-            return row;
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [candidate],
+            gradRow: { memberId: "m1", modalityId: MOD, currentRankId: "r1" },
+            onSave: (row) => saves.push(row),
           }),
-          findOneBy: vi.fn().mockResolvedValue({
-            memberId: "m1",
-            modalityId: MOD,
-            currentRankId: "r1",
-          }),
-          create: vi.fn((_E, data) => data),
-          find: vi.fn(),
-          delete: vi.fn(),
-        };
-        return fn(manager);
-      });
+        ),
+      );
 
       await service.recordResults(
         "s1",
@@ -774,7 +848,7 @@ describe("GraduationsService", () => {
       expect(saves.some((r) => (r as { currentRankId?: string }).currentRankId === "r2")).toBe(false);
     });
 
-    it("PASS→FAIL restores startingRankId", async () => {
+    it("PASS→FAIL restores startingRankId when current rank still matches award", async () => {
       sessions.findOneBy.mockResolvedValue({ ...baseSession });
       ranks.find.mockResolvedValue(beltRanks());
       const candidate = {
@@ -786,29 +860,21 @@ describe("GraduationsService", () => {
         outcome: "PASSED",
         awardedRankId: "r2",
       };
-      candidates.find
-        .mockResolvedValueOnce([candidate])
-        .mockResolvedValueOnce([{ ...candidate, outcome: "FAILED" }]);
+      candidates.find.mockResolvedValue([{ ...candidate, outcome: "FAILED" }]);
       const gradSaves: Array<{ currentRankId: string }> = [];
-      dataSource.transaction.mockImplementation(async (fn) => {
-        const manager = {
-          save: vi.fn(async (row) => {
-            if ((row as { currentRankId?: string }).currentRankId) {
-              gradSaves.push(row as { currentRankId: string });
-            }
-            return row;
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [candidate],
+            gradRow: { memberId: "m1", modalityId: MOD, currentRankId: "r2" },
+            onSave: (row) => {
+              if ((row as { currentRankId?: string }).currentRankId) {
+                gradSaves.push(row as { currentRankId: string });
+              }
+            },
           }),
-          findOneBy: vi.fn().mockResolvedValue({
-            memberId: "m1",
-            modalityId: MOD,
-            currentRankId: "r2",
-          }),
-          create: vi.fn((_E, data) => data),
-          find: vi.fn(),
-          delete: vi.fn(),
-        };
-        return fn(manager);
-      });
+        ),
+      );
 
       await service.recordResults(
         "s1",
@@ -816,6 +882,80 @@ describe("GraduationsService", () => {
         actor as never,
       );
       expect(gradSaves.some((g) => g.currentRankId === "r1")).toBe(true);
+    });
+
+    it("PASS→PENDING clears award and restores only when current rank matches", async () => {
+      sessions.findOneBy.mockResolvedValue({ ...baseSession });
+      ranks.find.mockResolvedValue(beltRanks());
+      const candidate = {
+        id: "c1",
+        memberId: "m1",
+        sessionId: "s1",
+        startingRankId: "r1",
+        targetRankId: "r2",
+        outcome: "PASSED",
+        awardedRankId: "r2",
+      };
+      candidates.find.mockResolvedValue([{ ...candidate, outcome: "PENDING" }]);
+      const gradSaves: Array<{ currentRankId: string }> = [];
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [candidate],
+            gradRow: { memberId: "m1", modalityId: MOD, currentRankId: "r2" },
+            onSave: (row) => {
+              if ((row as { currentRankId?: string }).currentRankId) {
+                gradSaves.push(row as { currentRankId: string });
+              }
+            },
+          }),
+        ),
+      );
+
+      const result = await service.recordResults(
+        "s1",
+        { results: [{ memberId: "m1", outcome: "PENDING" }] },
+        actor as never,
+      );
+      expect(gradSaves.some((g) => g.currentRankId === "r1")).toBe(true);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("PASS→FAIL keeps newer promotion and returns a warning", async () => {
+      sessions.findOneBy.mockResolvedValue({ ...baseSession });
+      ranks.find.mockResolvedValue(beltRanks());
+      const candidate = {
+        id: "c1",
+        memberId: "m1",
+        sessionId: "s1",
+        startingRankId: "r1",
+        targetRankId: "r2",
+        outcome: "PASSED",
+        awardedRankId: "r2",
+      };
+      candidates.find.mockResolvedValue([{ ...candidate, outcome: "FAILED", awardedRankId: null }]);
+      const gradSaves: Array<{ currentRankId: string }> = [];
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [candidate],
+            gradRow: { memberId: "m1", modalityId: MOD, currentRankId: "r3" },
+            onSave: (row) => {
+              if ((row as { currentRankId?: string }).currentRankId) {
+                gradSaves.push(row as { currentRankId: string });
+              }
+            },
+          }),
+        ),
+      );
+
+      const result = await service.recordResults(
+        "s1",
+        { results: [{ memberId: "m1", outcome: "FAILED" }] },
+        actor as never,
+      );
+      expect(gradSaves.some((g) => g.currentRankId === "r1")).toBe(false);
+      expect(result.warnings[0]).toContain(GRADUATION_MESSAGES.rankNotReverted);
     });
 
     it("rejects missing candidate and completed session", async () => {
@@ -827,6 +967,9 @@ describe("GraduationsService", () => {
       sessions.findOneBy.mockResolvedValue({ ...baseSession });
       ranks.find.mockResolvedValue(beltRanks());
       candidates.find.mockResolvedValue([]);
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(lockedManager({ locked: [], gradRow: null })),
+      );
       await expect(
         service.recordResults("s1", { results: [{ memberId: "mX", outcome: "PASSED" }] }, actor as never),
       ).rejects.toThrow(GRADUATION_MESSAGES.candidateMissing);
@@ -835,16 +978,23 @@ describe("GraduationsService", () => {
     it("rejects invalid awarded rank on PASSED", async () => {
       sessions.findOneBy.mockResolvedValue({ ...baseSession });
       ranks.find.mockResolvedValue(beltRanks());
-      candidates.find.mockResolvedValue([
-        {
-          id: "c1",
-          memberId: "m1",
-          startingRankId: "r1",
-          targetRankId: "r2",
-          outcome: "PENDING",
-        },
-      ]);
-      mockRecordTransaction(null);
+      candidates.find.mockResolvedValue([]);
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [
+              {
+                id: "c1",
+                memberId: "m1",
+                startingRankId: "r1",
+                targetRankId: "r2",
+                outcome: "PENDING",
+              },
+            ],
+            gradRow: null,
+          }),
+        ),
+      );
       await expect(
         service.recordResults(
           "s1",
@@ -865,24 +1015,17 @@ describe("GraduationsService", () => {
         outcome: "PENDING",
         awardedRankId: null,
       };
-      candidates.find
-        .mockResolvedValueOnce([passCandidate])
-        .mockResolvedValueOnce([{ ...passCandidate, outcome: "PASSED" }]);
+      candidates.find.mockResolvedValue([{ ...passCandidate, outcome: "PASSED" }]);
       const created: unknown[] = [];
-      dataSource.transaction.mockImplementation(async (fn) => {
-        const manager = {
-          save: vi.fn(async (row) => row),
-          findOneBy: vi.fn().mockResolvedValue(null),
-          create: vi.fn((_E, data) => {
-            created.push(data);
-            return data;
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [passCandidate],
+            gradRow: null,
+            onCreate: (data) => created.push(data),
           }),
-          find: vi.fn(),
-          delete: vi.fn(),
-        };
-        return fn(manager);
-      });
-      members.findOneBy.mockResolvedValue({ fullName: "Novo" });
+        ),
+      );
 
       await service.recordResults(
         "s1",
@@ -899,15 +1042,22 @@ describe("GraduationsService", () => {
       ranks.find.mockResolvedValue([
         { id: "rX", modalityId: "other", name: "X", colorHex: "#111111", sortOrder: 0 },
       ]);
-      candidates.find.mockResolvedValue([
-        {
-          memberId: "m1",
-          startingRankId: null,
-          targetRankId: "rX",
-          outcome: "PENDING",
-        },
-      ]);
-      mockRecordTransaction(null);
+      candidates.find.mockResolvedValue([]);
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [
+              {
+                memberId: "m1",
+                startingRankId: null,
+                targetRankId: "rX",
+                outcome: "PENDING",
+              },
+            ],
+            gradRow: null,
+          }),
+        ),
+      );
       await expect(
         service.recordResults(
           "s1",
@@ -928,27 +1078,21 @@ describe("GraduationsService", () => {
         outcome: "PASSED",
         awardedRankId: "r2",
       };
-      candidates.find.mockResolvedValueOnce([candidate]).mockResolvedValueOnce([candidate]);
+      candidates.find.mockResolvedValue([{ ...candidate, outcome: "ABSENT" }]);
       const gradSaves: Array<{ currentRankId: string }> = [];
-      dataSource.transaction.mockImplementation(async (fn) => {
-        const manager = {
-          save: vi.fn(async (row) => {
-            if ((row as { currentRankId?: string }).currentRankId) {
-              gradSaves.push(row as { currentRankId: string });
-            }
-            return row;
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn(
+          lockedManager({
+            locked: [candidate],
+            gradRow: { memberId: "m1", modalityId: MOD, currentRankId: "r2" },
+            onSave: (row) => {
+              if ((row as { currentRankId?: string }).currentRankId) {
+                gradSaves.push(row as { currentRankId: string });
+              }
+            },
           }),
-          findOneBy: vi.fn().mockResolvedValue({
-            memberId: "m1",
-            modalityId: MOD,
-            currentRankId: "r2",
-          }),
-          create: vi.fn((_E, data) => data),
-          find: vi.fn(),
-          delete: vi.fn(),
-        };
-        return fn(manager);
-      });
+        ),
+      );
       await service.recordResults(
         "s1",
         { results: [{ memberId: "m1", outcome: "ABSENT" }] },
@@ -988,6 +1132,10 @@ describe("GraduationsService", () => {
       expect(payload[0]?.modalityName).toBe("Boxe");
       expect(payload[0]?.ranks[0]?.athletes[0]?.fullName).toBe("Ana");
       expect(JSON.stringify(payload)).not.toMatch(/email|phone|nif/i);
+      const sql = String(dataSource.query.mock.calls[0]?.[0] ?? "");
+      expect(sql).toContain('m."isAthlete" = true');
+      expect(sql).toContain('"MemberModality"');
+      expect(sql).toContain('mm."endedAt" IS NULL');
       expect(redis.setJson).toHaveBeenCalledWith(
         PUBLIC_GRADUATIONS_CACHE_KEY,
         payload,

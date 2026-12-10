@@ -4,7 +4,12 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { QueryFailedError } from "typeorm";
-import { MODALITY_FEATURED_LIMIT, MODALITY_IN_USE, ModalitiesService } from "./modalities.service";
+import {
+  MODALITY_FEATURED_LIMIT,
+  MODALITY_HAS_GRADUATIONS,
+  MODALITY_IN_USE,
+  ModalitiesService,
+} from "./modalities.service";
 import { SetHomeFeaturedDto, UpsertModalityDto } from "./modalities.dto";
 import { fakeSlugRedirects } from "../testing/fake-slug-redirects";
 
@@ -30,6 +35,8 @@ describe("ModalitiesService", () => {
   };
   const siteContent = { invalidatePublic: vi.fn() };
   const memberModalities = { count: vi.fn() };
+  const graduationRanks = { count: vi.fn() };
+  const memberGraduations = { count: vi.fn() };
   const slots = { update: vi.fn() };
   const redis = { del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
@@ -40,6 +47,8 @@ describe("ModalitiesService", () => {
     vi.clearAllMocks();
     slugRedirects = fakeSlugRedirects();
     memberModalities.count.mockResolvedValue(0);
+    graduationRanks.count.mockResolvedValue(0);
+    memberGraduations.count.mockResolvedValue(0);
     repo.count.mockResolvedValue(0);
     slots.update.mockResolvedValue({ affected: 0 });
     redis.del.mockResolvedValue(undefined);
@@ -54,6 +63,8 @@ describe("ModalitiesService", () => {
       redis as never,
       translations as never,
       slugRedirects as never,
+      graduationRanks as never,
+      memberGraduations as never,
     );
   });
 
@@ -100,6 +111,17 @@ describe("ModalitiesService", () => {
     expect((error as ConflictException).message).toBe(MODALITY_IN_USE);
     expect(repo.remove).not.toHaveBeenCalled();
     expect(memberModalities.count).toHaveBeenCalledWith({ where: { modalityId: "m1" } });
+  });
+
+  it("remove refuses with 409 when belt ranks or member graduations exist", async () => {
+    repo.findOneBy.mockResolvedValue({ id: "m1", name: "Boxe" });
+    graduationRanks.count.mockResolvedValue(2);
+    await expect(service.remove("m1")).rejects.toThrow(MODALITY_HAS_GRADUATIONS);
+    expect(repo.remove).not.toHaveBeenCalled();
+
+    graduationRanks.count.mockResolvedValue(0);
+    memberGraduations.count.mockResolvedValue(1);
+    await expect(service.remove("m1")).rejects.toBeInstanceOf(ConflictException);
   });
 
   it("remove maps a racing FK violation (23503) to the same 409", async () => {

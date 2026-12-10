@@ -97,10 +97,15 @@ export function defaultNotifyCopy(input: {
 
 export function promotionBannerText(
   promoted: Array<{ memberName: string; newRankName: string }>,
+  warnings: string[] = [],
 ): string {
-  if (!promoted.length) return "Resultados guardados. Nenhuma promoção automática.";
-  const names = promoted.map((row) => `${row.memberName} → ${row.newRankName}`).join("; ");
-  return `Promovidos automaticamente: ${names}.`;
+  const base = !promoted.length
+    ? "Resultados guardados. Nenhuma promoção automática."
+    : `Promovidos automaticamente: ${promoted
+        .map((row) => `${row.memberName} → ${row.newRankName}`)
+        .join("; ")}.`;
+  if (!warnings.length) return base;
+  return `${base} Avisos: ${warnings.join(" ")}`;
 }
 
 export function selectAllMemberIds(rows: ReadonlyArray<{ memberId: string }>): string[] {

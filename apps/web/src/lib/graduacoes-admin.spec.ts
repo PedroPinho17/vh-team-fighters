@@ -64,5 +64,8 @@ describe("graduacoes-admin helpers", () => {
     expect(
       promotionBannerText([{ memberName: "Ana", newRankName: "Amarelo" }]),
     ).toBe("Promovidos automaticamente: Ana → Amarelo.");
+    expect(
+      promotionBannerText([], ["Ana: graduação actual não foi revertida."]),
+    ).toContain("Avisos:");
   });
 });

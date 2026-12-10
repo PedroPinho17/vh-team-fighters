@@ -58,6 +58,12 @@ export const GRADUATION_MESSAGES = {
   deleteOnlyDraft: "Só podes apagar convocatórias em rascunho.",
   emptyMembers: "Escolhe pelo menos um atleta activo nesta modalidade.",
   candidateMissing: "Há atletas que não estão nesta convocatória.",
+  rankInUse:
+    "Este nível já está associado a atletas ou convocatórias e não pode ser apagado.",
+  memberNotFound: "Atleta não encontrado.",
+  memberNotEnrolled: "O atleta não está inscrito nesta modalidade.",
+  rankNotReverted:
+    "A graduação actual do atleta não foi revertida porque já tem outro nível (promovido noutra convocatória).",
 } as const;
 
 @Injectable()
@@ -204,6 +210,15 @@ export class GraduationsService {
 
   async deleteRank(id: string, actor: SessionUser) {
     const row = await this.requireRank(id);
+    const [memberRefs, startingRefs, targetRefs, awardedRefs] = await Promise.all([
+      this.memberGrads.count({ where: { currentRankId: id } }),
+      this.candidates.count({ where: { startingRankId: id } }),
+      this.candidates.count({ where: { targetRankId: id } }),
+      this.candidates.count({ where: { awardedRankId: id } }),
+    ]);
+    if (memberRefs + startingRefs + targetRefs + awardedRefs > 0) {
+      throw new ConflictException(GRADUATION_MESSAGES.rankInUse);
+    }
     await this.ranks.remove(row);
     await this.audit.record({
       actorUserId: actor.id,
@@ -297,6 +312,14 @@ export class GraduationsService {
   }
 
   async upsertMemberGraduation(memberId: string, dto: UpsertMemberGraduationDto, actor: SessionUser) {
+    const member = await this.members.findOneBy({ id: memberId });
+    if (!member) throw new NotFoundException(GRADUATION_MESSAGES.memberNotFound);
+    const enrolled = await this.memberMods.findOneBy({
+      memberId,
+      modalityId: dto.modalityId,
+      endedAt: IsNull(),
+    });
+    if (!enrolled) throw new BadRequestException(GRADUATION_MESSAGES.memberNotEnrolled);
     if (dto.currentRankId) {
       const rank = await this.requireRank(dto.currentRankId);
       if (rank.modalityId !== dto.modalityId) {
@@ -530,7 +553,7 @@ export class GraduationsService {
     await this.audit.record({
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: "GRADUATION_SESSION_CREATED",
+      action: "GRADUATION_SESSION_UPDATED",
       entityType: "GraduationSession",
       entityId: id,
       metadata: { updated: true },
@@ -547,7 +570,7 @@ export class GraduationsService {
     await this.audit.record({
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: "GRADUATION_SESSION_CREATED",
+      action: "GRADUATION_SESSION_DELETED",
       entityType: "GraduationSession",
       entityId: id,
       metadata: { deleted: true },
@@ -627,17 +650,12 @@ export class GraduationsService {
 
   async recordResults(id: string, dto: RecordSessionResultsDto, actor: SessionUser) {
     const session = await this.requireSession(id);
-    if (session.status === "COMPLETED" && dto.finalize !== true) {
-      // allow corrections only before finalize; once completed still allow? Spec says when finalize
-    }
     if (session.status === "COMPLETED") {
       throw new BadRequestException(GRADUATION_MESSAGES.completedLocked);
     }
 
     const ranks = await this.ranks.find({ where: { modalityId: session.modalityId } });
     const rankById = new Map(ranks.map((r) => [r.id, r]));
-    const candidates = await this.candidates.find({ where: { sessionId: id } });
-    const byMember = new Map(candidates.map((c) => [c.memberId, c]));
 
     const promotedMembers: Array<{
       memberId: string;
@@ -645,12 +663,22 @@ export class GraduationsService {
       newRankName: string;
       colorHex: string;
     }> = [];
+    const warnings: string[] = [];
 
     await this.dataSource.transaction(async (manager) => {
+      const locked = await manager
+        .getRepository(GraduationSessionCandidate)
+        .createQueryBuilder("c")
+        .setLock("pessimistic_write")
+        .where("c.sessionId = :sessionId", { sessionId: id })
+        .getMany();
+      const byMember = new Map(locked.map((c) => [c.memberId, c]));
+
       for (const result of dto.results) {
         const candidate = byMember.get(result.memberId);
         if (!candidate) throw new BadRequestException(GRADUATION_MESSAGES.candidateMissing);
         const previousOutcome = candidate.outcome;
+        const previousAwardedRankId = candidate.awardedRankId;
         candidate.outcome = result.outcome;
         candidate.notes = result.notes?.trim() || null;
         candidate.decidedAt = new Date();
@@ -681,7 +709,6 @@ export class GraduationsService {
           } else {
             grad.currentRankId = rankToAward;
             grad.promotedAt = session.examDate;
-            // preserve showOnPublicPage
           }
           await manager.save(grad);
           const rank = rankById.get(rankToAward)!;
@@ -692,18 +719,23 @@ export class GraduationsService {
             newRankName: rank.name,
             colorHex: rank.colorHex,
           });
-        } else if (result.outcome === "FAILED" || result.outcome === "ABSENT") {
+        } else if (previousOutcome === "PASSED") {
           candidate.awardedRankId = null;
-          if (previousOutcome === "PASSED") {
-            const grad = await manager.findOneBy(MemberGraduation, {
-              memberId: candidate.memberId,
-              modalityId: session.modalityId,
-            });
-            if (grad) {
-              grad.currentRankId = candidate.startingRankId;
-              await manager.save(grad);
-            }
+          const grad = await manager.findOneBy(MemberGraduation, {
+            memberId: candidate.memberId,
+            modalityId: session.modalityId,
+          });
+          if (grad && previousAwardedRankId && grad.currentRankId === previousAwardedRankId) {
+            grad.currentRankId = candidate.startingRankId;
+            await manager.save(grad);
+          } else if (grad && previousAwardedRankId && grad.currentRankId !== previousAwardedRankId) {
+            const member = await manager.findOneBy(Member, { id: candidate.memberId });
+            warnings.push(
+              `${member?.fullName ?? "Atleta"}: ${GRADUATION_MESSAGES.rankNotReverted}`,
+            );
           }
+        } else {
+          candidate.awardedRankId = null;
         }
 
         await manager.save(candidate);
@@ -730,11 +762,11 @@ export class GraduationsService {
       action: "GRADUATION_SESSION_RESULTS_RECORDED",
       entityType: "GraduationSession",
       entityId: id,
-      metadata: { ...counts, finalize: Boolean(dto.finalize) },
+      metadata: { ...counts, finalize: Boolean(dto.finalize), warningCount: warnings.length },
     });
     await this.invalidateCaches();
 
-    return { ...counts, promotedMembers };
+    return { ...counts, promotedMembers, warnings };
   }
 
   // ---------------------------------------------------------------- public
@@ -770,6 +802,14 @@ export class GraduationsService {
         WHERE mg."showOnPublicPage" = true
           AND mg."currentRankId" IS NOT NULL
           AND m.status = 'ACTIVE'
+          AND m."isAthlete" = true
+          AND EXISTS (
+            SELECT 1
+              FROM "MemberModality" mm
+             WHERE mm."memberId" = m.id
+               AND mm."modalityId" = mg."modalityId"
+               AND mm."endedAt" IS NULL
+          )
         ORDER BY mod.name ASC, r."sortOrder" DESC, m."fullName" ASC`,
     );
 
