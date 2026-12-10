@@ -267,6 +267,10 @@ Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroI
 
 `key` único; título, markdown, SEO.
 
+### CustomPage (`CustomPage`)
+
+Páginas CMS personalizadas montadas por blocos. PK `id` UUID; `slug` VARCHAR(120) único (`CustomPage_slug_key`); `status` VARCHAR(20) `DRAFT`\|`PUBLISHED` (CHECK + default `DRAFT`); `publishedAt` TIMESTAMPTZ opcional; `title` VARCHAR(160); `intro` texto opcional; `seoTitle` / `seoDescription` opcionais; `blocks` JSONB (default `[]`, CHECK array — heading / text / image / callout; tipos novos sem migração); `createdAt` / `updatedAt` TIMESTAMPTZ. Índice (`status`,`updatedAt`).
+
 ### NavItem (`NavItem`)
 
 Menu CMS; `key` único; `parentId` auto-FK (migração); `href`, `label`, `sortOrder`, `visible`.
@@ -486,6 +490,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1767700000000-PresidentRole.ts` | 1767700000000 | Valor `PRESIDENT` em `UserRole`; o `down` deixa o valor no enum (Postgres não remove valores de enum com segurança) |
 | `1767710000000-PresidentUnique.ts` | 1767710000000 | Índice único parcial `User_role_president_unique` (um presidente); o `down` repõe presidentes como `ADMIN` e remove o índice |
 | `1767800000000-ScheduleException.ts` | 1767800000000 | Enum `ScheduleExceptionKind` + tabela `ScheduleException` (feriados / horário especial por intervalo de datas); o `down` remove índices, tabela e enum |
+| `1767900000000-CustomPage.ts` | 1767900000000 | Tabela `CustomPage` (páginas por blocos JSONB, slug único, estado DRAFT/PUBLISHED); o `down` remove índice e tabela |
 
 ---
 
