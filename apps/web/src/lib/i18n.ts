@@ -90,6 +90,27 @@ export const UI_COPY = {
     ),
     founded: pack("Fundação", "Founded", "Fundación", "Fondation"),
     founder: pack("Fundador / Coach", "Founder / Coach", "Fundador / Coach", "Fondateur / Coach"),
+    founderBadge: pack(
+      "Fundador · Head coach",
+      "Founder · Head coach",
+      "Fundador · Head coach",
+      "Fondateur · Head coach",
+    ),
+    breadcrumbClub: pack("O Clube", "The Club", "El Club", "Le Club"),
+    meetTeam: pack("Conhecer equipa", "Meet the team", "Conocer al equipo", "Découvrir l'équipe"),
+    talkNow: pack("Falar agora", "Talk now", "Hablar ahora", "Parler maintenant"),
+    nextChapterCta: pack(
+      "Escreve o próximo capítulo connosco",
+      "Write the next chapter with us",
+      "Escribe el próximo capítulo con nosotros",
+      "Écris le prochain chapitre avec nous",
+    ),
+    yearNavLabel: pack(
+      "Ir para o ano",
+      "Jump to year",
+      "Ir al año",
+      "Aller à l'année",
+    ),
     timeline: pack("Linha temporal", "Timeline", "Línea temporal", "Chronologie"),
     gallery: pack("Momentos", "Moments", "Momentos", "Moments"),
     empty: pack(

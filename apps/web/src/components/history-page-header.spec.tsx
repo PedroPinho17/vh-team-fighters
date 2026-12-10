@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HistoryPageHeader } from "./history-page-header";
 
 describe("HistoryPageHeader", () => {
-  it("renders the club logo alongside the title and intro", () => {
+  it("renders breadcrumb, title, intro and crest media card", () => {
     const html = renderToStaticMarkup(
       <HistoryPageHeader
         locale="pt"
@@ -13,24 +13,24 @@ describe("HistoryPageHeader", () => {
         clubName="VH Team Fighters"
       />,
     );
-    expect(html).toContain("data-testid=\"history-header-logo\"");
+    expect(html).toContain('data-testid="history-header-logo"');
     expect(html).toContain('src="https://cdn.example/branding/logo.png?v=1"');
     expect(html).toContain("Emblema de VH Team Fighters");
     expect(html).toContain("A nossa história");
     expect(html).toContain("Desde Lobão, com disciplina.");
+    expect(html).toContain("O Clube");
     expect(html).toContain("História");
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain("rounded-2xl");
     expect(html).toContain("md:grid-cols-");
-    // Frameless crest (no bordered panel), matching Home.
-    expect(html).not.toMatch(/history-header-logo[^>]*border border-line/);
-    expect(html).not.toMatch(/history-header-logo[^>]*bg-panel/);
   });
 
-  it("keeps the title block before the logo in DOM order for mobile stacking", () => {
+  it("keeps the title block before the media in DOM order for mobile stacking", () => {
     const html = renderToStaticMarkup(
       <HistoryPageHeader locale="en" logoUrl="/logo.png" title="Our History" />,
     );
     const titleIdx = html.indexOf("Our History");
-    const logoIdx = html.indexOf("data-testid=\"history-header-logo\"");
+    const logoIdx = html.indexOf('data-testid="history-header-logo"');
     expect(titleIdx).toBeGreaterThan(-1);
     expect(logoIdx).toBeGreaterThan(titleIdx);
   });

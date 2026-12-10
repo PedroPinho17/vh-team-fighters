@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { publicGet } from "@/lib/api";
 import { getBranding } from "@/lib/branding";
@@ -10,6 +11,7 @@ import { mediaUrl } from "@/lib/utils";
 import { getSiteContent } from "@/lib/site-content";
 import { HistoryPageHeader } from "@/components/history-page-header";
 import { HistoryTimeline } from "@/components/history-timeline";
+import { PersonPhoto } from "@/components/person-photo";
 
 type HistoryPage = {
   title: string;
@@ -35,6 +37,13 @@ type HistoryPayload = {
   milestones: Milestone[];
 };
 
+type PublicPerson = {
+  id: string;
+  name: string;
+  photoKey?: string | null;
+  role?: string;
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
   const copy = t(locale).history;
@@ -51,21 +60,28 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HistoriaPage() {
   const locale = await getRequestLocale();
-  const copy = t(locale).history;
-  // Only a disabled module is a 404; an API failure shows the empty state below.
+  const copy = t(locale);
+  const historyCopy = copy.history;
   const modules = await getPublicModules();
   if (!modules.history) notFound();
 
-  const [data, branding, siteContent] = await Promise.all([
+  const [data, branding, siteContent, coaches] = await Promise.all([
     publicGet<HistoryPayload>("/api/public/history").catch(() => null),
     getBranding(),
     getSiteContent(),
+    publicGet<PublicPerson[]>("/api/public/people?role=COACH").catch(() => [] as PublicPerson[]),
   ]);
 
-  const title = data?.page?.title || copy.title;
+  const title = data?.page?.title || historyCopy.title;
   const milestones = data?.milestones ?? [];
   const body = data?.page?.bodyMarkdown?.trim();
   const bodyHtml = body ? markdownToHtml(body) : null;
+  const clubName = siteContent.settings?.clubName ?? null;
+  const founderName = data?.founderName?.trim() || null;
+  const founder =
+    founderName
+      ? coaches.find((p) => p.name.trim().toLowerCase() === founderName.toLowerCase()) ?? null
+      : null;
   const timelineItems = milestones.map((m) => ({
     id: m.id,
     year: m.year,
@@ -76,54 +92,117 @@ export default async function HistoriaPage() {
 
   return (
     <div className="bg-ink text-cream">
-      <div className="mx-auto max-w-5xl px-5 pb-20 pt-10 md:pt-14">
+      <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
         <HistoryPageHeader
           locale={locale}
           logoUrl={branding.logoUrl}
           title={title}
           intro={data?.page?.intro}
-          clubName={siteContent.settings?.clubName}
+          clubName={clubName}
         />
 
-        {data && (data.foundedYear != null || data.founderName) && (
-          <dl className="mt-10 grid gap-6 border-y border-line py-6 sm:grid-cols-2">
+        {data && (data.foundedYear != null || founderName) && (
+          <dl
+            className="mt-12 grid gap-6 rounded-xl border border-line bg-panel px-5 py-6 sm:grid-cols-2"
+            data-testid="history-stats"
+          >
             {data.foundedYear != null && (
-              <div>
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-muted">{copy.founded}</dt>
-                <dd className="mt-2 font-display text-5xl tracking-wide text-cream">
+              <div className="sm:border-r sm:border-line sm:pr-6">
+                <dd className="font-display text-5xl tracking-wide text-cream md:text-6xl">
                   {data.foundedYear}
                 </dd>
+                <dt className="mt-2 text-[11px] uppercase tracking-[0.16em] text-muted">
+                  {historyCopy.founded}
+                </dt>
               </div>
             )}
-            {data.founderName && (
+            {founderName && (
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-muted">{copy.founder}</dt>
-                <dd className="mt-2 text-xl text-cream">{data.founderName}</dd>
+                <dd className="text-xl font-semibold text-cream md:text-2xl">{founderName}</dd>
+                <dt className="mt-2 text-[11px] uppercase tracking-[0.16em] text-muted">
+                  {historyCopy.founder}
+                </dt>
               </div>
             )}
           </dl>
         )}
 
-        {bodyHtml && (
-          <div
-            className="prose-vh mt-10 text-cream/85"
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
-          />
+        {(bodyHtml || founderName) && (
+          <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,720px)_minmax(0,1fr)] lg:items-start">
+            {bodyHtml ? (
+              <div
+                className="prose-vh max-w-[720px] text-cream/85"
+                dangerouslySetInnerHTML={{ __html: bodyHtml }}
+              />
+            ) : (
+              <div />
+            )}
+            {founderName ? (
+              <aside className="overflow-hidden rounded-xl border border-line bg-panel">
+                <PersonPhoto
+                  src={mediaUrl(founder?.photoKey) ?? null}
+                  alt={founderName}
+                  sizes="(max-width: 1024px) 100vw, 320px"
+                  clubName={clubName}
+                />
+                <div className="p-5">
+                  <span className="inline-flex rounded-sm bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white">
+                    {historyCopy.founderBadge}
+                  </span>
+                  <p className="mt-3 font-display text-3xl tracking-wide">{founderName}</p>
+                  <Link
+                    href="/coaches"
+                    className="mt-4 inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
+                  >
+                    {historyCopy.meetTeam}
+                    <span aria-hidden className="ml-2">
+                      →
+                    </span>
+                  </Link>
+                </div>
+              </aside>
+            ) : null}
+          </div>
         )}
 
         {timelineItems.length === 0 ? (
           <section className="mt-16">
-            <h2 className="font-display text-4xl tracking-wide">{copy.timeline}</h2>
-            <p className="mt-6 border border-line bg-panel p-6 text-muted">{copy.empty}</p>
+            <h2 className="font-display text-4xl tracking-wide">{historyCopy.timeline}</h2>
+            <p className="mt-6 rounded-xl border border-line bg-panel p-6 text-muted">
+              {historyCopy.empty}
+            </p>
           </section>
         ) : (
           <HistoryTimeline
             locale={locale}
-            heading={copy.timeline}
+            heading={historyCopy.timeline}
             milestones={timelineItems}
+            clubName={clubName}
           />
         )}
       </div>
+
+      <section className="border-t border-line bg-panel" data-testid="history-cta">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-12 md:flex-row md:items-center md:justify-between md:py-14">
+          <h2 className="max-w-xl font-display text-4xl tracking-wide md:text-5xl">
+            {historyCopy.nextChapterCta}
+          </h2>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/contactos"
+              className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
+            >
+              {historyCopy.talkNow}
+            </Link>
+            <Link
+              href="/coaches"
+              className="inline-flex min-h-12 items-center rounded-md border border-line-strong px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"
+            >
+              {historyCopy.meetTeam}
+            </Link>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
