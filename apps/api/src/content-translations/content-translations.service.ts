@@ -14,6 +14,7 @@ import { Repository } from "typeorm";
 import {
   AssociationPost,
   ContentTranslation,
+  CustomPage,
   Event,
   FaqItem,
   GalleryItem,
@@ -46,6 +47,7 @@ import {
 } from "@vh/shared";
 import {
   PUBLIC_ASSOCIACAO_CACHE_KEY,
+  PUBLIC_CUSTOM_PAGES_CACHE_KEY,
   PUBLIC_HISTORY_CACHE_KEY,
   PUBLIC_HOME_CACHE_KEY,
   PUBLIC_NAV_CACHE_KEY,
@@ -181,6 +183,7 @@ const LABEL_COLUMNS: Partial<Record<ContentEntityType, readonly string[]>> = {
   person: ["name"],
   gallery_item: ["imageKey"],
   nav_item: ["key"],
+  custom_page: ["slug"],
 };
 
 /** The overview only needs the id, the Portuguese text and the label of each entity. */
@@ -203,6 +206,7 @@ const ENTITY_TARGETS: Partial<Record<ContentEntityType, EntityTarget<ObjectLiter
   history_milestone: HistoryMilestone,
   gallery_item: GalleryItem,
   nav_item: NavItem,
+  custom_page: CustomPage,
 };
 
 /** Public entities only show published / active rows, so the overview ignores drafts. */
@@ -216,6 +220,7 @@ const LIST_WHERE: Partial<Record<ContentEntityType, FindOptionsWhere<ObjectLiter
   association_post: { published: true },
   nav_item: { visible: true },
   plan: { active: true, isPublic: true },
+  custom_page: { status: "PUBLISHED" },
 };
 
 /**
@@ -250,6 +255,10 @@ const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> =
   contact_settings: { keys: [], tags: ["contact"] },
   gallery_item: { keys: ["public:gallery"], tags: ["gallery"] },
   nav_item: { keys: [PUBLIC_NAV_CACHE_KEY], tags: ["nav"] },
+  custom_page: {
+    keys: [PUBLIC_CUSTOM_PAGES_CACHE_KEY, PUBLIC_NAV_CACHE_KEY],
+    tags: ["pages", "nav"],
+  },
 };
 
 function emptyCounts(): LocaleCounts {
@@ -272,7 +281,8 @@ function labelOf(type: ContentEntityType, row: Record<string, unknown>): string 
     case "post":
     case "association_post":
     case "history_milestone":
-      return text(row.title) || text(row.key) || "(sem título)";
+    case "custom_page":
+      return text(row.title) || text(row.key) || text(row.slug) || "(sem título)";
     case "faq_item": {
       const question = text(row.question);
       return question.length > 80 ? `${question.slice(0, 77)}...` : question || "(sem pergunta)";

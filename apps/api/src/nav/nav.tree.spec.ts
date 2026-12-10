@@ -97,6 +97,12 @@ describe("hiddenReasonOf / filterPublicTree", () => {
     );
     expect(hiddenReasonOf({ key: "coaches", href: "/coaches" }, open)).toBeNull();
     expect(hiddenReasonOf({ key: "coaches", href: "/coaches" }, { modules: {}, empty: { coaches: false } })).toBeNull();
+    expect(
+      hiddenReasonOf(
+        { key: "custom", href: "/equipa-junior" },
+        { modules: {}, empty: {}, draftPagePaths: new Set(["/equipa-junior"]) },
+      ),
+    ).toBe("page_draft");
   });
 
   it("drops parents left without a link and children, keeps parents that link somewhere", () => {

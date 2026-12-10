@@ -39,6 +39,7 @@ describe("translatable fields registry", () => {
         "contact_settings",
         "gallery_item",
         "nav_item",
+        "custom_page",
       ].sort(),
     );
     for (const type of CONTENT_ENTITY_TYPES) expect(TRANSLATABLE_FIELDS[type]).toBeDefined();

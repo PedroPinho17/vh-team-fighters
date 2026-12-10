@@ -62,6 +62,9 @@ export default function AdminMenuPage() {
   const [form, setForm] = useState<MenuForm>(EMPTY_MENU_FORM);
   // The key follows the label until the admin types one (never for an existing item).
   const [keyTouched, setKeyTouched] = useState(false);
+  const [pageOptions, setPageOptions] = useState<
+    Array<{ slug: string; title: string; status: "DRAFT" | "PUBLISHED" }>
+  >([]);
   const { toast, dismiss, showError, showSuccess, saving, run } = useAdminSave();
   const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
@@ -133,7 +136,14 @@ export default function AdminMenuPage() {
 
   const load = useCallback(async () => {
     try {
-      setTree(await adminFetch<AdminNavNode[]>("/api/admin/nav"));
+      const [navTree, pages] = await Promise.all([
+        adminFetch<AdminNavNode[]>("/api/admin/nav"),
+        adminFetch<Array<{ slug: string; title: string; status: "DRAFT" | "PUBLISHED" }>>(
+          "/api/admin/nav/page-options",
+        ).catch(() => []),
+      ]);
+      setTree(navTree);
+      setPageOptions(pages);
       setLoadError("");
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar o menu.");
@@ -313,6 +323,31 @@ export default function AdminMenuPage() {
           Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais reservadas:
           history, fighters, sponsors, news, events, gallery, association e a dos treinadores.
         </p>
+        <FieldLabel htmlFor="menu-page-picker">Escolher página personalizada</FieldLabel>
+        <select
+          id="menu-page-picker"
+          className={SELECT_CLASS}
+          value=""
+          onChange={(e) => {
+            const slug = e.target.value;
+            if (!slug) return;
+            const page = pageOptions.find((p) => p.slug === slug);
+            setForm((f) => ({
+              ...f,
+              href: `/${slug}`,
+              label: f.label.trim() ? f.label : (page?.title ?? f.label),
+            }));
+            e.target.value = "";
+          }}
+        >
+          <option value="">— opcional —</option>
+          {pageOptions.map((page) => (
+            <option key={page.slug} value={page.slug}>
+              {page.title}
+              {page.status === "DRAFT" ? " (rascunho)" : ""} — /{page.slug}
+            </option>
+          ))}
+        </select>
         <FieldLabel htmlFor="menu-href">Para onde leva</FieldLabel>
         <Input
           id="menu-href"

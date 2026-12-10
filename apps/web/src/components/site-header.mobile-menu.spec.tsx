@@ -31,6 +31,7 @@ async function openMenu() {
     <>
       <SiteHeader phone="912 345 678" email="geral@exemplo.pt" />
       <main id="conteudo">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- harness stub, not navigation */}
         <a href="/contactos">Conteúdo</a>
       </main>
     </>,

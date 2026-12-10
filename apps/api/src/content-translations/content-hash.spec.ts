@@ -48,6 +48,8 @@ function publicPayload(type: ContentEntityType, row: Record<string, unknown>) {
       return { path: "/api/public/history", payload: { page: row } };
     case "nav_item":
       return { path: "/api/public/nav", payload: [{ ...row, children: [] }] };
+    case "custom_page":
+      return { path: `/api/public/custom-pages/${row.slug ?? "pagina"}`, payload: row };
     default:
       throw new Error(`no public payload for ${type}`);
   }

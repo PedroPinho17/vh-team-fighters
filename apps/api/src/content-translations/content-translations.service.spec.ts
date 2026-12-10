@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { PageContent, Post, SiteHome } from "@vh/database";
+import { CustomPage, PageContent, Post, SiteHome } from "@vh/database";
 import { DEEPL_NOT_CONFIGURED } from "../translate/translate.service";
 import { hashSourceText } from "./content-hash";
 import {
@@ -44,6 +44,7 @@ describe("ContentTranslationsService", () => {
   let stored: Row[];
   const posts = { findOneBy: vi.fn(), find: vi.fn() };
   const pages = { findOneBy: vi.fn(), find: vi.fn() };
+  const customPages = { findOneBy: vi.fn(), find: vi.fn() };
   const homes = { findOneBy: vi.fn(), find: vi.fn() };
   const rows = {
     find: vi.fn(),
@@ -56,7 +57,15 @@ describe("ContentTranslationsService", () => {
   const queue = { add: vi.fn() };
   const dataSource = {
     getRepository: vi.fn((target: unknown) =>
-      target === Post ? posts : target === PageContent ? pages : target === SiteHome ? homes : null,
+      target === Post
+        ? posts
+        : target === PageContent
+          ? pages
+          : target === CustomPage
+            ? customPages
+            : target === SiteHome
+              ? homes
+              : null,
     ),
   };
   const translate = {
@@ -76,6 +85,8 @@ describe("ContentTranslationsService", () => {
     posts.find.mockImplementation(async () => (post ? [post] : []));
     pages.findOneBy.mockResolvedValue(null);
     pages.find.mockResolvedValue([]);
+    customPages.findOneBy.mockResolvedValue(null);
+    customPages.find.mockResolvedValue([]);
     homes.find.mockResolvedValue([]);
     rows.find.mockImplementation(async () => stored);
     rows.findOneBy.mockImplementation(

@@ -68,6 +68,9 @@ export const HISTORY_TEXT_FIELDS = [
 /** Menu labels (nav_item.label); keys and hrefs stay as typed. */
 export const NAV_TEXT_FIELDS = ["label"] as const;
 
+/** Custom page copy only — slug and blocks stay as typed (block translation is Prompt 10). */
+export const CUSTOM_PAGE_TEXT_FIELDS = ["title", "intro", "seoTitle", "seoDescription"] as const;
+
 /** Pathname (no query) of a public CMS route, or null when the payload must stay untouched. */
 export function publicTextFields(path: string): readonly string[] | null {
   const pathname = path.split("?")[0];
@@ -86,5 +89,11 @@ export function publicTextFields(path: string): readonly string[] | null {
   if (pathname === "/api/public/gallery") return GALLERY_TEXT_FIELDS;
   if (pathname === "/api/public/history") return HISTORY_TEXT_FIELDS;
   if (pathname === "/api/public/nav") return NAV_TEXT_FIELDS;
+  if (
+    pathname === "/api/public/custom-pages" ||
+    pathname.startsWith("/api/public/custom-pages/")
+  ) {
+    return CUSTOM_PAGE_TEXT_FIELDS;
+  }
   return null;
 }

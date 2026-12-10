@@ -76,6 +76,26 @@ export {
 } from "./notifications";
 export { isSafeAbsoluteUrl, isSafeHref, isSafeRelativePath } from "./safe-href";
 export {
+  CUSTOM_PAGE_BLOCK_LIMIT,
+  CUSTOM_PAGE_STATUSES,
+  PAGE_BLOCK_TYPES,
+  RESERVED_CUSTOM_PAGE_SLUGS,
+  isCustomPageStatus,
+  isSafeImageUrl,
+  isValidCustomPageSlug,
+  normalizePageBlocks,
+  validatePageBlocks,
+  type BlockValidationIssue,
+  type CalloutBlock,
+  type CustomPageStatus,
+  type HeadingBlock,
+  type ImageBlock,
+  type PageBlock,
+  type PageBlockType,
+  type ReservedCustomPageSlug,
+  type TextBlock,
+} from "./custom-pages";
+export {
   PRIVACY_POLICY_INTRO,
   PRIVACY_POLICY_MARKDOWN,
   PRIVACY_POLICY_SEO_DESCRIPTION,

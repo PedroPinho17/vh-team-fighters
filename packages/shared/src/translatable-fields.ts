@@ -29,6 +29,7 @@ export const CONTENT_ENTITY_TYPES = [
   "contact_settings",
   "gallery_item",
   "nav_item",
+  "custom_page",
 ] as const;
 
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
@@ -67,6 +68,7 @@ export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> =
   contact_settings: [],
   gallery_item: ["alt"],
   nav_item: ["label"],
+  custom_page: ["title", "intro", "seoTitle", "seoDescription"],
 };
 
 /** Fields whose Portuguese value is a list of strings (stored joined by a newline). */
@@ -194,7 +196,7 @@ export function translationStatus(
 export const TRANSLATION_AREAS = {
   home: { label: "Página inicial", entityTypes: ["site_home"] },
   settings: { label: "Definições", entityTypes: ["site_settings"] },
-  pages: { label: "Páginas", entityTypes: ["page_content"] },
+  pages: { label: "Páginas", entityTypes: ["page_content", "custom_page"] },
   history: { label: "História", entityTypes: ["history_page", "history_milestone"] },
   modalities: { label: "Modalidades", entityTypes: ["modality"] },
   people: { label: "Lutadores / Treinadores", entityTypes: ["person"] },

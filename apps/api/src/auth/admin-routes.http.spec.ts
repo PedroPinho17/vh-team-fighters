@@ -58,6 +58,8 @@ import { UsersController } from "../users/users.controller";
 import { UsersService } from "../users/users.service";
 import { NavController } from "../nav/nav.controller";
 import { NavService } from "../nav/nav.service";
+import { CustomPagesController } from "../custom-pages/custom-pages.controller";
+import { CustomPagesService } from "../custom-pages/custom-pages.service";
 import { RedisService } from "../redis/redis.service";
 import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { Account, Passkey, User } from "@vh/database";
@@ -214,11 +216,17 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "delete", path: "/api/admin/users/x" },
     { method: "post", path: "/api/admin/users/x/reset-password" },
     { method: "get", path: "/api/admin/nav" },
+    { method: "get", path: "/api/admin/nav/page-options" },
     { method: "get", path: "/api/admin/nav/x" },
     { method: "post", path: "/api/admin/nav" },
     { method: "patch", path: "/api/admin/nav/x" },
     { method: "put", path: "/api/admin/nav/reorder" },
     { method: "delete", path: "/api/admin/nav/x" },
+    { method: "get", path: "/api/admin/custom-pages" },
+    { method: "get", path: "/api/admin/custom-pages/x" },
+    { method: "post", path: "/api/admin/custom-pages" },
+    { method: "patch", path: "/api/admin/custom-pages/x" },
+    { method: "delete", path: "/api/admin/custom-pages/x" },
   ];
 
 const HISTORY_ADMIN_ROUTES = ADMIN_ROUTES.filter((r) => r.path.startsWith("/api/admin/history"));
@@ -276,6 +284,7 @@ describe("admin routes HTTP guards", () => {
         ContentTranslationsController,
         UsersController,
         NavController,
+        CustomPagesController,
       ],
       providers: [
         Reflector,
@@ -404,6 +413,19 @@ describe("admin routes HTTP guards", () => {
             update: stub,
             remove: stub,
             reorder: stub,
+          },
+        },
+        {
+          provide: CustomPagesService,
+          useValue: {
+            listAdmin: stub,
+            getAdmin: stub,
+            create: stub,
+            update: stub,
+            remove: stub,
+            listPublishedPublic: stub,
+            getPublishedBySlug: stub,
+            listNavPageOptions: stub,
           },
         },
         { provide: RedisService, useValue: { client: null } },
@@ -556,8 +578,8 @@ describe("admin routes HTTP guards", () => {
     }
   });
 
-  it("covers all six nav admin routes", () => {
-    expect(NAV_ADMIN_ROUTES).toHaveLength(6);
+  it("covers all seven nav admin routes", () => {
+    expect(NAV_ADMIN_ROUTES).toHaveLength(7);
   });
 
   describe("nav admin routes reject EDITOR and role NONE", () => {

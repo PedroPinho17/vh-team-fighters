@@ -28,12 +28,15 @@ function Harness() {
         Menu
       </button>
       <main>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- harness stub, not navigation */}
         <a href="/admin/atletas">Conteúdo</a>
       </main>
       {open && (
         <AdminMobileNav onClose={() => setOpen(false)} brand={<span>VH ADMIN</span>}>
           <nav aria-label="Backoffice (móvel)">
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- harness stub, not navigation */}
             <a href="/admin">Painel</a>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- harness stub, not navigation */}
             <a href="/admin/atletas">Atletas</a>
           </nav>
         </AdminMobileNav>

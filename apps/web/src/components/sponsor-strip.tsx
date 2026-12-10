@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { mediaUrl } from "@/lib/utils";
 import type { PublicSponsor } from "@/lib/site-content";
 
@@ -26,12 +27,12 @@ export function SponsorStrip({
           >
             {title}
           </h2>
-          <a
+          <Link
             href="/patrocinadores"
             className="text-sm uppercase tracking-widest text-accent-bright"
           >
             {seeAll}
-          </a>
+          </Link>
         </div>
         <ul className="flex flex-wrap items-center justify-start gap-8">
           {sponsors.map((s) => {

@@ -1,7 +1,11 @@
 import type { ModuleFlagKey, NavSeedRow } from "@vh/database";
 
 /** Why an otherwise visible item is not shown on the public site (admin hint). */
-export type NavHiddenReason = "history_empty" | "module_disabled" | "content_empty";
+export type NavHiddenReason =
+  | "history_empty"
+  | "module_disabled"
+  | "content_empty"
+  | "page_draft";
 
 /** Public menu node: only what the header needs. */
 export type PublicNavNode = {
@@ -158,6 +162,8 @@ export type NavFilterContext = {
   modules: Partial<Record<ModuleFlagKey, boolean>>;
   /** `true` = the content is known to be empty. */
   empty: Partial<Record<NavContentKey, boolean>>;
+  /** Paths like "/minha-pagina" for CustomPage rows still in DRAFT. */
+  draftPagePaths?: ReadonlySet<string>;
 };
 
 export function hiddenReasonOf(
@@ -165,6 +171,8 @@ export function hiddenReasonOf(
   ctx: NavFilterContext,
 ): NavHiddenReason | null {
   if (moduleKeysOf(node).some((key) => ctx.modules[key] === false)) return "module_disabled";
+  const path = pathOf(node.href);
+  if (path && ctx.draftPagePaths?.has(path)) return "page_draft";
   const content = contentKeyOf(node);
   if (content && ctx.empty[content] === true) {
     return content === "history" ? "history_empty" : "content_empty";
