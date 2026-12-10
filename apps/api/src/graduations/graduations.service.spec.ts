@@ -476,9 +476,12 @@ describe("GraduationsService", () => {
             }
             return entity;
           }),
-          create: vi.fn((_E, data: { startingRankId?: string | null; targetRankId?: string | null }) => {
-            if ("memberId" in data) {
-              createdCandidates.push(data);
+          create: vi.fn((_E, data: Record<string, unknown>) => {
+            if (typeof data.memberId === "string") {
+              createdCandidates.push({
+                startingRankId: (data.startingRankId as string | null | undefined) ?? null,
+                targetRankId: (data.targetRankId as string | null | undefined) ?? null,
+              });
             }
             return { id: "c-new", ...data };
           }),

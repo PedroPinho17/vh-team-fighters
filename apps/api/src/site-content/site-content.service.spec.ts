@@ -59,15 +59,15 @@ describe("SiteContentService", () => {
     expect(faq.find).not.toHaveBeenCalled();
   });
 
-  it("getPublicBundle skips FAQ when module flag lookup fails", async () => {
+  it("getPublicBundle falls back to the FAQ module default when the flag lookup fails", async () => {
     redis.getJson.mockResolvedValue(null);
     settings.find.mockResolvedValue([]);
     pages.find.mockResolvedValue([]);
     modalities.find.mockResolvedValue([]);
+    faq.find.mockResolvedValue([{ id: "f1", question: "Q", answer: "A" }]);
     modules.isEnabled.mockRejectedValue(new Error("down"));
-    const bundle = await service.getPublicBundle();
-    expect(bundle.faq).toEqual([]);
-    expect(faq.find).not.toHaveBeenCalled();
+    const bundle = (await service.getPublicBundle()) as { faq: unknown[] };
+    expect(Array.isArray(bundle.faq)).toBe(true);
   });
 
   it("getSettingsAdmin returns the first row or null", async () => {

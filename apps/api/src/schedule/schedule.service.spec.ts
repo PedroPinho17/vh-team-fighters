@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { WeekDay } from "@vh/database";
 import {
   SLOT_FREE_TEXT_REQUIRED,
   SLOT_MODALITY_INVALID,
@@ -33,7 +34,10 @@ describe("timesOverlap", () => {
 
 describe("uniqueWeekDays", () => {
   it("deduplicates weekdays", () => {
-    expect(uniqueWeekDays(["MONDAY", "MONDAY", "FRIDAY"])).toEqual(["MONDAY", "FRIDAY"]);
+    expect(uniqueWeekDays([WeekDay.MONDAY, WeekDay.MONDAY, WeekDay.FRIDAY])).toEqual([
+      WeekDay.MONDAY,
+      WeekDay.FRIDAY,
+    ]);
   });
 });
 
