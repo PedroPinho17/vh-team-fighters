@@ -42,6 +42,10 @@ export { EmailLayout, EMAIL_LAYOUT_ID } from "./email-layout.entity";
 export { EmailTemplate } from "./email-template.entity";
 export { PushSubscription } from "./push-subscription.entity";
 export { CustomPage } from "./custom-page.entity";
+export { GraduationRank } from "./graduation-rank.entity";
+export { MemberGraduation } from "./member-graduation.entity";
+export { GraduationSession } from "./graduation-session.entity";
+export { GraduationSessionCandidate } from "./graduation-session-candidate.entity";
 export type { ContentTranslationSource } from "./content-translation.entity";
 
 import { User } from "./user.entity";
@@ -87,6 +91,10 @@ import { EmailLayout } from "./email-layout.entity";
 import { EmailTemplate } from "./email-template.entity";
 import { PushSubscription } from "./push-subscription.entity";
 import { CustomPage } from "./custom-page.entity";
+import { GraduationRank } from "./graduation-rank.entity";
+import { MemberGraduation } from "./member-graduation.entity";
+import { GraduationSession } from "./graduation-session.entity";
+import { GraduationSessionCandidate } from "./graduation-session-candidate.entity";
 
 /** All TypeORM entities registered with the DataSource / Nest TypeOrmModule. */
 export const entities = [
@@ -133,4 +141,8 @@ export const entities = [
   EmailTemplate,
   PushSubscription,
   CustomPage,
+  GraduationRank,
+  MemberGraduation,
+  GraduationSession,
+  GraduationSessionCandidate,
 ] as const;

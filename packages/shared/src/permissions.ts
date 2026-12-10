@@ -9,6 +9,7 @@ export const PERMISSION_AREAS = [
   "clube.planos",
   "clube.pedidos_inscricao",
   "clube.assistente",
+  "clube.graduacoes",
   "clube.atletas.eliminar_definitivo",
   "site.home",
   "site.historia",
@@ -51,6 +52,7 @@ export const PERMISSION_AREA_META: Record<PermissionArea, PermissionAreaMeta> = 
   "clube.planos": { label: "Planos", group: "club" },
   "clube.pedidos_inscricao": { label: "Pedidos de inscrição", group: "club" },
   "clube.assistente": { label: "Assistente", group: "club" },
+  "clube.graduacoes": { label: "Graduações", group: "club" },
   "clube.atletas.eliminar_definitivo": {
     label: "Eliminar atleta definitivamente",
     group: "club",
@@ -132,6 +134,7 @@ export const AREA_TO_HREF: Partial<Record<PermissionArea, string>> = {
   "clube.planos": "/admin/planos",
   "clube.pedidos_inscricao": "/admin/enrollments",
   "clube.assistente": "/admin/assistente",
+  "clube.graduacoes": "/admin/graduacoes",
   "site.home": "/admin/home",
   "site.historia": "/admin/historia",
   "site.paginas": "/admin/paginas",
