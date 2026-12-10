@@ -14,6 +14,7 @@ export type PublicModuleKey =
   | "membership"
   | "plans"
   | "email_reminders"
+  | "payment_receipts"
   | "admin_assistant"
   | "public_chat";
 
@@ -36,6 +37,7 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   membership: false,
   plans: false,
   email_reminders: false,
+  payment_receipts: true,
   admin_assistant: false,
   public_chat: false,
 };

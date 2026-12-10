@@ -17,6 +17,7 @@ export type BillingAccess = {
   payments: boolean;
   membership: boolean;
   emailReminders: boolean;
+  paymentReceipts: boolean;
   billing: boolean;
 };
 
@@ -60,6 +61,7 @@ export function useBillingAccess(opts?: {
     payments,
     membership,
     emailReminders: modules.email_reminders,
+    paymentReceipts: modules.payment_receipts,
     billing,
   };
 }

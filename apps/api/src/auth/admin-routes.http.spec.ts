@@ -45,6 +45,7 @@ import { ChargesService } from "../charges/charges.service";
 import { BillingSettingsController } from "../billing/billing-settings.controller";
 import { BillingSettingsService } from "../billing/billing-settings.service";
 import { PaymentsController } from "../payments/payments.controller";
+import { PaymentReceiptService } from "../payments/payment-receipt.service";
 import { PaymentsService } from "../payments/payments.service";
 import { RemindersController } from "../reminders/reminders.controller";
 import { RemindersService } from "../reminders/reminders.service";
@@ -374,6 +375,10 @@ describe("admin routes HTTP guards", () => {
         {
           provide: PaymentsService,
           useValue: { list: stub, voidPayment: stub, updatePayment: stub },
+        },
+        {
+          provide: PaymentReceiptService,
+          useValue: { buildForCharge: stub, tryBuildAttachment: stub },
         },
         { provide: RemindersService, useValue: { run: stub } },
         { provide: AuditService, useValue: { list: stub, record: stub } },

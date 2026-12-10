@@ -275,6 +275,26 @@ export class MediaService implements OnModuleInit {
     }
   }
 
+  /**
+   * Best-effort object read for PDF receipts / similar. Returns null when the key is
+   * missing, invalid, or storage is unavailable — never throws to the caller.
+   */
+  async tryGetObjectBuffer(key: string): Promise<Buffer | null> {
+    const trimmed = key.trim();
+    if (!trimmed || !isMediaKey(trimmed)) return null;
+    try {
+      const out = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: trimmed }),
+      );
+      const bytes = await out.Body?.transformToByteArray();
+      if (!bytes?.length) return null;
+      return Buffer.from(bytes);
+    } catch (error) {
+      this.logger.warn(`Não foi possível ler o objeto ${trimmed}: ${String(error)}`);
+      return null;
+    }
+  }
+
   /** Used by /api/ready */
   async pingBucket(): Promise<boolean> {
     try {

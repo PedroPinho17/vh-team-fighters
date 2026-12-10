@@ -96,6 +96,7 @@ describe("EmailRemindersProcessor routes notification jobs", () => {
       {} as never,
       modules as never,
       { getSettings: vi.fn(async () => ({ paymentInstructions: null })) } as never,
+      undefined,
       recipients as never,
     );
     await processor.process({ name: NOTIFICATION_EMAIL_JOB, data: { recipientId: "r1" } } as never);

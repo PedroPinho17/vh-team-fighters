@@ -35,6 +35,11 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     title: "Lembretes por email",
     description: "Avisos automáticos de cobranças e vencimentos.",
   },
+  payment_receipts: {
+    title: "Comprovativos de pagamento em PDF",
+    description:
+      "Gera um comprovativo interno em PDF (sem validade fiscal) anexado automaticamente aos emails de confirmação de pagamento e disponível para descarregar em Pagamentos.",
+  },
   public_chat: {
     title: "Chat público",
     description: "Assistente no site que responde só com base no conteúdo público.",

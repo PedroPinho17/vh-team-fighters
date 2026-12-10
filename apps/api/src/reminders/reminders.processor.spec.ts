@@ -130,6 +130,70 @@ describe("EmailRemindersProcessor", () => {
     });
   });
 
+  describe("PDF receipt attachments", () => {
+    it("attaches the PDF when payment_receipts is on", async () => {
+      charges.findOne.mockResolvedValue(
+        makeCharge({ status: ChargeStatus.PAID, amountCents: 3000 }),
+      );
+      payments.findOneBy.mockResolvedValue({ id: "pay-1", amountCents: 3000 });
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "3000" } }));
+      const receipts = {
+        tryBuildAttachment: vi.fn().mockResolvedValue({
+          buffer: Buffer.from("%PDF-1.4"),
+          reference: "COMP-2026-ABCDEF",
+          filename: "comprovativo-COMP-2026-ABCDEF.pdf",
+        }),
+      };
+      processor = new EmailRemindersProcessor(
+        charges as never,
+        payments as never,
+        logs as never,
+        modules as never,
+        billing as never,
+        receipts as never,
+      );
+      await processor.process(
+        job({ type: ReminderType.RECEIPT, chargeId: "c1", paymentId: "pay-1" }),
+      );
+      expect(receipts.tryBuildAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentId: "pay-1" }),
+      );
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attachments: [
+            expect.objectContaining({
+              filename: "comprovativo-COMP-2026-ABCDEF.pdf",
+              contentType: "application/pdf",
+            }),
+          ],
+        }),
+      );
+    });
+
+    it("sends without attachment when PDF generation returns null (module off / error)", async () => {
+      charges.findOne.mockResolvedValue(
+        makeCharge({ status: ChargeStatus.PAID, amountCents: 3000 }),
+      );
+      payments.findOneBy.mockResolvedValue({ id: "pay-1", amountCents: 3000 });
+      payments.createQueryBuilder.mockReturnValue(mockQb({ getRawOne: { sum: "3000" } }));
+      const receipts = { tryBuildAttachment: vi.fn().mockResolvedValue(null) };
+      processor = new EmailRemindersProcessor(
+        charges as never,
+        payments as never,
+        logs as never,
+        modules as never,
+        billing as never,
+        receipts as never,
+      );
+      await processor.process(
+        job({ type: ReminderType.RECEIPT, chargeId: "c1", paymentId: "pay-1" }),
+      );
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ attachments: undefined }),
+      );
+    });
+  });
+
   it("does nothing when email_reminders is off", async () => {
     modules.isEnabled.mockImplementation(async (key: string) => key !== "email_reminders");
     await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
