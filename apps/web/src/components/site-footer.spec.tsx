@@ -27,3 +27,40 @@ describe("footerGridClass", () => {
     expect(html).toContain(footerGridClass(columns.length));
   });
 });
+
+describe("SiteFooter", () => {
+  it("renders brand + tagline without contact or social blocks", () => {
+    const html = renderToStaticMarkup(
+      <SiteFooter
+        settings={{
+          id: "1",
+          clubName: "VH Team Fighters",
+          footerSlogan: "Kickboxing com atitude.",
+          navigationLinks: [],
+        }}
+        contact={{
+          address: "Rua Exemplo 1",
+          phone: "912 345 678",
+          email: "info@example.com",
+          instagramUrl: "https://instagram.com/example",
+        }}
+      />,
+    );
+    expect(html).toContain("VH Team Fighters");
+    expect(html).toContain("Kickboxing com atitude.");
+    expect(html).not.toContain("Rua Exemplo 1");
+    expect(html).not.toContain("912 345 678");
+    expect(html).not.toContain("info@example.com");
+    expect(html).not.toContain("Instagram");
+    expect(html).toContain("Privacidade");
+    expect(html).toContain("href=\"/contactos\"");
+  });
+
+  it("labels the treinar contactos link as Aula grátis", () => {
+    const html = renderToStaticMarkup(<SiteFooter />);
+    expect(html).toContain("Aula grátis");
+    expect(html).toContain("O Clube");
+    expect(html).toContain("Treinar");
+    expect(html).toContain("Novidades");
+  });
+});

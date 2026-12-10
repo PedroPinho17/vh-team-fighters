@@ -141,8 +141,15 @@ export type FooterColumn = {
   links: ResolvedNavLink[];
 };
 
-/** Top-level links gathered into the footer's synthetic "treinar" column. */
-const FOOTER_TREINAR_HREFS = ["/modalidades", "/horarios", "/contactos"];
+/** Compact footer "O Clube" links (História, Coaches, Lutadores). */
+const FOOTER_CLUBE_HREFS = ["/historia", "/coaches", "/lutadores"] as const;
+
+/** Footer "Treinar" column: modalidades, horários, and aula grátis → contactos. */
+const FOOTER_TREINAR_LEAVES: PublicNavLeaf[] = [
+  { href: "/modalidades", labelKey: "/modalidades" },
+  { href: "/horarios", labelKey: "/horarios" },
+  { href: "/contactos", labelKey: "aulaGratis" },
+];
 
 function treeGroup(id: string): PublicNavGroup {
   const group = PUBLIC_NAV_TREE.find(
@@ -153,38 +160,30 @@ function treeGroup(id: string): PublicNavGroup {
 }
 
 /**
- * Footer columns derive from PUBLIC_NAV_TREE: clube + novidades groups, a "treinar"
- * column (modalidades / horários / contactos), and Associação as its own column when
- * the module is on. Unlike the header, a column keeps its heading even with one link.
+ * Compact public footer: O Clube (História / Coaches / Lutadores), Treinar
+ * (Modalidades / Horários / Aula grátis), Novidades. Same visibility rules as
+ * the header; a column keeps its heading even with one link.
  */
 export function resolveFooterColumns(modules: PublicModules, content?: NavContentFlags): FooterColumn[] {
   const clube = treeGroup("clube");
   const novidades = treeGroup("novidades");
-  const treinar: PublicNavLeaf[] = PUBLIC_NAV_TREE.filter(
-    (item): item is { kind: "link" } & PublicNavLeaf =>
-      item.kind === "link" && FOOTER_TREINAR_HREFS.includes(item.href),
-  );
-  const associacaoLeaf = PUBLIC_NAV_TREE.find(
-    (item): item is { kind: "link" } & PublicNavLeaf =>
-      item.kind === "link" && item.href === "/associacao",
+  const clubeLeaves = clube.children.filter((leaf) =>
+    (FOOTER_CLUBE_HREFS as readonly string[]).includes(leaf.href),
   );
 
   const columns: FooterColumn[] = [
-    { id: clube.id, labelKey: clube.labelKey, links: resolveLeaves(clube.children, modules, content) },
-    { id: "treinar", labelKey: "group.treinar", links: resolveLeaves(treinar, modules, content) },
+    { id: clube.id, labelKey: clube.labelKey, links: resolveLeaves(clubeLeaves, modules, content) },
+    {
+      id: "treinar",
+      labelKey: "group.treinar",
+      links: resolveLeaves(FOOTER_TREINAR_LEAVES, modules, content),
+    },
     {
       id: novidades.id,
       labelKey: novidades.labelKey,
       links: resolveLeaves(novidades.children, modules, content),
     },
   ];
-
-  if (associacaoLeaf) {
-    const links = resolveLeaves([associacaoLeaf], modules, content);
-    if (links.length) {
-      columns.push({ id: "associacao", labelKey: "/associacao", links });
-    }
-  }
 
   return columns.filter((c) => c.links.length > 0);
 }

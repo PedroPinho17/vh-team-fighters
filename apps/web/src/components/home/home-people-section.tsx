@@ -7,7 +7,6 @@ import {
   displayPersonModalities,
   homePersonSnippet,
 } from "@/lib/people-public";
-import { PersonModalityTags } from "@/components/person-modality-tags";
 import { PersonPhoto } from "@/components/person-photo";
 import type { HomePerson } from "./types";
 
@@ -48,13 +47,11 @@ function roleBadge(
 function PersonCard({
   person,
   locale,
-  modalitiesLabel,
   founderName,
   clubName,
 }: {
   person: HomePerson;
   locale: PublicLocale;
-  modalitiesLabel: string;
   founderName?: string | null;
   clubName?: string | null;
 }) {
@@ -63,37 +60,45 @@ function PersonCard({
   const modalities = displayPersonModalities(person);
   const snippet = homePersonSnippet(person);
   const badge = roleBadge(person.role, copy, founderName, person.name);
+  const modalityLine = modalities.map((m) => m.name).join(", ");
 
   return (
     <article
-      className="overflow-hidden rounded-xl border border-line bg-panel"
+      className="flex flex-col overflow-hidden rounded-xl border border-line bg-panel"
       data-testid="home-person-card"
     >
-      <PersonPhoto
-        src={photo}
-        alt={person.name}
-        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-        clubName={clubName}
-      />
-      <div className="p-4">
-        <span
-          className={
-            badge.accent
-              ? "inline-flex rounded-sm bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white"
-              : "inline-flex rounded-sm bg-panel-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted"
-          }
-        >
-          {badge.label}
-        </span>
-        <h3 className="mt-3 font-display text-2xl tracking-wide text-cream">{person.name}</h3>
-        <PersonModalityTags
-          modalities={modalities}
-          label={modalitiesLabel}
-          moreLabel={(n) => `+${n}`}
-          showOverflow={false}
-          className="mt-2"
+      <div className="relative">
+        <PersonPhoto
+          src={photo}
+          alt={person.name}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          clubName={clubName}
+          className="md:h-auto"
         />
-        {snippet ? <p className="mt-2 line-clamp-2 text-sm text-muted">{snippet}</p> : null}
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 via-ink/40 to-transparent px-4 pb-3 pt-10">
+          <span
+            className={
+              badge.accent
+                ? "inline-flex rounded-sm bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white"
+                : "inline-flex rounded-sm bg-panel-2/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-cream"
+            }
+          >
+            {badge.label}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <h3 className="font-display text-2xl tracking-wide text-cream uppercase">{person.name}</h3>
+        {modalityLine ? (
+          <p className="text-sm text-muted" data-testid="home-person-modalities">
+            {modalityLine}
+          </p>
+        ) : null}
+        {snippet ? (
+          <p className="text-sm leading-relaxed text-cream/80" data-testid="home-person-snippet">
+            {snippet}
+          </p>
+        ) : null}
       </div>
     </article>
   );
@@ -130,9 +135,6 @@ export function HomePeopleSection({
               key={p.id}
               person={p}
               locale={locale}
-              modalitiesLabel={
-                p.role === "COACH" ? copy.coaches.modalitiesLabel : copy.fighters.modalitiesLabel
-              }
               founderName={founderName}
               clubName={clubName}
             />
@@ -143,7 +145,7 @@ export function HomePeopleSection({
               className="flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-strong bg-transparent p-6 text-center transition hover:border-accent hover:bg-panel/40"
               data-testid="home-people-see-all"
             >
-              <span className="font-display text-2xl tracking-wide text-cream">
+              <span className="font-display text-2xl tracking-wide text-cream uppercase">
                 {copy.home.seeFullTeam}
               </span>
               <ArrowRight className="h-6 w-6 text-accent-bright" aria-hidden />

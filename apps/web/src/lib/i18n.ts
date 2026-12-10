@@ -26,6 +26,7 @@ export const UI_COPY = {
     "group.novidades": pack("Novidades", "Newsroom", "Novedades", "Actualités"),
     "group.treinar": pack("Treinar", "Train", "Entrenar", "S'entraîner"),
     "group.contactos": pack("Contactos", "Contact", "Contacto", "Contact"),
+    aulaGratis: pack("Aula grátis", "Free class", "Clase gratis", "Cours gratuit"),
   },
   menuOpen: pack("Abrir menu", "Open menu", "Abrir menú", "Ouvrir le menu"),
   menuClose: pack("Fechar menu", "Close menu", "Cerrar menú", "Fermer le menu"),
@@ -35,7 +36,7 @@ export const UI_COPY = {
   homeLink: pack("início", "home", "inicio", "accueil"),
   submenu: pack("Submenu", "Submenu", "Submenú", "Sous-menu"),
   howToGet: pack("Como chegar", "Directions", "Cómo llegar", "Itinéraire"),
-  footer: {
+    footer: {
     sponsors: pack("Patrocinadores", "Sponsors", "Patrocinadores", "Sponsors"),
     seeAll: pack("Ver todos", "See all", "Ver todos", "Tout voir"),
     contact: pack("Contactos", "Contact", "Contacto", "Contact"),
@@ -45,6 +46,12 @@ export const UI_COPY = {
     map: pack("Ver no mapa", "View on map", "Ver en el mapa", "Voir sur la carte"),
     phone: pack("Telefone", "Phone", "Teléfono", "Téléphone"),
     email: pack("Email", "Email", "Email", "E-mail"),
+    tagline: pack(
+      "Kickboxing com atitude, disciplina e resultados.",
+      "Kickboxing with attitude, discipline and results.",
+      "Kickboxing con actitud, disciplina y resultados.",
+      "Kickboxing avec attitude, discipline et résultats.",
+    ),
   },
   cta: {
     enroll: pack("Inscreve-te", "Join us", "Apúntate", "Inscris-toi"),
@@ -496,6 +503,27 @@ export const UI_COPY = {
       "Discover our history",
       "Conoce nuestra historia",
       "Découvre notre histoire",
+    ),
+    pillarTechniqueTitle: pack("Técnica", "Technique", "Técnica", "Technique"),
+    pillarTechniqueBody: pack(
+      "Fundamentos sólidos e progressão clara, do primeiro treino à competição.",
+      "Solid fundamentals and clear progression, from the first session to competition.",
+      "Fundamentos sólidos y progresión clara, del primer entreno a la competición.",
+      "Bases solides et progression claire, de la première séance à la compétition.",
+    ),
+    pillarFitnessTitle: pack("Condição física", "Fitness", "Condición física", "Condition physique"),
+    pillarFitnessBody: pack(
+      "Força, resistência e mobilidade para aguentares o ritmo dentro e fora do ringue.",
+      "Strength, endurance and mobility to keep the pace in and out of the ring.",
+      "Fuerza, resistencia y movilidad para aguantar el ritmo dentro y fuera del ring.",
+      "Force, endurance et mobilité pour tenir le rythme dans et hors du ring.",
+    ),
+    pillarMindsetTitle: pack("Mentalidade", "Mindset", "Mentalidad", "Mentalité"),
+    pillarMindsetBody: pack(
+      "Disciplina, foco e confiança — no treino, na luta e no dia a dia.",
+      "Discipline, focus and confidence — in training, in fights and every day.",
+      "Disciplina, foco y confianza — en el entreno, en la pelea y en el día a día.",
+      "Discipline, concentration et confiance — à l'entraînement, en combat et au quotidien.",
     ),
     teamBody: pack(
       "Treina com uma equipa focada em técnica, condição física e mentalidade de combate.",

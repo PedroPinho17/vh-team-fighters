@@ -63,7 +63,7 @@ describe("HomePeopleSection", () => {
     expect(screen.getByText("Head coach")).toBeTruthy();
   });
 
-  it("shows primary + up to 2 secondary modalities without +N on Home", () => {
+  it("lists all modalities under the photo without +N truncation", () => {
     render(
       <HomePeopleSection
         locale="pt"
@@ -81,14 +81,13 @@ describe("HomePeopleSection", () => {
         fighters={[]}
       />,
     );
-    expect(screen.getByText("Boxe")).toBeTruthy();
-    expect(screen.getByText("Kick")).toBeTruthy();
-    expect(screen.getByText("BJJ")).toBeTruthy();
-    expect(screen.queryByText("MMA")).toBeNull();
+    expect(screen.getByTestId("home-person-modalities").textContent).toBe(
+      "Boxe, Kick, BJJ, MMA",
+    );
     expect(screen.queryByText("+1")).toBeNull();
   });
 
-  it("prefers a title highlight over a bullet-dump bio", () => {
+  it("shows role badge, name and title snippet below the photo", () => {
     render(
       <HomePeopleSection
         locale="pt"
@@ -102,7 +101,9 @@ describe("HomePeopleSection", () => {
         fighters={[]}
       />,
     );
-    expect(screen.getByText("Campeã nacional")).toBeTruthy();
+    expect(screen.getByText("Coach")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Ana" })).toBeTruthy();
+    expect(screen.getByTestId("home-person-snippet").textContent).toBe("Campeã nacional");
     expect(screen.queryByText(/Primeira linha/)).toBeNull();
   });
 
