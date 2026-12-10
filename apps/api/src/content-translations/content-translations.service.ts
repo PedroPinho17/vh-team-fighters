@@ -55,6 +55,7 @@ import {
   PUBLIC_NAV_CACHE_KEY,
   PUBLIC_SITE_CONTENT_CACHE_KEY,
 } from "../common/cache-keys";
+import { addReplacingTerminalJob } from "../common/queue-job";
 import { cacheDel } from "../common/redis-cache";
 import { RedisService } from "../redis/redis.service";
 import { TranslateService } from "../translate/translate.service";
@@ -918,7 +919,8 @@ export class ContentTranslationsService {
   async enqueueStaleDeeplRefresh(type: ContentEntityType, entityId: string): Promise<boolean> {
     if (!this.translate.isConfigured() || TRANSLATABLE_FIELDS[type].length === 0) return false;
     try {
-      await this.refreshQueue.add(
+      await addReplacingTerminalJob(
+        this.refreshQueue,
         "refresh",
         { entityType: type, entityId },
         { ...REFRESH_JOB_OPTIONS, jobId: refreshJobId(type, entityId) },

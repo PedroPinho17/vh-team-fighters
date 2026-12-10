@@ -1,6 +1,5 @@
 import ExcelJS from "exceljs";
 import { MemberStatus } from "@vh/database";
-import { CSV_FORMULA_PREFIX } from "../billing/billing.utils";
 import {
   CANONICAL_IMPORT_FIELDS,
   HEADER_ALIASES,
@@ -67,24 +66,31 @@ export function normalizeHeader(value: string): string {
     .replace(/\s+/g, " ");
 }
 
-/** Neutralize formula-like leading characters when reading cell text. */
+/**
+ * Normalize cell values for import mapping. Leading `+`/`-` are kept (phone
+ * numbers like `+351…`). Formula neutralization belongs on CSV export only.
+ */
 export function sanitizeCellText(raw: unknown): string {
   if (raw == null) return "";
-  let text: string;
   if (raw instanceof Date) {
     const y = raw.getFullYear();
     const m = String(raw.getMonth() + 1).padStart(2, "0");
     const d = String(raw.getDate()).padStart(2, "0");
-    text = `${y}-${m}-${d}`;
-  } else if (typeof raw === "number" && Number.isFinite(raw)) {
-    text = String(raw);
-  } else {
-    text = String(raw).trim();
+    return `${y}-${m}-${d}`;
   }
-  if (CSV_FORMULA_PREFIX.test(text)) {
-    text = text.replace(/^[\s\u00a0]*[=+\-@\t\r]+/, "").trim();
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return String(raw);
   }
-  return text;
+  return String(raw).trim();
+}
+
+/** Strip Excel colour/condition brackets and quoted literals before date-token tests. */
+export function looksLikeExcelDateNumFmt(numFmt: string): boolean {
+  const cleaned = numFmt
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/"[^"]*"/g, "")
+    .replace(/'[^']*'/g, "");
+  return /[dmy]/i.test(cleaned);
 }
 
 export function suggestMapping(headers: string[]): Record<CanonicalImportField, string | null> {
@@ -184,32 +190,49 @@ async function parseXlsx(buffer: Buffer): Promise<ParsedTable> {
   }
 
   const rows: ParsedTable["rows"] = [];
-  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return;
-    const cells: Record<string, string> = {};
-    let any = false;
-    cleanHeaders.forEach((header, index) => {
-      const cell = row.getCell(index + 1);
-      const value = sanitizeCellText(cellText(cell));
-      cells[header] = value;
-      if (value) any = true;
+  try {
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber === 1) return;
+      const cells: Record<string, string> = {};
+      let any = false;
+      cleanHeaders.forEach((header, index) => {
+        const cell = row.getCell(index + 1);
+        const value = sanitizeCellText(cellText(cell));
+        cells[header] = value;
+        if (value) any = true;
+      });
+      if (any) {
+        rows.push({ rowNumber, cells });
+        // Stop early: 501 non-empty data rows already exceeds the 500-athlete limit.
+        if (rows.length > IMPORT_MAX_ROWS) {
+          throw Object.assign(new Error(IMPORT_TOO_MANY_ROWS), { status: 400 });
+        }
+      }
     });
-    if (any) rows.push({ rowNumber, cells });
-  });
+  } catch (error) {
+    if (error instanceof Error && error.message === IMPORT_TOO_MANY_ROWS) throw error;
+    throw error;
+  }
   return { headers: cleanHeaders, rows };
 }
 
 function cellText(cell: ExcelJS.Cell): unknown {
   if (cell.value == null) return "";
+  if (cell.type === ExcelJS.ValueType.Date || cell.value instanceof Date) {
+    return cell.value instanceof Date ? cell.value : cell.value;
+  }
   if (typeof cell.value === "object" && "text" in cell.value && typeof cell.value.text === "string") {
     return cell.value.text;
   }
   if (typeof cell.value === "object" && "result" in cell.value) {
     return (cell.value as { result?: unknown }).result ?? "";
   }
-  if (cell.value instanceof Date) return cell.value;
-  // Excel serial date stored as number with date numFmt
-  if (typeof cell.value === "number" && cell.numFmt && /[dmy]/i.test(String(cell.numFmt))) {
+  // Excel serial date stored as number with a real date numFmt (not currency like 0.00;[Red]-0.00)
+  if (
+    typeof cell.value === "number" &&
+    cell.numFmt &&
+    looksLikeExcelDateNumFmt(String(cell.numFmt))
+  ) {
     return excelSerialToDate(cell.value);
   }
   return cell.value;
@@ -243,7 +266,12 @@ export function parseCsv(buffer: Buffer): ParsedTable {
       cells[header] = value;
       if (value) any = true;
     });
-    if (any) rows.push({ rowNumber: i + 1, cells });
+    if (any) {
+      rows.push({ rowNumber: i + 1, cells });
+      if (rows.length > IMPORT_MAX_ROWS) {
+        throw Object.assign(new Error(IMPORT_TOO_MANY_ROWS), { status: 400 });
+      }
+    }
   }
   return { headers, rows };
 }

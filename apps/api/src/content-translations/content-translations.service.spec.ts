@@ -54,7 +54,7 @@ describe("ContentTranslationsService", () => {
     delete: vi.fn(),
     query: vi.fn(),
   };
-  const queue = { add: vi.fn() };
+  const queue = { add: vi.fn(), getJob: vi.fn().mockResolvedValue(null) };
   const dataSource = {
     getRepository: vi.fn((target: unknown) =>
       target === Post
@@ -466,6 +466,21 @@ describe("ContentTranslationsService", () => {
     it("never fails a save when the queue is down", async () => {
       queue.add.mockRejectedValue(new Error("redis down"));
       await expect(service.enqueueStaleDeeplRefresh("post", "p1")).resolves.toBe(false);
+    });
+
+    it("removes a failed prior job before re-queueing the same jobId", async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      queue.getJob.mockResolvedValue({
+        getState: vi.fn().mockResolvedValue("failed"),
+        remove,
+      });
+      await expect(service.enqueueStaleDeeplRefresh("post", "p1")).resolves.toBe(true);
+      expect(remove).toHaveBeenCalled();
+      expect(queue.add).toHaveBeenCalledWith(
+        "refresh",
+        { entityType: "post", entityId: "p1" },
+        expect.objectContaining({ jobId: "post-p1" }),
+      );
     });
 
     it("refreshes only stale deepl rows, in one batched UPDATE restricted to source = deepl", async () => {

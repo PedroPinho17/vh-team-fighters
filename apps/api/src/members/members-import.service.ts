@@ -1,6 +1,6 @@
 import {
   BadRequestException,
-  ConflictException,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -17,6 +17,7 @@ import { ModulesService } from "../modules/modules.service";
 import {
   IMPORT_FIELD_LABELS_PT,
   IMPORT_OPTIONS_INVALID,
+  IMPORT_ROW_CREATE_FAILED,
   IMPORT_TEMPLATE_FILENAME,
   IMPORT_XLSX_TYPE,
   TEMPLATE_HEADERS,
@@ -272,11 +273,7 @@ export class MembersImportService {
       } catch (error) {
         errorCount += 1;
         const reason =
-          error instanceof ConflictException || error instanceof BadRequestException
-            ? this.exceptionMessage(error)
-            : error instanceof Error
-              ? error.message
-              : "Não foi possível criar o atleta.";
+          error instanceof HttpException ? this.exceptionMessage(error) : IMPORT_ROW_CREATE_FAILED;
         results.push({
           rowNumber: parsed.rowNumber,
           fullName: parsed.fullName,
@@ -507,7 +504,7 @@ export class MembersImportService {
     };
   }
 
-  private exceptionMessage(error: ConflictException | BadRequestException): string {
+  private exceptionMessage(error: HttpException): string {
     const response = error.getResponse();
     if (typeof response === "string") return response;
     if (response && typeof response === "object" && "message" in response) {

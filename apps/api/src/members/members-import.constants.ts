@@ -2,8 +2,11 @@ export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_RATE_LIMIT = 10;
 export const IMPORT_RATE_WINDOW_MS = 10 * 60 * 1000;
+export const IMPORT_PREVIEW_RATE_LIMIT = 30;
+export const IMPORT_PREVIEW_RATE_WINDOW_MS = 10 * 60 * 1000;
 export const IMPORT_RATE_LIMITED =
   "Demasiados pedidos de importação. Espera alguns minutos e tenta novamente.";
+export const IMPORT_ROW_CREATE_FAILED = "Não foi possível criar o atleta nesta linha.";
 
 export const IMPORT_XLSX_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

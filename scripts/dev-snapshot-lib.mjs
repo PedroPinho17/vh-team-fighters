@@ -419,6 +419,11 @@ export function promptHidden(question) {
     const cleanup = () => {
       input.off("data", onData);
       try {
+        input.pause();
+      } catch {
+        /* ignore */
+      }
+      try {
         if (input.isTTY) input.setRawMode(false);
       } catch {
         /* ignore */
@@ -430,6 +435,8 @@ export function promptHidden(question) {
       /* ignore */
     }
     input.on("data", onData);
+    // After promptLine()'s rl.close() on Windows, stdin stays paused until resume().
+    input.resume();
   });
 }
 

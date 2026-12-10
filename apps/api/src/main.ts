@@ -5,11 +5,12 @@ import "./env";
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { json, urlencoded, Request, Response } from "express";
+import { Request, Response } from "express";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import * as Sentry from "@sentry/nestjs";
 import { AppModule } from "./app.module";
+import { configureBodyParsers } from "./common/body-parsers";
 import { QueryFailedExceptionFilter } from "./common/db-errors";
 import { auth } from "./auth/auth";
 import { assertProductionEnv, resolveTrustProxyHops } from "./env";
@@ -66,8 +67,7 @@ async function bootstrap() {
     credentials: true,
   });
 
-  expressApp.use(json({ limit: "100kb" }));
-  expressApp.use(urlencoded({ extended: true, limit: "100kb" }));
+  configureBodyParsers(expressApp);
 
   app.useGlobalFilters(new QueryFailedExceptionFilter(app.getHttpAdapter()));
 

@@ -100,4 +100,23 @@ describe("members import over HTTP", () => {
     expect(last).toBe(429);
     expect(body.message).toBe(IMPORT_RATE_LIMITED);
   });
+
+  it("rate limits preview per user (429 after 30)", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "burst-preview", role: "SUPER_ADMIN", mustChangePassword: false },
+      session: {},
+    });
+    let last = 0;
+    let body: { message?: string } = {};
+    for (let i = 0; i < 31; i += 1) {
+      const res = await request(app.getHttpServer())
+        .post("/api/admin/members/import/preview")
+        .attach("file", Buffer.from("Nome completo;Modalidades\nA;Muay Thai\n"), "a.csv")
+        .field("options", JSON.stringify({}));
+      last = res.status;
+      body = res.body;
+    }
+    expect(last).toBe(429);
+    expect(body.message).toBe(IMPORT_RATE_LIMITED);
+  });
 });
