@@ -174,6 +174,9 @@ describe("CSV export + formula-injection guard", () => {
     expect(sanitizeCsvCell("\tTAB")).toBe(`"'\tTAB"`);
     expect(sanitizeCsvCell("Ana")).toBe(`"Ana"`);
     expect(sanitizeCsvCell('Diz "olá"')).toBe(`"Diz ""olá"""`);
+    // Leading whitespace before a formula char is still a formula (shared csvSafeCell).
+    expect(sanitizeCsvCell(" =cmd")).toBe(`"' =cmd"`);
+    expect(sanitizeCsvCell("a\r\nb")).toBe(`"a\nb"`);
   });
 
   it("builds UTF-8 BOM CSV with localized values and semicolon separators", () => {

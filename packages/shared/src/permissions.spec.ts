@@ -4,6 +4,7 @@ import {
   PERMISSION_AREA_META,
   ROLE_PERMISSIONS,
   can,
+  canModifyUser,
   roleLabel,
 } from "./permissions";
 
@@ -79,4 +80,31 @@ describe("permission metadata", () => {
       expect(["club", "site", "system"]).toContain(PERMISSION_AREA_META[area].group);
     }
   });
+});
+describe("canModifyUser (users admin hierarchy)", () => {
+  // [actor, target, allowed]
+  const MATRIX: Array<[string, string, boolean]> = [
+    ["SUPER_ADMIN", "SUPER_ADMIN", true],
+    ["SUPER_ADMIN", "ADMIN", true],
+    ["SUPER_ADMIN", "PRESIDENT", true],
+    ["SUPER_ADMIN", "EDITOR", true],
+    ["ADMIN", "SUPER_ADMIN", false],
+    ["ADMIN", "ADMIN", false],
+    ["ADMIN", "PRESIDENT", false],
+    ["ADMIN", "EDITOR", true],
+    ["ADMIN", "NONE", true],
+    ["PRESIDENT", "ADMIN", false],
+    ["PRESIDENT", "PRESIDENT", false],
+    ["PRESIDENT", "EDITOR", true],
+    ["EDITOR", "EDITOR", false],
+    ["EDITOR", "NONE", true],
+    ["NONE", "NONE", false],
+    ["bogus", "NONE", false],
+    ["ADMIN", "bogus", true],
+  ];
+  for (const [actor, target, allowed] of MATRIX) {
+    it(`${actor} → ${target}: ${allowed ? "allowed" : "denied"}`, () => {
+      expect(canModifyUser(actor, target)).toBe(allowed);
+    });
+  }
 });

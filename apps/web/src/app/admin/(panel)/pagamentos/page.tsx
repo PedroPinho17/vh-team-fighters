@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { BellRing } from "lucide-react";
-import { formatCentsAsEuros, plural } from "@vh/shared";
+import { MAX_CHARGE_AMOUNT_CENTS, formatCentsAsEuros, plural } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger, toastSuccess } from "@/lib/admin-dialog";
 import { lastNotifiedLabel, rowNotifyDisabledReason } from "@/lib/notifications";
@@ -261,7 +261,9 @@ export default function AdminPagamentosPage() {
       description: newDescription,
     });
     if (!body) {
-      setModalError("Escolhe o sócio e indica um valor e uma data de vencimento válidos.");
+      setModalError(
+        `Escolhe o sócio e indica um valor (até ${formatEuroDisplay(MAX_CHARGE_AMOUNT_CENTS)}) e uma data de vencimento válidos.`,
+      );
       return;
     }
     setBusy(true);

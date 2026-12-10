@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { MemberStatus } from "@vh/database";
+import { MAX_CHARGE_AMOUNT_CENTS } from "@vh/shared";
 import { IsOptionalPhone, IsOptionalPtNif } from "../common/validators";
 
 /** Column sizes from the MembersPaymentsCharges migration (VARCHAR(n)) — over-long input is a 400, not a 500. */
@@ -36,8 +37,8 @@ export const MEMBER_LIMITS = {
   citizenCardNumber: 32,
   photoKey: 300,
   waiverNote: 200,
-  /** 1 000,00 EUR: same ceiling as a charge override. */
-  amountCents: 100_000,
+  /** 1 000,00 EUR: same ceiling as any single charge. */
+  amountCents: MAX_CHARGE_AMOUNT_CENTS,
 } as const;
 
 export const REGISTRATION_MODES = ["CHARGE", "LEGACY", "EXEMPT"] as const;

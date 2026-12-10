@@ -16,6 +16,8 @@ import {
   buildToggleActiveConfirm,
   buildUsersQuery,
   canManageUsers,
+  canModifyUserAccount,
+  PEER_LOCKED_TITLE,
   describeCredentialsResult,
   describeDeleteResult,
   isRemovedUser,
@@ -132,6 +134,8 @@ export default function AdminUtilizadoresPage() {
     const info = describeCredentialsResult(result, result.user.email);
     if (info.temporaryPassword) {
       setCredentials({ name: result.user.name, email: result.user.email, password: info.temporaryPassword });
+      toast.showError(info.message);
+    } else if (!info.ok) {
       toast.showError(info.message);
     } else {
       toast.showSuccess(info.message, { link: false });
@@ -352,16 +356,25 @@ export default function AdminUtilizadoresPage() {
           actions={(user) => {
             const self = isSelf(user, currentUserId);
             const removed = isRemovedUser(user);
+            // Same rule as the API: only a Super Admin manages equal or higher ranks.
+            const locked = !canModifyUserAccount(role, user);
+            const lockedTitle = locked ? PEER_LOCKED_TITLE : undefined;
             return (
               <>
-                <Button size="sm" variant="outline" disabled={busy || removed} onClick={() => openEdit(user)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || removed || locked}
+                  title={lockedTitle}
+                  onClick={() => openEdit(user)}
+                >
                   Editar
                 </Button>
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={busy || removed || (self && user.active)}
-                  title={self && user.active ? "Não podes desativar a tua própria conta." : undefined}
+                  disabled={busy || removed || locked || (self && user.active)}
+                  title={self && user.active ? "Não podes desativar a tua própria conta." : lockedTitle}
                   onClick={() => toggleActive(user)}
                 >
                   {toggleActiveLabel(user.active)}
@@ -369,7 +382,8 @@ export default function AdminUtilizadoresPage() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={busy || removed}
+                  disabled={busy || removed || locked}
+                  title={lockedTitle}
                   onClick={() => resetPassword(user)}
                 >
                   Repor palavra-passe
@@ -377,8 +391,8 @@ export default function AdminUtilizadoresPage() {
                 <Button
                   size="sm"
                   variant="destructive"
-                  disabled={busy || self}
-                  title={self ? "Não podes eliminar a tua própria conta." : undefined}
+                  disabled={busy || self || locked}
+                  title={self ? "Não podes eliminar a tua própria conta." : lockedTitle}
                   onClick={() => remove(user)}
                 >
                   Eliminar

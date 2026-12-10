@@ -33,7 +33,7 @@ import {
   type UserDeleteResult,
   toPublicUser,
 } from "./users.dto";
-import { isAdminOrAbove, isSuperAdmin } from "@vh/shared";
+import { canModifyUser, isAdminOrAbove, isSuperAdmin } from "@vh/shared";
 import { UsersMailer } from "./users.mailer";
 import { generateTemporaryPassword } from "./users.password";
 
@@ -65,6 +65,8 @@ export const USER_MESSAGES = {
   cannotManageSuperAdmin: "Não é possível alterar um Super Administrador.",
   cannotAssignSuperAdmin: "Apenas um Super Administrador pode atribuir esse papel.",
   cannotManageUsers: "Sem permissão para gerir utilizadores.",
+  cannotManagePeer:
+    "Só podes gerir utilizadores com um papel inferior ao teu. Pede a um Super Administrador.",
   selfDeactivate: "Não podes desativar a tua própria conta.",
   lastSuperAdminDelete: "Não é possível eliminar o último Super Admin ativo.",
   lastSuperAdminDemote: "Não é possível despromover ou desativar o último Super Admin ativo.",
@@ -158,14 +160,12 @@ export class UsersService {
       throw error;
     }
 
-    return this.credentialsResult(saved, temporaryPassword, "created");
+    return this.credentialsResult(saved, temporaryPassword, "created", actor);
   }
 
   async update(id: string, dto: UpdateUserDto, actor: UserActor): Promise<PublicUser> {
     const user = await this.requireUser(id);
     if (isAnonymised(user)) throw new ConflictException(USER_MESSAGES.removedAccount);
-
-    this.assertActorMayModifyTarget(actor, user);
 
     const nextRole = dto.role ?? user.role;
     const nextActive = dto.active ?? user.active !== false;
@@ -181,6 +181,8 @@ export class UsersService {
         throw new ConflictException(USER_MESSAGES.selfRoleChange);
       }
     }
+    // After the self checks (they only reject, with a more specific message).
+    this.assertActorMayModifyTarget(actor, user);
 
     if (dto.role !== undefined && dto.role !== user.role) {
       this.assertActorMayAssignRole(actor, dto.role);
@@ -322,7 +324,7 @@ export class UsersService {
       return result;
     });
 
-    return this.credentialsResult(saved, temporaryPassword, "reset");
+    return this.credentialsResult(saved, temporaryPassword, "reset", actor);
   }
 
   private assertActorMayAssignRole(actor: UserActor, role: UserRole): void {
@@ -338,9 +340,17 @@ export class UsersService {
     }
   }
 
+  /**
+   * Edit / deactivate / delete / reset-password: SUPER_ADMIN may manage anyone; any other
+   * actor only accounts of a strictly lower rank (an ADMIN cannot touch the PRESIDENT,
+   * another ADMIN, or their own account here — their profile lives under /api/admin/me).
+   */
   private assertActorMayModifyTarget(actor: UserActor, target: User): void {
     if (target.role === UserRole.SUPER_ADMIN && !isSuperAdmin(actor.role)) {
       throw new ForbiddenException(USER_MESSAGES.cannotManageSuperAdmin);
+    }
+    if (!canModifyUser(actor.role, target.role)) {
+      throw new ForbiddenException(USER_MESSAGES.cannotManagePeer);
     }
   }
 
@@ -397,6 +407,7 @@ export class UsersService {
     user: User,
     temporaryPassword: string,
     kind: "created" | "reset",
+    actor: UserActor,
   ): Promise<UserCredentialsResult> {
     const emailed = await this.mailer.sendTemporaryPassword({
       to: user.email,
@@ -404,8 +415,10 @@ export class UsersService {
       temporaryPassword,
       kind,
     });
-    return emailed
-      ? { user: toPublicUser(user), emailed }
-      : { user: toPublicUser(user), temporaryPassword, emailed };
+    // When the e-mail fails only a SUPER_ADMIN gets the password back: nobody else may
+    // read another account's credentials (they ask a Super Admin to reset it instead).
+    return !emailed && isSuperAdmin(actor.role)
+      ? { user: toPublicUser(user), temporaryPassword, emailed }
+      : { user: toPublicUser(user), emailed };
   }
 }

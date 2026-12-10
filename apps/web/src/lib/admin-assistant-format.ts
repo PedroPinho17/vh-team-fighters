@@ -1,3 +1,4 @@
+import { csvSafeCell } from "@vh/shared";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { AssistantTable } from "@/lib/assistant";
 
@@ -253,13 +254,13 @@ export function deriveAssistantChart(table: AssistantTable): AssistantChart | nu
   return { title: table.title, bars, unit };
 }
 
-/** Neutralize CSV formula injection (Excel / LibreOffice). */
+/**
+ * Always-quoted, formula-injection-safe CSV cell (Excel / LibreOffice). Line breaks are
+ * normalized to \n; the guard itself is the shared csvSafeCell, so leading whitespace
+ * before = + - @ (" =cmd") is caught too.
+ */
 export function sanitizeCsvCell(value: string): string {
-  const needsGuard = /^[=+\-@\t\r]/.test(value);
-  const text = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const escaped = text.replace(/"/g, '""');
-  const body = needsGuard ? `'${escaped}` : escaped;
-  return `"${body}"`;
+  return csvSafeCell(value.replace(/\r\n?/g, "\n"), { quoteAll: true });
 }
 
 /** UTF-8 CSV with BOM for Excel on Windows; localized headers/values. */

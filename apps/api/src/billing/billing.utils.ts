@@ -3,7 +3,7 @@ import { BadRequestException } from "@nestjs/common";
 import { BillingCycle, ChargeKind, ChargeStatus, PlanKind, REGISTRATION_PERIOD } from "@vh/database";
 import type { SelectQueryBuilder } from "typeorm";
 import type { Charge } from "@vh/database";
-import { formatCentsAsEuros } from "@vh/shared";
+import { csvSafeCell, formatCentsAsEuros } from "@vh/shared";
 
 /** Calendar parts for `now` in Europe/Lisbon. */
 export function lisbonDate(now = new Date()): {
@@ -282,29 +282,13 @@ export function parseChargeKindFilter(raw: string): ChargeKind {
   throw new Error("invalid");
 }
 
-/**
- * A cell a spreadsheet could evaluate: starts with = + - @ tab or CR, also after
- * leading spaces / no-break spaces (apps that trim on import would still run it).
- */
-export const CSV_FORMULA_PREFIX = /^[\s ]*[=+\-@\t\r]/;
-
-/** Neutralize spreadsheet formula injection in CSV cells. */
-export function csvSafeCell(value: string | number | null | undefined): string {
-  const raw = value == null ? "" : String(value);
-  const formula = CSV_FORMULA_PREFIX.test(raw);
-  const needsQuote = /[;"\n\r]/.test(raw) || formula;
-  let cell = raw;
-  if (formula) cell = `'${cell}`;
-  if (needsQuote || cell.includes('"')) {
-    return `"${cell.replace(/"/g, '""')}"`;
-  }
-  return cell;
-}
+/** Formula-injection-safe CSV cell: single implementation in @vh/shared. */
+export { CSV_FORMULA_PREFIX, csvSafeCell } from "@vh/shared";
 
 export function buildCsv(headers: string[], rows: Array<Array<string | number | null | undefined>>): string {
   const lines = [
-    headers.map(csvSafeCell).join(";"),
-    ...rows.map((row) => row.map(csvSafeCell).join(";")),
+    headers.map((h) => csvSafeCell(h)).join(";"),
+    ...rows.map((row) => row.map((c) => csvSafeCell(c)).join(";")),
   ];
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

@@ -233,6 +233,9 @@ describe("one-off charges and edit helpers", () => {
     expect(buildOneOffBody({ memberId: "m1", euros: "0", dueDate: "2026-06-15" })).toBeNull();
     expect(buildOneOffBody({ memberId: "m1", euros: "abc", dueDate: "2026-06-15" })).toBeNull();
     expect(buildOneOffBody({ memberId: "m1", euros: "5", dueDate: "15/06/2026" })).toBeNull();
+    // Same ceiling as the API (MAX_CHARGE_AMOUNT_CENTS = 1 000,00 EUR).
+    expect(buildOneOffBody({ memberId: "m1", euros: "1000", dueDate: "2026-06-15" })?.amountCents).toBe(100_000);
+    expect(buildOneOffBody({ memberId: "m1", euros: "1000,01", dueDate: "2026-06-15" })).toBeNull();
   });
 
   it("buildChargeUpdateBody only moves the due date", () => {

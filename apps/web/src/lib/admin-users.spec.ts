@@ -7,6 +7,7 @@ import {
   buildUserRoleOptions,
   buildUsersQuery,
   canManageUsers,
+  canModifyUserAccount,
   describeCredentialsResult,
   describeDeleteResult,
   formatRolePermissionBlurb,
@@ -116,9 +117,17 @@ describe("confirm messages", () => {
 describe("describeCredentialsResult", () => {
   it("does not show a password when it was e-mailed", () => {
     expect(describeCredentialsResult({ emailed: true }, "a@b.pt")).toEqual({
+      ok: true,
       message: "Palavra-passe temporária enviada por email para a@b.pt.",
       temporaryPassword: null,
     });
+  });
+
+  it("never claims the e-mail was sent when it failed and the API withheld the password", () => {
+    const out = describeCredentialsResult({ emailed: false }, "a@b.pt");
+    expect(out).toMatchObject({ ok: false, temporaryPassword: null });
+    expect(out.message).not.toContain("enviada por email");
+    expect(out.message).toContain("Super Administrador");
   });
 
   it("shows the temporary password once when e-mail failed", () => {
@@ -154,5 +163,15 @@ describe("row helpers", () => {
   it("isRemovedUser detects anonymised accounts", () => {
     expect(isRemovedUser({ id: "x1", email: "deleted-x1@invalid.local" })).toBe(true);
     expect(isRemovedUser({ id: "x1", email: "x1@clube.pt" })).toBe(false);
+  });
+});
+describe("canModifyUserAccount", () => {
+  it("mirrors the API rank rule", () => {
+    expect(canModifyUserAccount("SUPER_ADMIN", { role: "ADMIN" })).toBe(true);
+    expect(canModifyUserAccount("ADMIN", { role: "PRESIDENT" })).toBe(false);
+    expect(canModifyUserAccount("ADMIN", { role: "ADMIN" })).toBe(false);
+    expect(canModifyUserAccount("PRESIDENT", { role: "ADMIN" })).toBe(false);
+    expect(canModifyUserAccount("ADMIN", { role: "EDITOR" })).toBe(true);
+    expect(canModifyUserAccount("ADMIN", { role: "SUPER_ADMIN" })).toBe(false);
   });
 });
