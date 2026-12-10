@@ -511,6 +511,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768100000000-AssociationPostCategoryVarchar.ts` | 1768100000000 | `AssociationPost.category` passa de enum para `VARCHAR(80)` anulável (texto livre); o `down` tenta repor o enum |
 | `1768200000000-AthleteWelcomeEmail.ts` | 1768200000000 | Valor `athlete_welcome` em `EmailTemplateKey` e alargamento do CHECK de emails opcionais; o `down` não remove o valor do enum |
 | `1768300000000-BillingRules.ts` | 1768300000000 | Colunas de regras em `BillingSettings` (`monthlyDueDay`, `monthlyGenerateDay`, `graceDaysBeforeOverdue`, `daysBeforeDueReminder`, `daysAfterOverdueReminder`, `paymentInstructions`) com CHECKs; o `down` remove as colunas |
+| `1768400000000-PaymentReceiptsModuleFlag.ts` | 1768400000000 | Flag `payment_receipts` em `ModuleFlag` (ligada por omissão) para comprovativos PDF não fiscais; o `down` remove só essa linha |
 
 ---
 

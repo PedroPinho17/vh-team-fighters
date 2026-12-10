@@ -1,4 +1,4 @@
-import { Inject, Logger } from "@nestjs/common";
+import { Inject, Logger, Optional } from "@nestjs/common";
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Job } from "bullmq";
@@ -17,6 +17,10 @@ import {
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { remainingCents } from "../billing/billing.utils";
 import { ModulesService } from "../modules/modules.service";
+import {
+  PaymentReceiptService,
+  receiptMailAttachment,
+} from "../payments/payment-receipt.service";
 import { renderAppEmail } from "../emails/email-registry";
 import { reminderEmailTemplate } from "./reminder-email";
 import { createMailTransport, mailFrom } from "./mail";
@@ -40,6 +44,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     @InjectRepository(ReminderLog) private readonly logs: Repository<ReminderLog>,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(BillingAutomationService) private readonly billing: BillingAutomationService,
+    @Optional() @Inject(PaymentReceiptService) private readonly receipts?: PaymentReceiptService,
     @InjectRepository(NotificationRecipient)
     private readonly notificationRecipients?: Repository<NotificationRecipient>,
   ) {
@@ -163,6 +168,16 @@ export class EmailRemindersProcessor extends WorkerHost {
 
     const transporter = createMailTransport();
 
+    let attachments: Array<ReturnType<typeof receiptMailAttachment>> | undefined;
+    if (type === ReminderType.RECEIPT && this.receipts) {
+      const pdf = await this.receipts.tryBuildAttachment({
+        paymentId,
+        paymentIds,
+        grouped: Boolean(grouped),
+      });
+      if (pdf) attachments = [receiptMailAttachment(pdf)];
+    }
+
     // 1. Send. Only a failed SEND is retried by BullMQ (FAILED row + rethrow).
     try {
       await transporter.sendMail({
@@ -171,6 +186,7 @@ export class EmailRemindersProcessor extends WorkerHost {
         subject: email.subject,
         text: email.text,
         html: email.html,
+        attachments,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

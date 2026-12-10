@@ -8,6 +8,7 @@ import {
   buildPaymentBody,
   buildPaymentUpdateBody,
   canDeleteCharge,
+  canDownloadPaymentReceipt,
   canEditChargeAmount,
   chargePeriodLabel,
   chargesExportDescriptor,
@@ -212,6 +213,13 @@ describe("one-off charges and edit helpers", () => {
     expect(canEditChargeAmount({ status: "PAID" })).toBe(false);
     expect(canDeleteCharge({ status: "PENDING", paidCents: 0 })).toBe(true);
     expect(canDeleteCharge({ status: "PARTIAL", paidCents: 500 })).toBe(false);
+  });
+
+  it("comprovativo download needs the module on and paidCents > 0", () => {
+    expect(canDownloadPaymentReceipt({ moduleEnabled: true, paidCents: 3500 })).toBe(true);
+    expect(canDownloadPaymentReceipt({ moduleEnabled: true, paidCents: 1 })).toBe(true);
+    expect(canDownloadPaymentReceipt({ moduleEnabled: true, paidCents: 0 })).toBe(false);
+    expect(canDownloadPaymentReceipt({ moduleEnabled: false, paidCents: 3500 })).toBe(false);
   });
 
   it("buildOneOffBody validates and trims", () => {

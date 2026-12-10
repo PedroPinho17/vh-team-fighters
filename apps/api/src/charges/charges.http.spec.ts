@@ -27,6 +27,7 @@ import { MembersService } from "../members/members.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { ModulesService } from "../modules/modules.service";
 import { PaymentsController } from "../payments/payments.controller";
+import { PaymentReceiptService } from "../payments/payment-receipt.service";
 import { PaymentsService } from "../payments/payments.service";
 import { RemindersController } from "../reminders/reminders.controller";
 import { RunRemindersDto } from "../reminders/reminders.dto";
@@ -129,6 +130,10 @@ describe("billing admin HTTP (roles + module gating)", () => {
         },
         { provide: MembersService, useValue: stubService },
         { provide: PaymentsService, useValue: stubService },
+        {
+          provide: PaymentReceiptService,
+          useValue: { buildForCharge: vi.fn(), tryBuildAttachment: vi.fn() },
+        },
         { provide: RemindersService, useValue: stubService },
       ],
     }).compile();

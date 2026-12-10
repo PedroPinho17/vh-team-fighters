@@ -48,6 +48,7 @@ import {
   buildPaymentBody,
   buildPaymentUpdateBody,
   canDeleteCharge,
+  canDownloadPaymentReceipt,
   canEditChargeAmount,
   chargeNotificationContext,
   chargePeriodLabel,
@@ -487,6 +488,22 @@ export default function AdminPagamentosPage() {
       setMsg(warn ?? `Exportação ${format.toUpperCase()} descarregada.`);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Erro na exportação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadReceipt(charge: ChargeRow) {
+    setBusy(true);
+    setMsg("");
+    try {
+      await adminDownload(
+        `/api/admin/payments/charges/${encodeURIComponent(charge.id)}/receipt.pdf`,
+        "comprovativo-pagamento.pdf",
+      );
+      setMsg("Comprovativo de pagamento descarregado.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Não foi possível descarregar o comprovativo.");
     } finally {
       setBusy(false);
     }
@@ -989,6 +1006,21 @@ export default function AdminPagamentosPage() {
                       title="Editar ou anular pagamentos"
                     >
                       Pagamentos
+                    </Button>
+                  )}
+                  {canDownloadPaymentReceipt({
+                    moduleEnabled: access.paymentReceipts,
+                    paidCents: c.paidCents,
+                  }) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="justify-start"
+                      disabled={busy}
+                      onClick={() => void downloadReceipt(c)}
+                    >
+                      Descarregar comprovativo (PDF)
                     </Button>
                   )}
                   <Button

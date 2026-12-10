@@ -103,6 +103,14 @@ export function canEditChargeAmount(charge: { status: string }): boolean {
 }
 
 /** Hard delete is only allowed with no payments and not PAID; otherwise use «Isentar». */
+/** «Descarregar comprovativo (PDF)» in Pagamentos → Mais. */
+export function canDownloadPaymentReceipt(opts: {
+  moduleEnabled: boolean;
+  paidCents: number;
+}): boolean {
+  return opts.moduleEnabled && opts.paidCents > 0;
+}
+
 export function canDeleteCharge(charge: { status: string; paidCents: number }): boolean {
   return charge.status !== "PAID" && charge.paidCents === 0;
 }

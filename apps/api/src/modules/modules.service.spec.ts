@@ -4,6 +4,7 @@ import {
   ClubHistory1765400000000,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
+  PaymentReceiptsModuleFlag1768400000000,
   PlansModuleFlag1766900000000,
   RolesAndModuleFlags1764900000000,
 } from "@vh/database";
@@ -158,6 +159,7 @@ describe("RolesAndModuleFlags migration", () => {
     await new RolesAndModuleFlags1764900000000().up(runner);
     await new ClubHistory1765400000000().up(runner);
     await new PlansModuleFlag1766900000000().up(runner);
+    await new PaymentReceiptsModuleFlag1768400000000().up(runner);
     const inserts = sql.filter((q) => q.includes('INSERT INTO "ModuleFlag"'));
     expect(inserts.length).toBeGreaterThan(0);
     for (const insert of inserts) {

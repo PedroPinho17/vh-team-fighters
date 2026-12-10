@@ -18,6 +18,7 @@ import { RegistrationWaiverAndMonthlyFee1766600000000 } from "./1766600000000-Re
 import { Notifications1766700000000 } from "./1766700000000-Notifications";
 import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
+import { PaymentReceiptsModuleFlag1768400000000 } from "./1768400000000-PaymentReceiptsModuleFlag";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -959,6 +960,23 @@ describe("PlansModuleFlag1766900000000", () => {
 
   it("down removes only that flag row (plans and assignments stay)", async () => {
     expect(await run(migration, "down")).toEqual([`DELETE FROM "ModuleFlag" WHERE "key" = 'plans'`]);
+  });
+});
+
+describe("PaymentReceiptsModuleFlag1768400000000", () => {
+  const migration = new PaymentReceiptsModuleFlag1768400000000();
+
+  it("up seeds the «payment_receipts» flag on by default", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toEqual([
+      `INSERT INTO "ModuleFlag" ("key", "enabled", "updatedAt") VALUES ('payment_receipts', true, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO NOTHING`,
+    ]);
+  });
+
+  it("down removes only that flag row", async () => {
+    expect(await run(migration, "down")).toEqual([
+      `DELETE FROM "ModuleFlag" WHERE "key" = 'payment_receipts'`,
+    ]);
   });
 });
 

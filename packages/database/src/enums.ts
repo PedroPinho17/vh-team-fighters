@@ -150,6 +150,7 @@ export const MODULE_FLAG_KEYS = [
   "membership",
   "plans",
   "email_reminders",
+  "payment_receipts",
   "public_chat",
   "admin_assistant",
   "enrollments",
@@ -175,6 +176,8 @@ export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   /** Optional training plans for athletes (price precedence: manual > plan > modalities). */
   plans: false,
   email_reminders: false,
+  /** Non-fiscal PDF payment receipts (email attachment + admin download). */
+  payment_receipts: true,
   public_chat: false,
   admin_assistant: false,
   enrollments: true,
