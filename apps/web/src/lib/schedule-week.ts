@@ -168,6 +168,91 @@ export function nextTrainingSlot(slots: ScheduleSlot[], now: Date = new Date()):
 
 export type RelativeDay = "today" | "tomorrow" | "weekday";
 
+export type NextUpcomingTraining = {
+  day: WeekDayCode;
+  ymd: string;
+  startTime: string;
+  endTime: string;
+  modalities: string[];
+  relative: RelativeDay;
+  /** True when the session comes from a SPECIAL_HOURS exception. */
+  fromException: boolean;
+};
+
+function startStillUpcoming(startTime: string, offset: number, hhmm: string): boolean {
+  if (offset === 0) return startTime >= hhmm;
+  if (offset === 7) return startTime < hhmm;
+  return true;
+}
+
+/**
+ * Next upcoming session in Europe/Lisbon, honouring ScheduleException:
+ * CLOSED days are skipped; SPECIAL_HOURS replace that day's regular slots.
+ */
+export function nextUpcomingTraining(
+  slots: ScheduleSlot[],
+  exceptions: ScheduleException[],
+  now: Date = new Date(),
+): NextUpcomingTraining | null {
+  if (!slots.length && !exceptions.some((e) => e.kind === "SPECIAL_HOURS")) return null;
+
+  const { weekday, hour, minute } = lisbonTimeParts(now);
+  const hhmm = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  const todayIndex = WEEK_DAY_ORDER.indexOf(weekday);
+  const todayYmd = lisbonTodayYmd(now);
+
+  for (let offset = 0; offset <= 7; offset++) {
+    const day = WEEK_DAY_ORDER[(todayIndex + offset) % 7];
+    const ymd = addDaysYmd(todayYmd, offset);
+    const exception = exceptionForDate(exceptions, ymd);
+
+    if (exception?.kind === "CLOSED") continue;
+
+    // offset 7 is the same weekday next week — never label it "today".
+    const relative: RelativeDay =
+      offset === 0 ? "today" : offset === 1 ? "tomorrow" : "weekday";
+
+    if (
+      exception?.kind === "SPECIAL_HOURS" &&
+      exception.specialStartTime &&
+      exception.specialEndTime
+    ) {
+      if (!startStillUpcoming(exception.specialStartTime, offset, hhmm)) continue;
+      const daySlots = slots.filter((s) => s.day === day);
+      const modalities = [...new Set(daySlots.flatMap((s) => slotModalityNames(s)))];
+      return {
+        day,
+        ymd,
+        startTime: exception.specialStartTime,
+        endTime: exception.specialEndTime,
+        modalities,
+        relative,
+        fromException: true,
+      };
+    }
+
+    if (exception?.kind === "SPECIAL_HOURS") continue;
+
+    const candidates = slots
+      .filter((s) => s.day === day && startStillUpcoming(s.startTime, offset, hhmm))
+      .sort(byStartTime);
+    const slot = candidates[0];
+    if (!slot) continue;
+
+    return {
+      day,
+      ymd,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      modalities: slotModalityNames(slot),
+      relative,
+      fromException: false,
+    };
+  }
+
+  return null;
+}
+
 /** How to name `slotDay` to a visitor on `todayDay`: today, tomorrow or by weekday. */
 export function relativeDayLabel(slotDay: string, todayDay: WeekDayCode): RelativeDay {
   if (slotDay === todayDay) return "today";

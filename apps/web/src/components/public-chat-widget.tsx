@@ -34,12 +34,19 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
   const [messages, setMessages] = useState<PublicChatTurn[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const started = messages.length > 0;
 
   useEffect(() => {
     if (!open) return;
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-    inputRef.current?.focus();
+    const el = listRef.current;
+    if (!el || typeof el.scrollTo !== "function") return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [open, messages, loading]);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +56,13 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+
+  function resetConversation() {
+    setMessages([]);
+    setError("");
+    setInput("");
+    setLoading(false);
+  }
 
   async function send(text: string) {
     const message = text.trim();
@@ -94,39 +108,50 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
               <p className="text-sm font-semibold text-cream">{title}</p>
               <p className="mt-1 text-xs leading-snug text-muted">{copy.intro}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="-mr-2 -mt-1 inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted transition hover:bg-panel-2 hover:text-cream"
-              aria-label={copy.close}
-            >
-              {copy.closeShort}
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {started ? (
+                <button
+                  type="button"
+                  onClick={resetConversation}
+                  className="inline-flex min-h-11 items-center rounded-md px-2 text-xs text-muted transition hover:bg-panel-2 hover:text-cream sm:pointer-fine:min-h-9"
+                >
+                  {copy.newConversation}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="-mr-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xl leading-none text-muted transition hover:bg-panel-2 hover:text-cream sm:pointer-fine:h-9 sm:pointer-fine:w-9"
+                aria-label={copy.close}
+              >
+                {copy.closeShort}
+              </button>
+            </div>
           </header>
 
-          <div className="flex flex-wrap gap-2 border-b border-line px-3 py-2">
-            {questions.map((q) => (
-              <button
-                key={q}
-                type="button"
-                disabled={loading}
-                onClick={() => void send(q)}
-                className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:pointer-fine:min-h-9"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
+          {!started ? (
+            <div className="flex flex-wrap gap-2 border-b border-line px-3 py-2">
+              {questions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void send(q)}
+                  className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:pointer-fine:min-h-9"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div
             ref={listRef}
-            className="flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3 sm:max-h-72"
+            className="chat-scrollbar flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3 sm:max-h-72"
             aria-live="polite"
           >
             {messages.length === 0 && !error ? (
-              <p className="text-xs text-muted">
-                {copy.empty}
-              </p>
+              <p className="text-xs text-muted">{copy.empty}</p>
             ) : null}
             {messages.map((m, i) => (
               <div
@@ -134,7 +159,7 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
                 className={
                   m.role === "user"
                     ? "ml-8 self-end rounded-lg bg-accent px-3 py-2 text-sm text-cream"
-                    : "mr-6 whitespace-pre-line break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-relaxed text-cream"
+                    : "mr-6 break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-snug text-cream"
                 }
               >
                 {m.role === "assistant" ? <ChatText text={m.content} /> : m.content}
@@ -157,7 +182,7 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
               maxLength={400}
               disabled={loading}
               placeholder={copy.placeholder}
-              className="h-11 min-w-0 flex-1 rounded-md border border-line bg-field px-3 text-base text-cream placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:text-sm"
+              className="h-11 min-w-0 flex-1 rounded-md border border-line-strong/70 bg-field px-3 text-base text-cream placeholder:text-muted outline-none transition focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/50 sm:text-sm"
               aria-label={copy.message}
             />
             <button
@@ -187,9 +212,10 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
 
 /** Assistant text: plain text plus **bold** as <strong>, rendered by React (no HTML). */
 function ChatText({ text }: { text: string }) {
+  const tightened = text.replace(/\n{3,}/g, "\n\n").replace(/\n\n(?=[-•])/g, "\n");
   return (
-    <>
-      {parseChatInline(text).map((seg, i) =>
+    <span className="whitespace-pre-line [&>strong]:font-semibold">
+      {parseChatInline(tightened).map((seg, i) =>
         seg.bold ? (
           <strong key={i} className="font-semibold text-cream">
             {seg.text}
@@ -198,7 +224,7 @@ function ChatText({ text }: { text: string }) {
           <span key={i}>{seg.text}</span>
         ),
       )}
-    </>
+    </span>
   );
 }
 

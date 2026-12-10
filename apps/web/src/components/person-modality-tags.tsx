@@ -11,6 +11,8 @@ type Props = {
   className?: string;
   /** Larger principal line (home featured card). */
   featured?: boolean;
+  /** When false, hide the +N overflow badge (Home cards). */
+  showOverflow?: boolean;
 };
 
 /**
@@ -23,11 +25,12 @@ export function PersonModalityTags({
   moreLabel,
   className = "",
   featured = false,
+  showOverflow = true,
 }: Props) {
   if (!modalities.length) return null;
   const [primary, ...rest] = modalities;
   const visible = rest.slice(0, MAX_VISIBLE - 1);
-  const overflow = rest.length - visible.length;
+  const overflow = showOverflow ? rest.length - visible.length : 0;
 
   return (
     <div className={className} aria-label={label}>

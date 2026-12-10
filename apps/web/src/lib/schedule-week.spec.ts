@@ -8,6 +8,7 @@ import {
   lisbonTimeParts,
   lisbonTodayYmd,
   nextTrainingSlot,
+  nextUpcomingTraining,
   relativeDayLabel,
   SCHEDULE_TIMEZONE,
   shouldShowLevelBadges,
@@ -227,6 +228,73 @@ describe("nextTrainingSlot", () => {
 
   it("ignores slots on unknown days", () => {
     expect(nextTrainingSlot([slot("x", "FUNDAY", "10:00")], new Date("2026-01-05T09:00:00Z"))).toBeNull();
+  });
+});
+
+describe("nextUpcomingTraining (exceptions + Europe/Lisbon)", () => {
+  const richSlots: ScheduleSlot[] = [
+    {
+      ...slot("mon-1", "MONDAY", "18:30"),
+      endTime: "20:00",
+      modalities: [
+        { id: "m1", name: "Boxe", slug: "boxe" },
+        { id: "m2", name: "Kickboxing", slug: "kickboxing" },
+      ],
+    },
+    slot("wed-1", "WEDNESDAY", "10:00"),
+  ];
+
+  it("returns the next open session with modalities", () => {
+    const next = nextUpcomingTraining(richSlots, [], new Date("2026-01-05T09:00:00Z"));
+    expect(next).toMatchObject({
+      day: "MONDAY",
+      startTime: "18:30",
+      endTime: "20:00",
+      relative: "today",
+      fromException: false,
+      modalities: ["Boxe", "Kickboxing"],
+    });
+  });
+
+  it("skips CLOSED exception days", () => {
+    const closed: ScheduleException = {
+      id: "e1",
+      startDate: "2026-01-05",
+      endDate: "2026-01-05",
+      kind: "CLOSED",
+      title: "Feriado",
+    };
+    const next = nextUpcomingTraining(richSlots, [closed], new Date("2026-01-05T09:00:00Z"));
+    expect(next).toMatchObject({ day: "WEDNESDAY", startTime: "10:00", relative: "weekday" });
+  });
+
+  it("uses SPECIAL_HOURS instead of regular slots on that day", () => {
+    const special: ScheduleException = {
+      id: "e2",
+      startDate: "2026-01-05",
+      endDate: "2026-01-05",
+      kind: "SPECIAL_HOURS",
+      title: "Véspera",
+      specialStartTime: "10:00",
+      specialEndTime: "12:00",
+    };
+    const next = nextUpcomingTraining(richSlots, [special], new Date("2026-01-05T09:00:00Z"));
+    expect(next).toMatchObject({
+      startTime: "10:00",
+      endTime: "12:00",
+      fromException: true,
+      relative: "today",
+      modalities: ["Boxe", "Kickboxing"],
+    });
+  });
+
+  it("moves past today's started classes to the next day", () => {
+    const next = nextUpcomingTraining(richSlots, [], new Date("2026-01-05T19:00:00Z"));
+    expect(next).toMatchObject({ day: "WEDNESDAY", relative: "weekday" });
+  });
+
+  it("returns null when nothing is scheduled", () => {
+    expect(nextUpcomingTraining([], [], new Date("2026-01-05T09:00:00Z"))).toBeNull();
   });
 });
 

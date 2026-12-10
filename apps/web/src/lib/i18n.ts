@@ -179,7 +179,13 @@ export const UI_COPY = {
   chat: {
     title: pack("Dúvidas", "Questions", "Dudas", "Questions"),
     close: pack("Fechar chat", "Close chat", "Cerrar chat", "Fermer le chat"),
-    closeShort: pack("Fechar", "Close", "Cerrar", "Fermer"),
+    closeShort: pack("×", "×", "×", "×"),
+    newConversation: pack(
+      "Nova conversa",
+      "New chat",
+      "Nueva conversación",
+      "Nouvelle conversation",
+    ),
     intro: pack(
       "Informações públicas do clube: horários, modalidades e contactos.",
       "Public club information: schedule, classes and contact details.",
@@ -259,6 +265,15 @@ export const UI_COPY = {
     SATURDAY: pack("Sábado", "Saturday", "Sábado", "Samedi"),
     SUNDAY: pack("Domingo", "Sunday", "Domingo", "Dimanche"),
   },
+  weekdaysShort: {
+    MONDAY: pack("Seg", "Mon", "Lun", "Lun"),
+    TUESDAY: pack("Ter", "Tue", "Mar", "Mar"),
+    WEDNESDAY: pack("Qua", "Wed", "Mié", "Mer"),
+    THURSDAY: pack("Qui", "Thu", "Jue", "Jeu"),
+    FRIDAY: pack("Sex", "Fri", "Vie", "Ven"),
+    SATURDAY: pack("Sáb", "Sat", "Sáb", "Sam"),
+    SUNDAY: pack("Dom", "Sun", "Dom", "Dim"),
+  },
   schedule: {
     title: pack("Horários", "Schedule", "Horarios", "Horaires"),
     intro: pack(
@@ -303,6 +318,40 @@ export const UI_COPY = {
       "Día de la semana",
       "Jour de la semaine",
     ),
+    /** Joiner for compact day ranges (Seg a Sex / Mon–Fri / Lun a Vie / Lun à Ven). */
+    dayRangeJoiner: pack("{start} a {end}", "{start}–{end}", "{start} a {end}", "{start} à {end}"),
+    allLevels: pack(
+      "Todos os níveis",
+      "All levels",
+      "Todos los niveles",
+      "Tous les niveaux",
+    ),
+    nextTraining: pack("Próximo treino", "Next session", "Próximo entreno", "Prochaine séance"),
+    nextTrainingEmpty: pack(
+      "Sem treinos agendados de momento.",
+      "No sessions scheduled right now.",
+      "No hay entrenos programados por ahora.",
+      "Aucune séance prévue pour le moment.",
+    ),
+    nextTrainingLine: pack(
+      "{when} · {time} — {modalities}",
+      "{when} · {time} — {modalities}",
+      "{when} · {time} — {modalities}",
+      "{when} · {time} — {modalities}",
+    ),
+    modalitySummary: pack(
+      "Resumo por modalidade",
+      "Summary by class",
+      "Resumen por modalidad",
+      "Résumé par discipline",
+    ),
+    modalitySummaryLink: pack(
+      "Ver modalidades",
+      "See classes",
+      "Ver modalidades",
+      "Voir les disciplines",
+    ),
+    enrollLink: pack("Inscreve-te", "Join us", "Apúntate", "Inscris-toi"),
   },
   contact: {
     fallbackTitle: pack("Contactos", "Contact", "Contacto", "Contact"),
@@ -790,10 +839,11 @@ type Localized<T> = T extends Pack
     ? Localized<U>[]
     : { [K in keyof T]: Localized<T[K]> };
 
-export type Messages = Omit<Localized<typeof UI_COPY>, "nav" | "weekdays"> & {
+export type Messages = Omit<Localized<typeof UI_COPY>, "nav" | "weekdays" | "weekdaysShort"> & {
   /** Looked up by any href / weekday code; unknown keys are undefined. */
   nav: Record<string, string>;
   weekdays: Record<string, string>;
+  weekdaysShort: Record<string, string>;
 };
 
 function isPack(value: unknown): value is Pack {
@@ -832,6 +882,10 @@ export function navLabel(href: string, label: string, locale: PublicLocale): str
 
 export function weekdayLabel(day: string, locale: PublicLocale): string {
   return t(locale).weekdays[day] ?? day;
+}
+
+export function weekdayShortLabel(day: string, locale: PublicLocale): string {
+  return t(locale).weekdaysShort[day] ?? day;
 }
 
 export function planCycleLabel(cycle: string, locale: PublicLocale): string {

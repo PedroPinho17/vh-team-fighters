@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import { getSiteContent } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
 import { getRequestLocale } from "@/lib/locale-server";
-import { t, weekdayLabel } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { publicGet } from "@/lib/api";
 import type { PublicPerson } from "@/lib/people-public";
+import { compactScheduleLines } from "@/lib/schedule-grouping";
 import {
-  groupSlotsByDay,
   slotsForModality,
   type ScheduleSlot,
 } from "@/lib/schedule-week";
@@ -45,7 +45,7 @@ export default async function ModalidadesPage() {
                 p.modalities?.some((mod) => mod.id === m.id || mod.slug === m.slug),
               );
               const modalitySlots = slotsForModality(slots, m);
-              const byDay = groupSlotsByDay(modalitySlots);
+              const scheduleLines = compactScheduleLines(modalitySlots, locale);
               const scheduleHref =
                 modalitySlots.length && m.slug ? `/horarios#${encodeURIComponent(m.slug)}` : "/horarios#top";
               return (
@@ -83,25 +83,15 @@ export default async function ModalidadesPage() {
                         </ul>
                       </div>
                     ) : null}
-                    {byDay.length > 0 ? (
+                    {scheduleLines.length > 0 ? (
                       <div className="mt-4" data-testid="modality-schedule">
                         <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">
                           {copy.scheduleHeading}
                         </h3>
-                        <ul className="mt-2 space-y-2">
-                          {byDay.map((g) => (
-                            <li key={g.day}>
-                              <p className="text-xs uppercase tracking-wider text-muted">
-                                {weekdayLabel(g.day, locale)}
-                              </p>
-                              <ul className="mt-1 space-y-0.5">
-                                {g.items.map((s) => (
-                                  <li key={s.id} className="text-sm text-cream/85">
-                                    {s.startTime}–{s.endTime}
-                                    {s.level ? ` · ${s.level}` : ""}
-                                  </li>
-                                ))}
-                              </ul>
+                        <ul className="mt-2 space-y-1.5">
+                          {scheduleLines.map((line) => (
+                            <li key={line} className="text-sm text-cream/85">
+                              {line}
                             </li>
                           ))}
                         </ul>

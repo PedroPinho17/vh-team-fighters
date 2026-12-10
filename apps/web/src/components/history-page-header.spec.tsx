@@ -20,6 +20,9 @@ describe("HistoryPageHeader", () => {
     expect(html).toContain("Desde Lobão, com disciplina.");
     expect(html).toContain("História");
     expect(html).toContain("md:grid-cols-");
+    // Frameless crest (no bordered panel), matching Home.
+    expect(html).not.toMatch(/history-header-logo[^>]*border border-line/);
+    expect(html).not.toMatch(/history-header-logo[^>]*bg-panel/);
   });
 
   it("keeps the title block before the logo in DOM order for mobile stacking", () => {

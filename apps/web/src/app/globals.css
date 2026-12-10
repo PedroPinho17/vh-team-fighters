@@ -113,6 +113,25 @@ body {
   font-family: var(--font-display), Georgia, serif;
 }
 
+/* Thin dark scrollbar for the public chat message list. */
+.chat-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(243, 239, 230, 0.28) transparent;
+}
+.chat-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(243, 239, 230, 0.28);
+  border-radius: 999px;
+}
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(243, 239, 230, 0.42);
+}
+
 @layer base {
   /* Native controls follow the dark system (no white boxes on dark panels). */
   select,

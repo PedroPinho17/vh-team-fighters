@@ -42,6 +42,27 @@ describe("PersonModalityTags", () => {
     expect(screen.getByText("+2")).toBeTruthy();
   });
 
+  it("can hide the +N overflow badge (Home)", () => {
+    render(
+      <PersonModalityTags
+        modalities={[
+          { id: "1", name: "A", slug: "a" },
+          { id: "2", name: "B", slug: "b" },
+          { id: "3", name: "C", slug: "c" },
+          { id: "4", name: "D", slug: "d" },
+        ]}
+        label="Modalidades"
+        moreLabel={(n) => `+${n}`}
+        showOverflow={false}
+      />,
+    );
+    expect(screen.getByText("A")).toBeTruthy();
+    expect(screen.getByText("B")).toBeTruthy();
+    expect(screen.getByText("C")).toBeTruthy();
+    expect(screen.queryByText("D")).toBeNull();
+    expect(screen.queryByText("+1")).toBeNull();
+  });
+
   it("renders nothing when there are no modalities", () => {
     const { container } = render(
       <PersonModalityTags modalities={[]} label="Modalidades" moreLabel={(n) => `+${n}`} />,

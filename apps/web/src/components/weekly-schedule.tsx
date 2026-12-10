@@ -37,6 +37,9 @@ type Props = {
   copy: WeeklyScheduleCopy;
   /** Compact home preview vs full /horarios page (same layout, optional class). */
   className?: string;
+  /** Optional controlled modality filter (null = all). */
+  filterId?: string | null;
+  onFilterChange?: (id: string | null) => void;
 };
 
 function SlotBlock({
@@ -52,16 +55,16 @@ function SlotBlock({
       ? [{ id: slot.id, name: slot.modality, slug: "" }]
       : [];
   return (
-    <article className="border border-line bg-ink/40 px-3 py-2.5">
-      <p className="text-sm font-semibold tabular-nums">
+    <article className="border border-line bg-ink/40 px-2.5 py-2">
+      <p className="font-display text-base tracking-wide tabular-nums text-cream">
         {slot.startTime}–{slot.endTime}
       </p>
       {chips.length > 0 ? (
-        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modalidades">
+        <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Modalidades">
           {chips.map((m) => (
             <li
               key={m.id}
-              className="border border-line-strong px-2 py-0.5 text-[11px] uppercase tracking-wide text-cream/85"
+              className="rounded-sm border border-line-strong px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-cream/85"
             >
               {m.name}
             </li>
@@ -69,9 +72,9 @@ function SlotBlock({
         </ul>
       ) : null}
       {showLevel && slot.level ? (
-        <p className="mt-1.5 text-xs text-muted">{slot.level}</p>
+        <p className="mt-1 text-[11px] text-muted">{slot.level}</p>
       ) : null}
-      {slot.note ? <p className="mt-1 text-xs text-muted">{slot.note}</p> : null}
+      {slot.note ? <p className="mt-1 text-[11px] text-muted">{slot.note}</p> : null}
     </article>
   );
 }
@@ -98,7 +101,7 @@ function ExceptionBlock({
       </p>
       <p className="mt-1 font-semibold">{exception.title}</p>
       {!closed && exception.specialStartTime && exception.specialEndTime ? (
-        <p className="mt-1 text-sm tabular-nums text-cream/85">
+        <p className="mt-1 font-display text-base tabular-nums text-cream/85">
           {exception.specialStartTime}–{exception.specialEndTime}
         </p>
       ) : null}
@@ -110,7 +113,6 @@ function ExceptionBlock({
 }
 
 function DayColumnBody({
-  column,
   slots,
   exception,
   showLevel,
@@ -148,8 +150,15 @@ export function WeeklySchedule({
   locale,
   copy,
   className,
+  filterId: controlledFilterId,
+  onFilterChange,
 }: Props) {
-  const [filterId, setFilterId] = useState<string | null>(null);
+  const [internalFilterId, setInternalFilterId] = useState<string | null>(null);
+  const filterId = onFilterChange ? (controlledFilterId ?? null) : internalFilterId;
+  const setFilterId = (id: string | null) => {
+    if (onFilterChange) onFilterChange(id);
+    else setInternalFilterId(id);
+  };
   const [selectedDay, setSelectedDay] = useState<WeekDayCode>(todayWeekday);
 
   const modalities = useMemo(() => uniqueSlotModalityFilters(slots), [slots]);
@@ -291,7 +300,7 @@ export function WeeklySchedule({
 
       {/* Desktop weekly grid */}
       <div
-        className={`mt-6 hidden gap-3 lg:grid`}
+        className="mt-6 hidden items-start gap-3 lg:grid"
         style={{
           gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
         }}
