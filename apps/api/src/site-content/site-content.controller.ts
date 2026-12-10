@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Put, UseGuards } from "@nestjs/common";
-import { AdminGuard } from "../auth/auth.guard";
+import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
@@ -24,8 +24,8 @@ export class SiteContentController {
   @Put("api/admin/site-settings")
   @UseGuards(AdminGuard, PermissionGuard)
   @RequirePermission("site.paginas")
-  updateSettings(@Body() dto: UpdateSiteSettingsDto) {
-    return this.siteContent.updateSettings(dto);
+  updateSettings(@Body() dto: UpdateSiteSettingsDto, @CurrentUser() user: SessionUser) {
+    return this.siteContent.updateSettings(dto, user.role);
   }
 
   @Get("api/admin/pages")

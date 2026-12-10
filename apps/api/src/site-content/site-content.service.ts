@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -15,7 +16,7 @@ import {
   PageContent,
   SiteSettings,
 } from "@vh/database";
-import { pageEntityRef } from "@vh/shared";
+import { isSuperAdmin, pageEntityRef } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { ModulesService } from "../modules/modules.service";
@@ -26,6 +27,13 @@ import {
   PUBLIC_ASSOCIACAO_CACHE_KEY,
   PUBLIC_SITE_CONTENT_CACHE_KEY,
 } from "../common/cache-keys";
+import {
+  HEADER_BRAND_LINE1_DEFAULT,
+  HEADER_BRAND_LINE2_DEFAULT,
+  HEADER_BRAND_SUPER_ADMIN_ONLY,
+  effectiveHeaderBrandLine,
+  normalizeHeaderBrandLine,
+} from "./header-brand";
 import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
 
 const CACHE_KEY = PUBLIC_SITE_CONTENT_CACHE_KEY;
@@ -89,20 +97,65 @@ export class SiteContentService {
     return rows[0] ?? null;
   }
 
-  async updateSettings(dto: UpdateSiteSettingsDto) {
+  async updateSettings(dto: UpdateSiteSettingsDto, actorRole?: string | null) {
     const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
-    const saved = rows[0]
-      ? await this.settings.save(Object.assign(rows[0], stripUndefined(dto)))
+    const existing = rows[0] ?? null;
+    this.assertHeaderBrandEditAllowed(dto, existing, actorRole);
+
+    const patch = stripUndefined(dto) as UpdateSiteSettingsDto;
+    if (patch.headerBrandLine1 !== undefined) {
+      patch.headerBrandLine1 =
+        normalizeHeaderBrandLine(patch.headerBrandLine1) || HEADER_BRAND_LINE1_DEFAULT;
+    }
+    if (patch.headerBrandLine2 !== undefined) {
+      patch.headerBrandLine2 = normalizeHeaderBrandLine(patch.headerBrandLine2);
+    }
+
+    const saved = existing
+      ? await this.settings.save(Object.assign(existing, patch))
       : await this.settings.save(
           this.settings.create({
             clubName: dto.clubName ?? "VH Team Fighters",
-            ...stripUndefined(dto),
+            headerBrandLine1: HEADER_BRAND_LINE1_DEFAULT,
+            headerBrandLine2: HEADER_BRAND_LINE2_DEFAULT,
+            ...patch,
           }),
         );
     // The association page also shows hours / address / Instagram / WhatsApp from these settings.
     await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);
     return saved;
+  }
+
+  /**
+   * Wordmark lines may only change when the actor is SUPER_ADMIN.
+   * Omitted fields, or the same value as stored (or the default), are allowed for everyone.
+   */
+  assertHeaderBrandEditAllowed(
+    dto: UpdateSiteSettingsDto,
+    existing: SiteSettings | null,
+    actorRole?: string | null,
+  ): void {
+    if (isSuperAdmin(actorRole)) return;
+
+    const prevLine1 = effectiveHeaderBrandLine(
+      existing?.headerBrandLine1,
+      HEADER_BRAND_LINE1_DEFAULT,
+    );
+    const prevLine2 = normalizeHeaderBrandLine(
+      existing?.headerBrandLine2 ?? HEADER_BRAND_LINE2_DEFAULT,
+    );
+
+    const line1Changed =
+      dto.headerBrandLine1 !== undefined &&
+      (normalizeHeaderBrandLine(dto.headerBrandLine1) || HEADER_BRAND_LINE1_DEFAULT) !== prevLine1;
+    const line2Changed =
+      dto.headerBrandLine2 !== undefined &&
+      normalizeHeaderBrandLine(dto.headerBrandLine2) !== prevLine2;
+
+    if (line1Changed || line2Changed) {
+      throw new ForbiddenException(HEADER_BRAND_SUPER_ADMIN_ONLY);
+    }
   }
 
   async listPagesAdmin() {

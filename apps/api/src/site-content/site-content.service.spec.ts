@@ -1,4 +1,11 @@
+import { ForbiddenException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UserRole } from "@vh/database";
+import {
+  HEADER_BRAND_LINE1_DEFAULT,
+  HEADER_BRAND_LINE2_DEFAULT,
+  HEADER_BRAND_SUPER_ADMIN_ONLY,
+} from "./header-brand";
 import { SiteContentService } from "./site-content.service";
 
 describe("SiteContentService", () => {
@@ -174,6 +181,69 @@ describe("SiteContentService", () => {
     redis.del.mockRejectedValue(new Error("ECONNREFUSED"));
     await expect(service.updateSettings({ clubName: "VH Team" } as never)).resolves.toMatchObject({
       clubName: "VH Team",
+    });
+  });
+
+  describe("header brand wordmark", () => {
+    const row = {
+      id: "s1",
+      clubName: "VH Team Fighters",
+      headerBrandLine1: HEADER_BRAND_LINE1_DEFAULT,
+      headerBrandLine2: HEADER_BRAND_LINE2_DEFAULT,
+    };
+
+    beforeEach(() => {
+      settings.find.mockResolvedValue([{ ...row }]);
+      settings.save.mockImplementation(async (x) => x);
+    });
+
+    it("exposes defaults on create when wordmark fields are omitted", async () => {
+      settings.find.mockResolvedValue([]);
+      const saved = await service.updateSettings(
+        { clubName: "VH Team Fighters" } as never,
+        UserRole.ADMIN,
+      );
+      expect(saved).toMatchObject({
+        headerBrandLine1: HEADER_BRAND_LINE1_DEFAULT,
+        headerBrandLine2: HEADER_BRAND_LINE2_DEFAULT,
+      });
+    });
+
+    it("lets SUPER_ADMIN change both lines", async () => {
+      const saved = await service.updateSettings(
+        { headerBrandLine1: "VH TEAM", headerBrandLine2: "BOXE" } as never,
+        UserRole.SUPER_ADMIN,
+      );
+      expect(saved).toMatchObject({
+        headerBrandLine1: "VH TEAM",
+        headerBrandLine2: "BOXE",
+      });
+    });
+
+    it("rejects non-SUPER_ADMIN changes with 403", async () => {
+      await expect(
+        service.updateSettings({ headerBrandLine2: "BOXE" } as never, UserRole.ADMIN),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.updateSettings({ headerBrandLine1: "OUTRO" } as never, UserRole.EDITOR),
+      ).rejects.toThrow(HEADER_BRAND_SUPER_ADMIN_ONLY);
+      expect(settings.save).not.toHaveBeenCalled();
+    });
+
+    it("allows non-SUPER_ADMIN when wordmark fields are omitted or unchanged", async () => {
+      await expect(
+        service.updateSettings({ clubName: "VH Team Fighters" } as never, UserRole.ADMIN),
+      ).resolves.toMatchObject({ clubName: "VH Team Fighters" });
+      await expect(
+        service.updateSettings(
+          {
+            footerSlogan: "Novo slogan",
+            headerBrandLine1: "VH TEAM",
+            headerBrandLine2: "FIGHTERS",
+          } as never,
+          UserRole.ADMIN,
+        ),
+      ).resolves.toMatchObject({ footerSlogan: "Novo slogan" });
     });
   });
 });

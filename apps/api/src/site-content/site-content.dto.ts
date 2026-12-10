@@ -27,6 +27,18 @@ export class UpdateSiteSettingsDto {
   @MaxLength(200)
   clubName?: string;
 
+  /** Crest wordmark line 1 — only SUPER_ADMIN may change. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  headerBrandLine1?: string;
+
+  /** Crest wordmark line 2 — only SUPER_ADMIN may change; empty = single-line. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  headerBrandLine2?: string;
+
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()

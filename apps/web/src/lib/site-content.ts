@@ -5,6 +5,10 @@ export type NavLink = { href: string; label: string };
 export type SiteSettings = {
   id: string;
   clubName: string;
+  /** Crest wordmark line 1 (default «VH TEAM»). */
+  headerBrandLine1?: string | null;
+  /** Crest wordmark line 2 (default «FIGHTERS»; empty = single line). */
+  headerBrandLine2?: string | null;
   footerSlogan?: string | null;
   defaultSeoTitle?: string | null;
   defaultSeoDescription?: string | null;

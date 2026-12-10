@@ -63,7 +63,14 @@ beforeEach(() => {
   redis.del.mockResolvedValue(undefined);
   pages.findOneBy.mockResolvedValue({ key: "sobre", title: "Sobre" });
   pages.save.mockImplementation(async (x) => x);
-  settings.find.mockResolvedValue([{ id: "s1", clubName: "VH Team Fighters" }]);
+  settings.find.mockResolvedValue([
+    {
+      id: "s1",
+      clubName: "VH Team Fighters",
+      headerBrandLine1: "VH TEAM",
+      headerBrandLine2: "FIGHTERS",
+    },
+  ]);
   settings.save.mockImplementation(async (x) => x);
 });
 
@@ -135,5 +142,37 @@ describe("PUT /api/admin/site-settings", () => {
       });
     expect(res.status).toBe(200);
     expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+  });
+
+  it("rejects ADMIN changing the header brand wordmark with 403", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ headerBrandLine2: "BOXE" });
+    expect(res.status).toBe(403);
+    expect(String(res.body.message)).toMatch(/Super Administrador/i);
+    expect(settings.save).not.toHaveBeenCalled();
+  });
+
+  it("lets SUPER_ADMIN update the header brand wordmark", async () => {
+    asRole(UserRole.SUPER_ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ headerBrandLine1: "VH TEAM", headerBrandLine2: "BOXE" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      headerBrandLine1: "VH TEAM",
+      headerBrandLine2: "BOXE",
+    });
+  });
+});
+
+describe("header-brand helpers", () => {
+  it("builds an accessible name from both lines", async () => {
+    const { headerBrandAccessibleName, HEADER_BRAND_LINE1_DEFAULT } = await import(
+      "./header-brand"
+    );
+    expect(headerBrandAccessibleName()).toBe("VH TEAM FIGHTERS");
+    expect(headerBrandAccessibleName(HEADER_BRAND_LINE1_DEFAULT, "")).toBe("VH TEAM");
   });
 });

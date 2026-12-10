@@ -9,11 +9,15 @@ import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
-import { can, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
+import { can, isSuperAdmin, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
 import { useDeeplStatus } from "@/hooks/use-deepl-status";
 import { scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
+import {
+  HEADER_BRAND_LINE1_DEFAULT,
+  HEADER_BRAND_LINE2_DEFAULT,
+} from "@/lib/header-brand";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   EntityTranslationsPanel,
@@ -28,10 +32,9 @@ import type { SiteSettings } from "@/lib/site-content";
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const canTranslate = can(
-    normalizeRole((session?.user as { role?: string } | undefined)?.role),
-    "sistema.traducoes",
-  );
+  const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
+  const canEditHeaderBrand = isSuperAdmin(role);
+  const canTranslate = can(role, "sistema.traducoes");
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
   const [translating, setTranslating] = useState(false);
@@ -68,7 +71,7 @@ export default function AdminDefinicoesPage() {
 
   function buildSettingsPayload(formEl: HTMLFormElement) {
     const form = new FormData(formEl);
-    return {
+    const payload: Record<string, unknown> = {
       clubName: String(form.get("clubName") || "").trim(),
       footerSlogan: String(form.get("footerSlogan") || "") || null,
       defaultSeoTitle: String(form.get("defaultSeoTitle") || "") || null,
@@ -78,6 +81,11 @@ export default function AdminDefinicoesPage() {
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
+    if (canEditHeaderBrand) {
+      payload.headerBrandLine1 = String(form.get("headerBrandLine1") || "").trim();
+      payload.headerBrandLine2 = String(form.get("headerBrandLine2") || "").trim();
+    }
+    return payload;
   }
 
   async function onSaveAndTranslate() {
@@ -175,6 +183,34 @@ export default function AdminDefinicoesPage() {
             Nome do clube
           </FieldLabel>
           <Input id="settings-clubName" name="clubName" defaultValue={settings.clubName} required />
+          {canEditHeaderBrand ? (
+            <div className="space-y-3 border-t border-line pt-3">
+              <h3 className="text-sm font-semibold">Nome no cabeçalho</h3>
+              <p className="text-xs text-muted">
+                Duas linhas junto ao emblema no site público. Só um Super Administrador pode alterar
+                estes campos.
+              </p>
+              <FieldLabel htmlFor="settings-headerBrandLine1">Nome no cabeçalho (linha 1)</FieldLabel>
+              <Input
+                id="settings-headerBrandLine1"
+                name="headerBrandLine1"
+                defaultValue={settings.headerBrandLine1 ?? HEADER_BRAND_LINE1_DEFAULT}
+                maxLength={40}
+                placeholder={HEADER_BRAND_LINE1_DEFAULT}
+              />
+              <FieldLabel htmlFor="settings-headerBrandLine2">Nome no cabeçalho (linha 2)</FieldLabel>
+              <Input
+                id="settings-headerBrandLine2"
+                name="headerBrandLine2"
+                defaultValue={settings.headerBrandLine2 ?? HEADER_BRAND_LINE2_DEFAULT}
+                maxLength={40}
+                placeholder={HEADER_BRAND_LINE2_DEFAULT}
+              />
+              <p className="-mt-1 text-xs text-muted">
+                Deixa a linha 2 vazia para mostrar só a primeira linha, centrada junto ao emblema.
+              </p>
+            </div>
+          ) : null}
           <FieldLabel htmlFor="settings-footerSlogan">Slogan (rodapé)</FieldLabel>
           <Input id="settings-footerSlogan" name="footerSlogan" defaultValue={settings.footerSlogan ?? ""} />
           <FieldLabel htmlFor="settings-defaultSeoTitle">Título para motores de pesquisa (predefinido)</FieldLabel>
