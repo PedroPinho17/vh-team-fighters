@@ -667,6 +667,15 @@ export const UI_COPY = {
       "Il n'y a pas encore d'entraîneurs de {modality}.",
     ),
     modalitiesLabel: pack("Modalidades", "Classes", "Modalidades", "Disciplines"),
+    modalitiesHeading: pack(
+      "Modalidades que ensina",
+      "Classes they teach",
+      "Modalidades que enseña",
+      "Disciplines qu'il/elle enseigne",
+    ),
+    titlesHeading: pack("Títulos", "Titles", "Títulos", "Titres"),
+    roleBadge: pack("Coach", "Coach", "Entrenador", "Coach"),
+    roleHeadCoach: pack("Head coach", "Head coach", "Head coach", "Head coach"),
     filterAll: pack("Todas", "All", "Todas", "Toutes"),
     filterLabel: pack(
       "Filtrar por modalidade",
@@ -677,6 +686,12 @@ export const UI_COPY = {
     readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
     readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
     trainWith: pack("Treina com o {name}", "Train with {name}", "Entrena con {name}", "Entraîne-toi avec {name}"),
+    bookFreeClass: pack(
+      "Marcar aula grátis",
+      "Book a free class",
+      "Reservar clase gratis",
+      "Réserver un cours gratuit",
+    ),
   },
   events: {
     title: pack("Eventos", "Events", "Eventos", "Événements"),

@@ -19,7 +19,7 @@ type Props = {
  */
 export function PersonPhoto({ src, alt, sizes, className, priority, clubName }: Props) {
   return (
-    <div className={cn("relative aspect-[4/5] overflow-hidden bg-panel-2", className)}>
+    <div className={cn("relative aspect-[4/5] overflow-hidden bg-panel-2 md:h-full", className)}>
       {src ? (
         <Image
           src={src}
