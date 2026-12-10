@@ -78,6 +78,11 @@ describe("translatable fields registry", () => {
     expect(isKnownField("sponsor", "name")).toBe(false);
     expect(isKnownField("nope", "title")).toBe(false);
     expect(isKnownField("post", 3)).toBe(false);
+    expect(isKnownField("custom_page", "title")).toBe(true);
+    expect(isKnownField("custom_page", "b:abc123def456:content")).toBe(true);
+    expect(isKnownField("custom_page", "b:abc123def456:item01:question")).toBe(true);
+    expect(isKnownField("custom_page", "blocks")).toBe(false);
+    expect(isKnownField("custom_page", "b:")).toBe(false);
     expect(PUBLIC_LOCALES_NON_PT).toEqual(["en", "es", "fr"]);
     for (const locale of ["en", "es", "fr"]) expect(isKnownLocale(locale)).toBe(true);
     for (const locale of ["pt", "de", "", null, undefined]) expect(isKnownLocale(locale)).toBe(false);

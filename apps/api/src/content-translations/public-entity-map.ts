@@ -1,10 +1,12 @@
 import {
   TRANSLATABLE_FIELDS,
+  extractCustomPageBlockFields,
   isListField,
   joinListValue,
   pageEntityRef,
   splitListValue,
   type ContentEntityType,
+  type PageBlock,
 } from "@vh/shared";
 
 /** One translatable text found in a public payload, tied to the entity it belongs to. */
@@ -71,6 +73,32 @@ function collectEntity(
       pt: value,
       write: (text) => {
         node[field] = text;
+      },
+    });
+  }
+
+  if (entityType === "custom_page") {
+    collectCustomPageBlockSlots(out, node, entityId);
+  }
+}
+
+/** Block text fields live inside jsonb `blocks`; apply writes mutate that array in place. */
+function collectCustomPageBlockSlots(out: CollectedSlots, node: Row, entityId: string) {
+  const raw = node.blocks;
+  if (!Array.isArray(raw)) return;
+  const blocks = raw as PageBlock[];
+  const covered = out.covered.get(node) ?? new Set<string>();
+  out.covered.set(node, covered);
+  covered.add("blocks");
+
+  for (const slot of extractCustomPageBlockFields(blocks)) {
+    out.slots.push({
+      entityType: "custom_page",
+      entityId,
+      field: slot.field,
+      pt: slot.pt,
+      write: (text) => {
+        slot.apply(blocks, text);
       },
     });
   }

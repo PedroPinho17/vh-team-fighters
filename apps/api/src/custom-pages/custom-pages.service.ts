@@ -10,6 +10,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { CustomPage } from "@vh/database";
 import {
+  extractCustomPageBlockFields,
   isValidCustomPageSlug,
   normalizePageBlocks,
   slugify,
@@ -182,6 +183,9 @@ export class CustomPagesService {
     const row = await this.getAdmin(id);
     const previousSlug = row.slug;
     const previousStatus = row.status;
+    const previousBlocksJson = JSON.stringify(
+      normalizePageBlocks(Array.isArray(row.blocks) ? (row.blocks as PageBlock[]) : []),
+    );
 
     if (dto.title !== undefined) row.title = dto.title.trim();
     if (dto.slug !== undefined && dto.slug !== null && dto.slug !== "") {
@@ -192,7 +196,13 @@ export class CustomPagesService {
     if (dto.seoDescription !== undefined) {
       row.seoDescription = this.nullableText(dto.seoDescription, 320);
     }
-    if (dto.blocks !== undefined) row.blocks = this.resolveBlocks(dto.blocks);
+
+    let blocksChanged = false;
+    if (dto.blocks !== undefined) {
+      const nextBlocks = this.resolveBlocks(dto.blocks);
+      blocksChanged = JSON.stringify(nextBlocks) !== previousBlocksJson;
+      row.blocks = nextBlocks;
+    }
 
     if (dto.status !== undefined) {
       row.status = dto.status;
@@ -211,12 +221,19 @@ export class CustomPagesService {
       throw error;
     }
 
+    if (blocksChanged) {
+      const activeFields = extractCustomPageBlockFields(
+        Array.isArray(saved.blocks) ? (saved.blocks as PageBlock[]) : [],
+      ).map((slot) => slot.field);
+      await this.translations.deleteOrphanCustomPageBlockFields(saved.id, activeFields);
+    }
+
     const textChanged =
       dto.title !== undefined ||
       dto.intro !== undefined ||
       dto.seoTitle !== undefined ||
       dto.seoDescription !== undefined;
-    if (textChanged) {
+    if (textChanged || blocksChanged) {
       await this.translations.enqueueStaleDeeplRefresh("custom_page", saved.id);
     }
 
