@@ -27,6 +27,7 @@ import { TrainingSlotModalities1767500000000 } from "./1767500000000-TrainingSlo
 import { EmailLayoutAppearance1767600000000 } from "./1767600000000-EmailLayoutAppearance";
 import { PresidentRole1767700000000 } from "./1767700000000-PresidentRole";
 import { PresidentUnique1767710000000 } from "./1767710000000-PresidentUnique";
+import { CustomPage1767900000000 } from "./1767900000000-CustomPage";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
 function appHashSourceText(pt: string): string {
@@ -1264,6 +1265,58 @@ describe("PresidentUnique1767710000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("PresidentUnique1767710000000")).toBe(
       names.indexOf("PresidentRole1767700000000") + 1,
+    );
+  });
+});
+
+describe("CustomPage1767900000000", () => {
+  const migration = new CustomPage1767900000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("CustomPage1767900000000");
+  });
+
+  it("up creates CustomPage with slug uniqueness, status check and jsonb blocks", async () => {
+    const sql = await run(migration, "up");
+    const create = sql.find((s) => s.startsWith('CREATE TABLE "CustomPage"'));
+    expect(create).toBeDefined();
+    for (const fragment of [
+      '"id" UUID NOT NULL DEFAULT gen_random_uuid()',
+      '"slug" VARCHAR(120) NOT NULL',
+      `"status" VARCHAR(20) NOT NULL DEFAULT 'DRAFT'`,
+      '"publishedAt" TIMESTAMPTZ',
+      '"title" VARCHAR(160) NOT NULL',
+      '"intro" TEXT',
+      '"seoTitle" VARCHAR(160)',
+      '"seoDescription" VARCHAR(320)',
+      `"blocks" JSONB NOT NULL DEFAULT '[]'::jsonb`,
+      '"createdAt" TIMESTAMPTZ NOT NULL',
+      '"updatedAt" TIMESTAMPTZ NOT NULL',
+      'CONSTRAINT "CustomPage_pkey" PRIMARY KEY ("id")',
+      'CONSTRAINT "CustomPage_slug_key" UNIQUE ("slug")',
+      `CONSTRAINT "CustomPage_status_check" CHECK ("status" IN ('DRAFT', 'PUBLISHED'))`,
+      `CONSTRAINT "CustomPage_blocks_array_check" CHECK (jsonb_typeof("blocks") = 'array')`,
+    ]) {
+      expect(create).toContain(fragment);
+    }
+    expect(sql.join("\n")).toContain(
+      'CREATE INDEX "CustomPage_status_updatedAt_idx" ON "CustomPage" ("status", "updatedAt" DESC)',
+    );
+  });
+
+  it("down drops the index and table", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('DROP INDEX IF EXISTS "CustomPage_status_updatedAt_idx"');
+    expect(sql.join("\n")).toContain('DROP TABLE IF EXISTS "CustomPage"');
+  });
+
+  it("is registered in the data source after ScheduleException", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names).toContain("CustomPage1767900000000");
+    expect(names.indexOf("CustomPage1767900000000")).toBe(
+      names.indexOf("ScheduleException1767800000000") + 1,
     );
   });
 });
