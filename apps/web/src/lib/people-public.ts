@@ -46,6 +46,7 @@ export type PublicPerson = {
 
 /** True when the public coaches page should show a Percurso block under the profile card. */
 export function hasCoachCareer(person: PublicPerson): boolean {
+  if (person.role === "FIGHTER") return false;
   if ((person.milestones?.length ?? 0) > 0) return true;
   if ((person.credentials?.length ?? 0) > 0) return true;
   if (person.yearsExperience != null) return true;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatPdfBytes,
   formatPersonTitles,
+  isPeopleCoachRole,
   maxCareerYear,
   mediaKeyBasename,
   moveListItem,
@@ -13,6 +14,15 @@ import {
   resolvePrimaryModalityId,
   togglePersonModalityId,
 } from "./people-form";
+
+describe("isPeopleCoachRole", () => {
+  it("is true only for COACH", () => {
+    expect(isPeopleCoachRole("COACH")).toBe(true);
+    expect(isPeopleCoachRole("FIGHTER")).toBe(false);
+    expect(isPeopleCoachRole("")).toBe(false);
+    expect(isPeopleCoachRole(null)).toBe(false);
+  });
+});
 
 describe("parsePersonTitles", () => {
   it("splits only on line breaks, never on commas", () => {

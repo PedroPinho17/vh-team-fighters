@@ -26,6 +26,11 @@ export function maxCareerYear(now = new Date()): number {
   return now.getFullYear() + 1;
 }
 
+/** Career / Percurso / Graduações / CV apply only to trainers in the admin form. */
+export function isPeopleCoachRole(role: string | null | undefined): boolean {
+  return role === "COACH";
+}
+
 /** Empty string → null; otherwise a finite number or null if invalid. */
 export function parseOptionalNumber(raw: string): number | null {
   const trimmed = raw.trim();

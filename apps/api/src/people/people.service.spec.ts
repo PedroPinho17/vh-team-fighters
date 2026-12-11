@@ -193,11 +193,157 @@ describe("PeopleService", () => {
       expect(row.modalities.map((m) => m.id)).toEqual(["m2", "m1"]);
       expect(row.modalityIds).toEqual(["m2", "m1"]);
     });
+
+    it("strips career data for FIGHTER even when stored on the row", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(
+        makeListPublicQb([
+          {
+            id: "p1",
+            role: "FIGHTER",
+            name: "Ana",
+            modalityId: null,
+            yearsExperience: 12,
+            rank: "cinto negro",
+            foundedYear: 2010,
+            championsSinceYear: 2015,
+            cvPdfKey: "cvs/p1_uuid.pdf",
+          },
+        ]),
+      );
+      milestones.find.mockResolvedValue([
+        { id: "m1", personId: "p1", year: 2020, title: "Título", highlight: false, sortOrder: 0 },
+      ]);
+      credentials.find.mockResolvedValue([
+        { id: "c1", personId: "p1", title: "Cert", sortOrder: 0 },
+      ]);
+      const [row] = await service.listPublic("FIGHTER" as never);
+      expect(row).toMatchObject({
+        id: "p1",
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+        milestones: [],
+        credentials: [],
+        hasCv: false,
+      });
+      expect(row).not.toHaveProperty("cvPdfKey");
+    });
+
+    it("keeps career data for COACH in the public payload", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(
+        makeListPublicQb([
+          {
+            id: "c1",
+            role: "COACH",
+            name: "Vítor",
+            modalityId: null,
+            yearsExperience: 30,
+            rank: "cinto negro",
+            foundedYear: 2017,
+            championsSinceYear: 2018,
+            cvPdfKey: "cvs/c1_uuid.pdf",
+          },
+        ]),
+      );
+      milestones.find.mockResolvedValue([]);
+      credentials.find.mockResolvedValue([]);
+      const [row] = await service.listPublic("COACH" as never);
+      expect(row).toMatchObject({
+        yearsExperience: 30,
+        rank: "cinto negro",
+        foundedYear: 2017,
+        championsSinceYear: 2018,
+        hasCv: true,
+      });
+    });
   });
 
   it("get throws NotFoundException when missing", async () => {
     people.findOneBy.mockResolvedValue(null);
     await expect(service.get("missing")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("create FIGHTER nulls career scalar fields", async () => {
+    people.save.mockImplementation(async (entity) => ({ id: "p1", ...entity }));
+    people.findOneBy.mockResolvedValue({
+      id: "p1",
+      role: "FIGHTER",
+      name: "Ana",
+      modalityId: null,
+      yearsExperience: null,
+      rank: null,
+      foundedYear: null,
+      championsSinceYear: null,
+    });
+    await service.create({
+      role: "FIGHTER",
+      name: "Ana",
+      bio: "Bio",
+      published: false,
+      publicationConsent: false,
+      yearsExperience: 10,
+      rank: "cinto negro",
+      foundedYear: 2010,
+      championsSinceYear: 2012,
+    } as never);
+    expect(people.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+      }),
+    );
+  });
+
+  it("update COACH→FIGHTER nulls career scalars but keeps cvPdfKey on the entity", async () => {
+    people.findOneBy.mockResolvedValue({
+      id: "p1",
+      role: "COACH",
+      name: "Ana",
+      bio: "Bio",
+      published: true,
+      publicationConsent: true,
+      featuredOnHome: false,
+      modalityId: null,
+      yearsExperience: 12,
+      rank: "dan",
+      foundedYear: 2010,
+      championsSinceYear: 2015,
+      cvPdfKey: "cvs/p1_uuid.pdf",
+    });
+    people.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("p1", {
+      role: "FIGHTER",
+      name: "Ana",
+      bio: "Bio",
+      published: true,
+      publicationConsent: true,
+      yearsExperience: 12,
+      rank: "dan",
+      foundedYear: 2010,
+      championsSinceYear: 2015,
+    } as never);
+    expect(people.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+        cvPdfKey: "cvs/p1_uuid.pdf",
+      }),
+    );
+    expect(result).toMatchObject({
+      role: "FIGHTER",
+      yearsExperience: null,
+      cvPdfKey: "cvs/p1_uuid.pdf",
+    });
   });
 
   it("create requires publication consent when publishing", async () => {

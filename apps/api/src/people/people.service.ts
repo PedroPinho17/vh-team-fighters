@@ -145,8 +145,21 @@ export class PeopleService {
     const rows = await qb.getMany();
     const enriched = await this.enrich(rows);
     // Public payload: expose hasCv only — never the storage key.
+    // Career (scalars, milestones, credentials, CV) is coach-only on the public site.
     const publicRows = enriched.map((person) => {
       const { cvPdfKey, ...rest } = person;
+      if (person.role !== PersonRole.COACH) {
+        return {
+          ...rest,
+          yearsExperience: null,
+          rank: null,
+          foundedYear: null,
+          championsSinceYear: null,
+          milestones: [],
+          credentials: [],
+          hasCv: false,
+        };
+      }
       return { ...rest, hasCv: Boolean(cvPdfKey) };
     });
     await this.redis.setJson(key, publicRows, 120);
@@ -172,6 +185,7 @@ export class PeopleService {
     if (dto.featuredOnHome) await this.assertCanFeature(dto.role, null);
     const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.people, "sortOrder"));
     const { personFields, modalityMutation } = this.splitDto(dto);
+    this.nullCareerFieldsForFighter(personFields, dto.role);
 
     const person = await this.dataSource.transaction(async (manager) => {
       const peopleRepo = manager.withRepository(this.people);
@@ -203,6 +217,7 @@ export class PeopleService {
     if (modalityMutation) {
       next.modalityId = modalityMutation.primaryModalityId;
     }
+    this.nullCareerFieldsForFighter(next, next.role);
 
     this.assertConsent(next.published, next.publicationConsent);
     if (next.featuredOnHome && (!wasFeatured || next.role !== previousRole)) {
@@ -478,6 +493,26 @@ export class PeopleService {
     } = dto;
     const modalityMutation = this.resolveModalityMutation(dto);
     return { personFields, modalityMutation };
+  }
+
+  /**
+   * Career scalars are coach-only. FIGHTER rows store NULL; milestones / credentials /
+   * cvPdfKey are left untouched (may remain from a previous COACH role).
+   */
+  private nullCareerFieldsForFighter(
+    fields: {
+      yearsExperience?: number | null;
+      rank?: string | null;
+      foundedYear?: number | null;
+      championsSinceYear?: number | null;
+    },
+    role: PersonRole,
+  ): void {
+    if (role !== PersonRole.FIGHTER) return;
+    fields.yearsExperience = null;
+    fields.rank = null;
+    fields.foundedYear = null;
+    fields.championsSinceYear = null;
   }
 
   /** RGPD: a profile is only published with the person's authorisation. */

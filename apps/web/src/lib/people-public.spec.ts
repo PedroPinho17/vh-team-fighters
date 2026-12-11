@@ -221,6 +221,17 @@ describe("coach career helpers", () => {
         milestones: [{ id: "m", year: 2020, title: "X" }],
       }),
     ).toBe(true);
+    expect(
+      hasCoachCareer({
+        id: "1",
+        name: "A",
+        bio: "",
+        role: "FIGHTER",
+        yearsExperience: 10,
+        hasCv: true,
+        milestones: [{ id: "m", year: 2020, title: "X" }],
+      }),
+    ).toBe(false);
   });
 
   it("sorts milestones and credentials", () => {
