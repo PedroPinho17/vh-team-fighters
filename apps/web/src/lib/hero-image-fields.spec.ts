@@ -17,6 +17,17 @@ const fields = {
   ctaSecondaryLabel: "",
   ctaSecondaryHref: "",
   clubIntro: "Intro",
+  clubHeading: "O clube",
+  clubLinkLabel: "Conhece a nossa história",
+  clubPillar1Icon: "crosshair",
+  clubPillar1Title: "Técnica",
+  clubPillar1Text: "Fundamentos.",
+  clubPillar2Icon: "sparkles",
+  clubPillar2Title: "Condição física",
+  clubPillar2Text: "Força.",
+  clubPillar3Icon: "shield",
+  clubPillar3Title: "Mentalidade",
+  clubPillar3Text: "Foco.",
   quickInfoCtaLabel: "",
 };
 

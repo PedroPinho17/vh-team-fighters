@@ -1,9 +1,11 @@
+import { Transform } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsEnum,
   IsIn,
+  IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
@@ -12,9 +14,21 @@ import {
   type ValidationOptions,
 } from "class-validator";
 import { HeroImageMode } from "@vh/database";
-import { HOME_SECTION_KEYS, isHeroImagePosition } from "@vh/shared";
+import {
+  CLUB_HEADING_MAX,
+  CLUB_LINK_LABEL_MAX,
+  CLUB_PILLAR_ICONS,
+  CLUB_PILLAR_TEXT_MAX,
+  CLUB_PILLAR_TITLE_MAX,
+  HOME_SECTION_KEYS,
+  isHeroImagePosition,
+} from "@vh/shared";
 
 const KNOWN_SECTION_KEYS: readonly string[] = HOME_SECTION_KEYS;
+const PILLAR_ICONS: readonly string[] = CLUB_PILLAR_ICONS;
+
+const trimString = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim() : value;
 
 /** Plain object whose keys are all known home sections and whose values are all booleans. */
 export function isHomeSectionVisibility(value: unknown): boolean {
@@ -109,6 +123,100 @@ export class UpdateHomeDto {
   @IsString()
   @MaxLength(2000)
   clubIntro?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O título da secção «O clube» não pode ficar em branco." })
+  @MaxLength(CLUB_HEADING_MAX)
+  clubHeading?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O texto do atalho para a história não pode ficar em branco." })
+  @MaxLength(CLUB_LINK_LABEL_MAX)
+  clubLinkLabel?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "Escolhe um ícone da lista." })
+  @IsIn([...PILLAR_ICONS], {
+    message: `O ícone tem de ser um destes: ${PILLAR_ICONS.join(", ")}.`,
+  })
+  clubPillar1Icon?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O título do cartão 1 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TITLE_MAX)
+  clubPillar1Title?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O texto do cartão 1 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TEXT_MAX)
+  clubPillar1Text?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "Escolhe um ícone da lista." })
+  @IsIn([...PILLAR_ICONS], {
+    message: `O ícone tem de ser um destes: ${PILLAR_ICONS.join(", ")}.`,
+  })
+  clubPillar2Icon?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O título do cartão 2 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TITLE_MAX)
+  clubPillar2Title?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O texto do cartão 2 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TEXT_MAX)
+  clubPillar2Text?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "Escolhe um ícone da lista." })
+  @IsIn([...PILLAR_ICONS], {
+    message: `O ícone tem de ser um destes: ${PILLAR_ICONS.join(", ")}.`,
+  })
+  clubPillar3Icon?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O título do cartão 3 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TITLE_MAX)
+  clubPillar3Title?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: "O texto do cartão 3 não pode ficar em branco." })
+  @MaxLength(CLUB_PILLAR_TEXT_MAX)
+  clubPillar3Text?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
