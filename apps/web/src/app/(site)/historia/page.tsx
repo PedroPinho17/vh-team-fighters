@@ -34,14 +34,8 @@ type HistoryPayload = {
   page: HistoryPage | null;
   foundedYear: number | null;
   founderName: string | null;
+  founder?: { id: string; name: string; photoKey?: string | null } | null;
   milestones: Milestone[];
-};
-
-type PublicPerson = {
-  id: string;
-  name: string;
-  photoKey?: string | null;
-  role?: string;
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -65,11 +59,10 @@ export default async function HistoriaPage() {
   const modules = await getPublicModules();
   if (!modules.history) notFound();
 
-  const [data, branding, siteContent, coaches] = await Promise.all([
+  const [data, branding, siteContent] = await Promise.all([
     publicGet<HistoryPayload>("/api/public/history").catch(() => null),
     getBranding(),
     getSiteContent(),
-    publicGet<PublicPerson[]>("/api/public/people?role=COACH").catch(() => [] as PublicPerson[]),
   ]);
 
   const title = data?.page?.title || historyCopy.title;
@@ -77,11 +70,8 @@ export default async function HistoriaPage() {
   const body = data?.page?.bodyMarkdown?.trim();
   const bodyHtml = body ? markdownToHtml(body) : null;
   const clubName = siteContent.settings?.clubName ?? null;
-  const founderName = data?.founderName?.trim() || null;
-  const founder =
-    founderName
-      ? coaches.find((p) => p.name.trim().toLowerCase() === founderName.toLowerCase()) ?? null
-      : null;
+  const founder = data?.founder ?? null;
+  const founderName = data?.founderName?.trim() || founder?.name?.trim() || null;
   const timelineItems = milestones.map((m) => ({
     id: m.id,
     year: m.year,

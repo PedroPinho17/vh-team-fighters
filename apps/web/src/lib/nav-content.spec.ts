@@ -19,6 +19,7 @@ describe("historyIsEmpty", () => {
     expect(historyIsEmpty({ page: { bodyMarkdown: "# x" } })).toBe(false);
     expect(historyIsEmpty({ foundedYear: 2009 })).toBe(false);
     expect(historyIsEmpty({ founderName: "VH" })).toBe(false);
+    expect(historyIsEmpty({ founder: { id: "p1" } })).toBe(false);
   });
 });
 

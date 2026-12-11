@@ -215,7 +215,7 @@ export default async function HomePage() {
         fightersSubtitle={pageOf(content, "home.team")?.intro}
         publicNavPaths={publicNavPaths}
         clubName={clubName}
-        founderName={content.settings?.historyFounderName}
+        founderId={content.settings?.founder?.id ?? null}
       />
     ),
     plans: show("plans", modules.payments) && (

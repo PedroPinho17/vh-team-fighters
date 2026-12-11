@@ -51,16 +51,21 @@ describe("HomePeopleSection", () => {
     expect(screen.getByTestId("home-people-see-all")).toBeTruthy();
   });
 
-  it("marks the founder as Head coach when names match", () => {
+  it("marks the founder as Head coach when ids match (homonyms safe)", () => {
     render(
       <HomePeopleSection
         locale="pt"
-        coaches={pickHomeFeatured([person("c1", "Vítor Hugo")])}
+        coaches={pickHomeFeatured([
+          person("c1", "Vítor Hugo"),
+          person("c2", "Vítor Hugo"),
+        ])}
         fighters={[]}
-        founderName="Vítor Hugo"
+        founderId="c2"
       />,
     );
+    const badges = screen.getAllByText(/Head coach|Coach/);
     expect(screen.getByText("Head coach")).toBeTruthy();
+    expect(badges.filter((el) => el.textContent === "Coach").length).toBeGreaterThanOrEqual(1);
   });
 
   it("lists all modalities under the photo without +N truncation", () => {

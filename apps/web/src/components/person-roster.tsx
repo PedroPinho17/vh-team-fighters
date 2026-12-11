@@ -34,7 +34,8 @@ type Props = {
    */
   variant?: "adaptive" | "profile";
   clubName?: string | null;
-  founderName?: string | null;
+  /** Club founder Person id — Head coach badge compares by id, not name. */
+  founderId?: string | null;
   /** Percurso section under each profile card (coaches page). */
   careerCopy?: CoachCareerCopy;
 };
@@ -49,7 +50,7 @@ export function PersonRoster({
   showWeight = false,
   variant = "adaptive",
   clubName,
-  founderName,
+  founderId,
   careerCopy,
 }: Props) {
   if (!people.length) return null;
@@ -63,7 +64,7 @@ export function PersonRoster({
             person={p}
             copy={copy}
             clubName={clubName}
-            founderName={founderName}
+            founderId={founderId}
             careerCopy={careerCopy}
           />
         ))}
@@ -102,20 +103,18 @@ function ProfilePersonCard({
   person,
   copy,
   clubName,
-  founderName,
+  founderId,
   careerCopy,
 }: {
   person: PublicPerson;
   copy: PersonRosterCopy;
   clubName?: string | null;
-  founderName?: string | null;
+  founderId?: string | null;
   careerCopy?: CoachCareerCopy;
 }) {
   const photo = mediaUrl(person.photoKey);
   const modalities = displayPersonModalities(person);
-  const isFounder =
-    Boolean(founderName?.trim()) &&
-    person.name.trim().toLowerCase() === founderName!.trim().toLowerCase();
+  const isFounder = Boolean(founderId) && person.id === founderId;
   const badge = isFounder
     ? copy.roleHeadCoachBadge || copy.roleBadge || "Coach"
     : copy.roleBadge || "Coach";

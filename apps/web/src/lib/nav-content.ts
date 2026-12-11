@@ -6,6 +6,7 @@ export type HistoryPayloadLike = {
   page?: { intro?: string | null; bodyMarkdown?: string | null } | null;
   foundedYear?: number | null;
   founderName?: string | null;
+  founder?: { id?: string } | null;
   milestones?: unknown[] | null;
 };
 
@@ -17,6 +18,7 @@ export function historyIsEmpty(history: HistoryPayloadLike | null | undefined): 
     history.page?.intro?.trim() ||
     history.page?.bodyMarkdown?.trim() ||
     history.foundedYear ||
+    history.founder?.id ||
     history.founderName?.trim()
   );
 }

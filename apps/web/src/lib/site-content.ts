@@ -23,8 +23,10 @@ export type SiteSettings = {
   associationWhatsapp?: string | null;
   /** Club founding year (from SiteSettings; never translated). */
   historyFoundedYear?: number | null;
-  /** Founder / head coach name (from SiteSettings; never translated). */
+  /** Founder / head coach name — legacy fallback when founder is null. */
   historyFounderName?: string | null;
+  /** Resolved founder coach (published); preferred for badges and photos. */
+  founder?: { id: string; name: string; photoKey?: string | null } | null;
   /** World-titles KPI on /lutadores (null = hide second stat). */
   fightersWorldTitlesCount?: number | null;
   /** World-titles KPI label (empty = UI fallback «títulos mundiais»). */

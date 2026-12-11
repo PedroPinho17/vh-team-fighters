@@ -74,7 +74,7 @@ describe("PersonRoster", () => {
       <PersonRoster
         people={[coach]}
         variant="profile"
-        founderName="Vítor"
+        founderId="1"
         copy={{ ...copy, roleBadge: "Coach", roleHeadCoachBadge: "Head coach" }}
       />,
     );
