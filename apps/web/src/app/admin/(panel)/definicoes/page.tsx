@@ -40,10 +40,17 @@ export default function AdminDefinicoesPage() {
   const [translating, setTranslating] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [formVersion, setFormVersion] = useState(0);
+  const [associationLatitude, setAssociationLatitude] = useState("");
+  const [associationLongitude, setAssociationLongitude] = useState("");
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeMessage, setGeocodeMessage] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const { dirty, onFormInput } = useFormElementDirty(
     formRef,
-    null,
+    { associationLatitude, associationLongitude },
     `${formVersion}:${settings ? "loaded" : "empty"}`,
   );
   // Unsaved text in a translation tab counts as unsaved work too.
@@ -58,9 +65,21 @@ export default function AdminDefinicoesPage() {
   useEffect(() => {
     if (!session) return;
     adminFetch<SiteSettings | null>("/api/admin/site-settings")
-      .then(setSettings)
+      .then((row) => {
+        setSettings(row);
+        setAssociationLatitude(
+          row?.associationLatitude != null && Number.isFinite(Number(row.associationLatitude))
+            ? String(row.associationLatitude)
+            : "",
+        );
+        setAssociationLongitude(
+          row?.associationLongitude != null && Number.isFinite(Number(row.associationLongitude))
+            ? String(row.associationLongitude)
+            : "",
+        );
+      })
       .catch(console.error);
-  }, [userId]);
+  }, [userId, session]);
 
   useEffect(() => {
     if (!settings) return;
@@ -68,6 +87,13 @@ export default function AdminDefinicoesPage() {
       scrollToTranslationsSection();
     }
   }, [settings]);
+
+  function parseOptionalCoordinate(raw: string): number | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const value = Number(trimmed.replace(",", "."));
+    return Number.isFinite(value) ? value : null;
+  }
 
   function buildSettingsPayload(formEl: HTMLFormElement) {
     const form = new FormData(formEl);
@@ -78,6 +104,8 @@ export default function AdminDefinicoesPage() {
       defaultSeoDescription: String(form.get("defaultSeoDescription") || "") || null,
       associationHours: String(form.get("associationHours") || "") || null,
       associationAddress: String(form.get("associationAddress") || "") || null,
+      associationLatitude: parseOptionalCoordinate(associationLatitude),
+      associationLongitude: parseOptionalCoordinate(associationLongitude),
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
@@ -86,6 +114,45 @@ export default function AdminDefinicoesPage() {
       payload.headerBrandLine2 = String(form.get("headerBrandLine2") || "").trim();
     }
     return payload;
+  }
+
+  async function onGeocodeAddress() {
+    if (geocoding || saving || translating) return;
+    const address = String(
+      (formRef.current?.elements.namedItem("associationAddress") as HTMLInputElement | null)
+        ?.value ?? "",
+    ).trim();
+    if (address.length < 3) {
+      setGeocodeMessage({
+        tone: "error",
+        text: "Escreve a morada da associação antes de obter as coordenadas.",
+      });
+      return;
+    }
+    setGeocoding(true);
+    setGeocodeMessage(null);
+    try {
+      const result = await adminFetch<{ latitude: number; longitude: number }>(
+        "/api/admin/geocode",
+        {
+          method: "POST",
+          body: JSON.stringify({ address }),
+        },
+      );
+      setAssociationLatitude(String(result.latitude));
+      setAssociationLongitude(String(result.longitude));
+      setGeocodeMessage({
+        tone: "ok",
+        text: "Coordenadas obtidas a partir da morada. Guarda as definições para aplicar.",
+      });
+    } catch (err) {
+      setGeocodeMessage({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Não foi possível obter as coordenadas.",
+      });
+    } finally {
+      setGeocoding(false);
+    }
   }
 
   async function onSaveAndTranslate() {
@@ -107,6 +174,18 @@ export default function AdminDefinicoesPage() {
             body: JSON.stringify(payload),
           });
           setSettings(saved);
+          setAssociationLatitude(
+            saved.associationLatitude != null && Number.isFinite(Number(saved.associationLatitude))
+              ? String(saved.associationLatitude)
+              : "",
+          );
+          setAssociationLongitude(
+            saved.associationLongitude != null &&
+              Number.isFinite(Number(saved.associationLongitude))
+              ? String(saved.associationLongitude)
+              : "",
+          );
+          setGeocodeMessage(null);
           setFormVersion((v) => v + 1);
           return saved.id;
         },
@@ -136,6 +215,17 @@ export default function AdminDefinicoesPage() {
           body: JSON.stringify(payload),
         });
         setSettings(saved);
+        setAssociationLatitude(
+          saved.associationLatitude != null && Number.isFinite(Number(saved.associationLatitude))
+            ? String(saved.associationLatitude)
+            : "",
+        );
+        setAssociationLongitude(
+          saved.associationLongitude != null && Number.isFinite(Number(saved.associationLongitude))
+            ? String(saved.associationLongitude)
+            : "",
+        );
+        setGeocodeMessage(null);
         setFormVersion((v) => v + 1);
       },
       { tags: ADMIN_AREA_TAGS.settings },
@@ -244,6 +334,67 @@ export default function AdminDefinicoesPage() {
             defaultValue={settings.associationAddress ?? ""}
             placeholder="Rua São Roque 214, 4525-099 Várzea/Canedo"
           />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <FieldLabel htmlFor="settings-associationLatitude">Latitude</FieldLabel>
+              <Input
+                id="settings-associationLatitude"
+                name="associationLatitude"
+                inputMode="decimal"
+                autoComplete="off"
+                value={associationLatitude}
+                onChange={(e) => {
+                  setAssociationLatitude(e.target.value);
+                  setGeocodeMessage(null);
+                  onFormInput();
+                }}
+                placeholder="40.9927000"
+                aria-describedby="settings-association-coords-hint"
+              />
+            </div>
+            <div className="space-y-2">
+              <FieldLabel htmlFor="settings-associationLongitude">Longitude</FieldLabel>
+              <Input
+                id="settings-associationLongitude"
+                name="associationLongitude"
+                inputMode="decimal"
+                autoComplete="off"
+                value={associationLongitude}
+                onChange={(e) => {
+                  setAssociationLongitude(e.target.value);
+                  setGeocodeMessage(null);
+                  onFormInput();
+                }}
+                placeholder="-8.4879000"
+                aria-describedby="settings-association-coords-hint"
+              />
+            </div>
+          </div>
+          <p id="settings-association-coords-hint" className="-mt-1 text-xs text-muted">
+            Coordenadas WGS84 do mapa da associação (latitude entre −90 e 90; longitude entre −180 e
+            180). Deixa em branco para limpar.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={geocoding || saving || translating}
+              aria-busy={geocoding}
+              onClick={() => void onGeocodeAddress()}
+            >
+              {geocoding ? "A obter coordenadas…" : "Obter coordenadas da morada"}
+            </Button>
+            {geocodeMessage ? (
+              <p
+                role="status"
+                className={
+                  geocodeMessage.tone === "ok" ? "text-sm text-cream" : "text-sm text-red-300"
+                }
+              >
+                {geocodeMessage.text}
+              </p>
+            ) : null}
+          </div>
           <FieldLabel htmlFor="associationInstagram">Instagram da associação</FieldLabel>
           <Input
             id="associationInstagram"

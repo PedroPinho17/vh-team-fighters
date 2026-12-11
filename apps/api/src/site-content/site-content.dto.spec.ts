@@ -1,0 +1,72 @@
+import "reflect-metadata";
+import { describe, expect, it } from "vitest";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { GeocodeAddressDto, UpdateSiteSettingsDto } from "./site-content.dto";
+
+async function errorsOf(Cls: new () => object, plain: Record<string, unknown>) {
+  const instance = plainToInstance(Cls, plain);
+  return validate(instance);
+}
+
+describe("UpdateSiteSettingsDto association coordinates", () => {
+  it("accepts valid latitude and longitude", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, {
+        associationLatitude: 40.9927,
+        associationLongitude: -8.4879,
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("accepts null to clear coordinates", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, {
+        associationLatitude: null,
+        associationLongitude: null,
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("accepts omitted coordinates", async () => {
+    expect(await errorsOf(UpdateSiteSettingsDto, {})).toHaveLength(0);
+  });
+
+  it("coerces numeric strings via Type(() => Number)", async () => {
+    const instance = plainToInstance(UpdateSiteSettingsDto, {
+      associationLatitude: "41.1",
+      associationLongitude: "-8.5",
+    });
+    expect(await validate(instance)).toHaveLength(0);
+    expect(instance.associationLatitude).toBe(41.1);
+    expect(instance.associationLongitude).toBe(-8.5);
+  });
+
+  it.each([
+    { associationLatitude: 90.1 },
+    { associationLatitude: -90.1 },
+    { associationLongitude: 180.1 },
+    { associationLongitude: -180.1 },
+    { associationLatitude: "norte" },
+  ])("rejects out-of-range or non-numeric %j", async (plain) => {
+    expect(await errorsOf(UpdateSiteSettingsDto, plain)).not.toHaveLength(0);
+  });
+});
+
+describe("GeocodeAddressDto", () => {
+  it("accepts a normal address", async () => {
+    expect(
+      await errorsOf(GeocodeAddressDto, {
+        address: "Rua São Roque 214, Várzea/Canedo",
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("rejects a short address", async () => {
+    expect(await errorsOf(GeocodeAddressDto, { address: "ab" })).not.toHaveLength(0);
+  });
+
+  it("rejects a missing address", async () => {
+    expect(await errorsOf(GeocodeAddressDto, {})).not.toHaveLength(0);
+  });
+});

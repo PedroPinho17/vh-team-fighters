@@ -20,6 +20,7 @@ import { SlugRedirects1766800000000 } from "./1766800000000-SlugRedirects";
 import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 import { PaymentReceiptsModuleFlag1768400000000 } from "./1768400000000-PaymentReceiptsModuleFlag";
 import { HeaderBrandWordmark1768500000000 } from "./1768500000000-HeaderBrandWordmark";
+import { AssociationCoordinates1768600000000 } from "./1768600000000-AssociationCoordinates";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -997,6 +998,28 @@ describe("HeaderBrandWordmark1768500000000", () => {
     const sql = await run(migration, "down");
     expect(sql.join("\n")).toContain("DROP COLUMN IF EXISTS \"headerBrandLine1\"");
     expect(sql.join("\n")).toContain("DROP COLUMN IF EXISTS \"headerBrandLine2\"");
+  });
+});
+
+describe("AssociationCoordinates1768600000000", () => {
+  const migration = new AssociationCoordinates1768600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("AssociationCoordinates1768600000000");
+  });
+
+  it("up adds association latitude and longitude numeric columns", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('ALTER TABLE "SiteSettings"');
+    expect(joined).toContain('"associationLatitude" NUMERIC(10,7) NULL');
+    expect(joined).toContain('"associationLongitude" NUMERIC(10,7) NULL');
+  });
+
+  it("down drops both coordinate columns", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "associationLatitude"');
+    expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "associationLongitude"');
   });
 });
 

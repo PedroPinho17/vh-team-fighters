@@ -28,6 +28,7 @@ import { ModulesService } from "../modules/modules.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { SiteContentController } from "../site-content/site-content.controller";
 import { SiteContentService } from "../site-content/site-content.service";
+import { GeocodingService } from "../site-content/geocoding.service";
 import { ModalitiesController } from "../modalities/modalities.controller";
 import { ModalitiesService } from "../modalities/modalities.service";
 import { FaqController } from "../faq/faq.controller";
@@ -139,6 +140,7 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "patch", path: "/api/admin/modules/events" },
     { method: "get", path: "/api/admin/site-settings" },
     { method: "put", path: "/api/admin/site-settings" },
+    { method: "post", path: "/api/admin/geocode" },
     { method: "get", path: "/api/admin/pages" },
     { method: "get", path: "/api/admin/pages/sobre" },
     { method: "put", path: "/api/admin/pages/sobre" },
@@ -313,6 +315,7 @@ describe("admin routes HTTP guards", () => {
             upsertPage: stub,
           },
         },
+        { provide: GeocodingService, useValue: { geocodeAddress: stub } },
         {
           provide: ModalitiesService,
           useValue: { listAdmin: stub, getAdmin: stub, create: stub, update: stub, remove: stub },

@@ -2,9 +2,13 @@ import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
+  MinLength,
   ValidateIf,
   ValidateNested,
 } from "class-validator";
@@ -76,6 +80,24 @@ export class UpdateSiteSettingsDto {
   @MaxLength(500)
   associationAddress?: string | null;
 
+  /** Association map latitude; null clears. Range [-90, 90]. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-90)
+  @Max(90)
+  associationLatitude?: number | null;
+
+  /** Association map longitude; null clears. Range [-180, 180]. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-180)
+  @Max(180)
+  associationLongitude?: number | null;
+
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsSafeUrl()
@@ -119,4 +141,12 @@ export class UpdatePageContentDto {
   @IsString()
   @MaxLength(500)
   seoDescription?: string | null;
+}
+
+/** Admin-only Nominatim geocode request. */
+export class GeocodeAddressDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  address!: string;
 }
