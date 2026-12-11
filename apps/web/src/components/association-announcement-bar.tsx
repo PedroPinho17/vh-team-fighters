@@ -66,6 +66,8 @@ function badgeLabel(
 ): string {
   if (state === "today") return copy.badgeToday;
   if (state === "tomorrow") return copy.badgeTomorrow;
+  // Never show "NaN dias": without a valid count there is no badge text.
+  if (!Number.isFinite(daysLeft)) return "";
   return fillAssociationCopy(copy.badgeSoon, { n: daysLeft });
 }
 
@@ -140,23 +142,25 @@ export function AssociationAnnouncementBar({
           />
         ) : null}
 
-        <span
-          className={
-            isToday
-              ? "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-strong"
-              : "inline-flex shrink-0 items-center rounded-full bg-black/30 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
-          }
-          data-testid="association-announcement-badge"
-        >
-          {isToday ? (
-            <span
-              aria-hidden
-              className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
-              data-testid="association-announcement-pulse"
-            />
-          ) : null}
-          {badgeText}
-        </span>
+        {badgeText ? (
+          <span
+            className={
+              isToday
+                ? "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-strong"
+                : "inline-flex shrink-0 items-center rounded-full bg-black/30 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
+            }
+            data-testid="association-announcement-badge"
+          >
+            {isToday ? (
+              <span
+                aria-hidden
+                className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+                data-testid="association-announcement-pulse"
+              />
+            ) : null}
+            {badgeText}
+          </span>
+        ) : null}
 
         <p className="min-w-0 flex-1 truncate text-sm sm:text-[15px]">
           <span className="font-semibold">{title}</span>

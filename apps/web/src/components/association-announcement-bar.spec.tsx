@@ -52,6 +52,31 @@ beforeEach(() => {
 });
 
 describe("AssociationAnnouncementBar", () => {
+  it("shows the day count, and never NaN: without a valid count the badge is hidden", () => {
+    const { rerender } = render(
+      <AssociationAnnouncementBar {...base} state="soon" daysLeft={4} reserveHref="/associacao" />,
+    );
+    expect(screen.getByTestId("association-announcement-badge").textContent).toBe("Faltam 4 dias");
+
+    rerender(
+      <AssociationAnnouncementBar {...base} state="soon" daysLeft={Number.NaN} reserveHref="/associacao" />,
+    );
+    expect(screen.queryByTestId("association-announcement-badge")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/nan/i);
+    expect(screen.getByTestId("association-announcement-cta")).toBeTruthy();
+  });
+
+  it("uses Hoje and Amanhã for the last two days", () => {
+    const { rerender } = render(
+      <AssociationAnnouncementBar {...base} state="tomorrow" daysLeft={1} reserveHref="/associacao" />,
+    );
+    expect(screen.getByTestId("association-announcement-badge").textContent).toBe("Amanhã");
+    rerender(
+      <AssociationAnnouncementBar {...base} state="today" daysLeft={0} reserveHref="/associacao" />,
+    );
+    expect(screen.getByTestId("association-announcement-badge").textContent).toBe("Hoje");
+  });
+
   it("renders soon state with dark badge and outlined CTA", () => {
     render(
       <AssociationAnnouncementBar
