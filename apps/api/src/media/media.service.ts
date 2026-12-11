@@ -1,10 +1,20 @@
 import {
+  CV_CONTENT_TYPE,
+  CV_EXT,
+  CV_IMAGE_IN_CVS_MESSAGE,
+  CV_KEY_INVALID_MESSAGE,
+  CV_MAGIC,
+  CV_MAGIC_MESSAGE,
+  CV_MAX_BYTES,
+  CV_PDF_FOLDER_MESSAGE,
+  CV_SIZE_MESSAGE,
   MEDIA_CONTENT_TYPES,
   MEDIA_CONTENT_TYPE_MESSAGE,
   MEDIA_EXT_BY_TYPE,
   MEDIA_FOLDERS,
   MEDIA_MAX_BYTES,
   MEDIA_SIZE_MESSAGE,
+  isCvKey,
   isMediaKey,
   type MediaContentType,
 } from "./media-folders";
@@ -14,6 +24,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutBucketCorsCommand,
   PutBucketWebsiteCommand,
   PutObjectCommand,
@@ -159,18 +170,6 @@ export class MediaService implements OnModuleInit {
 
   async createPresignedUpload(contentType: string, folder = "uploads", contentLength?: number) {
     const type = contentType.trim().toLowerCase();
-    if (!ALLOWED_CONTENT_TYPES.has(type)) {
-      throw new BadRequestException(MEDIA_CONTENT_TYPE_MESSAGE);
-    }
-    if (
-      typeof contentLength !== "number" ||
-      !Number.isInteger(contentLength) ||
-      contentLength < 1 ||
-      contentLength > MEDIA_MAX_BYTES
-    ) {
-      throw new BadRequestException(MEDIA_SIZE_MESSAGE);
-    }
-
     const safeFolder = (folder ?? "uploads").trim().replace(/^\/+|\/+$/g, "");
     if (!ALLOWED_FOLDERS.has(safeFolder)) {
       throw new BadRequestException(
@@ -178,7 +177,29 @@ export class MediaService implements OnModuleInit {
       );
     }
 
-    const ext = MEDIA_EXT_BY_TYPE[type as MediaContentType];
+    const isCvFolder = safeFolder === "cvs";
+    if (isCvFolder) {
+      if (type !== CV_CONTENT_TYPE) {
+        throw new BadRequestException(CV_IMAGE_IN_CVS_MESSAGE);
+      }
+    } else if (type === CV_CONTENT_TYPE) {
+      throw new BadRequestException(CV_PDF_FOLDER_MESSAGE);
+    } else if (!ALLOWED_CONTENT_TYPES.has(type)) {
+      throw new BadRequestException(MEDIA_CONTENT_TYPE_MESSAGE);
+    }
+
+    const maxBytes = isCvFolder ? CV_MAX_BYTES : MEDIA_MAX_BYTES;
+    const sizeMessage = isCvFolder ? CV_SIZE_MESSAGE : MEDIA_SIZE_MESSAGE;
+    if (
+      typeof contentLength !== "number" ||
+      !Number.isInteger(contentLength) ||
+      contentLength < 1 ||
+      contentLength > maxBytes
+    ) {
+      throw new BadRequestException(sizeMessage);
+    }
+
+    const ext = isCvFolder ? CV_EXT : MEDIA_EXT_BY_TYPE[type as MediaContentType];
     const key = `${safeFolder}/${randomUUID()}.${ext}`;
     const command = new PutObjectCommand({
       Bucket: this.bucket,
@@ -234,16 +255,22 @@ export class MediaService implements OnModuleInit {
   }
 
   /**
-   * Delete a stored object. Only `avatars/` or `members/` keys that pass isMediaKey() —
+   * Delete a stored object. Only `avatars/`, `members/` or `cvs/` keys that pass isMediaKey() —
    * never gallery/people/CMS folders.
    */
   async deleteObject(key: string): Promise<void> {
     const trimmed = key.trim();
     if (
       !isMediaKey(trimmed) ||
-      !(trimmed.startsWith("avatars/") || trimmed.startsWith("members/"))
+      !(
+        trimmed.startsWith("avatars/") ||
+        trimmed.startsWith("members/") ||
+        trimmed.startsWith("cvs/")
+      )
     ) {
-      throw new BadRequestException("Só é permitido apagar objetos em avatars/ ou members/.");
+      throw new BadRequestException(
+        "Só é permitido apagar objetos em avatars/, members/ ou cvs/.",
+      );
     }
     await this.client.send(
       new DeleteObjectCommand({
@@ -273,6 +300,72 @@ export class MediaService implements OnModuleInit {
     } catch (error) {
       this.logger.warn(`Falha ao apagar fotografia do atleta ${trimmed}: ${String(error)}`);
     }
+  }
+
+  /** Best-effort CV PDF cleanup (`cvs/…`) — logs and swallows S3 failures. */
+  async tryDeleteCv(key: string | null | undefined): Promise<void> {
+    if (!key) return;
+    const trimmed = key.trim();
+    if (!trimmed.startsWith("cvs/")) return;
+    try {
+      await this.deleteObject(trimmed);
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar CV ${trimmed}: ${String(error)}`);
+    }
+  }
+
+  /**
+   * After a client PUT to a presigned `cvs/` URL: verify size and `%PDF-` magic.
+   * Invalid objects are deleted and a BadRequest is thrown (pt-PT).
+   */
+  async assertCvObjectValid(key: string): Promise<{ key: string; size: number }> {
+    const trimmed = key.trim();
+    if (!isCvKey(trimmed)) {
+      throw new BadRequestException(CV_KEY_INVALID_MESSAGE);
+    }
+
+    let size = 0;
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: trimmed }),
+      );
+      size = head.ContentLength ?? 0;
+    } catch (error) {
+      this.logger.warn(`HeadObject falhou para CV ${trimmed}: ${String(error)}`);
+      throw new BadRequestException(CV_KEY_INVALID_MESSAGE);
+    }
+
+    if (!Number.isInteger(size) || size < 1 || size > CV_MAX_BYTES) {
+      await this.tryDeleteCv(trimmed);
+      throw new BadRequestException(CV_SIZE_MESSAGE);
+    }
+
+    let header: Buffer;
+    try {
+      const out = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: trimmed,
+          Range: `bytes=0-${CV_MAGIC.length - 1}`,
+        }),
+      );
+      const bytes = await out.Body?.transformToByteArray();
+      header = Buffer.from(bytes ?? []);
+    } catch (error) {
+      this.logger.warn(`GetObject falhou para CV ${trimmed}: ${String(error)}`);
+      await this.tryDeleteCv(trimmed);
+      throw new BadRequestException(CV_MAGIC_MESSAGE);
+    }
+
+    if (
+      header.length < CV_MAGIC.length ||
+      !header.subarray(0, CV_MAGIC.length).equals(CV_MAGIC)
+    ) {
+      await this.tryDeleteCv(trimmed);
+      throw new BadRequestException(CV_MAGIC_MESSAGE);
+    }
+
+    return { key: trimmed, size };
   }
 
   /**

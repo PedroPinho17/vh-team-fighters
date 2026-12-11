@@ -4,11 +4,19 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { Modality, Person, PersonModality, UserRole } from "@vh/database";
+import {
+  Modality,
+  Person,
+  PersonCredential,
+  PersonMilestone,
+  PersonModality,
+  UserRole,
+} from "@vh/database";
 import { homeFeaturedLimitMessage } from "@vh/shared";
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { MediaService } from "../media/media.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { PeopleController } from "./people.controller";
@@ -87,7 +95,30 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     save: vi.fn(),
     create: vi.fn((x) => x),
   };
+  const milestones = {
+    find: vi.fn().mockResolvedValue([]),
+    findBy: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
+  };
+  const credentials = {
+    find: vi.fn().mockResolvedValue([]),
+    findBy: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
+  };
   const modalities = { find: vi.fn(), findOne: vi.fn() };
+  const media = {
+    assertCvObjectValid: vi.fn(),
+    tryDeleteCv: vi.fn(),
+    tryGetObjectBuffer: vi.fn(),
+  };
   const dataSource = {
     transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
       cb({ withRepository: (r: unknown) => r }),
@@ -115,10 +146,13 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
         PeopleService,
         { provide: getRepositoryToken(Person), useValue: repo },
         { provide: getRepositoryToken(PersonModality), useValue: personModalities },
+        { provide: getRepositoryToken(PersonMilestone), useValue: milestones },
+        { provide: getRepositoryToken(PersonCredential), useValue: credentials },
         { provide: getRepositoryToken(Modality), useValue: modalities },
         { provide: getDataSourceToken(), useValue: dataSource },
         { provide: RedisService, useValue: redis },
         { provide: ContentTranslationsService, useValue: translations },
+        { provide: MediaService, useValue: media },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();
@@ -148,6 +182,14 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     personModalities.createQueryBuilder.mockReturnValue(mockModalityQuery());
     personModalities.delete.mockResolvedValue({});
     personModalities.save.mockResolvedValue([]);
+    milestones.find.mockResolvedValue([]);
+    credentials.find.mockResolvedValue([]);
+    milestones.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
+    credentials.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     repo.createQueryBuilder.mockImplementation((alias?: string) => {
       if (alias === "p") return makeListPublicQb([]);
       return {

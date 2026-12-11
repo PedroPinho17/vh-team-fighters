@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatPdfBytes,
   formatPersonTitles,
+  maxCareerYear,
+  mediaKeyBasename,
+  moveListItem,
+  moveListItemAt,
+  parseOptionalNumber,
   parsePersonTitles,
   personModalityChips,
+  reorderPayload,
   resolvePrimaryModalityId,
   togglePersonModalityId,
 } from "./people-form";
@@ -82,5 +89,64 @@ describe("personModalityChips", () => {
         catalog,
       ).map((m) => m.id),
     ).toEqual(["m2", "m1"]);
+  });
+});
+
+describe("parseOptionalNumber", () => {
+  it("maps empty to null and parses finite numbers", () => {
+    expect(parseOptionalNumber("")).toBeNull();
+    expect(parseOptionalNumber("  ")).toBeNull();
+    expect(parseOptionalNumber("12")).toBe(12);
+    expect(parseOptionalNumber(" 3.5 ")).toBe(3.5);
+    expect(parseOptionalNumber("abc")).toBeNull();
+  });
+});
+
+describe("mediaKeyBasename", () => {
+  it("returns the last path segment", () => {
+    expect(mediaKeyBasename("cvs/abc-uuid.pdf")).toBe("abc-uuid.pdf");
+    expect(mediaKeyBasename(null)).toBe("");
+  });
+});
+
+describe("formatPdfBytes", () => {
+  it("formats B, KB and MB", () => {
+    expect(formatPdfBytes(512)).toBe("512 B");
+    expect(formatPdfBytes(1536)).toMatch(/KB/);
+    expect(formatPdfBytes(3 * 1024 * 1024)).toMatch(/MB/);
+  });
+});
+
+describe("moveListItem / reorderPayload", () => {
+  const items = [
+    { id: "a", sortOrder: 0 },
+    { id: "b", sortOrder: 1 },
+    { id: "c", sortOrder: 2 },
+  ];
+
+  it("swaps neighbours and builds reorder payload", () => {
+    const next = moveListItem(items, "b", -1);
+    expect(next?.map((i) => i.id)).toEqual(["b", "a", "c"]);
+    expect(reorderPayload(next!)).toEqual([
+      { id: "b", sortOrder: 0 },
+      { id: "a", sortOrder: 1 },
+      { id: "c", sortOrder: 2 },
+    ]);
+  });
+
+  it("returns null at the edges", () => {
+    expect(moveListItem(items, "a", -1)).toBeNull();
+    expect(moveListItem(items, "c", 1)).toBeNull();
+  });
+
+  it("moves by index for drag-and-drop", () => {
+    expect(moveListItemAt(items, 0, 2)?.map((i) => i.id)).toEqual(["b", "c", "a"]);
+    expect(moveListItemAt(items, 1, 1)).toBeNull();
+  });
+});
+
+describe("maxCareerYear", () => {
+  it("is current year + 1", () => {
+    expect(maxCareerYear(new Date("2026-06-01"))).toBe(2027);
   });
 });

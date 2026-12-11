@@ -144,6 +144,10 @@ export function collectContentSlots(path: string, payload: unknown): CollectedSl
     collectAll(out, payload.faq, "faq_item");
   } else if (pathname === "/api/public/people") {
     collectAll(out, payload, "person");
+    for (const row of rowsOf(payload)) {
+      collectAll(out, row.milestones, "person_milestone");
+      collectAll(out, row.credentials, "person_credential");
+    }
   } else if (pathname === "/api/public/events" || pathname.startsWith("/api/public/events/")) {
     collectAll(out, payload, "event");
   } else if (pathname === "/api/public/posts" || pathname.startsWith("/api/public/posts/")) {

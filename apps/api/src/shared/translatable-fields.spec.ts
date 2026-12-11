@@ -28,6 +28,8 @@ describe("translatable fields registry", () => {
         "page_content",
         "modality",
         "person",
+        "person_milestone",
+        "person_credential",
         "event",
         "post",
         "faq_item",

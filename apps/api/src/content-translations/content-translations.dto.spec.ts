@@ -40,6 +40,21 @@ describe("content translation DTOs", () => {
       "field",
     ]);
     expect(await errorProps(UpsertTranslationDto, { ...valid, entityType: "person", field: "bio" })).toEqual([]);
+    expect(await errorProps(UpsertTranslationDto, { ...valid, entityType: "person", field: "rank" })).toEqual([]);
+    expect(
+      await errorProps(UpsertTranslationDto, {
+        ...valid,
+        entityType: "person_milestone",
+        field: "title",
+      }),
+    ).toEqual([]);
+    expect(
+      await errorProps(UpsertTranslationDto, {
+        ...valid,
+        entityType: "person_credential",
+        field: "issuer",
+      }),
+    ).toEqual(["field"]);
     // sponsors and contact settings have no translatable text at all
     expect(await errorProps(UpsertTranslationDto, { ...valid, entityType: "sponsor" })).toEqual(["field"]);
     expect(await errorProps(UpsertTranslationDto, { ...valid, entityType: "contact_settings", field: "phone" })).toEqual([

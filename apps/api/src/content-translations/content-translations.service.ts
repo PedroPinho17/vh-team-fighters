@@ -23,6 +23,8 @@ import {
   NavItem,
   PageContent,
   Person,
+  PersonCredential,
+  PersonMilestone,
   PersonRole,
   Plan,
   Post,
@@ -193,6 +195,8 @@ const LABEL_COLUMNS: Partial<Record<ContentEntityType, readonly string[]>> = {
   page_content: ["key"],
   history_page: ["key"],
   person: ["name"],
+  person_milestone: ["title"],
+  person_credential: ["title"],
   gallery_item: ["imageKey"],
   nav_item: ["key"],
   custom_page: ["slug", "blocks"],
@@ -210,6 +214,8 @@ const ENTITY_TARGETS: Partial<Record<ContentEntityType, EntityTarget<ObjectLiter
   history_page: PageContent,
   modality: Modality,
   person: Person,
+  person_milestone: PersonMilestone,
+  person_credential: PersonCredential,
   event: Event,
   post: Post,
   faq_item: FaqItem,
@@ -249,6 +255,14 @@ const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> =
   page_content: { keys: [PUBLIC_SITE_CONTENT_CACHE_KEY], tags: ["pages"] },
   modality: { keys: [PUBLIC_SITE_CONTENT_CACHE_KEY], tags: ["modalities"] },
   person: {
+    keys: ["all", PersonRole.FIGHTER, PersonRole.COACH].map((role) => `public:people:${role}`),
+    tags: ["people"],
+  },
+  person_milestone: {
+    keys: ["all", PersonRole.FIGHTER, PersonRole.COACH].map((role) => `public:people:${role}`),
+    tags: ["people"],
+  },
+  person_credential: {
     keys: ["all", PersonRole.FIGHTER, PersonRole.COACH].map((role) => `public:people:${role}`),
     tags: ["people"],
   },
@@ -293,6 +307,8 @@ function labelOf(type: ContentEntityType, row: Record<string, unknown>): string 
     case "post":
     case "association_post":
     case "history_milestone":
+    case "person_milestone":
+    case "person_credential":
     case "custom_page":
       return text(row.title) || text(row.key) || text(row.slug) || "(sem título)";
     case "faq_item": {
