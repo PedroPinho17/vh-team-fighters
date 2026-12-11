@@ -282,6 +282,22 @@ export default function AdminDefinicoesPage() {
           </Link>
         </div>
 
+        {canEditHeaderBrand ? (
+          <div className="border border-line bg-panel p-5 text-cream" data-testid="smtp-settings-link">
+            <h2 className="font-semibold">Email de envio</h2>
+            <p className="mt-1 text-sm text-muted">
+              Servidor SMTP de saída (só Super Administrador). Sem isto, a aplicação usa o SMTP do
+              ambiente.
+            </p>
+            <Link
+              href="/admin/definicoes/email-envio"
+              className="mt-3 inline-flex text-sm font-semibold text-accent-bright underline hover:text-cream"
+            >
+              Abrir email de envio
+            </Link>
+          </div>
+        ) : null}
+
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Geral e motores de pesquisa</h2>
           <FieldLabel htmlFor="settings-clubName" required>
