@@ -17,6 +17,7 @@ import {
   CustomPage,
   Event,
   FaqItem,
+  GalleryAlbum,
   GalleryItem,
   HistoryMilestone,
   Modality,
@@ -223,6 +224,7 @@ const ENTITY_TARGETS: Partial<Record<ContentEntityType, EntityTarget<ObjectLiter
   association_post: AssociationPost,
   history_milestone: HistoryMilestone,
   gallery_item: GalleryItem,
+  gallery_album: GalleryAlbum,
   nav_item: NavItem,
   custom_page: CustomPage,
 };
@@ -280,6 +282,8 @@ const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> =
   },
   contact_settings: { keys: [], tags: ["contact"] },
   gallery_item: { keys: ["public:gallery"], tags: ["gallery"] },
+  // Album names ride inside each photo of the public gallery payload.
+  gallery_album: { keys: ["public:gallery"], tags: ["gallery"] },
   nav_item: { keys: [PUBLIC_NAV_CACHE_KEY], tags: ["nav"] },
   custom_page: {
     keys: [PUBLIC_CUSTOM_PAGES_CACHE_KEY, PUBLIC_NAV_CACHE_KEY],
@@ -317,6 +321,8 @@ function labelOf(type: ContentEntityType, row: Record<string, unknown>): string 
     }
     case "gallery_item":
       return text(row.alt) || text(row.imageKey) || "Foto";
+    case "gallery_album":
+      return text(row.name) || "(sem nome)";
     case "nav_item":
       return text(row.label) || text(row.key) || "(sem etiqueta)";
     default:

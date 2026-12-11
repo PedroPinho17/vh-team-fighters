@@ -1,0 +1,149 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import {
+  GalleryAlbum,
+  GalleryItem,
+  galleryAlbumKey,
+  uniqueGalleryAlbumSlug,
+} from "@vh/database";
+import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { RedisService } from "../redis/redis.service";
+import { nextSortOrder } from "../common/next-sort-order";
+import { CreateGalleryAlbumDto, GALLERY_ALBUM_NAME_MAX, UpdateGalleryAlbumDto } from "./gallery-albums.dto";
+
+/** Public gallery snapshot (Portuguese); album names ride inside each photo. */
+export const GALLERY_CACHE_KEY = "public:gallery";
+export const GALLERY_ALBUM_NAME_TAKEN = "Já existe um álbum com este nome.";
+export const GALLERY_ALBUM_NAME_REQUIRED = "Escreve o nome do álbum.";
+export const GALLERY_ALBUM_NOT_FOUND = "O álbum escolhido já não existe.";
+
+/** What the site and the admin get for a photo's album. */
+export type GalleryAlbumRef = { id: string; slug: string; name: string; sortOrder: number };
+
+export function albumRef(album: GalleryAlbum | null | undefined): GalleryAlbumRef | null {
+  if (!album) return null;
+  return { id: album.id, slug: album.slug, name: album.name, sortOrder: album.sortOrder };
+}
+
+function cleanName(name: unknown): string {
+  return typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+}
+
+@Injectable()
+export class GalleryAlbumsService {
+  constructor(
+    @InjectRepository(GalleryAlbum)
+    private readonly albums: Repository<GalleryAlbum>,
+    @InjectRepository(GalleryItem)
+    private readonly items: Repository<GalleryItem>,
+    private readonly redis: RedisService,
+    @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+  ) {}
+
+  /** Albums with how many photos each one has (published or not). */
+  async listAdmin() {
+    const [albums, photos] = await Promise.all([
+      this.albums.find({ order: { sortOrder: "ASC", name: "ASC" } }),
+      this.items.find({ select: { id: true, albumId: true } }),
+    ]);
+    const counts = new Map<string, number>();
+    for (const photo of photos) {
+      if (photo.albumId) counts.set(photo.albumId, (counts.get(photo.albumId) ?? 0) + 1);
+    }
+    return albums.map((album) => ({ ...album, photoCount: counts.get(album.id) ?? 0 }));
+  }
+
+  async create(dto: CreateGalleryAlbumDto) {
+    const name = this.requireName(dto.name);
+    const all = await this.albums.find();
+    this.assertNameFree(all, name);
+    const slug = uniqueGalleryAlbumSlug(name, all.map((a) => a.slug));
+    const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.albums, "sortOrder"));
+    const album = await this.albums.save(this.albums.create({ name, slug, sortOrder }));
+    await this.redis.del(GALLERY_CACHE_KEY);
+    return { ...album, photoCount: 0 };
+  }
+
+  async update(id: string, dto: UpdateGalleryAlbumDto) {
+    const existing = await this.albums.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    let renamed = false;
+    if (dto.name !== undefined) {
+      const name = this.requireName(dto.name);
+      if (name !== existing.name) {
+        this.assertNameFree(await this.albums.find(), name, id);
+        existing.name = name;
+        renamed = true;
+      }
+    }
+    if (dto.sortOrder !== undefined) existing.sortOrder = dto.sortOrder;
+    // The slug stays: it is the stable key of links and filters.
+    const album = await this.albums.save(existing);
+    await this.redis.del(GALLERY_CACHE_KEY);
+    if (renamed) await this.translations.enqueueStaleDeeplRefresh("gallery_album", id);
+    return album;
+  }
+
+  /** Photos of the album stay in the gallery, without an album. */
+  async remove(id: string) {
+    const existing = await this.albums.findOneBy({ id });
+    if (!existing) throw new NotFoundException();
+    await this.items.update({ albumId: id }, { albumId: null });
+    await this.albums.remove(existing);
+    await this.translations.deleteForEntity("gallery_album", id);
+    await this.redis.del(GALLERY_CACHE_KEY);
+    return { ok: true };
+  }
+
+  /**
+   * Album id for a photo: `albumName` picks the album with that name (ignoring case and extra
+   * spaces) or creates it; an empty name means no album. `albumId` must exist. Neither given →
+   * `undefined` (keep the current album).
+   */
+  async resolveForPhoto(input: {
+    albumId?: string | null;
+    albumName?: string | null;
+  }): Promise<string | null | undefined> {
+    if (input.albumName !== undefined) {
+      const name = cleanName(input.albumName);
+      if (!name) return null;
+      if (name.length > GALLERY_ALBUM_NAME_MAX) {
+        throw new BadRequestException("O nome do álbum pode ter até 80 caracteres.");
+      }
+      const all = await this.albums.find();
+      const match = all.find((a) => galleryAlbumKey(a.name) === galleryAlbumKey(name));
+      if (match) return match.id;
+      const slug = uniqueGalleryAlbumSlug(name, all.map((a) => a.slug));
+      const sortOrder = await nextSortOrder(this.albums, "sortOrder");
+      const created = await this.albums.save(this.albums.create({ name, slug, sortOrder }));
+      return created.id;
+    }
+    if (input.albumId !== undefined) {
+      if (input.albumId === null || input.albumId === "") return null;
+      const found = await this.albums.findOneBy({ id: input.albumId });
+      if (!found) throw new BadRequestException(GALLERY_ALBUM_NOT_FOUND);
+      return found.id;
+    }
+    return undefined;
+  }
+
+  private requireName(raw: unknown): string {
+    const name = cleanName(raw);
+    if (!name) throw new BadRequestException(GALLERY_ALBUM_NAME_REQUIRED);
+    return name;
+  }
+
+  private assertNameFree(all: GalleryAlbum[], name: string, exceptId?: string) {
+    const key = galleryAlbumKey(name);
+    if (all.some((a) => a.id !== exceptId && galleryAlbumKey(a.name) === key)) {
+      throw new ConflictException(GALLERY_ALBUM_NAME_TAKEN);
+    }
+  }
+}

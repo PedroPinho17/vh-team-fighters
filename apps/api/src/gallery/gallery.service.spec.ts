@@ -8,9 +8,19 @@ function mockMaxQuery(max: string | number | null) {
   return vi.fn().mockReturnValue({ select });
 }
 
+const ALBUM = {
+  id: "al1",
+  name: "Treinos",
+  slug: "treinos",
+  sortOrder: 2,
+  createdAt: new Date("2026-01-01"),
+  updatedAt: new Date("2026-01-01"),
+};
+
 describe("GalleryService", () => {
   const items = {
     find: vi.fn(),
+    findOne: vi.fn(),
     findOneBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
@@ -19,13 +29,26 @@ describe("GalleryService", () => {
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
+  const albums = { resolveForPhoto: vi.fn() };
   let service: GalleryService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     items.create.mockImplementation((x) => x);
     items.createQueryBuilder = mockMaxQuery(null);
-    service = new GalleryService(items as never, redis as never, translations as never);
+    items.findOne.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+      id: where.id,
+      imageKey: "k",
+      albumId: null,
+      album: null,
+    }));
+    albums.resolveForPhoto.mockResolvedValue(undefined);
+    service = new GalleryService(
+      items as never,
+      redis as never,
+      translations as never,
+      albums as never,
+    );
   });
 
   it("listPublic cache hit", async () => {
@@ -35,69 +58,103 @@ describe("GalleryService", () => {
     expect(items.find).not.toHaveBeenCalled();
   });
 
-  it("listPublic cache miss returns published items and caches them", async () => {
+  it("listPublic stays an array and each photo carries its album as { id, slug, name, sortOrder } or null", async () => {
     redis.getJson.mockResolvedValue(null);
-    const rows = [{ id: "g1", published: true }];
-    items.find.mockResolvedValue(rows);
-    await expect(service.listPublic()).resolves.toEqual(rows);
+    items.find.mockResolvedValue([
+      { id: "g1", published: true, albumId: "al1", album: ALBUM },
+      { id: "g2", published: true, albumId: null, album: null },
+    ]);
+    const result = await service.listPublic();
+    const expected = [
+      {
+        id: "g1",
+        published: true,
+        albumId: "al1",
+        album: { id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 },
+      },
+      { id: "g2", published: true, albumId: null, album: null },
+    ];
+    expect(result).toEqual(expected);
     expect(items.find).toHaveBeenCalledWith({
       where: { published: true },
+      relations: { album: true },
       order: { sortOrder: "ASC" },
     });
-    expect(redis.setJson).toHaveBeenCalledWith("public:gallery", rows, 120);
+    expect(redis.setJson).toHaveBeenCalledWith("public:gallery", expected, 120);
   });
 
-  it("listAdmin reads all items ordered", async () => {
-    items.find.mockResolvedValue([]);
-    await service.listAdmin();
-    expect(items.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC" } });
+  it("listAdmin reads all items ordered with their album", async () => {
+    items.find.mockResolvedValue([{ id: "g1", album: ALBUM }]);
+    const list = await service.listAdmin();
+    expect(items.find).toHaveBeenCalledWith({ relations: { album: true }, order: { sortOrder: "ASC" } });
+    expect(list[0].album).toEqual({ id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 });
   });
 
   it("getAdmin returns the item by id even when unpublished", async () => {
-    const row = { id: "g1", published: false };
-    items.findOneBy.mockResolvedValue(row);
-    await expect(service.getAdmin("g1")).resolves.toBe(row);
-    expect(items.findOneBy).toHaveBeenCalledWith({ id: "g1" });
+    items.findOne.mockResolvedValue({ id: "g1", published: false, album: null });
+    await expect(service.getAdmin("g1")).resolves.toEqual({ id: "g1", published: false, album: null });
+    expect(items.findOne).toHaveBeenCalledWith({ where: { id: "g1" }, relations: { album: true } });
   });
 
   it("getAdmin throws NotFoundException when missing", async () => {
-    items.findOneBy.mockResolvedValue(null);
+    items.findOne.mockResolvedValue(null);
     await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("create defaults sortOrder to 1 when the list is empty", async () => {
+  it("create defaults sortOrder to 1 and no album when the list is empty", async () => {
     items.save.mockImplementation(async (entity) => ({ id: "g1", ...entity }));
     const created = await service.create({ imageKey: "k" } as never);
-    expect(created).toMatchObject({ imageKey: "k", sortOrder: 1 });
-    expect(items.create).toHaveBeenCalledWith({ imageKey: "k", sortOrder: 1 });
+    expect(created).toMatchObject({ id: "g1" });
+    expect(items.create).toHaveBeenCalledWith({ imageKey: "k", albumId: null, sortOrder: 1 });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
   });
 
   it("create defaults sortOrder to max + 1", async () => {
     items.createQueryBuilder = mockMaxQuery("4");
     items.save.mockImplementation(async (entity) => ({ id: "g2", ...entity }));
-    const created = await service.create({ imageKey: "k2" } as never);
-    expect(created.sortOrder).toBe(5);
+    await service.create({ imageKey: "k2" } as never);
+    expect(items.create).toHaveBeenCalledWith(expect.objectContaining({ sortOrder: 5 }));
   });
 
   it("create respects an explicit sortOrder", async () => {
     items.createQueryBuilder = mockMaxQuery("4");
     items.save.mockImplementation(async (entity) => ({ id: "g3", ...entity }));
-    const created = await service.create({ imageKey: "k3", sortOrder: 2 } as never);
-    expect(created.sortOrder).toBe(2);
+    await service.create({ imageKey: "k3", sortOrder: 2 } as never);
+    expect(items.create).toHaveBeenCalledWith(expect.objectContaining({ sortOrder: 2 }));
     expect(items.createQueryBuilder).not.toHaveBeenCalled();
   });
 
-  it("update invalidates cache and keeps omitted fields", async () => {
-    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", alt: "Treino", album: "2026" });
+  it("create links the album found or created by name", async () => {
+    albums.resolveForPhoto.mockResolvedValue("al1");
+    items.save.mockImplementation(async (entity) => ({ id: "g4", ...entity }));
+    await service.create({ imageKey: "k", albumName: "treinos" } as never);
+    expect(albums.resolveForPhoto).toHaveBeenCalledWith({ albumId: undefined, albumName: "treinos" });
+    expect(items.create).toHaveBeenCalledWith({ imageKey: "k", albumId: "al1", sortOrder: 1 });
+    expect(items.create.mock.calls[0][0]).not.toHaveProperty("albumName");
+  });
+
+  it("update invalidates cache, keeps omitted fields and the current album", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", alt: "Treino", albumId: "al1" });
     items.save.mockImplementation(async (entity) => entity);
-    const result = await service.update("g1", {
-      imageKey: "k2",
-      alt: undefined,
-      album: undefined,
-    } as never);
-    expect(result).toEqual({ id: "g1", imageKey: "k2", alt: "Treino", album: "2026" });
+    await service.update("g1", { imageKey: "k2", alt: undefined } as never);
+    expect(items.save).toHaveBeenCalledWith({ id: "g1", imageKey: "k2", alt: "Treino", albumId: "al1" });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
+    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("gallery_item", "g1");
+  });
+
+  it("update can move a photo out of its album", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", albumId: "al1" });
+    items.save.mockImplementation(async (entity) => entity);
+    albums.resolveForPhoto.mockResolvedValue(null);
+    await service.update("g1", { imageKey: "k", albumId: null } as never);
+    expect(items.save).toHaveBeenCalledWith({ id: "g1", imageKey: "k", albumId: null });
+  });
+
+  it("update throws NotFound for unknown id", async () => {
+    items.findOneBy.mockResolvedValue(null);
+    await expect(service.update("x", { imageKey: "k" } as never)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it("remove invalidates cache", async () => {

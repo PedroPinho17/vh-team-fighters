@@ -118,6 +118,41 @@ describe("ContentTranslationResolver precedence", () => {
     expect(tree[0].children[0].label).toBe("História");
   });
 
+  it("translates album names inside the gallery by album id and keeps Portuguese without a row", async () => {
+    translate.isConfigured.mockReturnValue(false);
+    translate.translateTextsWithStatus.mockImplementation(async (texts: string[]) => ({
+      texts: [...texts],
+      complete: true,
+    }));
+    const gallery = [
+      { id: "g1", alt: "", album: { id: "al1", slug: "treinos", name: "Treinos" } },
+      { id: "g2", alt: "", album: { id: "al1", slug: "treinos", name: "Treinos" } },
+      { id: "g3", alt: "", album: { id: "al2", slug: "torneios", name: "Torneios" } },
+      { id: "g4", alt: "", album: null },
+    ];
+    rows.find.mockImplementation(async ({ where }: { where: { entityType: string } }) =>
+      where.entityType === "gallery_album"
+        ? [
+            row({
+              entityType: "gallery_album",
+              entityId: "al1",
+              field: "name",
+              value: "Training",
+              source: "manual",
+              sourceHash: hashSourceText("Treinos"),
+            }),
+          ]
+        : [],
+    );
+    const { value } = await resolver.localize(gallery, "/api/public/gallery?lang=en", "en", ["alt"]);
+    expect(value[0].album).toEqual({ id: "al1", slug: "treinos", name: "Training" });
+    expect(value[1].album).toEqual({ id: "al1", slug: "treinos", name: "Training" });
+    // No translation stored and DeepL off: the Portuguese album name stays; id and slug never change.
+    expect(value[2].album).toEqual({ id: "al2", slug: "torneios", name: "Torneios" });
+    expect(value[3].album).toBeNull();
+    expect(gallery[0].album?.name).toBe("Treinos");
+  });
+
   it("1. a manual override wins, even when the Portuguese changed since (stale)", async () => {
     rows.find.mockResolvedValue([
       row({ field: "title", value: "Boxing class", source: "manual", sourceHash: "old-hash" }),

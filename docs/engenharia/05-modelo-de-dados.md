@@ -47,7 +47,7 @@ erDiagram
 
 ## 2. Diagrama ER — CMS e site
 
-Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **PersonMilestone**, **PersonCredential**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
+Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **PersonMilestone**, **PersonCredential**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **GalleryAlbum**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
 
 ```mermaid
 erDiagram
@@ -58,6 +58,7 @@ erDiagram
   Person }o--o| Modality : modalityId
   Person ||--o{ PersonModality : personId
   PersonModality }o--|| Modality : modalityId
+  GalleryItem }o--o| GalleryAlbum : albumId
   Person ||--o{ PersonMilestone : personId
   Person ||--o{ PersonCredential : personId
   NavItem }o--o| NavItem : parentId
@@ -105,6 +106,11 @@ erDiagram
   }
   GalleryItem {
     text id PK
+    text albumId FK
+  }
+  GalleryAlbum {
+    text id PK
+    text slug UK
   }
   FaqItem {
     text id PK
@@ -331,7 +337,11 @@ Excepção pontual ao horário semanal recorrente (feriado, encerramento, horár
 
 ### Event, Post, GalleryItem, FaqItem
 
-CMS clássico; Post.slug único; índices published/order.
+CMS clássico; Post.slug único; índices published/order. `GalleryItem.albumId` → GalleryAlbum (opcional, SET NULL ao apagar o álbum).
+
+### GalleryAlbum (`GalleryAlbum`)
+
+Álbuns da galeria: `name` (texto traduzível, `gallery_album.name`), `slug` único (chave estável para filtros; não muda ao renomear), `sortOrder`. Nomes únicos sem distinguir maiúsculas (validado na API). Apagar um álbum deixa as fotos sem álbum e remove as traduções do álbum.
 
 ### AssociationPost (`AssociationPost`)
 
@@ -535,6 +545,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769100000000-SmtpSettings.ts` | 1769100000000 | Tabela singleton `SmtpSettings` (`id='club'`): host/porta/secure/utilizador, palavra-passe AES-GCM (`passwordCiphertext`/`passwordIv`/`passwordAuthTag` todos nulos ou todos preenchidos), remetente; o `down` remove a tabela |
 | `1769200000000-HistoryFounderPerson.ts` | 1769200000000 | `SiteSettings.historyFounderPersonId` TEXT NULL FK → `Person` SET NULL + índice; backfill a partir de `historyFounderName` (só se houver exatamente um COACH com nome equivalente); o `down` remove FK, índice e coluna |
 | `1769300000000-DynamicSiteLimits.ts` | 1769300000000 | Limites dinâmicos em `SiteSettings`: `associationBarDaysBefore` (0–60, def. 7), `enrollmentNotifyEmail` TEXT NULL (só Super Administrador), `scheduleNoticeDaysAhead` (1–60, def. 14), `homeNewsCount` / `homeEventsCount` / `homeFeaturedMax` (1–12, def. 3), `footerSponsorsMax` (0–24, def. 8), `appShortName` TEXT NULL (máx. 12); o `down` remove CHECKs e colunas |
+| `1769400000000-GalleryAlbums.ts` | 1769400000000 | Tabela `GalleryAlbum` (`slug` único, `sortOrder`) e `GalleryItem.albumId` TEXT NULL FK SET NULL + índice; backfill a partir do texto `GalleryItem.album` (variantes de maiúsculas/espaços juntas, nome mais usado, slug com -2/-3 em colisões, ordem A–Z) e remoção da coluna `album`; o `down` repõe `album` a partir do álbum e remove FK, índice, coluna, traduções e tabela |
 
 ---
 

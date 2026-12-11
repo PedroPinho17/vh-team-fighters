@@ -14,6 +14,7 @@ export { ScheduleException } from "./schedule-exception.entity";
 export { Event } from "./event.entity";
 export { Post } from "./post.entity";
 export { GalleryItem } from "./gallery-item.entity";
+export { GalleryAlbum } from "./gallery-album.entity";
 export { ContactSettings } from "./contact-settings.entity";
 export type { OpeningHourEntry } from "./contact-settings.entity";
 export { Enrollment } from "./enrollment.entity";
@@ -67,6 +68,7 @@ import { ScheduleException } from "./schedule-exception.entity";
 import { Event } from "./event.entity";
 import { Post } from "./post.entity";
 import { GalleryItem } from "./gallery-item.entity";
+import { GalleryAlbum } from "./gallery-album.entity";
 import { ContactSettings } from "./contact-settings.entity";
 import { Enrollment } from "./enrollment.entity";
 import { ModuleFlag } from "./module-flag.entity";
@@ -120,6 +122,7 @@ export const entities = [
   Event,
   Post,
   GalleryItem,
+  GalleryAlbum,
   ContactSettings,
   Enrollment,
   ModuleFlag,

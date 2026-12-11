@@ -92,9 +92,12 @@ describe("collectContentSlots", () => {
     expect(refs("/api/public/plans", [{ id: "pl", name: "Mensal", amountCents: 3000 }])).toEqual([
       "plan:pl:name",
     ]);
-    expect(refs("/api/public/gallery", [{ id: "g", alt: "Treino", album: "2024" }])).toEqual([
-      "gallery_item:g:alt",
-    ]);
+    expect(
+      refs("/api/public/gallery", [
+        { id: "g", alt: "Treino", album: { id: "al1", slug: "treinos", name: "Treinos" } },
+        { id: "g2", alt: "", album: null },
+      ]),
+    ).toEqual(["gallery_item:g:alt", "gallery_album:al1:name"]);
     expect(refs("/api/public/events/e1", { id: "e1", title: "Torneio", opponent: "Rival" })).toEqual([
       "event:e1:title",
     ]);

@@ -28,6 +28,7 @@ import { FightersHeaderTitles1769000000000 } from "./1769000000000-FightersHeade
 import { SmtpSettings1769100000000 } from "./1769100000000-SmtpSettings";
 import { HistoryFounderPerson1769200000000 } from "./1769200000000-HistoryFounderPerson";
 import { DynamicSiteLimits1769300000000 } from "./1769300000000-DynamicSiteLimits";
+import { GalleryAlbums1769400000000 } from "./1769400000000-GalleryAlbums";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1206,6 +1207,101 @@ describe("SmtpSettings1769100000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("SmtpSettings1769100000000")).toBe(
       names.indexOf("FightersHeaderTitles1769000000000") + 1,
+    );
+  });
+});
+
+describe("GalleryAlbums1769400000000", () => {
+  const migration = new GalleryAlbums1769400000000();
+
+  /** Query runner that answers the column check and the legacy album SELECT. */
+  function scripted(legacy: Array<{ album: string; count: number }> | null) {
+    const calls: Array<{ sql: string; params?: unknown[] }> = [];
+    const queryRunner = {
+      query: async (sql: string, params?: unknown[]) => {
+        const text = sql.replace(/\s+/g, " ").trim();
+        calls.push({ sql: text, params });
+        if (text.includes("information_schema.columns")) return legacy ? [{ "?column?": 1 }] : [];
+        if (text.startsWith('SELECT "album"')) return legacy ?? [];
+        return [];
+      },
+    } as unknown as QueryRunner;
+    return { calls, queryRunner };
+  }
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("GalleryAlbums1769400000000");
+  });
+
+  it("up creates the album table, the nullable albumId FK with SET NULL and drops the old column", async () => {
+    const { calls, queryRunner } = scripted([]);
+    await migration.up(queryRunner);
+    const sql = calls.map((c) => c.sql);
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE IF NOT EXISTS "GalleryAlbum"');
+    expect(joined).toContain('"sortOrder" INTEGER NOT NULL DEFAULT 0');
+    expect(joined).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "GalleryAlbum_slug_key"');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "albumId" TEXT NULL');
+    expect(joined).toContain('"GalleryItem_albumId_idx"');
+    expect(joined).toContain("ON DELETE SET NULL ON UPDATE CASCADE");
+    expect(joined).toContain("WHEN duplicate_object THEN NULL");
+    expect(find(sql, 'DROP COLUMN IF EXISTS "album"')).toBeGreaterThan(find(sql, 'SELECT "album"'));
+  });
+
+  it("up backfills: case variants become one album, slugs stay unique and photos are linked", async () => {
+    const { calls, queryRunner } = scripted([
+      { album: "Treinos", count: 3 },
+      { album: "treinos ", count: 1 },
+      { album: "Verão", count: 2 },
+      { album: "Verao", count: 1 },
+    ]);
+    await migration.up(queryRunner);
+    const inserts = calls.filter((c) => c.sql.startsWith('INSERT INTO "GalleryAlbum"'));
+    expect(inserts.map((c) => (c.params ?? []).slice(1))).toEqual([
+      ["Treinos", "treinos", 1],
+      ["Verão", "verao", 2],
+      ["Verao", "verao-2", 3],
+    ]);
+    const updates = calls.filter((c) => c.sql.startsWith('UPDATE "GalleryItem" SET "albumId"'));
+    expect(updates).toHaveLength(3);
+    expect(updates[0].params?.[0]).toBe(inserts[0].params?.[0]);
+    expect(updates[0].params?.[1]).toEqual(["Treinos", "treinos "]);
+    expect(updates[0].sql).toContain('"album" = ANY($2::text[])');
+    // Links happen before the old column goes away.
+    const dropAt = calls.findIndex((c) => c.sql.includes('DROP COLUMN IF EXISTS "album"'));
+    expect(dropAt).toBeGreaterThan(calls.indexOf(updates[2]));
+  });
+
+  it("up is a no-op backfill when the old column is already gone", async () => {
+    const { calls, queryRunner } = scripted(null);
+    await migration.up(queryRunner);
+    expect(calls.some((c) => c.sql.startsWith('SELECT "album"'))).toBe(false);
+    expect(calls.some((c) => c.sql.includes('DROP COLUMN IF EXISTS "album"'))).toBe(false);
+  });
+
+  it("down restores the album text from the join before dropping FK, index, column and table", async () => {
+    const sql = await run(migration, "down");
+    const addAt = find(sql, 'ADD COLUMN IF NOT EXISTS "album" TEXT NULL');
+    const fillAt = find(sql, 'SET "album" = a."name"');
+    const fkAt = find(sql, 'DROP CONSTRAINT IF EXISTS "GalleryItem_albumId_fkey"');
+    const idxAt = find(sql, 'DROP INDEX IF EXISTS "GalleryItem_albumId_idx"');
+    const colAt = find(sql, 'DROP COLUMN IF EXISTS "albumId"');
+    const tableAt = find(sql, 'DROP TABLE IF EXISTS "GalleryAlbum"');
+    expect(addAt).toBeGreaterThanOrEqual(0);
+    expect(fillAt).toBeGreaterThan(addAt);
+    expect(fkAt).toBeGreaterThan(fillAt);
+    expect(idxAt).toBeGreaterThan(fkAt);
+    expect(colAt).toBeGreaterThan(idxAt);
+    expect(tableAt).toBeGreaterThan(colAt);
+    expect(sql.join("\n")).toContain(`DELETE FROM "ContentTranslation" WHERE "entityType" = 'gallery_album'`);
+  });
+
+  it("is registered after DynamicSiteLimits", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("GalleryAlbums1769400000000")).toBe(
+      names.indexOf("DynamicSiteLimits1769300000000") + 1,
     );
   });
 });

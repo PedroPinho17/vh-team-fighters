@@ -66,7 +66,10 @@ export const ASSOCIACAO_TEXT_FIELDS = [
 
 export const PLAN_TEXT_FIELDS = ["name", "description"] as const;
 
-/** Photo descriptions (alt text). Album names stay as typed: they group photos. */
+/**
+ * Photo descriptions (alt text). Album names are a `gallery_album` entity: the content
+ * overlay translates `album.name` by album id, so this legacy list leaves them alone.
+ */
 export const GALLERY_TEXT_FIELDS = ["alt"] as const;
 
 /** Titles and body copy only — years and founder/coach names stay as typed. */

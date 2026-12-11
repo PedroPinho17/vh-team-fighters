@@ -50,6 +50,8 @@ function publicPayload(type: ContentEntityType, row: Record<string, unknown>) {
       return { path: "/api/public/plans", payload: [row] };
     case "gallery_item":
       return { path: "/api/public/gallery", payload: [row] };
+    case "gallery_album":
+      return { path: "/api/public/gallery", payload: [{ id: "photo-host", imageKey: "k", album: row }] };
     case "association_post":
       return { path: "/api/public/associacao", payload: { posts: [row] } };
     case "history_milestone":
