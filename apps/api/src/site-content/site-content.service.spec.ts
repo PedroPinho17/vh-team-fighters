@@ -104,26 +104,26 @@ describe("SiteContentService", () => {
 
   it("getSettingsAdmin returns the first row (with enrollmentNotifyReady) or null", async () => {
     settings.find.mockResolvedValue([{ id: "1", clubName: "VH" }]);
-    await expect(service.getSettingsAdmin()).resolves.toEqual({
+    await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toEqual({
       id: "1",
       clubName: "VH",
       enrollmentNotifyReady: false,
     });
     settings.find.mockResolvedValue([]);
-    await expect(service.getSettingsAdmin()).resolves.toBeNull();
+    await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toBeNull();
   });
 
   it("enrollmentNotifyReady follows setting → env → contact email", async () => {
     settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "inscricoes@clube.pt" }]);
-    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+    await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toMatchObject({ enrollmentNotifyReady: true });
 
     settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: null }]);
     contacts.find.mockResolvedValue([{ email: "geral@clube.pt" }]);
-    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+    await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toMatchObject({ enrollmentNotifyReady: true });
 
     contacts.find.mockResolvedValue([{ email: null }]);
     process.env.ENROLLMENT_NOTIFY_TO = "equipa@clube.pt";
-    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+    await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toMatchObject({ enrollmentNotifyReady: true });
   });
 
   it("never exposes enrollmentNotifyEmail in the public bundle", async () => {
@@ -164,7 +164,7 @@ describe("SiteContentService", () => {
       settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "antigo@clube.pt" }]);
       const saved = await service.updateSettings(
         { enrollmentNotifyEmail: "novo@clube.pt" } as never,
-        "ADMIN",
+        UserRole.SUPER_ADMIN,
         "u1",
       );
       expect(saved).toMatchObject({ enrollmentNotifyEmail: "novo@clube.pt", enrollmentNotifyReady: true });
@@ -182,9 +182,56 @@ describe("SiteContentService", () => {
 
     it("does not audit when the address is unchanged or omitted", async () => {
       settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "igual@clube.pt" }]);
-      await service.updateSettings({ enrollmentNotifyEmail: "igual@clube.pt" } as never, "ADMIN", "u1");
+      await service.updateSettings({ enrollmentNotifyEmail: "igual@clube.pt" } as never, UserRole.SUPER_ADMIN, "u1");
       await service.updateSettings({ homeNewsCount: 5 } as never, "ADMIN", "u1");
       expect(audit.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("enrollmentNotifyEmail is Super Admin only", () => {
+    beforeEach(() => {
+      settings.save.mockImplementation(async (entity) => entity);
+      settings.find.mockResolvedValue([{ id: "1", clubName: "VH", enrollmentNotifyEmail: "privado@clube.pt" }]);
+    });
+
+    it("getSettingsAdmin gives the email and readiness flag to Super Admin only", async () => {
+      await expect(service.getSettingsAdmin(UserRole.SUPER_ADMIN)).resolves.toMatchObject({
+        enrollmentNotifyEmail: "privado@clube.pt",
+        enrollmentNotifyReady: true,
+      });
+      for (const role of [UserRole.ADMIN, UserRole.EDITOR, UserRole.NONE, undefined, null]) {
+        const row = (await service.getSettingsAdmin(role)) as Record<string, unknown>;
+        expect(row).toMatchObject({ id: "1", clubName: "VH" });
+        expect(row).not.toHaveProperty("enrollmentNotifyEmail");
+        expect(row).not.toHaveProperty("enrollmentNotifyReady");
+        expect(JSON.stringify(row)).not.toContain("privado@clube.pt");
+      }
+    });
+
+    it("updateSettings answers 403 when a non Super Admin sends the field (even null)", async () => {
+      for (const role of [UserRole.ADMIN, UserRole.EDITOR, undefined]) {
+        for (const value of ["novo@clube.pt", null, ""]) {
+          await expect(
+            service.updateSettings({ enrollmentNotifyEmail: value } as never, role, "u1"),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        }
+      }
+      expect(settings.save).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("lets other roles save other fields without leaking or touching the email", async () => {
+      const saved = (await service.updateSettings(
+        { homeNewsCount: 5 } as never,
+        UserRole.ADMIN,
+        "u1",
+      )) as Record<string, unknown>;
+      expect(settings.save).toHaveBeenCalledWith(
+        expect.objectContaining({ homeNewsCount: 5, enrollmentNotifyEmail: "privado@clube.pt" }),
+      );
+      expect(saved).toMatchObject({ homeNewsCount: 5 });
+      expect(saved).not.toHaveProperty("enrollmentNotifyEmail");
+      expect(saved).not.toHaveProperty("enrollmentNotifyReady");
     });
   });
 

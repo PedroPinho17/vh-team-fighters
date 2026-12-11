@@ -38,6 +38,8 @@ export default function AdminDefinicoesPage() {
   const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canEditHeaderBrand = isSuperAdmin(role);
+  // Same rule as «Email de envio»: the enrollment recipient is Super Admin only.
+  const canEditEnrollmentNotify = isSuperAdmin(role);
   const canTranslate = can(role, "sistema.traducoes");
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
@@ -126,9 +128,12 @@ export default function AdminDefinicoesPage() {
       fightersWorldTitlesCount: parseOptionalWorldTitlesCount(form.get("fightersWorldTitlesCount")),
       fightersWorldTitlesLabel: String(form.get("fightersWorldTitlesLabel") || "").trim() || null,
       associationBarDaysBefore: Number(String(form.get("associationBarDaysBefore") ?? "").trim()),
-      enrollmentNotifyEmail: String(form.get("enrollmentNotifyEmail") || "").trim().toLowerCase() || null,
       appShortName: String(form.get("appShortName") || "").trim() || null,
     };
+    if (canEditEnrollmentNotify) {
+      payload.enrollmentNotifyEmail =
+        String(form.get("enrollmentNotifyEmail") || "").trim().toLowerCase() || null;
+    }
     if (canEditHeaderBrand) {
       payload.headerBrandLine1 = String(form.get("headerBrandLine1") || "").trim();
       payload.headerBrandLine2 = String(form.get("headerBrandLine2") || "").trim();
@@ -386,43 +391,45 @@ export default function AdminDefinicoesPage() {
           <FieldError id="settings-appShortName-error">{fieldErrors.appShortName}</FieldError>
         </div>
 
-        <div className="space-y-3 border border-line bg-panel p-5 text-cream" data-testid="settings-notifications">
-          <h2 className="font-semibold">{SITE_LIMITS_COPY.notificationsTitle}</h2>
-          <p className="text-sm text-muted">{SITE_LIMITS_COPY.notificationsIntro}</p>
-          <FieldLabel htmlFor="settings-enrollmentNotifyEmail">{SITE_LIMITS_COPY.enrollmentEmail}</FieldLabel>
-          <Input
-            id="settings-enrollmentNotifyEmail"
-            name="enrollmentNotifyEmail"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            maxLength={200}
-            defaultValue={settings.enrollmentNotifyEmail ?? ""}
-            placeholder="inscricoes@clube.pt"
-            aria-invalid={fieldErrors.enrollmentNotifyEmail ? true : undefined}
-            aria-describedby={
-              fieldErrors.enrollmentNotifyEmail
-                ? "settings-enrollmentNotifyEmail-hint settings-enrollmentNotifyEmail-error"
-                : "settings-enrollmentNotifyEmail-hint"
-            }
-          />
-          <p id="settings-enrollmentNotifyEmail-hint" className="-mt-1 text-xs text-muted">
-            {SITE_LIMITS_COPY.enrollmentEmailHelp}
-          </p>
-          <FieldError id="settings-enrollmentNotifyEmail-error">
-            {fieldErrors.enrollmentNotifyEmail}
-          </FieldError>
-          {settings.enrollmentNotifyReady === false ? (
-            <div
-              role="status"
-              className="border border-red-300/60 p-3 text-sm text-red-300"
-              data-testid="enrollment-notify-missing"
-            >
-              <p className="font-semibold">{SITE_LIMITS_COPY.enrollmentEmailMissing}</p>
-              <p className="mt-1">{SITE_LIMITS_COPY.enrollmentEmailMissingHelp}</p>
-            </div>
-          ) : null}
-        </div>
+        {canEditEnrollmentNotify ? (
+          <div className="space-y-3 border border-line bg-panel p-5 text-cream" data-testid="settings-notifications">
+            <h2 className="font-semibold">{SITE_LIMITS_COPY.notificationsTitle}</h2>
+            <p className="text-sm text-muted">{SITE_LIMITS_COPY.notificationsIntro}</p>
+            <FieldLabel htmlFor="settings-enrollmentNotifyEmail">{SITE_LIMITS_COPY.enrollmentEmail}</FieldLabel>
+            <Input
+              id="settings-enrollmentNotifyEmail"
+              name="enrollmentNotifyEmail"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              maxLength={200}
+              defaultValue={settings.enrollmentNotifyEmail ?? ""}
+              placeholder="inscricoes@clube.pt"
+              aria-invalid={fieldErrors.enrollmentNotifyEmail ? true : undefined}
+              aria-describedby={
+                fieldErrors.enrollmentNotifyEmail
+                  ? "settings-enrollmentNotifyEmail-hint settings-enrollmentNotifyEmail-error"
+                  : "settings-enrollmentNotifyEmail-hint"
+              }
+            />
+            <p id="settings-enrollmentNotifyEmail-hint" className="-mt-1 text-xs text-muted">
+              {SITE_LIMITS_COPY.enrollmentEmailHelp}
+            </p>
+            <FieldError id="settings-enrollmentNotifyEmail-error">
+              {fieldErrors.enrollmentNotifyEmail}
+            </FieldError>
+            {settings.enrollmentNotifyReady === false ? (
+              <div
+                role="status"
+                className="border border-red-300/60 p-3 text-sm text-red-300"
+                data-testid="enrollment-notify-missing"
+              >
+                <p className="font-semibold">{SITE_LIMITS_COPY.enrollmentEmailMissing}</p>
+                <p className="mt-1">{SITE_LIMITS_COPY.enrollmentEmailMissingHelp}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Associação</h2>

@@ -339,3 +339,73 @@ describe("header-brand helpers", () => {
     expect(headerBrandAccessibleName(HEADER_BRAND_LINE1_DEFAULT, "")).toBe("VH TEAM");
   });
 });
+
+describe("enrollmentNotifyEmail is Super Admin only (/api/admin/site-settings)", () => {
+  let app: INestApplication;
+  beforeAll(async () => {
+    app = await createApp(UpdateSiteSettingsDto);
+  });
+  afterAll(async () => app.close());
+
+  beforeEach(() => {
+    settings.find.mockResolvedValue([
+      { id: "s1", clubName: "VH Team Fighters", enrollmentNotifyEmail: "privado@clube.pt" },
+    ]);
+  });
+
+  it("GET gives the email to SUPER_ADMIN", async () => {
+    asRole(UserRole.SUPER_ADMIN);
+    const res = await request(app.getHttpServer()).get("/api/admin/site-settings");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      enrollmentNotifyEmail: "privado@clube.pt",
+      enrollmentNotifyReady: true,
+    });
+  });
+
+  it.each([UserRole.ADMIN, UserRole.EDITOR])("GET hides the email from %s", async (role) => {
+    asRole(role);
+    const res = await request(app.getHttpServer()).get("/api/admin/site-settings");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ clubName: "VH Team Fighters" });
+    expect(res.body).not.toHaveProperty("enrollmentNotifyEmail");
+    expect(res.body).not.toHaveProperty("enrollmentNotifyReady");
+    expect(JSON.stringify(res.body)).not.toContain("privado@clube.pt");
+  });
+
+  it("PUT by SUPER_ADMIN saves the email", async () => {
+    asRole(UserRole.SUPER_ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ enrollmentNotifyEmail: "novo@clube.pt" });
+    expect(res.status).toBe(200);
+    expect(res.body.enrollmentNotifyEmail).toBe("novo@clube.pt");
+    expect(settings.save).toHaveBeenCalledWith(
+      expect.objectContaining({ enrollmentNotifyEmail: "novo@clube.pt" }),
+    );
+  });
+
+  it.each([UserRole.ADMIN, UserRole.EDITOR])("PUT by %s with the email → 403, nothing saved", async (role) => {
+    asRole(role);
+    for (const value of ["novo@clube.pt", null]) {
+      const res = await request(app.getHttpServer())
+        .put("/api/admin/site-settings")
+        .send({ enrollmentNotifyEmail: value });
+      expect(res.status).toBe(403);
+    }
+    expect(settings.save).not.toHaveBeenCalled();
+  });
+
+  it("PUT by ADMIN without the field works and the response has no email", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ clubName: "VH Novo" });
+    expect(res.status).toBe(200);
+    expect(res.body.clubName).toBe("VH Novo");
+    expect(res.body).not.toHaveProperty("enrollmentNotifyEmail");
+    expect(settings.save).toHaveBeenCalledWith(
+      expect.objectContaining({ enrollmentNotifyEmail: "privado@clube.pt" }),
+    );
+  });
+});

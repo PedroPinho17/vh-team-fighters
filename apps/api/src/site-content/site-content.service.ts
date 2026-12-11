@@ -69,6 +69,18 @@ export function pickSiteLimits(row: Partial<SiteSettings> | null | undefined): R
 /** Fields stripped from the public site-content settings object. */
 const PUBLIC_SETTINGS_OMIT = ["historyFounderPersonId", "enrollmentNotifyEmail"] as const;
 
+export const ENROLLMENT_NOTIFY_SUPER_ADMIN_ONLY =
+  "Só um Super Administrador pode gerir o email que recebe os pedidos de inscrição.";
+
+/** The enrollment recipient is Super Admin only (like the SMTP «Email de envio»): other roles never receive it. */
+function omitEnrollmentNotify<T extends { enrollmentNotifyEmail?: unknown }>(
+  row: T,
+): Omit<T, "enrollmentNotifyEmail"> {
+  const rest = { ...row } as Record<string, unknown>;
+  delete rest.enrollmentNotifyEmail;
+  return rest as Omit<T, "enrollmentNotifyEmail">;
+}
+
 const CACHE_KEY = PUBLIC_SITE_CONTENT_CACHE_KEY;
 const CACHE_TTL = 120;
 
@@ -196,10 +208,11 @@ export class SiteContentService {
     return payload;
   }
 
-  async getSettingsAdmin() {
+  async getSettingsAdmin(actorRole?: string | null) {
     const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
     const row = rows[0] ?? null;
     if (!row) return null;
+    if (!isSuperAdmin(actorRole)) return omitEnrollmentNotify(row);
     const enrollmentNotifyReady = await this.enrollmentNotifyReady(row.enrollmentNotifyEmail);
     return { ...row, enrollmentNotifyReady };
   }
@@ -209,6 +222,9 @@ export class SiteContentService {
     actorRole?: string | null,
     actorUserId?: string | null,
   ) {
+    if (dto.enrollmentNotifyEmail !== undefined && !isSuperAdmin(actorRole)) {
+      throw new ForbiddenException(ENROLLMENT_NOTIFY_SUPER_ADMIN_ONLY);
+    }
     const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
     const existing = rows[0] ?? null;
     this.assertHeaderBrandEditAllowed(dto, existing, actorRole);
@@ -285,6 +301,7 @@ export class SiteContentService {
     // The association page also shows hours / address / Instagram / WhatsApp from these settings.
     await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);
+    if (!isSuperAdmin(actorRole)) return omitEnrollmentNotify(saved);
     const enrollmentNotifyReady = await this.enrollmentNotifyReady(saved.enrollmentNotifyEmail);
     return { ...saved, enrollmentNotifyReady };
   }

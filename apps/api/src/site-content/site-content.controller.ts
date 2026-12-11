@@ -72,8 +72,8 @@ export class SiteContentController implements OnModuleInit {
   @Get("api/admin/site-settings")
   @UseGuards(AdminGuard, PermissionGuard)
   @RequirePermission("site.paginas")
-  getSettings() {
-    return this.siteContent.getSettingsAdmin();
+  getSettings(@CurrentUser() user: SessionUser) {
+    return this.siteContent.getSettingsAdmin(user.role);
   }
 
   @Put("api/admin/site-settings")

@@ -268,4 +268,54 @@ describe("/associacao Onde estamos", () => {
     expect(screen.queryByTestId("association-hero-logo")).toBeNull();
     expect(screen.queryByAltText("Logótipo da Associação VH Team Fighters")).toBeNull();
   });
+
+  describe("next event card follows associationBarDaysBefore", () => {
+    async function renderWithEventIn(daysAhead: number, barDays?: number) {
+      const { lisbonTodayYmd, addDaysYmd } = await import("@/lib/schedule-week");
+      const eventDate = addDaysYmd(lisbonTodayYmd(), daysAhead);
+      getSiteContent.mockResolvedValue({
+        settings: {
+          id: "s1",
+          clubName: "VH Team Fighters",
+          navigationLinks: [],
+          associationLatitude: 41.001,
+          associationLongitude: -8.45,
+          ...(barDays === undefined ? {} : { associationBarDaysBefore: barDays }),
+        },
+        pages: {},
+        modalities: [],
+        faq: [],
+      });
+      getPublicAssociacao.mockResolvedValue({
+        association: { clubName: "VH Team Fighters" },
+        posts: [
+          {
+            id: "p1",
+            title: "Noite de boxe",
+            eventDate,
+            whatsappReservationEnabled: false,
+            published: true,
+            order: 0,
+          },
+        ],
+      });
+      const { default: Page } = await import("./page");
+      render(await Page());
+    }
+
+    it("shows an event 10 days away when the setting is 10", async () => {
+      await renderWithEventIn(10, 10);
+      expect(screen.getByTestId("association-featured-event")).toBeTruthy();
+    });
+
+    it("hides an event 10 days away with the default window (7 days)", async () => {
+      await renderWithEventIn(10);
+      expect(screen.queryByTestId("association-featured-event")).toBeNull();
+    });
+
+    it("hides the card when the setting is 0, even for an event today", async () => {
+      await renderWithEventIn(0, 0);
+      expect(screen.queryByTestId("association-featured-event")).toBeNull();
+    });
+  });
 });

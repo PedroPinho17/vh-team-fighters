@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const adminFetch = vi.hoisted(() => vi.fn());
 const useSession = vi.hoisted(() =>
-  vi.fn(() => ({ data: { user: { id: "u1", role: "ADMIN" } } })),
+  vi.fn(() => ({ data: { user: { id: "u1", role: "SUPER_ADMIN" } } })),
 );
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { useSession } }));
@@ -41,7 +41,20 @@ const row = {
 };
 
 describe("Definições › Notificações", () => {
-  beforeEach(() => adminFetch.mockReset());
+  beforeEach(() => {
+    adminFetch.mockReset();
+    useSession.mockReturnValue({ data: { user: { id: "u1", role: "SUPER_ADMIN" } } });
+  });
+
+  it("hides the whole block from roles other than Super Admin", async () => {
+    useSession.mockReturnValue({ data: { user: { id: "u1", role: "ADMIN" } } });
+    adminFetch.mockResolvedValue({ ...row });
+    render(<AdminDefinicoesPage />);
+    expect(await screen.findByLabelText("Nome curto da app")).toBeTruthy();
+    expect(screen.queryByTestId("settings-notifications")).toBeNull();
+    expect(screen.queryByLabelText("Email que recebe os pedidos de inscrição")).toBeNull();
+    expect(screen.queryByText("Nenhum email recebe os pedidos de inscrição.")).toBeNull();
+  });
 
   it("warns in pt-PT when no email receives enrollment requests", async () => {
     adminFetch.mockResolvedValue({ ...row, enrollmentNotifyReady: false });
