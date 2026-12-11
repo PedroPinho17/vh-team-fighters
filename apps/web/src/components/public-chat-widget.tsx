@@ -3,13 +3,14 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  parseChatInline,
   postPublicChat,
   shouldShowPublicChatWidget,
+  type PublicChatErrorKind,
   type PublicChatTurn,
 } from "@/lib/public-chat";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { PublicChatMessage } from "./public-chat-message";
 
 type Props = {
   enabled: boolean;
@@ -30,7 +31,12 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{
+    question: string;
+    kind: PublicChatErrorKind;
+    message: string;
+    retryable: boolean;
+  } | null>(null);
   const [messages, setMessages] = useState<PublicChatTurn[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,36 +65,52 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
 
   function resetConversation() {
     setMessages([]);
-    setError("");
+    setFailure(null);
     setInput("");
     setLoading(false);
   }
 
-  async function send(text: string) {
+  function errorText(kind: PublicChatErrorKind, serverMessage: string): string {
+    if (kind === "busy") return copy.errorBusy;
+    if (kind === "daily") return copy.errorDaily;
+    if (kind === "unavailable") return copy.unavailable;
+    if (kind === "invalid") return serverMessage;
+    return copy.errorGeneric;
+  }
+
+  /** `retry` resends the question whose bubble is already the last message. */
+  async function send(text: string, retry = false) {
     const message = text.trim();
     if (message.length < 2 || loading) return;
 
-    setError("");
-    setInput("");
-    const nextUser: PublicChatTurn = { role: "user", content: message };
-    const historyForApi = messages;
-    setMessages((prev) => [...prev, nextUser]);
+    setFailure(null);
+    let historyForApi = messages;
+    if (retry) {
+      historyForApi = messages.slice(0, -1);
+    } else {
+      setInput("");
+      setMessages((prev) => [...prev, { role: "user", content: message }]);
+    }
     setLoading(true);
 
     try {
       const result = await postPublicChat({ message, history: historyForApi, locale });
       if (!result.ok) {
-        setError(result.message);
+        setFailure({
+          question: message,
+          kind: result.kind,
+          message: errorText(result.kind, result.message),
+          retryable: result.retryable,
+        });
         return;
       }
       setMessages((prev) => [...prev, { role: "assistant", content: result.reply }]);
     } catch {
-      setError(copy.unavailable);
+      setFailure({ question: message, kind: "generic", message: copy.errorGeneric, retryable: true });
     } finally {
       setLoading(false);
     }
   }
-
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     void send(input);
@@ -150,7 +172,7 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
             className="chat-scrollbar flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3 sm:max-h-72"
             aria-live="polite"
           >
-            {messages.length === 0 && !error ? (
+            {messages.length === 0 && !failure ? (
               <p className="text-xs text-muted">{copy.empty}</p>
             ) : null}
             {messages.map((m, i) => (
@@ -162,14 +184,27 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
                     : "mr-6 break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-snug text-cream"
                 }
               >
-                {m.role === "assistant" ? <ChatText text={m.content} /> : m.content}
+                {m.role === "assistant" ? <PublicChatMessage text={m.content} /> : m.content}
               </div>
             ))}
             {loading ? <p className="text-xs text-muted">{copy.writing}</p> : null}
-            {error ? (
-              <p className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream">
-                {error}
-              </p>
+            {failure ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream"
+              >
+                <p>{failure.message}</p>
+                {failure.retryable ? (
+                  <button
+                    type="button"
+                    onClick={() => void send(failure.question, true)}
+                    disabled={loading}
+                    className="mt-2 inline-flex min-h-11 items-center rounded-md border border-line-strong/70 bg-ink px-3 text-xs font-semibold text-cream transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 sm:pointer-fine:min-h-9"
+                  >
+                    {copy.retry}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
 
@@ -207,24 +242,6 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
         <span>{copy.title}</span>
       </button>
     </div>
-  );
-}
-
-/** Assistant text: plain text plus **bold** as <strong>, rendered by React (no HTML). */
-function ChatText({ text }: { text: string }) {
-  const tightened = text.replace(/\n{3,}/g, "\n\n").replace(/\n\n(?=[-•])/g, "\n");
-  return (
-    <span className="whitespace-pre-line [&>strong]:font-semibold">
-      {parseChatInline(tightened).map((seg, i) =>
-        seg.bold ? (
-          <strong key={i} className="font-semibold text-cream">
-            {seg.text}
-          </strong>
-        ) : (
-          <span key={i}>{seg.text}</span>
-        ),
-      )}
-    </span>
   );
 }
 
