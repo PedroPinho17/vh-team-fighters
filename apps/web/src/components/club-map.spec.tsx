@@ -15,7 +15,7 @@ vi.mock("next/dynamic", () => ({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img data-testid="club-leaflet-pin-logo" src={props.logoUrl} alt="" />
-          <div data-testid="club-leaflet-tiles" data-url="https://a.basemaps.cartocdn.com/dark_all/" />
+          <div data-testid="club-leaflet-tiles" data-url="https://tile.openstreetmap.org/" />
         </div>
       );
     },

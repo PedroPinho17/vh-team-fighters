@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
-import { CARTO_ATTRIBUTION, CARTO_DARK_TILES, clubPinIconHtml } from "@/lib/maps";
+import { DARK_TILE_PANE_CLASS, OSM_ATTRIBUTION, OSM_TILE_URL, clubPinIconHtml } from "@/lib/maps";
 import "leaflet/dist/leaflet.css";
 
 type Props = {
@@ -62,7 +62,7 @@ function ClickToEnableScroll() {
   return null;
 }
 
-/** Interactive dark CARTO map with the club crest pin (client-only). */
+/** Interactive dark OpenStreetMap map with the club crest pin (client-only). */
 export default function ClubMapLeaflet({
   latitude,
   longitude,
@@ -77,12 +77,12 @@ export default function ClubMapLeaflet({
     <MapContainer
       center={[latitude, longitude]}
       zoom={16}
-      className="h-full w-full [&_.leaflet-control-attribution]:bg-ink/80 [&_.leaflet-control-attribution]:text-[10px] [&_.leaflet-control-attribution]:text-muted"
+      className={`h-full w-full ${DARK_TILE_PANE_CLASS} [&_.leaflet-control-attribution]:bg-ink/80 [&_.leaflet-control-attribution]:text-[10px] [&_.leaflet-control-attribution]:text-muted`}
       zoomControl={false}
       attributionControl
       data-testid="club-leaflet-map"
     >
-      <TileLayer url={CARTO_DARK_TILES} attribution={CARTO_ATTRIBUTION} subdomains="abcd" />
+      <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} maxZoom={19} />
       <Marker position={[latitude, longitude]} icon={icon} title={clubName} />
       <ZoomControls zoomInLabel={zoomInLabel} zoomOutLabel={zoomOutLabel} />
       <ClickToEnableScroll />

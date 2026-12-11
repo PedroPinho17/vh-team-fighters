@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { associationAnnouncementDismissKey } from "@/lib/association-public";
 import {
+  ANNOUNCEMENT_OFFSET_VAR,
   AssociationAnnouncementBar,
   type AssociationAnnouncementBarCopy,
 } from "./association-announcement-bar";
@@ -151,5 +152,46 @@ describe("AssociationAnnouncementBar", () => {
     expect(screen.getByTestId("association-announcement-dismiss").getAttribute("aria-label")).toBe(
       "Fechar anúncio",
     );
+  });
+});
+
+describe("AssociationAnnouncementBar header offset", () => {
+  const offset = () => document.documentElement.style.getPropertyValue(ANNOUNCEMENT_OFFSET_VAR);
+
+  beforeEach(() => {
+    document.documentElement.style.removeProperty(ANNOUNCEMENT_OFFSET_VAR);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("pushes the fixed header below the visible bar and clears it on dismiss", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 56,
+    } as DOMRect);
+    render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
+    expect(offset()).toBe("56px");
+
+    fireEvent.click(screen.getByTestId("association-announcement-dismiss"));
+    expect(offset()).toBe("0px");
+  });
+
+  it("never sets a negative offset once the bar has scrolled away", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: -120,
+    } as DOMRect);
+    render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
+    expect(offset()).toBe("0px");
+  });
+
+  it("leaves no offset when the bar was already dismissed", () => {
+    window.localStorage.setItem(
+      "vh.associationAnnouncement.dismissed",
+      associationAnnouncementDismissKey(base.postId, "soon"),
+    );
+    render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
+    expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
+    expect(offset()).toBe("");
   });
 });

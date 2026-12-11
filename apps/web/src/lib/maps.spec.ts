@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  CARTO_DARK_TILES,
+  DARK_TILE_FILTER,
+  DARK_TILE_PANE_CLASS,
+  OSM_ATTRIBUTION,
+  OSM_TILE_URL,
   clubPinIconHtml,
   DEFAULT_PIN_LOGO,
   extractGoogleMapsEmbedSrc,
@@ -132,9 +135,29 @@ describe("clubPinIconHtml", () => {
   });
 });
 
-describe("CARTO dark tiles", () => {
-  it("points at the dark_all basemap", () => {
-    expect(CARTO_DARK_TILES).toContain("basemaps.cartocdn.com/dark_all/");
+describe("OpenStreetMap dark tiles", () => {
+  it("uses the free OSM tile server with no API key or CARTO host", () => {
+    expect(OSM_TILE_URL).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(OSM_TILE_URL).not.toMatch(/cartocdn|api_?key|access_token/i);
+  });
+
+  it("credits OpenStreetMap contributors with a link to the copyright page", () => {
+    expect(OSM_ATTRIBUTION).toContain("OpenStreetMap</a> contributors");
+    expect(OSM_ATTRIBUTION).toContain("https://www.openstreetmap.org/copyright");
+  });
+
+  it("darkens only the tile pane, with the same filter as the documented constant", () => {
+    expect(DARK_TILE_PANE_CLASS).toContain("[&_.leaflet-tile-pane]:[filter:");
+    expect(DARK_TILE_PANE_CLASS).toContain(DARK_TILE_FILTER.replaceAll(" ", "_"));
+    expect(DARK_TILE_PANE_CLASS).not.toMatch(/leaflet-(marker|control|popup)/);
+  });
+});
+
+describe("clubPinIconHtml round logo", () => {
+  it("clips the inner logo to a circle so square logos show no corners", () => {
+    const html = clubPinIconHtml("/logo.png");
+    expect(html).toMatch(/<img[^>]*border-radius:9999px/);
+    expect(html).toMatch(/<img[^>]*object-fit:cover/);
   });
 });
 

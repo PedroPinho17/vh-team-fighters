@@ -92,7 +92,7 @@ function StaticPin({ logoUrl }: { logoUrl: string }) {
         data-testid="club-map-static-pin"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoUrl} alt="" className="h-10 w-10 object-contain" />
+        <img src={logoUrl} alt="" className="h-10 w-10 overflow-hidden rounded-full object-cover" />
       </div>
       <div
         aria-hidden
@@ -103,7 +103,7 @@ function StaticPin({ logoUrl }: { logoUrl: string }) {
 }
 
 /**
- * Reusable on-demand dark Leaflet map (CARTO tiles + crest pin + consent overlay).
+ * Reusable on-demand dark Leaflet map (OpenStreetMap tiles + crest pin + consent overlay).
  * Without coordinates, shows the floating card only when an address is present.
  */
 export function ClubMap({

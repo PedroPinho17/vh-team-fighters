@@ -17,7 +17,7 @@ describe("SiteHeader markup", () => {
   it("is always fixed, never absolute or sticky", () => {
     for (const path of ["/", "/horarios"]) {
       const html = render(path);
-      expect(html).toContain("fixed inset-x-0 top-0 z-40");
+      expect(html).toContain("fixed inset-x-0 top-[var(--announcement-offset,0px)] z-40");
       expect(html).not.toContain("sticky");
       const headerClass = /<header class="([^"]*)"/.exec(html)?.[1] ?? "";
       expect(headerClass).not.toMatch(/\babsolute\b/);

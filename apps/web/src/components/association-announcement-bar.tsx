@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   associationAnnouncementDismissKey,
   fillAssociationCopy,
@@ -9,6 +9,17 @@ import {
 import type { PublicLocale } from "@/lib/locale";
 
 const STORAGE_KEY = "vh.associationAnnouncement.dismissed";
+
+/**
+ * CSS custom property with the bar's visible height in px (0 when hidden or scrolled away).
+ * The fixed SiteHeader and its mobile drawer use it as their top offset, so the bar sits
+ * above the navbar instead of underneath it.
+ */
+export const ANNOUNCEMENT_OFFSET_VAR = "--announcement-offset";
+
+function setAnnouncementOffset(px: number) {
+  document.documentElement.style.setProperty(ANNOUNCEMENT_OFFSET_VAR, `${Math.max(0, Math.round(px))}px`);
+}
 
 export type AssociationAnnouncementBarCopy = {
   badgeToday: string;
@@ -74,10 +85,29 @@ export function AssociationAnnouncementBar({
 }: AssociationAnnouncementBarProps) {
   const dismissKey = associationAnnouncementDismissKey(postId, state);
   const [visible, setVisible] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setVisible(readDismissed() !== dismissKey);
   }, [dismissKey]);
+
+  // Push the fixed header down by the part of the bar still on screen.
+  useEffect(() => {
+    const el = barRef.current;
+    if (!visible || !el) return;
+    const update = () => setAnnouncementOffset(el.getBoundingClientRect().bottom);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+      setAnnouncementOffset(0);
+    };
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -86,6 +116,7 @@ export function AssociationAnnouncementBar({
 
   return (
     <div
+      ref={barRef}
       role="region"
       aria-label={title}
       data-testid="association-announcement-bar"
