@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 
 export type AdminEditQueryOptions = {
-  /** Query key: `edit` for most lists, `page` for /admin/paginas. */
-  param?: "edit" | "page";
+  /** Query key: `edit` for most lists, `page` for /admin/paginas, `album` for gallery albums. */
+  param?: "edit" | "page" | "album";
   /** Open the matching item (modal or page select). */
   onOpen: (id: string, focusTranslations: boolean) => void;
   /** When false, the effect is idle (e.g. list still loading). */

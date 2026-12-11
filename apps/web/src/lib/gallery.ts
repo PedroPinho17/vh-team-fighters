@@ -1,0 +1,20 @@
+/** Album of a gallery photo as the API sends it; `name` comes translated (Portuguese fallback). */
+export type GalleryAlbumRef = {
+  id: string;
+  slug: string;
+  name: string;
+  sortOrder?: number | null;
+};
+
+export type PublicGalleryItem = {
+  id: string;
+  imageKey: string;
+  alt?: string | null;
+  album?: GalleryAlbumRef | null;
+  createdAt?: string | null;
+};
+
+/** Album name shown on the site, or "" when the photo has no album. */
+export function galleryAlbumName(item: { album?: GalleryAlbumRef | null }): string {
+  return item.album?.name?.trim() || "";
+}

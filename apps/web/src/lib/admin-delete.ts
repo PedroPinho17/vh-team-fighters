@@ -22,13 +22,13 @@ export function buildDeleteConfirm(label: string | null | undefined, fallback = 
 /** Gallery items have no title: prefer alt text, then album, then the file name. */
 export function galleryItemLabel(item: {
   alt?: string | null;
-  album?: string | null;
+  album?: { name?: string | null } | null;
   imageKey?: string | null;
 }): string {
   const alt = clean(item.alt);
   if (alt) return alt;
   const file = (item.imageKey ?? "").split("/").pop() ?? "";
-  const album = clean(item.album);
+  const album = clean(item.album?.name);
   if (album && file) return `${file} (${album})`;
   return file || album;
 }

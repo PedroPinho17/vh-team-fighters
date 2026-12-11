@@ -3,13 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { mediaUrl } from "@/lib/utils";
+import { galleryAlbumName, type PublicGalleryItem } from "@/lib/gallery";
 
-type Item = {
-  id: string;
-  imageKey: string;
-  alt?: string | null;
-  album?: string | null;
-};
+type Item = Pick<PublicGalleryItem, "id" | "imageKey" | "alt" | "album">;
 
 export type GalleryLabels = {
   empty: string;
@@ -64,7 +60,7 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
           const src = mediaUrl(item.imageKey);
           if (!src) return null;
           const caption = item.alt?.trim();
-          const album = item.album?.trim();
+          const album = galleryAlbumName(item);
           return (
             <button
               key={item.id}

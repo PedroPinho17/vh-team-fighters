@@ -15,7 +15,7 @@ import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-cha
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm, galleryItemLabel } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
@@ -33,15 +33,29 @@ import { useDeeplStatus } from "@/hooks/use-deepl-status";
 import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
+import {
+  GalleryAlbumPicker,
+  GalleryAlbumsAdmin,
+  photoAlbumPayload,
+  type AdminGalleryAlbum,
+} from "@/components/admin/gallery-albums-admin";
 
 type Item = {
   id: string;
   imageKey: string;
   alt?: string | null;
-  album?: string | null;
+  albumId?: string | null;
+  album?: { id: string; name: string; slug?: string } | null;
   sortOrder?: number;
   published?: boolean;
 };
+
+type GalleryTab = "photos" | "albums";
+
+const GALLERY_TABS: ReadonlyArray<{ id: GalleryTab; label: string }> = [
+  { id: "photos", label: "Fotos" },
+  { id: "albums", label: "Álbuns" },
+];
 
 export default function AdminGalleryPage() {
   const { data: session } = authClient.useSession();
@@ -57,29 +71,41 @@ export default function AdminGalleryPage() {
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
+  const [tab, setTab] = useState<GalleryTab>("photos");
+  const [albums, setAlbums] = useState<AdminGalleryAlbum[]>([]);
+  const [albumsLoading, setAlbumsLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [imageKey, setImageKey] = useState<string | null>(null);
   const [alt, setAlt] = useState("");
-  const [album, setAlbum] = useState("");
+  const [albumId, setAlbumId] = useState<string | null>(null);
+  const [newAlbumName, setNewAlbumName] = useState("");
   const [sortOrder, setSortOrder] = useState("1");
   const [published, setPublished] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<{ image?: string; order?: string }>({});
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
   const [translating, setTranslating] = useState(false);
-  const { dirty, markClean } = useDirtyState({ imageKey, alt, album, sortOrder, published });
+  const { dirty, markClean } = useDirtyState({
+    imageKey,
+    alt,
+    albumId,
+    newAlbumName,
+    sortOrder,
+    published,
+  });
   // Unsaved text in a translation tab counts as unsaved work too.
   const [translationDirty, setTranslationDirty] = useState(false);
   useUnsavedChangesWarning(dirty || translationDirty, saving);
   useAdminFormDraft({
     screen: "gallery",
     draftId: modalOpen ? (editingId ?? "new") : null,
-    value: { imageKey, alt, album, sortOrder, published },
+    value: { imageKey, alt, albumId, newAlbumName, sortOrder, published },
     dirty,
     onRestore: (draft) => {
       setImageKey(draft.imageKey);
       setAlt(draft.alt);
-      setAlbum(draft.album);
+      setAlbumId(draft.albumId ?? null);
+      setNewAlbumName(draft.newAlbumName ?? "");
       setSortOrder(draft.sortOrder);
       setPublished(draft.published);
     },
@@ -90,12 +116,6 @@ export default function AdminGalleryPage() {
     idleLabel: editingId ? "Guardar alterações" : "Adicionar à galeria",
   });
 
-  const albumSuggestions = useMemo(() => {
-    const names = items
-      .map((i) => i.album?.trim())
-      .filter((name): name is string => Boolean(name));
-    return [...new Set(names)].sort((a, b) => a.localeCompare(b, "pt"));
-  }, [items]);
 
   useAdminEditQuery({
     ready: !loading,
@@ -127,7 +147,7 @@ export default function AdminGalleryPage() {
     return {
       imageKey,
       alt: normalizeTextInput(alt) || null,
-      album: normalizeTextInput(album) || null,
+      ...photoAlbumPayload(albums, albumId, newAlbumName),
       sortOrder: Number(sortOrder) || 0,
       published,
     };
@@ -163,6 +183,7 @@ export default function AdminGalleryPage() {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
+      void loadAlbums();
       void refreshTranslationSummary();
     } catch (err) {
       showError(err instanceof Error ? err.message : null);
@@ -177,11 +198,27 @@ export default function AdminGalleryPage() {
     return data;
   }
 
+  async function loadAlbums() {
+    try {
+      setAlbums(await adminFetch<AdminGalleryAlbum[]>("/api/admin/gallery-albums"));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAlbumsLoading(false);
+    }
+  }
+
+  /** Album changes rename or empty albums on photos too: reload both lists. */
+  async function reloadAfterAlbumChange() {
+    await Promise.all([loadAlbums(), load().catch(console.error)]);
+  }
+
   function emptyCreateState(list: Item[]) {
     return {
       imageKey: null as string | null,
       alt: "",
-      album: "",
+      albumId: null as string | null,
+      newAlbumName: "",
       sortOrder: String(nextListOrder(list.map((i) => i.sortOrder))),
       published: true,
     };
@@ -193,6 +230,7 @@ export default function AdminGalleryPage() {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
+      void loadAlbums();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial list + create prefill
   }, [userId, runLoad]);
@@ -200,13 +238,15 @@ export default function AdminGalleryPage() {
   function applyForm(next: {
     imageKey: string | null;
     alt: string;
-    album: string;
+    albumId: string | null;
+    newAlbumName: string;
     sortOrder: string;
     published: boolean;
   }) {
     setImageKey(next.imageKey);
     setAlt(next.alt);
-    setAlbum(next.album);
+    setAlbumId(next.albumId);
+    setNewAlbumName(next.newAlbumName);
     setSortOrder(next.sortOrder);
     setPublished(next.published);
     markClean(next);
@@ -249,7 +289,8 @@ export default function AdminGalleryPage() {
     applyForm({
       imageKey: item.imageKey,
       alt: item.alt ?? "",
-      album: item.album ?? "",
+      albumId: item.album?.id ?? item.albumId ?? null,
+      newAlbumName: "",
       sortOrder: String(item.sortOrder ?? 0),
       published: item.published ?? true,
     });
@@ -281,6 +322,7 @@ export default function AdminGalleryPage() {
         const data = await load();
         resetForm(data);
       }).catch(console.error);
+      void loadAlbums();
     }
   }
 
@@ -296,6 +338,7 @@ export default function AdminGalleryPage() {
         const data = await load();
         if (editingId === id) resetForm(data);
       }).catch(console.error);
+      void loadAlbums();
     }
   }
 
@@ -303,11 +346,59 @@ export default function AdminGalleryPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-4xl sm:text-5xl">Galeria</h1>
-        <Button type="button" onClick={openNew}>
-          Nova imagem
-        </Button>
+        {tab === "photos" ? (
+          <Button type="button" onClick={openNew}>
+            Nova imagem
+          </Button>
+        ) : null}
       </div>
 
+      <div
+        role="tablist"
+        aria-label="Secções da galeria"
+        className="flex flex-wrap gap-2 border-b border-line pb-2"
+      >
+        {GALLERY_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={`gallery-tab-${item.id}`}
+            aria-selected={tab === item.id}
+            aria-controls={`gallery-panel-${item.id}`}
+            className={cn(
+              "min-h-11 rounded-md px-3 py-2 text-sm",
+              tab === item.id ? "bg-accent text-white" : "bg-panel text-cream hover:bg-panel/80",
+            )}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="gallery-panel-albums"
+        aria-labelledby="gallery-tab-albums"
+        hidden={tab !== "albums"}
+      >
+        <GalleryAlbumsAdmin
+          albums={albums}
+          loading={albumsLoading}
+          onChanged={reloadAfterAlbumChange}
+          canTranslate={canTranslate}
+          deeplConfigured={deeplConfigured}
+          onRequestShow={() => setTab("albums")}
+        />
+      </div>
+
+      <div
+        role="tabpanel"
+        id="gallery-panel-photos"
+        aria-labelledby="gallery-tab-photos"
+        hidden={tab !== "photos"}
+      >
       <AdminListBody
         loading={loading}
         empty={!loading && items.length === 0}
@@ -353,7 +444,7 @@ export default function AdminGalleryPage() {
                       }}
                     />
                   ) : null}
-                  {item.album && <p className="text-muted">{item.album}</p>}
+                  {item.album?.name ? <p className="text-muted">{item.album.name}</p> : null}
                 </div>
               </div>
               <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
@@ -372,6 +463,7 @@ export default function AdminGalleryPage() {
           ))}
         </ul>
       </AdminListBody>
+      </div>
 
       {modalOpen ? (
         <AdminModal
@@ -405,39 +497,16 @@ export default function AdminGalleryPage() {
         <FieldError id="gallery-image-err">{fieldErrors.image}</FieldError>
         <FieldLabel htmlFor="gallery-alt">Descrição da foto</FieldLabel>
         <Input id="gallery-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
-        <FieldLabel htmlFor="gallery-album">Álbum</FieldLabel>
-        <Input
-          id="gallery-album"
-          value={album}
-          onChange={(e) => setAlbum(e.target.value)}
-          placeholder="opcional"
+        <GalleryAlbumPicker
+          albums={albums}
+          albumId={albumId}
+          newAlbumName={newAlbumName}
+          onSelect={(id) => {
+            setAlbumId(id);
+            setNewAlbumName("");
+          }}
+          onNewAlbumNameChange={setNewAlbumName}
         />
-        {albumSuggestions.length > 0 ? (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              {albumSuggestions.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className={cn(
-                    "min-h-9 rounded-md border border-line-strong px-3 py-1 text-xs text-cream transition hover:border-accent hover:text-accent-bright",
-                    album.trim() === name && "border-accent bg-accent/15 text-accent-bright",
-                  )}
-                  onClick={() => setAlbum(name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-muted">
-              Os álbuns agrupam fotos na galeria pública e permitem filtrar por tema ou evento.
-            </p>
-          </div>
-        ) : (
-          <p className="text-xs text-muted">
-            Os álbuns agrupam fotos na galeria pública e permitem filtrar por tema ou evento.
-          </p>
-        )}
         <FieldLabel htmlFor="gallery-order">Ordem</FieldLabel>
         <Input
           id="gallery-order"

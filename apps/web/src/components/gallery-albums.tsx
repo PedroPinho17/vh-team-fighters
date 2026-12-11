@@ -6,14 +6,9 @@ import { GalleryGrid, type GalleryLabels } from "@/components/gallery-grid";
 import { getFormat } from "@/lib/format";
 import type { PublicLocale } from "@/lib/locale";
 import { mediaUrl } from "@/lib/utils";
+import { galleryAlbumName, type PublicGalleryItem } from "@/lib/gallery";
 
-type Item = {
-  id: string;
-  imageKey: string;
-  alt?: string | null;
-  album?: string | null;
-  createdAt?: string | null;
-};
+type Item = PublicGalleryItem;
 
 type AlbumCopy = {
   photoCount: string;
@@ -33,43 +28,58 @@ type Props = {
 };
 
 type Album = {
+  /** Stable key (album id): the same in every language, unlike the translated name. */
+  id: string;
+  slug: string;
   name: string;
+  sortOrder: number;
   items: Item[];
   coverKey: string;
   latestDate: string | null;
 };
 
-function groupAlbums(items: Item[]): Album[] {
-  const map = new Map<string, Item[]>();
+/** Groups photos by album id; albums follow the admin order, then the name. */
+export function groupAlbums(items: Item[], locale: string = "pt"): Album[] {
+  const map = new Map<string, Album>();
   for (const item of items) {
-    const name = item.album?.trim() || "";
-    if (!name) continue;
-    const list = map.get(name) ?? [];
-    list.push(item);
-    map.set(name, list);
+    const ref = item.album;
+    const name = galleryAlbumName(item);
+    if (!ref?.id || !name) continue;
+    const album =
+      map.get(ref.id) ??
+      ({
+        id: ref.id,
+        slug: ref.slug,
+        name,
+        sortOrder: ref.sortOrder ?? 0,
+        items: [],
+        coverKey: "",
+        latestDate: null,
+      } satisfies Album);
+    album.items.push(item);
+    map.set(ref.id, album);
   }
-  return [...map.entries()]
-    .map(([name, albumItems]) => {
-      const dated = albumItems
+  return [...map.values()]
+    .map((album) => {
+      const dated = album.items
         .map((i) => i.createdAt?.trim() || "")
         .filter(Boolean)
         .sort()
         .reverse();
       return {
-        name,
-        items: albumItems,
-        coverKey: albumItems[0]?.imageKey ?? "",
+        ...album,
+        coverKey: album.items[0]?.imageKey ?? "",
         latestDate: dated[0] || null,
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, locale));
 }
 
 export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Props) {
   const { formatDate } = getFormat(locale);
-  const albums = useMemo(() => groupAlbums(items), [items]);
+  const albums = useMemo(() => groupAlbums(items, locale), [items, locale]);
   const uncategorized = useMemo(
-    () => items.filter((i) => !i.album?.trim()),
+    () => items.filter((i) => !i.album?.id || !galleryAlbumName(i)),
     [items],
   );
   const [activeAlbum, setActiveAlbum] = useState<string | null>(null);
@@ -84,8 +94,8 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
     return <GalleryGrid items={items} labels={labels} />;
   }
 
-  const visibleAlbums = filter ? albums.filter((a) => a.name === filter) : albums;
-  const opened = activeAlbum ? albums.find((a) => a.name === activeAlbum) : null;
+  const visibleAlbums = filter ? albums.filter((a) => a.id === filter) : albums;
+  const opened = activeAlbum ? albums.find((a) => a.id === activeAlbum) : null;
 
   if (opened) {
     return (
@@ -118,12 +128,13 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
         </button>
         {albums.map((album) => (
           <button
-            key={album.name}
+            key={album.id}
             type="button"
-            aria-pressed={filter === album.name}
-            onClick={() => setFilter(album.name)}
+            data-album={album.slug}
+            aria-pressed={filter === album.id}
+            onClick={() => setFilter(album.id)}
             className={`inline-flex h-10 min-h-11 items-center rounded-full border px-4 text-xs uppercase tracking-widest ${
-              filter === album.name ? "border-accent bg-accent text-white" : "border-line text-muted"
+              filter === album.id ? "border-accent bg-accent text-white" : "border-line text-muted"
             }`}
           >
             {album.name}
@@ -140,9 +151,10 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
               : albumCopy.photoCount.replace("{count}", String(album.items.length));
           return (
             <button
-              key={album.name}
+              key={album.id}
               type="button"
-              onClick={() => setActiveAlbum(album.name)}
+              data-album={album.slug}
+              onClick={() => setActiveAlbum(album.id)}
               className="overflow-hidden rounded-xl border border-line bg-panel text-left transition hover:border-accent"
             >
               <div className="relative aspect-[4/3] bg-panel-2">

@@ -209,6 +209,7 @@ const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   history_page: [...ADMIN_AREA_TAGS.history, ...ADMIN_AREA_TAGS.pages],
   contact_settings: ADMIN_AREA_TAGS.contact,
   gallery_item: ADMIN_AREA_TAGS.gallery,
+  gallery_album: ADMIN_AREA_TAGS.gallery,
   nav_item: ADMIN_AREA_TAGS.menu,
   custom_page: [...ADMIN_AREA_TAGS.pages, ...ADMIN_AREA_TAGS.menu],
 };
@@ -236,6 +237,7 @@ const EDIT_HREFS: Record<ContentEntityType, string | null> = {
   history_page: "/admin/historia",
   contact_settings: null,
   gallery_item: "/admin/gallery",
+  gallery_album: "/admin/gallery",
   nav_item: "/admin/menu",
   custom_page: "/admin/paginas",
 };
@@ -247,7 +249,7 @@ export type EditHrefOptions = {
 
 /**
  * Admin screen where an entity (and its translations) is edited.
- * With `entityId`, adds `?edit=` (or `?page=` for page_content). Single-form pages
+ * With `entityId`, adds `?edit=` (or `?page=` for page_content, `?album=` for gallery_album). Single-form pages
  * (home, definições, history_page) use `#traducoes` when focusing translations.
  */
 export function editHrefForEntity(
@@ -270,6 +272,9 @@ export function editHrefForEntity(
   const params = new URLSearchParams();
   if (entityType === "page_content") {
     params.set("page", entityId);
+  } else if (entityType === "gallery_album") {
+    // Albums share the Galeria screen with photos: `?album=` opens the album tab.
+    params.set("album", entityId);
   } else {
     params.set("edit", entityId);
   }
