@@ -46,6 +46,15 @@ export { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-Hi
 export { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
 export { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAlbums";
 export { PersonMilestoneOrder1769500000000 } from "./migrations/1769500000000-PersonMilestoneOrder";
+export {
+  AssistantSqlViews1769600000000,
+  ASSISTANT_ADMIN_VIEW_SQL,
+  ASSISTANT_EDITOR_VIEWS,
+  ASSISTANT_PUBLIC_VIEW_SQL,
+  ASSISTANT_ROLES,
+  ASSISTANT_SCOPES,
+  ASSISTANT_SENSITIVE_COLUMNS,
+} from "./migrations/1769600000000-AssistantSqlViews";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

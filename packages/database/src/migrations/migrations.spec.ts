@@ -30,6 +30,14 @@ import { HistoryFounderPerson1769200000000 } from "./1769200000000-HistoryFounde
 import { DynamicSiteLimits1769300000000 } from "./1769300000000-DynamicSiteLimits";
 import { GalleryAlbums1769400000000 } from "./1769400000000-GalleryAlbums";
 import { PersonMilestoneOrder1769500000000 } from "./1769500000000-PersonMilestoneOrder";
+import {
+  ASSISTANT_ADMIN_VIEW_SQL,
+  ASSISTANT_EDITOR_VIEWS,
+  ASSISTANT_PUBLIC_VIEW_SQL,
+  ASSISTANT_ROLES,
+  ASSISTANT_SENSITIVE_COLUMNS,
+  AssistantSqlViews1769600000000,
+} from "./1769600000000-AssistantSqlViews";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1983,6 +1991,77 @@ describe("AthleteWelcomeEmail1768200000000", () => {
     expect(names).toContain("AthleteWelcomeEmail1768200000000");
     expect(names.indexOf("AthleteWelcomeEmail1768200000000")).toBe(
       names.indexOf("AssociationPostCategoryVarchar1768100000000") + 1,
+    );
+  });
+});
+
+describe("AssistantSqlViews1769600000000", () => {
+  const migration = new AssistantSqlViews1769600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("AssistantSqlViews1769600000000");
+  });
+
+  it("up creates NOLOGIN roles, both schemas and every view as a security barrier", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    for (const role of Object.values(ASSISTANT_ROLES)) {
+      expect(joined).toContain(role);
+    }
+    expect(joined).toContain("NOLOGIN");
+    expect(joined).not.toMatch(/PASSWORD/i);
+    expect(joined).toContain('CREATE SCHEMA IF NOT EXISTS "assistant_admin"');
+    expect(joined).toContain('CREATE SCHEMA IF NOT EXISTS "assistant_public"');
+    for (const view of Object.keys(ASSISTANT_ADMIN_VIEW_SQL)) {
+      expect(joined).toContain(`CREATE VIEW "assistant_admin"."${view}" WITH (security_barrier = true)`);
+    }
+    for (const view of Object.keys(ASSISTANT_PUBLIC_VIEW_SQL)) {
+      expect(joined).toContain(`CREATE VIEW "assistant_public"."${view}" WITH (security_barrier = true)`);
+    }
+  });
+
+  it("up grants SELECT on views only, and the content-only role never gets money views", async () => {
+    const sql = await run(migration, "up");
+    const grants = sql.filter((s) => /^\s*GRANT SELECT/.test(s)).join("\n");
+    expect(grants).not.toMatch(/ON "?public"?\./);
+    expect(grants).not.toMatch(/INSERT|UPDATE|DELETE/);
+    const editorGrants = sql.filter((s) => s.includes("GRANT SELECT") && s.includes("vh_assistant_editor")).join("\n");
+    for (const view of ASSISTANT_EDITOR_VIEWS) expect(editorGrants).toContain(`"assistant_admin"."${view}"`);
+    for (const view of ["cobrancas", "pagamentos", "atletas", "inscricoes", "utilizadores"]) {
+      expect(editorGrants).not.toContain(`"assistant_admin"."${view}"`);
+    }
+    const publicGrants = sql.filter((s) => s.includes("GRANT SELECT") && s.includes("vh_assistant_public")).join("\n");
+    expect(publicGrants).not.toContain('"assistant_admin".');
+  });
+
+  it("up creates the per-scope table and seeds it without sensitive columns", async () => {
+    const joined = (await run(migration, "up")).join("\n");
+    expect(joined).toContain('CREATE TABLE "AssistantSqlScopeView"');
+    expect(joined).toContain('PRIMARY KEY ("scope", "viewName")');
+    expect(joined).toContain('INSERT INTO "AssistantSqlScopeView"');
+    expect(ASSISTANT_SENSITIVE_COLUMNS.atletas).toContain("nif");
+    expect(Object.keys(ASSISTANT_SENSITIVE_COLUMNS).every((v) => v in ASSISTANT_ADMIN_VIEW_SQL)).toBe(true);
+  });
+
+  it("no view reads a credential", () => {
+    const all = [...Object.values(ASSISTANT_ADMIN_VIEW_SQL), ...Object.values(ASSISTANT_PUBLIC_VIEW_SQL)].join("\n");
+    expect(all).not.toMatch(/password|token|secret|Ciphertext/i);
+  });
+
+  it("down drops the table, both schemas and the roles", async () => {
+    const joined = (await run(migration, "down")).join("\n");
+    expect(joined).toContain('DROP TABLE IF EXISTS "AssistantSqlScopeView"');
+    expect(joined).toContain('DROP SCHEMA IF EXISTS "assistant_admin" CASCADE');
+    expect(joined).toContain('DROP SCHEMA IF EXISTS "assistant_public" CASCADE');
+    expect(joined).toContain("DROP ROLE");
+  });
+
+  it("is registered after PersonMilestoneOrder", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("AssistantSqlViews1769600000000")).toBe(
+      names.indexOf("PersonMilestoneOrder1769500000000") + 1,
     );
   });
 });
