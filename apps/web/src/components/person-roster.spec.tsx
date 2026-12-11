@@ -85,4 +85,42 @@ describe("PersonRoster", () => {
     expect(screen.getByText("MMA")).toBeTruthy();
     expect(screen.getByText("Fundador")).toBeTruthy();
   });
+
+  it("keeps career stats out of the profile card (Percurso is a sibling section)", () => {
+    const coach: PublicPerson = {
+      ...person("1", "Vítor"),
+      yearsExperience: 30,
+      rank: "3º Dan",
+      foundedYear: 2014,
+      championsSinceYear: 2021,
+      cvPdfKey: "cvs/vitor.pdf",
+      milestones: [{ id: "m1", year: 2024, title: "Marco", highlight: true }],
+    };
+    render(
+      <PersonRoster
+        people={[coach]}
+        variant="profile"
+        clubName="VH Team Fighters"
+        copy={{ ...copy, roleBadge: "Coach" }}
+        careerCopy={{
+          careerTitle: "Percurso",
+          careerSubtitle: "Formação de {name}.",
+          downloadCv: "Descarregar CV (PDF)",
+          yearsInMartialArts: "anos nas artes marciais",
+          foundedClub: "fundou a {club}",
+          championsSince: "Desde {year}",
+          championsSinceLabel: "a formar campeões nacionais",
+          timelineHeading: "Linha do tempo",
+          credentialsHeading: "Graduações e certificações",
+          rankLabel: "cinto negro / dan",
+        }}
+      />,
+    );
+    const card = screen.getByTestId("person-card-profile");
+    expect(card.querySelector('[data-testid="coach-career-stats"]')).toBeNull();
+    expect(card.textContent).not.toContain("anos nas artes marciais");
+    expect(card.textContent).not.toContain("Percurso");
+    expect(screen.getByTestId("coach-career")).toBeTruthy();
+    expect(screen.getByTestId("coach-career-stats")).toBeTruthy();
+  });
 });
