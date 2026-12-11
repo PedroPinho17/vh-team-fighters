@@ -1,0 +1,135 @@
+/** @vitest-environment jsdom */
+
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const getPublicModules = vi.hoisted(() => vi.fn());
+const getPublicAssociacao = vi.hoisted(() => vi.fn());
+const getSiteContent = vi.hoisted(() => vi.fn());
+const getRequestLocale = vi.hoisted(() => vi.fn(async () => "pt" as const));
+const publicGet = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/modules", () => ({ getPublicModules }));
+vi.mock("@/lib/site-content", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/site-content")>("@/lib/site-content");
+  return {
+    ...actual,
+    getPublicAssociacao,
+    getSiteContent,
+  };
+});
+vi.mock("@/lib/locale-server", () => ({ getRequestLocale }));
+vi.mock("@/lib/api", () => ({ publicGet }));
+vi.mock("@/components/club-map", () => ({
+  ClubMap: (props: {
+    lat?: number | null;
+    lng?: number | null;
+    address?: string | null;
+    title?: string;
+  }) => (
+    <div
+      data-testid="club-map"
+      data-mode={props.lat != null && props.lng != null ? "consent" : "card-only"}
+      data-lat={props.lat ?? ""}
+      data-lng={props.lng ?? ""}
+      data-title={props.title ?? ""}
+    >
+      <p>{props.title}</p>
+      {props.address ? <p>{props.address}</p> : null}
+      <span>Como chegar</span>
+    </div>
+  ),
+}));
+
+describe("/associacao Onde estamos", () => {
+  beforeEach(() => {
+    getPublicModules.mockResolvedValue({ association: true });
+    getRequestLocale.mockResolvedValue("pt");
+    publicGet.mockResolvedValue({ address: "R. Principal n.º 104, Lobão" });
+    getPublicAssociacao.mockResolvedValue({
+      association: {
+        hours: "Nas noites de evento",
+        address: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        instagram: "@associacao_vh",
+        whatsapp: "+351912345678",
+        clubName: "VH Team Fighters",
+      },
+      posts: [],
+    });
+    getSiteContent.mockResolvedValue({
+      settings: {
+        id: "s1",
+        clubName: "VH Team Fighters",
+        navigationLinks: [],
+        associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        associationHours: "Nas noites de evento",
+        associationInstagram: "@associacao_vh",
+        associationWhatsapp: "+351912345678",
+        associationLatitude: 41.001,
+        associationLongitude: -8.45,
+      },
+      pages: {},
+      modalities: [],
+      faq: [],
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetModules();
+  });
+
+  it("uses association coordinates (not the gym) and shows the address only once", async () => {
+    const { default: Page } = await import("./page");
+    const ui = await Page();
+    const { container } = render(ui);
+
+    expect(screen.getByTestId("association-where-we-are")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Onde estamos" })).toBeTruthy();
+    expect(
+      screen.getByText("A associação fica num local diferente do ginásio."),
+    ).toBeTruthy();
+
+    const map = screen.getByTestId("club-map");
+    expect(map.getAttribute("data-lat")).toBe("41.001");
+    expect(map.getAttribute("data-lng")).toBe("-8.45");
+    expect(map.getAttribute("data-lat")).not.toBe("40.9927");
+
+    const address = "Rua São Roque 214, 4525-099 Várzea/Canedo";
+    const occurrences = container.textContent?.split(address).length ?? 1;
+    expect(occurrences - 1).toBe(1);
+
+    const callout = screen.getByTestId("association-gym-callout");
+    expect(callout.textContent).toContain("R. Principal n.º 104, Lobão");
+    expect(callout.querySelector('a[href="/contactos"]')).toBeTruthy();
+    expect(callout.textContent).toContain("Ver mapa do ginásio");
+  });
+
+  it("falls back to the address-only card when coordinates are missing", async () => {
+    getSiteContent.mockResolvedValue({
+      settings: {
+        id: "s1",
+        clubName: "VH Team Fighters",
+        navigationLinks: [],
+        associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        associationHours: "Nas noites de evento",
+        associationLatitude: null,
+        associationLongitude: null,
+      },
+      pages: {},
+      modalities: [],
+      faq: [],
+    });
+
+    const { default: Page } = await import("./page");
+    const ui = await Page();
+    render(ui);
+
+    const map = screen.getByTestId("club-map");
+    expect(map.getAttribute("data-mode")).toBe("card-only");
+    expect(map.getAttribute("data-lat")).toBe("");
+    expect(map.textContent).toContain("São Roque");
+    expect(map.textContent).toContain("Como chegar");
+    expect(screen.getByTestId("association-info-card")).toBeTruthy();
+  });
+});

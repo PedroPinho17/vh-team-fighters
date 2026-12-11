@@ -8,9 +8,12 @@ import {
   extractGoogleMapsEmbedSrc,
   isGoogleMapsEmbedUrl,
   isStoredGoogleMapsEmbedUrl,
+  LOBAO_GYM_COORDINATES,
   mapsDirectionsUrl,
   mapsEmbedUrlFromAddress,
   mapsSearchUrl,
+  parseCoordinatesFromMapEmbedUrl,
+  resolveGymMapCoordinates,
   resolveMapEmbedUrl,
   safePinLogoUrl,
 } from "./maps";
@@ -180,5 +183,41 @@ describe("resolveMapEmbedUrl", () => {
   it("returns null when neither is usable", () => {
     expect(resolveMapEmbedUrl(null, null)).toBeNull();
     expect(resolveMapEmbedUrl("https://evil.example/x", "  ")).toBeNull();
+  });
+});
+
+describe("resolveGymMapCoordinates", () => {
+  it("prefers explicit contact latitude/longitude", () => {
+    expect(
+      resolveGymMapCoordinates({
+        latitude: 41.1,
+        longitude: -8.6,
+        mapEmbedUrl: "https://www.google.com/maps/embed?pb=!3d40.9!2d-8.4",
+        address: "Lobão",
+      }),
+    ).toEqual({ lat: 41.1, lng: -8.6 });
+  });
+
+  it("parses coordinates from a Google embed pb string", () => {
+    expect(
+      parseCoordinatesFromMapEmbedUrl(
+        "https://www.google.com/maps/embed?pb=!1m18!3d40.9927!2d-8.4879",
+      ),
+    ).toEqual({ lat: 40.9927, lng: -8.4879 });
+  });
+
+  it("falls back to Lobão when only the club address is set", () => {
+    expect(
+      resolveGymMapCoordinates({
+        latitude: null,
+        longitude: null,
+        mapEmbedUrl: null,
+        address: "R. Principal n.º 104, Lobão",
+      }),
+    ).toEqual(LOBAO_GYM_COORDINATES);
+  });
+
+  it("returns null without address or coordinates", () => {
+    expect(resolveGymMapCoordinates({})).toBeNull();
   });
 });

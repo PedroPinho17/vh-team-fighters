@@ -7,6 +7,80 @@ export function mapsDirectionsUrl(latitude: number, longitude: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
 }
 
+/** Lobão gym fallback when the club address is set but coords/embed parsing fail. */
+export const LOBAO_GYM_COORDINATES = { lat: 40.9927, lng: -8.4879 } as const;
+
+function finiteCoord(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Best-effort parse of lat/lng from a Google Maps embed URL (`!3d`/`!2d`, `@lat,lng`, `q=lat,lng`).
+ */
+export function parseCoordinatesFromMapEmbedUrl(
+  mapEmbedUrl: string | null | undefined,
+): { lat: number; lng: number } | null {
+  const raw = mapEmbedUrl?.trim();
+  if (!raw) return null;
+
+  const pbLatLng = /!3d(-?\d+(?:\.\d+)?)!2d(-?\d+(?:\.\d+)?)/.exec(raw);
+  if (pbLatLng) {
+    const lat = Number(pbLatLng[1]);
+    const lng = Number(pbLatLng[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+  }
+
+  const at = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(raw);
+  if (at) {
+    const lat = Number(at[1]);
+    const lng = Number(at[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+  }
+
+  try {
+    const q = new URL(raw).searchParams.get("q")?.trim();
+    if (q) {
+      const pair = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(q);
+      if (pair) {
+        const lat = Number(pair[1]);
+        const lng = Number(pair[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+      }
+    }
+  } catch {
+    /* ignore invalid URL */
+  }
+
+  return null;
+}
+
+/**
+ * Gym map coordinates: contact lat/lng → embed parse → Lobão fallback when address is set.
+ */
+export function resolveGymMapCoordinates(input: {
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  mapEmbedUrl?: string | null;
+  address?: string | null;
+}): { lat: number; lng: number } | null {
+  const lat = finiteCoord(input.latitude);
+  const lng = finiteCoord(input.longitude);
+  if (lat != null && lng != null) return { lat, lng };
+
+  const fromEmbed = parseCoordinatesFromMapEmbedUrl(input.mapEmbedUrl);
+  if (fromEmbed) return fromEmbed;
+
+  if (input.address?.trim()) {
+    return { lat: LOBAO_GYM_COORDINATES.lat, lng: LOBAO_GYM_COORDINATES.lng };
+  }
+  return null;
+}
+
 export const CARTO_DARK_TILES =
   "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 

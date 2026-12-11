@@ -223,12 +223,12 @@ export function SiteFooter({
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
               {copy.nav[col.labelKey] ?? col.labelKey}
             </p>
-            <ul className="mt-3 space-y-1">
+            <ul className="mt-3 space-y-1 md:space-y-2">
               {col.links.map((link) => (
                 <li key={`${col.id}-${link.href}`}>
                   <Link
                     href={link.href}
-                    className="inline-flex min-h-11 items-center text-sm text-cream/85 transition-colors hover:text-cream"
+                    className="inline-flex min-h-11 items-center py-0 text-sm text-cream/85 transition-colors hover:text-cream md:min-h-0 md:py-1"
                   >
                     {copy.nav[link.labelKey] ?? link.labelKey}
                   </Link>
@@ -276,7 +276,7 @@ export function SiteFooter({
                   <Mail className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
                   <a
                     href={`mailto:${email}`}
-                    className="inline-flex min-h-11 items-center break-all text-cream/85 hover:text-cream"
+                    className="inline-flex min-h-11 items-center whitespace-nowrap text-cream/85 hover:text-cream"
                   >
                     {email}
                   </a>

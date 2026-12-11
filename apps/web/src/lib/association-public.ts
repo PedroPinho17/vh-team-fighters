@@ -31,6 +31,37 @@ export function associationYmdToUtcNoon(ymd: string): Date {
   return new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
 }
 
+/**
+ * Normalise association event dates from `YYYY-MM-DD`, ISO timestamps, or `Date`.
+ * Returns null for empty/invalid values (never throws).
+ */
+export function parseAssociationEventDateInput(
+  input: string | Date | null | undefined,
+): Date | null {
+  if (input instanceof Date) {
+    return Number.isNaN(input.getTime()) ? null : input;
+  }
+  if (typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const ymdOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (ymdOnly) {
+    const d = associationYmdToUtcNoon(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // ISO timestamps (and similar): use the leading calendar date when present.
+  const leadingYmd = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (leadingYmd) {
+    const d = associationYmdToUtcNoon(leadingYmd[1]);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 /** Whole calendar days from `fromYmd` to `toYmd` (ISO dates). */
 export function daysBetweenYmd(fromYmd: string, toYmd: string): number {
   const from = associationYmdToUtcNoon(fromYmd).getTime();
@@ -80,7 +111,8 @@ export function formatAssociationBarDate(
   eventDate: string,
   locale: PublicLocale,
 ): string {
-  const d = associationYmdToUtcNoon(eventDate.trim());
+  const d = parseAssociationEventDateInput(eventDate);
+  if (!d) return "";
   const parts = new Intl.DateTimeFormat(DATE_LOCALE[locale], {
     timeZone: SCHEDULE_TIMEZONE,
     weekday: "short",
@@ -97,17 +129,22 @@ export function formatAssociationBarDate(
 
 /** Full card date: weekday + day + month + year (locale-aware, Lisbon). */
 export function formatAssociationEventDate(
-  eventDate: string,
+  eventDate: string | Date,
   locale: PublicLocale,
 ): string {
-  const d = associationYmdToUtcNoon(eventDate.trim());
-  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
-    timeZone: SCHEDULE_TIMEZONE,
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(d);
+  const d = parseAssociationEventDateInput(eventDate);
+  if (!d) return "";
+  try {
+    return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+      timeZone: SCHEDULE_TIMEZONE,
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(d);
+  } catch {
+    return "";
+  }
 }
 
 /** Short weekday for the featured card (e.g. `Sexta-feira`). */
@@ -115,11 +152,16 @@ export function formatAssociationWeekday(
   eventDate: string,
   locale: PublicLocale,
 ): string {
-  const d = associationYmdToUtcNoon(eventDate.trim());
-  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
-    timeZone: SCHEDULE_TIMEZONE,
-    weekday: "long",
-  }).format(d);
+  const d = parseAssociationEventDateInput(eventDate);
+  if (!d) return "";
+  try {
+    return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+      timeZone: SCHEDULE_TIMEZONE,
+      weekday: "long",
+    }).format(d);
+  } catch {
+    return "";
+  }
 }
 
 /** `{ day: "27", month: "NOV" }` for the featured date box. */
@@ -127,7 +169,8 @@ export function associationEventDateBox(
   eventDate: string,
   locale: PublicLocale,
 ): { day: string; month: string } {
-  const d = associationYmdToUtcNoon(eventDate.trim());
+  const d = parseAssociationEventDateInput(eventDate);
+  if (!d) return { day: "", month: "" };
   const parts = new Intl.DateTimeFormat(DATE_LOCALE[locale], {
     timeZone: SCHEDULE_TIMEZONE,
     day: "numeric",
@@ -230,12 +273,20 @@ export function buildAssociationEventIcs(input: AssociationIcsInput): string {
 /** Fill `{title}` / `{data}` / `{n}` placeholders in announcement copy. */
 export function fillAssociationCopy(
   template: string,
-  vars: { title?: string; data?: string; n?: number | string },
+  vars: {
+    title?: string;
+    data?: string;
+    n?: number | string;
+    clubName?: string;
+    address?: string;
+  },
 ): string {
   let out = template;
   if (vars.title != null) out = out.replaceAll("{title}", vars.title);
   if (vars.data != null) out = out.replaceAll("{data}", vars.data);
   if (vars.n != null) out = out.replaceAll("{n}", String(vars.n));
+  if (vars.clubName != null) out = out.replaceAll("{clubName}", vars.clubName);
+  if (vars.address != null) out = out.replaceAll("{address}", vars.address);
   return out;
 }
 

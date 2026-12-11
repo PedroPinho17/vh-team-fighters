@@ -2,12 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/club-map", () => ({
-  ClubMap: (props: { logoUrl: string; latitude?: number | null; longitude?: number | null }) => (
+  ClubMap: (props: {
+    logoUrl?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    latitude?: number | null;
+    longitude?: number | null;
+  }) => (
     <div
       data-testid="club-map-mock"
-      data-logo={props.logoUrl}
-      data-lat={props.latitude ?? ""}
-      data-lng={props.longitude ?? ""}
+      data-logo={props.logoUrl ?? ""}
+      data-lat={String(props.lat ?? props.latitude ?? "")}
+      data-lng={String(props.lng ?? props.longitude ?? "")}
     />
   ),
 }));
@@ -37,6 +43,7 @@ describe("HomeFaqContactSection", () => {
     expect(html).toContain('data-testid="home-faq-contact"');
     expect(html).toContain('data-testid="club-map-mock"');
     expect(html).toContain('data-logo="https://cdn.example/logo.png"');
+    expect(html).toContain('data-lat="41"');
     expect(html).toContain('data-testid="home-contact-card"');
     expect(html).not.toContain('data-testid="lazy-map"');
     // FAQ heading appears before the map mock in the left column markup.
@@ -44,5 +51,24 @@ describe("HomeFaqContactSection", () => {
     const mapIdx = html.indexOf('data-testid="club-map-mock"');
     expect(faqIdx).toBeGreaterThan(-1);
     expect(mapIdx).toBeGreaterThan(faqIdx);
+  });
+
+  it("falls back to Lobão coordinates when only the gym address is set", () => {
+    const html = renderToStaticMarkup(
+      <HomeFaqContactSection
+        locale="pt"
+        faq={[]}
+        showFaq={false}
+        showContact
+        contact={{ phone: "917" }}
+        address="R. Principal n.º 104, Lobão"
+        phone="917"
+        email={null}
+        clubName="VH Team Fighters"
+        logoUrl="/logo.png"
+      />,
+    );
+    expect(html).toContain('data-lat="40.9927"');
+    expect(html).toContain('data-lng="-8.4879"');
   });
 });
