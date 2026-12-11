@@ -1,4 +1,5 @@
 import { BrandCover } from "@/components/brand-cover";
+import { HeroCrestFrame } from "@/components/hero-crest";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 
@@ -43,10 +44,7 @@ export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: P
         ) : null}
       </div>
 
-      <div
-        className="relative mx-auto flex w-full max-w-[260px] items-center justify-center md:max-w-[400px]"
-        data-testid="history-header-crest"
-      >
+      <HeroCrestFrame testId="history-header-crest">
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -58,7 +56,7 @@ export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: P
         ) : (
           <BrandCover clubName={clubName} subtitle={copy.title} />
         )}
-      </div>
+      </HeroCrestFrame>
     </header>
   );
 }

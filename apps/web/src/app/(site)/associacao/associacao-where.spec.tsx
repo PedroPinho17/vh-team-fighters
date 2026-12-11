@@ -44,9 +44,19 @@ vi.mock("@/components/club-map", () => ({
 }));
 
 vi.mock("next/image", () => ({
-  default: (props: { src: string; alt: string; className?: string }) => (
+  default: (props: {
+    src: string;
+    alt: string;
+    className?: string;
+    "data-testid"?: string;
+  }) => (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={props.src} alt={props.alt} className={props.className} data-testid="next-image" />
+    <img
+      src={props.src}
+      alt={props.alt}
+      className={props.className}
+      data-testid={props["data-testid"] ?? "next-image"}
+    />
   ),
 }));
 
@@ -153,7 +163,7 @@ describe("/associacao Onde estamos", () => {
     expect(screen.getByTestId("club-map").getAttribute("data-logo-url")).toBe("/logo.png");
   });
 
-  it("with association logo shows it inside BrandCover and on the map pin", async () => {
+  it("with association logo shows a free-floating crest (história style) and map pin media URL", async () => {
     getSiteContent.mockResolvedValue({
       settings: {
         id: "s1",
@@ -187,14 +197,19 @@ describe("/associacao Onde estamos", () => {
     const ui = await Page();
     render(ui);
 
-    const cover = screen.getByTestId("brand-cover");
-    expect(screen.getByTestId("brand-cover-logo")).toBeTruthy();
-    const img = screen.getByTestId("next-image");
+    expect(screen.queryByTestId("brand-cover")).toBeNull();
+    expect(screen.queryByTestId("brand-cover-logo")).toBeNull();
+
+    const crest = screen.getByTestId("association-hero-crest");
+    expect(crest.className).toContain("max-w-[260px]");
+    expect(crest.className).toContain("md:max-w-[400px]");
+    expect(crest.className).not.toMatch(/border|bg-panel|rounded-2xl/);
+
+    const img = screen.getByTestId("association-hero-logo");
     expect(img.getAttribute("src")).toContain("branding/assoc-logo.png");
     expect(img.getAttribute("alt")).toBe("Logótipo da Associação VH Team Fighters");
     expect(img.className).toContain("object-contain");
-    expect(cover.textContent ?? "").not.toContain("VH Team Fighters");
-    expect(cover.textContent ?? "").not.toContain("Associação");
+    expect(img.className).toContain("mix-blend-lighten");
 
     const mapLogo = screen.getByTestId("club-map").getAttribute("data-logo-url") ?? "";
     expect(mapLogo).toContain("branding/assoc-logo.png");
@@ -249,7 +264,8 @@ describe("/associacao Onde estamos", () => {
 
     expect(screen.getByTestId("association-featured-event")).toBeTruthy();
     expect(screen.queryByTestId("brand-cover")).toBeNull();
-    expect(screen.queryByTestId("brand-cover-logo")).toBeNull();
+    expect(screen.queryByTestId("association-hero-crest")).toBeNull();
+    expect(screen.queryByTestId("association-hero-logo")).toBeNull();
     expect(screen.queryByAltText("Logótipo da Associação VH Team Fighters")).toBeNull();
   });
 });

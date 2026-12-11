@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { AssociationFeaturedEventCard } from "@/components/association-featured-event-card";
 import { BrandCover } from "@/components/brand-cover";
 import { ClubMap } from "@/components/club-map";
+import { HeroCrest } from "@/components/hero-crest";
 import {
   associationCategoryPublicLabel,
   fillAssociationCopy,
@@ -191,8 +192,8 @@ export default async function AssociacaoPage() {
   return (
     <div className="bg-ink text-cream">
       <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
-        <div className="grid gap-10 md:grid-cols-2 md:items-center">
-          <div>
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-center md:gap-12">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent-bright">
               {copy.metaTitle}
             </p>
@@ -253,14 +254,17 @@ export default async function AssociacaoPage() {
                 addToCalendar: copy.addToCalendar,
               }}
             />
+          ) : associationLogoUrl ? (
+            <HeroCrest
+              src={associationLogoUrl}
+              alt="Logótipo da Associação VH Team Fighters"
+              crestTestId="association-hero-crest"
+              logoTestId="association-hero-logo"
+              blendLighten
+            />
           ) : (
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
-              <BrandCover
-                clubName={clubName}
-                subtitle={copy.metaTitle}
-                imageSrc={associationLogoUrl}
-                imageAlt="Logótipo da Associação VH Team Fighters"
-              />
+              <BrandCover clubName={clubName} subtitle={copy.metaTitle} />
             </div>
           )}
         </div>
