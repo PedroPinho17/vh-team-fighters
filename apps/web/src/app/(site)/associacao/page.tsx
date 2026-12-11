@@ -148,7 +148,8 @@ export default async function AssociacaoPage() {
   const brand = clubName?.trim() || "VH Team Fighters";
   const associationLogoKey =
     content.settings?.associationLogoKey?.trim() || association?.logoKey?.trim() || null;
-  const mapLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) || "/logo.png" : "/logo.png";
+  const associationLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) : null;
+  const mapLogoUrl = associationLogoUrl || "/logo.png";
 
   const instagram =
     association?.instagram?.trim() || content.settings?.associationInstagram?.trim() || null;
@@ -254,7 +255,12 @@ export default async function AssociacaoPage() {
             />
           ) : (
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
-              <BrandCover clubName={clubName} subtitle={copy.metaTitle} />
+              <BrandCover
+                clubName={clubName}
+                subtitle={copy.metaTitle}
+                imageSrc={associationLogoUrl}
+                imageAlt="Logótipo da Associação VH Team Fighters"
+              />
             </div>
           )}
         </div>

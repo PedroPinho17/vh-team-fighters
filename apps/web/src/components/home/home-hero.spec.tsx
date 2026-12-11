@@ -132,6 +132,8 @@ describe("HomeHero", () => {
       />,
     );
     expect(html).toContain('data-testid="brand-cover"');
+    expect(html).toContain("VH Team Fighters");
+    expect(html).not.toContain('data-testid="brand-cover-logo"');
     expect(html).not.toContain('data-testid="home-hero-next-training"');
   });
 });

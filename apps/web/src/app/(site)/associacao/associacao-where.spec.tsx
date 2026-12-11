@@ -142,18 +142,18 @@ describe("/associacao Onde estamos", () => {
     expect(screen.getByTestId("association-info-card")).toBeTruthy();
   });
 
-  it("without association logo keeps BrandCover and map pin /logo.png", async () => {
+  it("without association logo keeps BrandCover wordmark and map pin /logo.png", async () => {
     const { default: Page } = await import("./page");
     const ui = await Page();
     render(ui);
 
-    expect(screen.queryByTestId("association-hero-logo")).toBeNull();
-    expect(screen.queryByTestId("association-hero-logo-panel")).toBeNull();
-    expect(screen.getByTestId("brand-cover")).toBeTruthy();
+    const cover = screen.getByTestId("brand-cover");
+    expect(cover.textContent).toContain("VH Team Fighters");
+    expect(screen.queryByTestId("brand-cover-logo")).toBeNull();
     expect(screen.getByTestId("club-map").getAttribute("data-logo-url")).toBe("/logo.png");
   });
 
-  it("with association logo keeps BrandCover and uses media URL only on the map pin", async () => {
+  it("with association logo shows it inside BrandCover and on the map pin", async () => {
     getSiteContent.mockResolvedValue({
       settings: {
         id: "s1",
@@ -187,12 +187,69 @@ describe("/associacao Onde estamos", () => {
     const ui = await Page();
     render(ui);
 
-    expect(screen.queryByTestId("association-hero-logo")).toBeNull();
-    expect(screen.queryByTestId("association-hero-logo-panel")).toBeNull();
-    expect(screen.getByTestId("brand-cover")).toBeTruthy();
+    const cover = screen.getByTestId("brand-cover");
+    expect(screen.getByTestId("brand-cover-logo")).toBeTruthy();
+    const img = screen.getByTestId("next-image");
+    expect(img.getAttribute("src")).toContain("branding/assoc-logo.png");
+    expect(img.getAttribute("alt")).toBe("Logótipo da Associação VH Team Fighters");
+    expect(img.className).toContain("object-contain");
+    expect(cover.textContent ?? "").not.toContain("VH Team Fighters");
+    expect(cover.textContent ?? "").not.toContain("Associação");
 
     const mapLogo = screen.getByTestId("club-map").getAttribute("data-logo-url") ?? "";
     expect(mapLogo).toContain("branding/assoc-logo.png");
     expect(mapLogo).not.toBe("/logo.png");
+  });
+
+  it("with a featured event keeps the event card and does not show the logo in the hero", async () => {
+    const { lisbonTodayYmd } = await import("@/lib/schedule-week");
+    const today = lisbonTodayYmd();
+
+    getSiteContent.mockResolvedValue({
+      settings: {
+        id: "s1",
+        clubName: "VH Team Fighters",
+        navigationLinks: [],
+        associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        associationHours: "Nas noites de evento",
+        associationLatitude: 41.001,
+        associationLongitude: -8.45,
+        associationLogoKey: "branding/assoc-logo.png",
+      },
+      pages: {},
+      modalities: [],
+      faq: [],
+    });
+    getPublicAssociacao.mockResolvedValue({
+      association: {
+        hours: "Nas noites de evento",
+        address: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        clubName: "VH Team Fighters",
+        logoKey: "branding/assoc-logo.png",
+      },
+      posts: [
+        {
+          id: "p1",
+          title: "Noite de boxe",
+          description: "Aberta a todos",
+          category: "Noite temática",
+          imageUrl: "posts/event.jpg",
+          eventDate: today,
+          eventTimeLabel: "21:00",
+          whatsappReservationEnabled: false,
+          published: true,
+          order: 0,
+        },
+      ],
+    });
+
+    const { default: Page } = await import("./page");
+    const ui = await Page();
+    render(ui);
+
+    expect(screen.getByTestId("association-featured-event")).toBeTruthy();
+    expect(screen.queryByTestId("brand-cover")).toBeNull();
+    expect(screen.queryByTestId("brand-cover-logo")).toBeNull();
+    expect(screen.queryByAltText("Logótipo da Associação VH Team Fighters")).toBeNull();
   });
 });
