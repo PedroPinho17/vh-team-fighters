@@ -4,7 +4,15 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { FaqItem, Modality, PageContent, SiteHome, SiteSettings, UserRole } from "@vh/database";
+import {
+  EmailLayout,
+  FaqItem,
+  Modality,
+  PageContent,
+  SiteHome,
+  SiteSettings,
+  UserRole,
+} from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -57,6 +65,10 @@ async function createApp(
       {
         provide: getRepositoryToken(SiteHome),
         useValue: { find: vi.fn().mockResolvedValue([{ logoKey: null, faviconKey: null }]) },
+      },
+      {
+        provide: getRepositoryToken(EmailLayout),
+        useValue: { find: vi.fn().mockResolvedValue([{ logoKey: null }]) },
       },
       {
         provide: MediaService,

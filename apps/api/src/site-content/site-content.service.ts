@@ -10,6 +10,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import {
+  EmailLayout,
   FaqItem,
   Modality,
   MODULE_FLAG_DEFAULTS,
@@ -61,6 +62,8 @@ export class SiteContentService {
     private readonly faq: Repository<FaqItem>,
     @InjectRepository(SiteHome)
     private readonly homes: Repository<SiteHome>,
+    @InjectRepository(EmailLayout)
+    private readonly emailLayouts: Repository<EmailLayout>,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ModulesService) private readonly modules: ModulesService,
@@ -149,12 +152,17 @@ export class SiteContentService {
         );
 
     if (previousLogoKey && previousLogoKey !== saved.associationLogoKey) {
-      const homeRows = await this.homes.find({ order: { createdAt: "ASC" }, take: 1 });
+      const [homeRows, emailLayoutRows] = await Promise.all([
+        this.homes.find({ order: { createdAt: "ASC" }, take: 1 }),
+        this.emailLayouts.find({ take: 1 }),
+      ]);
       const home = homeRows[0];
+      const emailLayout = emailLayoutRows[0];
       await this.media.tryDeleteBrandingIfUnreferenced(previousLogoKey, [
         saved.associationLogoKey,
         home?.logoKey,
         home?.faviconKey,
+        emailLayout?.logoKey,
       ]);
     }
 

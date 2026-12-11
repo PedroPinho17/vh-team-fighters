@@ -23,6 +23,7 @@ describe("SiteContentService", () => {
   const modalities = { find: vi.fn() };
   const faq = { find: vi.fn() };
   const homes = { find: vi.fn() };
+  const emailLayouts = { find: vi.fn() };
   const media = {
     assertObjectExists: vi.fn(),
     tryDeleteBrandingIfUnreferenced: vi.fn(),
@@ -35,6 +36,7 @@ describe("SiteContentService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     homes.find.mockResolvedValue([{ logoKey: "branding/club.png", faviconKey: "branding/fav.png" }]);
+    emailLayouts.find.mockResolvedValue([{ logoKey: null }]);
     media.assertObjectExists.mockResolvedValue(undefined);
     media.tryDeleteBrandingIfUnreferenced.mockResolvedValue(undefined);
     service = new SiteContentService(
@@ -43,6 +45,7 @@ describe("SiteContentService", () => {
       modalities as never,
       faq as never,
       homes as never,
+      emailLayouts as never,
       media as never,
       redis as never,
       modules as never,
@@ -312,6 +315,7 @@ describe("SiteContentService", () => {
         "branding/new.png",
         "branding/club.png",
         null,
+        null,
       ]);
     });
 
@@ -329,6 +333,24 @@ describe("SiteContentService", () => {
         "branding/new.png",
         "branding/shared.png",
         "branding/fav.png",
+        null,
+      ]);
+    });
+
+    it("does not delete the previous key when EmailLayout still references it", async () => {
+      settings.find.mockResolvedValue([
+        { id: "s1", clubName: "VH", associationLogoKey: "branding/shared.png" },
+      ]);
+      homes.find.mockResolvedValue([{ logoKey: "branding/club.png", faviconKey: null }]);
+      emailLayouts.find.mockResolvedValue([{ logoKey: "branding/shared.png" }]);
+
+      await service.updateSettings({ associationLogoKey: "branding/new.png" } as never);
+
+      expect(media.tryDeleteBrandingIfUnreferenced).toHaveBeenCalledWith("branding/shared.png", [
+        "branding/new.png",
+        "branding/club.png",
+        null,
+        "branding/shared.png",
       ]);
     });
 
@@ -344,10 +366,12 @@ describe("SiteContentService", () => {
         null,
         "branding/club.png",
         "branding/fav.png",
+        null,
       ]);
 
       vi.clearAllMocks();
       homes.find.mockResolvedValue([{ logoKey: null, faviconKey: null }]);
+      emailLayouts.find.mockResolvedValue([{ logoKey: null }]);
       media.tryDeleteBrandingIfUnreferenced.mockResolvedValue(undefined);
       settings.find.mockResolvedValue([
         { id: "s1", clubName: "VH", associationLogoKey: "branding/old.png" },
@@ -357,6 +381,7 @@ describe("SiteContentService", () => {
       const clearedEmpty = await service.updateSettings({ associationLogoKey: "" } as never);
       expect(clearedEmpty.associationLogoKey).toBeNull();
       expect(media.tryDeleteBrandingIfUnreferenced).toHaveBeenCalledWith("branding/old.png", [
+        null,
         null,
         null,
         null,
