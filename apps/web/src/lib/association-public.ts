@@ -1,6 +1,7 @@
 import type { AssociationPost } from "@/lib/site-content";
 import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
 import { addDaysYmd, lisbonTodayYmd, SCHEDULE_TIMEZONE } from "@/lib/schedule-week";
+import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
 
 export const ASSOCIATION_CATEGORY_QUICK_PICKS = [
   "Noite temática",
@@ -76,15 +77,18 @@ function eventStateFromDaysLeft(daysLeft: number): AssociationEventState {
 }
 
 /**
- * Nearest published association post with `eventDate` in `[today, today+7]`
- * on the Europe/Lisbon calendar. Past the event day → `null`.
+ * Nearest published association post with `eventDate` in `[today, today+daysBefore]`
+ * on the Europe/Lisbon calendar (SiteSettings.associationBarDaysBefore, default 7;
+ * 0 = bar off). Past the event day → `null`.
  */
 export function getNextAssociationEvent(
   posts: AssociationPost[],
   now: Date = new Date(),
+  daysBefore: number = SITE_LIMIT_DEFAULTS.associationBarDaysBefore,
 ): NextAssociationEvent | null {
+  if (!(daysBefore > 0)) return null;
   const today = lisbonTodayYmd(now);
-  const limit = addDaysYmd(today, 7);
+  const limit = addDaysYmd(today, daysBefore);
   const candidates = posts
     .filter((p) => p.published && Boolean(p.eventDate?.trim()))
     .map((p) => ({ post: p, ymd: p.eventDate!.trim() }))

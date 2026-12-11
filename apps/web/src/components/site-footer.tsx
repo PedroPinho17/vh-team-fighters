@@ -5,7 +5,7 @@ import { LanguageSelect } from "@/components/language-select";
 import { mediaUrl } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicSponsor, SiteSettings } from "@/lib/site-content";
-import { whatsappDigits } from "@/lib/site-content";
+import { siteLimit, whatsappDigits } from "@/lib/site-content";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayShortLabel } from "@/lib/i18n";
 import { mapsSearchUrl } from "@/lib/maps";
@@ -105,7 +105,8 @@ export function SiteFooter({
   const src = logoUrl || "/logo.png";
   const clubName = settings?.clubName ?? "VH Team Fighters";
   const tagline = (settings?.footerSlogan ?? "").trim() || footer.tagline;
-  const showSponsorsStrip = Boolean(modules?.sponsors) && sponsors.length > 0;
+  const footerSponsors = sponsors.slice(0, siteLimit(settings, "footerSponsorsMax"));
+  const showSponsorsStrip = Boolean(modules?.sponsors) && footerSponsors.length > 0;
   const showSponsorsLink = Boolean(modules?.sponsors);
   const columns = resolveFooterColumns(modules ?? PUBLIC_MODULE_DEFAULTS, hasContent);
   const year = new Date().getFullYear();
@@ -129,7 +130,7 @@ export function SiteFooter({
         <div className="border-b border-line">
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-6 px-6 py-6">
             <p className="text-xs uppercase tracking-widest text-muted">{footer.sponsors}</p>
-            {sponsors.slice(0, 8).map((s) => {
+            {footerSponsors.map((s) => {
               const logo = mediaUrl(s.logoUrl);
               const node = logo ? (
                 // eslint-disable-next-line @next/next/no-img-element

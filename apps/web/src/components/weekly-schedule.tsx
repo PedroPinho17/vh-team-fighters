@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
 import type { PublicLocale } from "@/lib/locale";
 import { weekdayLabel } from "@/lib/i18n";
 import { getFormat } from "@/lib/format";
@@ -43,6 +44,8 @@ type Props = {
   /** Optional controlled modality filter (null = all). */
   filterId?: string | null;
   onFilterChange?: (id: string | null) => void;
+  /** Days after this week to announce schedule changes (SiteSettings.scheduleNoticeDaysAhead). */
+  noticeDaysAhead?: number;
 };
 
 function SlotBlock({
@@ -155,6 +158,7 @@ export function WeeklySchedule({
   className,
   filterId: controlledFilterId,
   onFilterChange,
+  noticeDaysAhead = SITE_LIMIT_DEFAULTS.scheduleNoticeDaysAhead,
 }: Props) {
   const [internalFilterId, setInternalFilterId] = useState<string | null>(null);
   const filterId = onFilterChange ? (controlledFilterId ?? null) : internalFilterId;
@@ -189,8 +193,8 @@ export function WeeklySchedule({
   const notice = useMemo(() => {
     const weekEnd = week[week.length - 1]?.ymd;
     if (!weekEnd) return null;
-    return upcomingExceptionNotice(exceptions, weekEnd, 14);
-  }, [exceptions, week]);
+    return upcomingExceptionNotice(exceptions, weekEnd, noticeDaysAhead);
+  }, [exceptions, week, noticeDaysAhead]);
 
   if (!slots.length && !exceptions.length) {
     return null;

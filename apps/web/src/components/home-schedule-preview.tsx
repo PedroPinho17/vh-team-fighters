@@ -21,6 +21,8 @@ type Props = {
   empty: string;
   fullLink: string;
   copy: WeeklyScheduleCopy;
+  /** SiteSettings.scheduleNoticeDaysAhead (default 14). */
+  noticeDaysAhead?: number;
 };
 
 export function HomeSchedulePreview({
@@ -34,6 +36,7 @@ export function HomeSchedulePreview({
   empty,
   fullLink,
   copy,
+  noticeDaysAhead,
 }: Props) {
   if (!slots.length && !exceptions.length) {
     return (
@@ -71,6 +74,7 @@ export function HomeSchedulePreview({
           todayWeekday={todayWeekday}
           locale={locale}
           copy={copy}
+          noticeDaysAhead={noticeDaysAhead}
         />
       </div>
     </section>

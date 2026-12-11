@@ -12,6 +12,7 @@ import { useListLoading } from "@/hooks/use-admin-list-load";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
+import { SITE_LIMITS_COPY, SiteLimitsCard } from "@/components/admin/site-limits-card";
 import { HomeHeroImageFields } from "@/components/admin/home-hero-image-fields";
 import {
   HomeClubPillarsFields,
@@ -603,6 +604,29 @@ export default function AdminHomeContentPage() {
               ptValue: home.clubPillar3Text ? fields.clubPillar3Text : "",
             },
             { field: "bodyText", label: "Texto de apresentação", ptValue: fields.bodyText },
+          ]}
+        />
+      </div>
+      <div className="mt-8 max-w-3xl">
+        <SiteLimitsCard
+          testId="home-limits"
+          title={SITE_LIMITS_COPY.homeTitle}
+          fields={[
+            {
+              key: "homeNewsCount",
+              label: SITE_LIMITS_COPY.homeNewsCount,
+              help: SITE_LIMITS_COPY.homeNewsCountHelp,
+            },
+            {
+              key: "homeEventsCount",
+              label: SITE_LIMITS_COPY.homeEventsCount,
+              help: SITE_LIMITS_COPY.homeEventsCountHelp,
+            },
+            {
+              key: "homeFeaturedMax",
+              label: SITE_LIMITS_COPY.homeFeaturedMax,
+              help: SITE_LIMITS_COPY.homeFeaturedMaxHelp,
+            },
           ]}
         />
       </div>

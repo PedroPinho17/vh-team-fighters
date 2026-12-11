@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysYmd, lisbonTodayYmd } from "@/lib/schedule-week";
 
-const { getPublicAssociacao } = vi.hoisted(() => ({ getPublicAssociacao: vi.fn() }));
+const { getPublicAssociacao, siteSettings } = vi.hoisted(() => ({
+  getPublicAssociacao: vi.fn(),
+  siteSettings: { current: { clubName: "VH Team Fighters" } as Record<string, unknown> },
+}));
 
 vi.mock("@/components/association-announcement-bar", () => ({
   AssociationAnnouncementBar: (props: { title: string }) => (
@@ -36,7 +39,7 @@ vi.mock("@/lib/nav-content", () => ({
 vi.mock("@/lib/locale-server", () => ({ getRequestLocale: async () => "pt" }));
 vi.mock("@/lib/site-content", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/site-content")>()),
-  getSiteContent: async () => ({ settings: { clubName: "VH Team Fighters" }, pages: [] }),
+  getSiteContent: async () => ({ settings: siteSettings.current, pages: [] }),
   getPublicSponsors: async () => [],
   getPublicAssociacao,
 }));
@@ -62,7 +65,10 @@ async function renderLayout() {
 }
 
 describe("SiteLayout announcement bar", () => {
-  beforeEach(() => getPublicAssociacao.mockReset());
+  beforeEach(() => {
+    getPublicAssociacao.mockReset();
+    siteSettings.current = { clubName: "VH Team Fighters" };
+  });
 
   it("renders the bar above the header when an event is within 7 days", async () => {
     getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(3)] });
@@ -79,6 +85,22 @@ describe("SiteLayout announcement bar", () => {
     const html = await renderLayout();
     expect(html).not.toContain("association-announcement-bar");
     expect(html.startsWith('<header data-testid="site-header"')).toBe(true);
+  });
+
+  it("follows associationBarDaysBefore from the settings", async () => {
+    siteSettings.current = { clubName: "VH Team Fighters", associationBarDaysBefore: 10 };
+    getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(9)] });
+    expect(await renderLayout()).toContain("association-announcement-bar");
+
+    siteSettings.current = { clubName: "VH Team Fighters", associationBarDaysBefore: 2 };
+    getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(3)] });
+    expect(await renderLayout()).not.toContain("association-announcement-bar");
+  });
+
+  it("hides the bar when associationBarDaysBefore is 0", async () => {
+    siteSettings.current = { clubName: "VH Team Fighters", associationBarDaysBefore: 0 };
+    getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(0)] });
+    expect(await renderLayout()).not.toContain("association-announcement-bar");
   });
 
   it("renders nothing above the header when there are no events", async () => {

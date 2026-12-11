@@ -11,12 +11,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import {
   can,
-  HOME_FEATURED_MAX,
   homeFeaturedLimitMessage,
   parseNonNegativeInt,
   SLUG_PATTERN,
   slugify,
 } from "@vh/shared";
+import { useSiteLimits } from "@/hooks/use-site-limits";
 import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
 import { useTranslationSummary } from "@/hooks/use-translation-summary";
 import { useDeeplStatus } from "@/hooks/use-deepl-status";
@@ -59,10 +59,11 @@ function emptyForm(nextOrder = 1) {
   };
 }
 
-const FEATURED_LIMIT = homeFeaturedLimitMessage("modality");
-
 export default function AdminModalidadesPage() {
   const { data: session } = authClient.useSession();
+  // Página inicial › «Máximo em destaque por bloco» (default 3 until loaded).
+  const featuredMax = useSiteLimits(Boolean(session)).limits.homeFeaturedMax;
+  const FEATURED_LIMIT = homeFeaturedLimitMessage("modality", featuredMax);
   const userId = session?.user?.id ?? null;
   const canTranslate = can(
     normalizeRole((session?.user as { role?: string } | undefined)?.role),
@@ -130,7 +131,7 @@ export default function AdminModalidadesPage() {
     if (!orderParsed.ok) {
       nextErrors.order = "Ordem inválida — usa um número inteiro igual ou superior a 0.";
     }
-    if (form.featuredOnHome && featuredCount(editingId) >= HOME_FEATURED_MAX) {
+    if (form.featuredOnHome && featuredCount(editingId) >= featuredMax) {
       nextErrors.featuredOnHome = FEATURED_LIMIT;
     }
     if (Object.keys(nextErrors).length) {
@@ -293,7 +294,7 @@ export default function AdminModalidadesPage() {
   }
 
   async function toggleHome(item: Modality, next: boolean) {
-    if (next && featuredCount(item.id) >= HOME_FEATURED_MAX) {
+    if (next && featuredCount(item.id) >= featuredMax) {
       // Same message the API returns (409), without the round trip.
       showError(FEATURED_LIMIT);
       return;
@@ -350,7 +351,7 @@ export default function AdminModalidadesPage() {
         skeletonCols={4}
       >
         <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Na página inicial: {featuredCount(null)} de {HOME_FEATURED_MAX}
+          Na página inicial: {featuredCount(null)} de {featuredMax}
           {featuredCount(null) === 0 ? " (mostra as primeiras publicadas pela ordem)" : ""}
         </p>
         <ul className="space-y-2">
@@ -561,8 +562,8 @@ export default function AdminModalidadesPage() {
         </label>
         <FieldError id="modality-home-err">{fieldErrors.featuredOnHome}</FieldError>
         <FieldHint id="modality-home-hint">
-          Até {HOME_FEATURED_MAX} modalidades, pela ordem acima. Sem nenhuma escolhida, a página
-          inicial mostra as {HOME_FEATURED_MAX} primeiras publicadas.
+          Até {featuredMax} modalidades, pela ordem acima. Sem nenhuma escolhida, a página
+          inicial mostra as {featuredMax} primeiras publicadas.
         </FieldHint>
             {editingId ? (
               <div className="mt-6">

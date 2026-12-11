@@ -11,6 +11,7 @@ import {
   nextUpcomingTraining,
   relativeDayLabel,
   SCHEDULE_TIMEZONE,
+  scheduleExceptionQueryRange,
   shouldShowLevelBadges,
   todayWeekDay,
   uniqueModalities,
@@ -416,5 +417,24 @@ describe("schedule exceptions helpers", () => {
     );
     expect(notice?.title).toBe("1 de Maio");
     expect(upcomingExceptionNotice([], "2026-04-26")).toBeNull();
+  });
+
+  it("notice window follows scheduleNoticeDaysAhead (default 14)", () => {
+    const far = [
+      { id: "f", startDate: "2026-05-20", endDate: "2026-05-20", kind: "CLOSED", title: "Longe" },
+    ] as Parameters<typeof upcomingExceptionNotice>[0];
+    expect(upcomingExceptionNotice(far, "2026-04-26")).toBeNull();
+    expect(upcomingExceptionNotice(far, "2026-04-26", 30)?.title).toBe("Longe");
+    expect(upcomingExceptionNotice(far, "2026-04-26", 5)).toBeNull();
+  });
+
+  it("fetch range covers the notice window when it goes past today+30", () => {
+    const now = new Date("2026-04-22T12:00:00Z");
+    const base = scheduleExceptionQueryRange(now);
+    expect(base.to).toBe("2026-05-22");
+    expect(scheduleExceptionQueryRange(now, 14).to).toBe("2026-05-22");
+    const wide = scheduleExceptionQueryRange(now, 60);
+    expect(wide.to).toBe(addDaysYmd(wide.week[wide.week.length - 1].ymd, 60));
+    expect(wide.from).toBe(base.from);
   });
 });

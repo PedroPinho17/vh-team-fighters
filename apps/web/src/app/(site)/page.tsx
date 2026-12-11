@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
 import { getPublicModules } from "@/lib/modules";
-import { getPublicSponsors, getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
+import {
+  getPublicSponsors,
+  getSiteContent,
+  pageOf,
+  siteLimit,
+  whatsappDigits,
+} from "@/lib/site-content";
 import { PublicPlansSection } from "@/components/public-plans";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { HomeSchedulePreview } from "@/components/home-schedule-preview";
@@ -72,11 +78,17 @@ function listIf<T>(wanted: boolean, path: string): Promise<T[]> {
 export default async function HomePage() {
   const locale = await getRequestLocale();
   const copy = t(locale);
-  const exceptionRange = scheduleExceptionQueryRange();
+  // Settings first (same cached request as the layout): limits shape the fetches below.
+  const content = await getSiteContent();
+  const settings = content.settings;
+  const featuredMax = siteLimit(settings, "homeFeaturedMax");
+  const newsCount = siteLimit(settings, "homeNewsCount");
+  const eventsCount = siteLimit(settings, "homeEventsCount");
+  const noticeDaysAhead = siteLimit(settings, "scheduleNoticeDaysAhead");
+  const exceptionRange = scheduleExceptionQueryRange(undefined, noticeDaysAhead);
 
-  const [home, content, contact, modules, rawSlots, exceptions] = await Promise.all([
+  const [home, contact, modules, rawSlots, exceptions] = await Promise.all([
     publicGet<HomeData>("/api/public/home").catch(() => null),
-    getSiteContent(),
     publicGet<HomeContact>("/api/public/contact").catch(() => null),
     getPublicModules(),
     publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]),
@@ -92,7 +104,7 @@ export default async function HomePage() {
   const [fighters, coaches, events, posts, sponsors, apiNav, navContent] = await Promise.all([
     listIf<HomePerson>(visibility.people, "/api/public/people?role=FIGHTER"),
     listIf<HomePerson>(visibility.people, "/api/public/people?role=COACH"),
-    listIf<HomeEvent>(wantsEvents, "/api/public/events"),
+    listIf<HomeEvent>(wantsEvents, `/api/public/events?limit=${eventsCount}`),
     listIf<HomePost>(wantsNews, "/api/public/posts"),
     visibility.sponsors && modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
     getPublicNav(),
@@ -104,15 +116,18 @@ export default async function HomePage() {
 
   const heroImage = mediaUrl(home?.heroImageKey, home?.updatedAt) ?? null;
   const publishedModalities = content.modalities.filter((m) => m.published !== false);
-  const modalities = pickHomeFeatured(publishedModalities);
+  const modalities = pickHomeFeatured(publishedModalities, featuredMax);
   const modalityCatalog = publishedModalities.map((m) => ({
     id: m.id,
     name: m.name,
     slug: m.slug,
   }));
   const slots = withLocalizedSlotModalities(rawSlots, modalityCatalog);
-  const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog));
-  const homeFighters = pickHomeFeatured(withLocalizedModalities(fighters, modalityCatalog));
+  const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog), featuredMax);
+  const homeFighters = pickHomeFeatured(
+    withLocalizedModalities(fighters, modalityCatalog),
+    featuredMax,
+  );
   const faq = modules.faq ? content.faq : [];
   const nextSlot = nextTrainingSlot(slots);
   const address = contact?.address?.trim() || content.settings?.associationAddress?.trim() || null;
@@ -190,6 +205,7 @@ export default async function HomePage() {
         todayYmd={exceptionRange.todayYmd}
         todayWeekday={exceptionRange.todayWeekday}
         locale={locale}
+        noticeDaysAhead={noticeDaysAhead}
         title={copy.home.schedule}
         empty={copy.home.scheduleEmpty}
         fullLink={copy.home.scheduleFull}
@@ -239,6 +255,8 @@ export default async function HomePage() {
         showNews={modules.news}
         events={events}
         posts={posts}
+        newsCount={newsCount}
+        eventsCount={eventsCount}
         eventsPage={pageOf(content, "home.events")}
       />
     ),
