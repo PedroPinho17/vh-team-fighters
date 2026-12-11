@@ -65,7 +65,7 @@ export function moveHomeSection(
   return next;
 }
 
-/** How many modalities / coaches / fighters the backoffice may feature on the homepage. */
+/** Default how many modalities / coaches / fighters the backoffice may feature on the homepage. */
 export const HOME_FEATURED_MAX = 3;
 
 /**
@@ -88,8 +88,11 @@ const HOME_FEATURED_NOUNS: Record<HomeFeaturedKind, { plural: string; other: str
   FIGHTER: { plural: "lutadores", other: "outro lutador", self: "este" },
 };
 
-/** pt-PT error when the backoffice tries to feature one more than HOME_FEATURED_MAX. */
-export function homeFeaturedLimitMessage(kind: HomeFeaturedKind): string {
+/** pt-PT error when the backoffice tries to feature one more than `max` (default HOME_FEATURED_MAX). */
+export function homeFeaturedLimitMessage(
+  kind: HomeFeaturedKind,
+  max: number = HOME_FEATURED_MAX,
+): string {
   const n = HOME_FEATURED_NOUNS[kind];
-  return `Só é possível destacar ${HOME_FEATURED_MAX} ${n.plural} na página inicial. Retira o destaque a ${n.other} antes de destacar ${n.self}.`;
+  return `Só é possível destacar ${max} ${n.plural} na página inicial. Retira o destaque a ${n.other} antes de destacar ${n.self}.`;
 }

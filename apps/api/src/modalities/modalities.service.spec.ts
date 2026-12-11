@@ -33,7 +33,7 @@ describe("ModalitiesService", () => {
     count: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
-  const siteContent = { invalidatePublic: vi.fn() };
+  const siteContent = { invalidatePublic: vi.fn(), getHomeFeaturedMax: vi.fn(async () => 3) };
   const memberModalities = { count: vi.fn() };
   const graduationRanks = { count: vi.fn() };
   const memberGraduations = { count: vi.fn() };
@@ -229,6 +229,23 @@ describe("ModalitiesService", () => {
       expect(err.message).toBe(MODALITY_FEATURED_LIMIT);
       expect(repo.count).toHaveBeenCalledWith({ where: { featuredOnHome: true } });
       expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it("uses the stored homeFeaturedMax (5) for the limit and the message", async () => {
+      siteContent.getHomeFeaturedMax.mockResolvedValueOnce(5);
+      repo.count.mockResolvedValue(5);
+      const err = await service
+        .create({ slug: "boxe", name: "Boxe", featuredOnHome: true } as never)
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err.message).toContain("destacar 5 modalidades");
+
+      siteContent.getHomeFeaturedMax.mockResolvedValueOnce(5);
+      repo.count.mockResolvedValue(4);
+      repo.save.mockImplementation(async (x) => x);
+      await expect(
+        service.create({ slug: "boxe", name: "Boxe", featuredOnHome: true } as never),
+      ).resolves.toMatchObject({ featuredOnHome: true });
     });
 
     it("create featuring the 3rd modality is allowed", async () => {

@@ -26,6 +26,7 @@ import {
   getPublicAssociacao,
   getSiteContent,
   pageOf,
+  siteLimit,
   whatsappDigits,
   whatsappReserveUrl,
   type AssociationPost,
@@ -143,7 +144,12 @@ export default async function AssociacaoPage() {
   const association = payload?.association;
   const posts = payload?.posts ?? [];
   const { upcoming, past } = splitAssociationPostsByDate(posts, lisbonTodayYmd());
-  const nextEvent = getNextAssociationEvent(posts);
+  // Same window as the top bar (SiteSettings.associationBarDaysBefore; 0 hides the card).
+  const nextEvent = getNextAssociationEvent(
+    posts,
+    undefined,
+    siteLimit(content.settings, "associationBarDaysBefore"),
+  );
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
   const brand = clubName?.trim() || "VH Team Fighters";

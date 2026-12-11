@@ -6,7 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,13 +28,18 @@ import { useAdminSave } from "@/hooks/use-admin-save";
 import { useFormElementDirty, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import type { SiteSettings } from "@/lib/site-content";
+import type { AdminSiteSettings as SiteSettings } from "@/lib/site-content";
+import { siteLimit } from "@/lib/site-content";
+import { SITE_LIMITS_COPY } from "@/components/admin/site-limits-card";
+import { definicoesFieldErrors } from "@/lib/definicoes-fields";
 
 export default function AdminDefinicoesPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canEditHeaderBrand = isSuperAdmin(role);
+  // Same rule as «Email de envio»: the enrollment recipient is Super Admin only.
+  const canEditEnrollmentNotify = isSuperAdmin(role);
   const canTranslate = can(role, "sistema.traducoes");
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
@@ -49,6 +54,7 @@ export default function AdminDefinicoesPage() {
     tone: "ok" | "error";
     text: string;
   } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const { dirty, onFormInput } = useFormElementDirty(
     formRef,
@@ -121,12 +127,28 @@ export default function AdminDefinicoesPage() {
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
       fightersWorldTitlesCount: parseOptionalWorldTitlesCount(form.get("fightersWorldTitlesCount")),
       fightersWorldTitlesLabel: String(form.get("fightersWorldTitlesLabel") || "").trim() || null,
+      associationBarDaysBefore: Number(String(form.get("associationBarDaysBefore") ?? "").trim()),
+      appShortName: String(form.get("appShortName") || "").trim() || null,
     };
+    if (canEditEnrollmentNotify) {
+      payload.enrollmentNotifyEmail =
+        String(form.get("enrollmentNotifyEmail") || "").trim().toLowerCase() || null;
+    }
     if (canEditHeaderBrand) {
       payload.headerBrandLine1 = String(form.get("headerBrandLine1") || "").trim();
       payload.headerBrandLine2 = String(form.get("headerBrandLine2") || "").trim();
     }
     return payload;
+  }
+
+  /** Inline pt-PT errors + focus on the first invalid field; true when all are valid. */
+  function validateNewFields(formEl: HTMLFormElement): boolean {
+    const errors = definicoesFieldErrors(new FormData(formEl));
+    setFieldErrors(errors);
+    const firstInvalid = Object.keys(errors).find((key) => errors[key]);
+    if (!firstInvalid) return true;
+    formEl.querySelector<HTMLInputElement>(`[name="${firstInvalid}"]`)?.focus();
+    return false;
   }
 
   async function onGeocodeAddress() {
@@ -171,6 +193,7 @@ export default function AdminDefinicoesPage() {
   async function onSaveAndTranslate() {
     if (!formRef.current || !dirty || saving || translating) return;
     const formEl = formRef.current;
+    if (!validateNewFields(formEl)) return;
     if (!formEl.checkValidity()) {
       formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
@@ -216,6 +239,7 @@ export default function AdminDefinicoesPage() {
     e.preventDefault();
     if (!dirty || saving || translating) return;
     const formEl = e.currentTarget;
+    if (!validateNewFields(formEl)) return;
     if (!formEl.checkValidity()) {
       formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
@@ -347,7 +371,65 @@ export default function AdminDefinicoesPage() {
             defaultValue={settings.defaultSeoDescription ?? ""}
             rows={3}
           />
+          <FieldLabel htmlFor="settings-appShortName">{SITE_LIMITS_COPY.appShortName}</FieldLabel>
+          <Input
+            id="settings-appShortName"
+            name="appShortName"
+            defaultValue={settings.appShortName ?? ""}
+            maxLength={12}
+            placeholder="VHTF"
+            aria-invalid={fieldErrors.appShortName ? true : undefined}
+            aria-describedby={
+              fieldErrors.appShortName
+                ? "settings-appShortName-hint settings-appShortName-error"
+                : "settings-appShortName-hint"
+            }
+          />
+          <p id="settings-appShortName-hint" className="-mt-1 text-xs text-muted">
+            {SITE_LIMITS_COPY.appShortNameHelp}
+          </p>
+          <FieldError id="settings-appShortName-error">{fieldErrors.appShortName}</FieldError>
         </div>
+
+        {canEditEnrollmentNotify ? (
+          <div className="space-y-3 border border-line bg-panel p-5 text-cream" data-testid="settings-notifications">
+            <h2 className="font-semibold">{SITE_LIMITS_COPY.notificationsTitle}</h2>
+            <p className="text-sm text-muted">{SITE_LIMITS_COPY.notificationsIntro}</p>
+            <FieldLabel htmlFor="settings-enrollmentNotifyEmail">{SITE_LIMITS_COPY.enrollmentEmail}</FieldLabel>
+            <Input
+              id="settings-enrollmentNotifyEmail"
+              name="enrollmentNotifyEmail"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              maxLength={200}
+              defaultValue={settings.enrollmentNotifyEmail ?? ""}
+              placeholder="inscricoes@clube.pt"
+              aria-invalid={fieldErrors.enrollmentNotifyEmail ? true : undefined}
+              aria-describedby={
+                fieldErrors.enrollmentNotifyEmail
+                  ? "settings-enrollmentNotifyEmail-hint settings-enrollmentNotifyEmail-error"
+                  : "settings-enrollmentNotifyEmail-hint"
+              }
+            />
+            <p id="settings-enrollmentNotifyEmail-hint" className="-mt-1 text-xs text-muted">
+              {SITE_LIMITS_COPY.enrollmentEmailHelp}
+            </p>
+            <FieldError id="settings-enrollmentNotifyEmail-error">
+              {fieldErrors.enrollmentNotifyEmail}
+            </FieldError>
+            {settings.enrollmentNotifyReady === false ? (
+              <div
+                role="status"
+                className="border border-red-300/60 p-3 text-sm text-red-300"
+                data-testid="enrollment-notify-missing"
+              >
+                <p className="font-semibold">{SITE_LIMITS_COPY.enrollmentEmailMissing}</p>
+                <p className="mt-1">{SITE_LIMITS_COPY.enrollmentEmailMissingHelp}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Associação</h2>
@@ -448,6 +530,33 @@ export default function AdminDefinicoesPage() {
           <p className="-mt-1 text-xs text-muted">
             Escreve o @utilizador ou a ligação completa — é guardado como ligação do Instagram.
           </p>
+          <FieldLabel htmlFor="settings-associationBarDaysBefore" required>
+            {SITE_LIMITS_COPY.associationBarDays}
+          </FieldLabel>
+          <Input
+            id="settings-associationBarDaysBefore"
+            name="associationBarDaysBefore"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={60}
+            step={1}
+            required
+            defaultValue={String(siteLimit(settings, "associationBarDaysBefore"))}
+            className="max-w-32"
+            aria-invalid={fieldErrors.associationBarDaysBefore ? true : undefined}
+            aria-describedby={
+              fieldErrors.associationBarDaysBefore
+                ? "settings-associationBarDaysBefore-hint settings-associationBarDaysBefore-error"
+                : "settings-associationBarDaysBefore-hint"
+            }
+          />
+          <p id="settings-associationBarDaysBefore-hint" className="-mt-1 text-xs text-muted">
+            {SITE_LIMITS_COPY.associationBarDaysHelp}
+          </p>
+          <FieldError id="settings-associationBarDaysBefore-error">
+            {fieldErrors.associationBarDaysBefore}
+          </FieldError>
           <FieldLabel htmlFor="associationWhatsapp">WhatsApp da associação</FieldLabel>
           <Input
             id="associationWhatsapp"

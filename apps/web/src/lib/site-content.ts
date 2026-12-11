@@ -1,4 +1,5 @@
 import { publicGet } from "@/lib/api";
+import { resolveSiteLimit, type SiteLimitKey } from "@vh/shared";
 
 export type NavLink = { href: string; label: string };
 
@@ -31,7 +32,33 @@ export type SiteSettings = {
   fightersWorldTitlesCount?: number | null;
   /** World-titles KPI label (empty = UI fallback «títulos mundiais»). */
   fightersWorldTitlesLabel?: string | null;
+  /** Days before an association event to show the top bar (0 = off; default 7). */
+  associationBarDaysBefore?: number | null;
+  /** Days ahead to show schedule change notices (default 14). */
+  scheduleNoticeDaysAhead?: number | null;
+  /** Homepage list sizes (default 3). */
+  homeNewsCount?: number | null;
+  homeEventsCount?: number | null;
+  /** Most featured modalities / coaches / fighters on the homepage (default 3). */
+  homeFeaturedMax?: number | null;
+  /** Most sponsors in the footer (0 = hide; default 8). */
+  footerSponsorsMax?: number | null;
+  /** PWA short name (empty = «VHTF»). */
+  appShortName?: string | null;
 };
+
+/** Backoffice view of the settings (GET/PUT /api/admin/site-settings). Never public. */
+export type AdminSiteSettings = SiteSettings & {
+  /** Inbox for enrollment emails (Definições › Notificações). */
+  enrollmentNotifyEmail?: string | null;
+  /** False when no email (setting, server or Contactos) receives enrollment requests. */
+  enrollmentNotifyReady?: boolean;
+};
+
+/** A stored site limit, or its default when missing / out of range. */
+export function siteLimit(settings: SiteSettings | null | undefined, key: SiteLimitKey): number {
+  return resolveSiteLimit(key, settings?.[key]);
+}
 
 export type PageContent = {
   id: string;

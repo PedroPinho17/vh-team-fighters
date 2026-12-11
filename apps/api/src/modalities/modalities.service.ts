@@ -14,7 +14,7 @@ import {
   SlugRedirect,
   TrainingSlot,
 } from "@vh/database";
-import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { homeFeaturedLimitMessage } from "@vh/shared";
 import { findSlugRedirect, rememberSlugChange } from "../common/slug-redirects";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -151,12 +151,15 @@ export class ModalitiesService {
     return saved;
   }
 
-  /** At most HOME_FEATURED_MAX featured modalities (published or not: each holds a slot). */
+  /** At most SiteSettings.homeFeaturedMax featured modalities (published or not: each holds a slot). */
   private async assertCanFeature(selfId: string | null) {
-    const featured = await this.modalities.count({
-      where: { featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
-    });
-    if (featured >= HOME_FEATURED_MAX) throw new ConflictException(MODALITY_FEATURED_LIMIT);
+    const [featured, max] = await Promise.all([
+      this.modalities.count({
+        where: { featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
+      }),
+      this.siteContent.getHomeFeaturedMax(),
+    ]);
+    if (featured >= max) throw new ConflictException(homeFeaturedLimitMessage("modality", max));
   }
 
   /** Keeps the legacy TrainingSlot.modality text equal to the catalogue name. */

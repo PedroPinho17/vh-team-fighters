@@ -4,6 +4,7 @@ import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { EnrollmentsClosed } from "@/components/enrollments-closed";
 import { ClubMap } from "@/components/club-map";
+import { getBranding } from "@/lib/branding";
 import { getPublicModules } from "@/lib/modules";
 import { mapsDirectionsUrl, mapsSearchUrl, resolveGymMapCoordinates } from "@/lib/maps";
 import { getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
@@ -55,10 +56,11 @@ export default async function ContactosPage() {
   const locale = await getRequestLocale();
   const copy = t(locale).contact;
   const messages = t(locale);
-  const [contact, modules, content] = await Promise.all([
+  const [contact, modules, content, branding] = await Promise.all([
     publicGet<Contact>("/api/public/contact").catch(() => null),
     getPublicModules(),
     getSiteContent(),
+    getBranding().catch(() => null),
   ]);
   const page = pageOf(content, "contactos");
   const hours = [...(contact?.openingHours ?? [])].sort(
@@ -73,7 +75,8 @@ export default async function ContactosPage() {
   const associationAddress = content.settings?.associationAddress?.trim() || null;
   const associationInstagram = content.settings?.associationInstagram?.trim() || null;
   const clubName = content.settings?.clubName?.trim() || "VH Team Fighters";
-  const logoUrl = "/logo.png";
+  // Club crest from the backoffice (same as header/footer); getBranding falls back to /logo.png.
+  const logoUrl = branding?.logoUrl?.trim() || "/logo.png";
   const gymCoords = resolveGymMapCoordinates({
     latitude: contact?.latitude,
     longitude: contact?.longitude,

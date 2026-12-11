@@ -1,3 +1,5 @@
+import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
+
 export type ScheduleModality = { id: string; name: string; slug: string };
 
 export type ScheduleSlot = {
@@ -398,11 +400,14 @@ export function shouldShowLevelBadges(slots: ScheduleSlot[]): boolean {
   return norms.some((n) => n !== first);
 }
 
-/** First published exception starting after `weekEndYmd` within `withinDays`. */
+/**
+ * First published exception starting after `weekEndYmd` within `withinDays`
+ * (SiteSettings.scheduleNoticeDaysAhead, default 14).
+ */
 export function upcomingExceptionNotice(
   exceptions: ScheduleException[],
   weekEndYmd: string,
-  withinDays = 14,
+  withinDays: number = SITE_LIMIT_DEFAULTS.scheduleNoticeDaysAhead,
 ): ScheduleException | null {
   const limit = addDaysYmd(weekEndYmd, withinDays);
   const upcoming = exceptions
@@ -411,8 +416,14 @@ export function upcomingExceptionNotice(
   return upcoming[0] ?? null;
 }
 
-/** Public fetch window: Monday of current week → today+30 days. */
-export function scheduleExceptionQueryRange(now: Date = new Date()): {
+/**
+ * Public fetch window: Monday of current week → today+30 days, or further when the
+ * upcoming-change notice looks past that (week end + `noticeDaysAhead`).
+ */
+export function scheduleExceptionQueryRange(
+  now: Date = new Date(),
+  noticeDaysAhead: number = SITE_LIMIT_DEFAULTS.scheduleNoticeDaysAhead,
+): {
   from: string;
   to: string;
   todayYmd: string;
@@ -422,9 +433,11 @@ export function scheduleExceptionQueryRange(now: Date = new Date()): {
   const todayYmd = lisbonTodayYmd(now);
   const todayWeekday = todayWeekDay(now);
   const week = weekColumnsForYmd(todayYmd, todayWeekday);
+  const defaultTo = addDaysYmd(todayYmd, 30);
+  const noticeTo = addDaysYmd(week[week.length - 1].ymd, noticeDaysAhead);
   return {
     from: week[0].ymd,
-    to: addDaysYmd(todayYmd, 30),
+    to: noticeTo > defaultTo ? noticeTo : defaultTo,
     todayYmd,
     todayWeekday,
     week,

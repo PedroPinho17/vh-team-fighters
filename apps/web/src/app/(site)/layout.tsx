@@ -17,6 +17,7 @@ import {
   getPublicAssociacao,
   getPublicSponsors,
   getSiteContent,
+  siteLimit,
   whatsappDigits,
 } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
@@ -46,7 +47,13 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const hasContent = { ...contentFlags, sponsors: sponsorsFlag(modules, sponsors.length) };
   const settings = siteContent.settings;
 
-  const nextEvent = associacao ? getNextAssociationEvent(associacao.posts ?? []) : null;
+  const nextEvent = associacao
+    ? getNextAssociationEvent(
+        associacao.posts ?? [],
+        undefined,
+        siteLimit(settings, "associationBarDaysBefore"),
+      )
+    : null;
   let announcement: ReactNode = null;
   if (nextEvent) {
     const { post, state, daysLeft } = nextEvent;

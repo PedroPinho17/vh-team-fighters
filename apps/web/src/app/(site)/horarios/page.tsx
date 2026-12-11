@@ -9,7 +9,7 @@ import {
   type ScheduleSlot,
 } from "@/lib/schedule-week";
 import type { Metadata } from "next";
-import { getSiteContent, whatsappDigits } from "@/lib/site-content";
+import { getSiteContent, siteLimit, whatsappDigits } from "@/lib/site-content";
 import { HorariosSchedule } from "@/components/horarios-schedule";
 import type { HomeContact } from "@/components/home/types";
 import { WEEK_DAY_ORDER } from "@/lib/schedule-week";
@@ -23,14 +23,16 @@ export default async function HorariosPage() {
   const locale = await getRequestLocale();
   const copy = t(locale);
   const scheduleCopy = copy.schedule;
-  const exceptionRange = scheduleExceptionQueryRange();
+  // Settings first (same cached request as the layout): the notice window sets the fetch range.
+  const content = await getSiteContent();
+  const noticeDaysAhead = siteLimit(content.settings, "scheduleNoticeDaysAhead");
+  const exceptionRange = scheduleExceptionQueryRange(undefined, noticeDaysAhead);
   const nowIso = new Date().toISOString();
-  const [rawSlots, exceptions, content, contact] = await Promise.all([
+  const [rawSlots, exceptions, contact] = await Promise.all([
     publicGet<ScheduleSlot[]>("/api/public/schedule").catch(() => [] as ScheduleSlot[]),
     publicGet<ScheduleException[]>(
       `/api/public/schedule-exceptions?from=${exceptionRange.from}&to=${exceptionRange.to}`,
     ).catch(() => [] as ScheduleException[]),
-    getSiteContent(),
     publicGet<HomeContact>("/api/public/contact").catch(() => null),
   ]);
   const published = content.modalities.filter((m) => m.published !== false && m.slug);
@@ -92,6 +94,7 @@ export default async function HorariosPage() {
             address={address}
             waDigits={waDigits}
             phone={phone}
+            noticeDaysAhead={noticeDaysAhead}
           />
         )}
       </div>

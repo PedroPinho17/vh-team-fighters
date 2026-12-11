@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertProductionEnv, resolveTrustProxyHops } from "./env";
 
 describe("resolveTrustProxyHops", () => {
@@ -76,11 +76,25 @@ describe("assertProductionEnv", () => {
     expect(() => assertProductionEnv()).toThrow(/DATABASE_URL/);
   });
 
-  it("rejects empty ENROLLMENT_NOTIFY_TO in production", () => {
+  it("only warns when ENROLLMENT_NOTIFY_TO is missing in production", () => {
     snapshot();
     fillValidProd();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     process.env.ENROLLMENT_NOTIFY_TO = "";
-    expect(() => assertProductionEnv()).toThrow(/ENROLLMENT_NOTIFY_TO/);
+    expect(() => assertProductionEnv()).not.toThrow();
+    delete process.env.ENROLLMENT_NOTIFY_TO;
+    expect(() => assertProductionEnv()).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/ENROLLMENT_NOTIFY_TO/));
+    warn.mockRestore();
+  });
+
+  it("does not warn when ENROLLMENT_NOTIFY_TO is set in production", () => {
+    snapshot();
+    fillValidProd();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => assertProductionEnv()).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("rejects .local ENROLLMENT_NOTIFY_TO in production", () => {

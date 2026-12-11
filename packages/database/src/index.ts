@@ -37,6 +37,7 @@ export { AssociationLogo1768900000000 } from "./migrations/1768900000000-Associa
 export { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-FightersHeaderTitles";
 export { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettings";
 export { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
+export { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

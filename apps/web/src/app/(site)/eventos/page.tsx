@@ -10,6 +10,7 @@ import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
 import { getSiteContent } from "@/lib/site-content";
 import { lisbonTodayYmd } from "@/lib/schedule-week";
+import { splitEventsByDate } from "@vh/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).events;
@@ -25,16 +26,6 @@ type Event = {
   imageKey?: string | null;
   result?: string | null;
 };
-
-function splitEvents(events: Event[], today: string) {
-  const upcoming = events
-    .filter((e) => e.date >= today)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const past = events
-    .filter((e) => e.date < today)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  return { upcoming, past };
-}
 
 function EventRow({
   event,
@@ -88,7 +79,8 @@ export default async function EventosPage() {
     getNovidadesCounts(),
     getSiteContent(),
   ]);
-  const { upcoming, past } = splitEvents(events, lisbonTodayYmd());
+  // Same rule as the homepage «Eventos» block (shared with the API).
+  const { upcoming, past } = splitEventsByDate(events, lisbonTodayYmd());
   const instagram = content.settings?.associationInstagram?.trim() || null;
   const instagramHref = instagram
     ? instagram.startsWith("http")

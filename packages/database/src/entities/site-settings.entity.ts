@@ -91,6 +91,38 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   fightersWorldTitlesLabel!: string | null;
 
+  /** Days before an association event to show the top bar (0 = off). Range 0–60. */
+  @Column({ type: "int", default: 7 })
+  associationBarDaysBefore!: number;
+
+  /** Inbox for new enrollment emails (admin-only; never public). */
+  @Column({ type: "text", nullable: true })
+  enrollmentNotifyEmail!: string | null;
+
+  /** Days ahead to surface schedule exception notices. Range 1–60. */
+  @Column({ type: "int", default: 14 })
+  scheduleNoticeDaysAhead!: number;
+
+  /** How many news posts on the homepage. Range 1–12. */
+  @Column({ type: "int", default: 3 })
+  homeNewsCount!: number;
+
+  /** How many upcoming events on the homepage. Range 1–12. */
+  @Column({ type: "int", default: 3 })
+  homeEventsCount!: number;
+
+  /** Max featured modalities / coaches / fighters on the homepage. Range 1–12. */
+  @Column({ type: "int", default: 3 })
+  homeFeaturedMax!: number;
+
+  /** Max sponsors in the site footer (0 = hide). Range 0–24. */
+  @Column({ type: "int", default: 8 })
+  footerSponsorsMax!: number;
+
+  /** PWA short_name (max 12); null → "VHTF". */
+  @Column({ type: "text", nullable: true })
+  appShortName!: string | null;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 

@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { can, HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { can, homeFeaturedLimitMessage } from "@vh/shared";
+import { useSiteLimits } from "@/hooks/use-site-limits";
 import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
 import { useTranslationSummary } from "@/hooks/use-translation-summary";
 import { useDeeplStatus } from "@/hooks/use-deepl-status";
@@ -150,6 +151,8 @@ function personFormFrom(p: Person) {
 
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
+  // Página inicial › «Máximo em destaque por bloco» (default 3 until loaded).
+  const featuredMax = useSiteLimits(Boolean(session)).limits.homeFeaturedMax;
   const userId = session?.user?.id ?? null;
   const canTranslate = can(
     normalizeRole((session?.user as { role?: string } | undefined)?.role),
@@ -212,8 +215,8 @@ export default function AdminPeoplePage() {
     if (form.published && !form.publicationConsent) {
       nextErrors.publicationConsent = CONSENT_REQUIRED;
     }
-    if (form.featuredOnHome && featuredCount(form.role, editingId) >= HOME_FEATURED_MAX) {
-      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role);
+    if (form.featuredOnHome && featuredCount(form.role, editingId) >= featuredMax) {
+      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role, featuredMax);
     }
     if (form.modalityIds.length > 1 && !form.primaryModalityId) {
       nextErrors.primaryModalityId = PRIMARY_REQUIRED;
@@ -453,8 +456,8 @@ export default function AdminPeoplePage() {
   }
 
   async function toggleHome(person: Person, next: boolean) {
-    if (next && featuredCount(person.role, person.id) >= HOME_FEATURED_MAX) {
-      showError(homeFeaturedLimitMessage(person.role));
+    if (next && featuredCount(person.role, person.id) >= featuredMax) {
+      showError(homeFeaturedLimitMessage(person.role, featuredMax));
       return;
     }
     const ok = await run(
@@ -511,10 +514,10 @@ export default function AdminPeoplePage() {
         skeletonCols={3}
       >
         <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Na página inicial — treinadores: {featuredCoaches} de {HOME_FEATURED_MAX}
+          Na página inicial — treinadores: {featuredCoaches} de {featuredMax}
           {featuredCoaches === 0 ? " (mostra os primeiros publicados)" : ""}
           {" · "}
-          lutadores: {featuredFighters} de {HOME_FEATURED_MAX}
+          lutadores: {featuredFighters} de {featuredMax}
           {featuredFighters === 0 ? " (mostra os primeiros publicados)" : ""}
         </p>
         <div className="space-y-3">
@@ -844,8 +847,8 @@ export default function AdminPeoplePage() {
         </label>
         <FieldError id="people-home-err">{fieldErrors.featuredOnHome}</FieldError>
         <FieldHint id="people-home-hint">
-          Até {HOME_FEATURED_MAX} por função (treinadores e lutadores contam à parte), pela ordem
-          acima. Sem nenhuma escolha, a página inicial mostra os {HOME_FEATURED_MAX} primeiros
+          Até {featuredMax} por função (treinadores e lutadores contam à parte), pela ordem
+          acima. Sem nenhuma escolha, a página inicial mostra os {featuredMax} primeiros
           publicados.
         </FieldHint>
 

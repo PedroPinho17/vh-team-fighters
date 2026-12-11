@@ -37,6 +37,27 @@ describe("EventsService", () => {
     expect(redis.setJson).toHaveBeenCalledWith("public:events", rows, 120);
   });
 
+  it("listPublic upcoming keeps today and later (Lisbon), soonest first, and applies the limit", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+    try {
+      redis.getJson.mockResolvedValue([
+        { id: "past", date: "2026-12-10T18:00:00.000Z" },
+        { id: "today", date: "2026-12-11T19:00:00.000Z" },
+        { id: "next", date: "2026-12-15T10:00:00.000Z" },
+        { id: "later", date: "2027-01-20T10:00:00.000Z" },
+      ]);
+      const all = (await service.listPublic({ upcoming: true })) as Array<{ id: string }>;
+      expect(all.map((e) => e.id)).toEqual(["today", "next", "later"]);
+      const two = (await service.listPublic({ upcoming: true, limit: 2 })) as Array<{ id: string }>;
+      expect(two.map((e) => e.id)).toEqual(["today", "next"]);
+      const first = (await service.listPublic({ limit: 1 })) as Array<{ id: string }>;
+      expect(first.map((e) => e.id)).toEqual(["past"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("getPublic throws when not found", async () => {
     events.findOneBy.mockResolvedValue(null);
     await expect(service.getPublic("x")).rejects.toBeInstanceOf(NotFoundException);

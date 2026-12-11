@@ -1,6 +1,7 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { SITE_LIMITS_COPY, SiteLimitsCard } from "@/components/admin/site-limits-card";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { useAdminSave } from "@/hooks/use-admin-save";
@@ -1188,6 +1189,20 @@ export default function AdminSchedulePage() {
           </form>
         </AdminModal>
       ) : null}
+
+      <div className="max-w-3xl">
+        <SiteLimitsCard
+          testId="schedule-notice-limits"
+          title={SITE_LIMITS_COPY.scheduleTitle}
+          fields={[
+            {
+              key: "scheduleNoticeDaysAhead",
+              label: SITE_LIMITS_COPY.scheduleNoticeDays,
+              help: SITE_LIMITS_COPY.scheduleNoticeDaysHelp,
+            },
+          ]}
+        />
+      </div>
 
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>

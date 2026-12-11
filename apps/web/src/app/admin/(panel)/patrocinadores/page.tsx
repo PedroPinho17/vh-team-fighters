@@ -1,6 +1,7 @@
 "use client";
 
 import { AdminToast } from "@/components/admin/admin-toast";
+import { SITE_LIMITS_COPY, SiteLimitsCard } from "@/components/admin/site-limits-card";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
@@ -495,6 +496,20 @@ export default function AdminPatrocinadoresPage() {
           </form>
         </AdminModal>
       ) : null}
+
+      <div className="max-w-3xl">
+        <SiteLimitsCard
+          testId="sponsors-limits"
+          title={SITE_LIMITS_COPY.sponsorsTitle}
+          fields={[
+            {
+              key: "footerSponsorsMax",
+              label: SITE_LIMITS_COPY.footerSponsorsMax,
+              help: SITE_LIMITS_COPY.footerSponsorsMaxHelp,
+            },
+          ]}
+        />
+      </div>
 
       <AdminToast toast={toast} onDismiss={dismiss} />
     </div>

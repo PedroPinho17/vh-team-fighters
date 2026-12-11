@@ -51,6 +51,8 @@ type Props = {
   address?: string | null;
   waDigits?: string | null;
   phone?: string | null;
+  /** SiteSettings.scheduleNoticeDaysAhead (default 14). */
+  noticeDaysAhead?: number;
 };
 
 type ViewMode = "week" | "modality";
@@ -70,6 +72,7 @@ export function HorariosSchedule({
   address,
   waDigits,
   phone,
+  noticeDaysAhead,
 }: Props) {
   const copy = t(locale);
   const scheduleCopy = copy.schedule;
@@ -189,6 +192,7 @@ export function HorariosSchedule({
             copy={weeklyCopy}
             filterId={filterId}
             onFilterChange={setFilterId}
+            noticeDaysAhead={noticeDaysAhead}
           />
           <p className="mt-4 text-sm text-muted">{scheduleCopy.coachNote}</p>
         </>

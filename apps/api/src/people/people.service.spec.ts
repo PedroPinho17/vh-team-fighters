@@ -78,6 +78,7 @@ describe("PeopleService", () => {
     createQueryBuilder: vi.fn(),
   };
   const modalities = { find: vi.fn() };
+  const siteSettings = { find: vi.fn().mockResolvedValue([]) };
   const dataSource = {
     transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
       cb({ withRepository: (repo: unknown) => repo }),
@@ -127,6 +128,7 @@ describe("PeopleService", () => {
       redis as never,
       translations as never,
       media as never,
+      siteSettings as never,
     );
   });
 
@@ -897,6 +899,16 @@ describe("PeopleService", () => {
         where: { role: "COACH", featuredOnHome: true },
       });
       expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it("uses the stored homeFeaturedMax for the limit and the message", async () => {
+      siteSettings.find.mockResolvedValueOnce([{ homeFeaturedMax: 5 }]);
+      people.findOneBy.mockResolvedValue({ id: "p6", role: "COACH", featuredOnHome: false, modalityId: null });
+      people.count.mockResolvedValue(5);
+      await expect(service.setHomeFeatured("p6", { featuredOnHome: true })).rejects.toThrow(
+        homeFeaturedLimitMessage("COACH", 5),
+      );
+      expect(people.save).not.toHaveBeenCalled();
     });
 
     it("fighters and coaches are counted apart", async () => {

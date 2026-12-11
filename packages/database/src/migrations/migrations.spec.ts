@@ -27,6 +27,7 @@ import { AssociationLogo1768900000000 } from "./1768900000000-AssociationLogo";
 import { FightersHeaderTitles1769000000000 } from "./1769000000000-FightersHeaderTitles";
 import { SmtpSettings1769100000000 } from "./1769100000000-SmtpSettings";
 import { HistoryFounderPerson1769200000000 } from "./1769200000000-HistoryFounderPerson";
+import { DynamicSiteLimits1769300000000 } from "./1769300000000-DynamicSiteLimits";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1205,6 +1206,47 @@ describe("SmtpSettings1769100000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("SmtpSettings1769100000000")).toBe(
       names.indexOf("FightersHeaderTitles1769000000000") + 1,
+    );
+  });
+});
+
+describe("DynamicSiteLimits1769300000000", () => {
+  const migration = new DynamicSiteLimits1769300000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("DynamicSiteLimits1769300000000");
+  });
+
+  it("up adds limit columns with defaults and CHECKs", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('"associationBarDaysBefore" INTEGER NOT NULL DEFAULT 7');
+    expect(joined).toContain('"enrollmentNotifyEmail" TEXT NULL');
+    expect(joined).toContain('"scheduleNoticeDaysAhead" INTEGER NOT NULL DEFAULT 14');
+    expect(joined).toContain('"homeNewsCount" INTEGER NOT NULL DEFAULT 3');
+    expect(joined).toContain('"homeEventsCount" INTEGER NOT NULL DEFAULT 3');
+    expect(joined).toContain('"homeFeaturedMax" INTEGER NOT NULL DEFAULT 3');
+    expect(joined).toContain('"footerSponsorsMax" INTEGER NOT NULL DEFAULT 8');
+    expect(joined).toContain('"appShortName" TEXT NULL');
+    expect(joined).toContain("SiteSettings_associationBarDaysBefore_check");
+    expect(joined).toContain("SiteSettings_footerSponsorsMax_check");
+    expect(joined).toContain('char_length("appShortName") <= 12');
+  });
+
+  it("down drops CHECKs and columns", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain("SiteSettings_homeFeaturedMax_check");
+    expect(joined).toContain('DROP COLUMN IF EXISTS "enrollmentNotifyEmail"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "appShortName"');
+  });
+
+  it("is registered after HistoryFounderPerson", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("DynamicSiteLimits1769300000000")).toBe(
+      names.indexOf("HistoryFounderPerson1769200000000") + 1,
     );
   });
 });

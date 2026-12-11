@@ -5,6 +5,7 @@ const publicGet = vi.hoisted(() => vi.fn());
 const getPublicModules = vi.hoisted(() => vi.fn());
 const getSiteContent = vi.hoisted(() => vi.fn());
 const getRequestLocale = vi.hoisted(() => vi.fn(async () => "pt" as const));
+const getBranding = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api", () => ({ publicGet }));
 vi.mock("@/lib/modules", () => ({ getPublicModules }));
@@ -13,6 +14,7 @@ vi.mock("@/lib/site-content", async () => {
   return { ...actual, getSiteContent };
 });
 vi.mock("@/lib/locale-server", () => ({ getRequestLocale }));
+vi.mock("@/lib/branding", () => ({ getBranding }));
 vi.mock("@/components/enrollment-form", () => ({
   EnrollmentForm: () => <div data-testid="enrollment-form" />,
 }));
@@ -20,12 +22,18 @@ vi.mock("@/components/enrollments-closed", () => ({
   EnrollmentsClosed: () => <div data-testid="enrollments-closed" />,
 }));
 vi.mock("@/components/club-map", () => ({
-  ClubMap: (props: { lat?: number | null; lng?: number | null; title?: string }) => (
+  ClubMap: (props: {
+    lat?: number | null;
+    lng?: number | null;
+    title?: string;
+    logoUrl?: string | null;
+  }) => (
     <div
       data-testid="club-map"
       data-lat={props.lat ?? ""}
       data-lng={props.lng ?? ""}
       data-title={props.title ?? ""}
+      data-logo-url={props.logoUrl ?? ""}
     />
   ),
 }));
@@ -34,6 +42,7 @@ describe("/contactos map + association card", () => {
   beforeEach(() => {
     getRequestLocale.mockResolvedValue("pt");
     getPublicModules.mockResolvedValue({ enrollments: true });
+    getBranding.mockResolvedValue({ logoUrl: "/logo.png" });
     publicGet.mockResolvedValue({
       address: "R. Principal n.º 104, Lobão",
       latitude: 40.9927,
@@ -72,5 +81,19 @@ describe("/contactos map + association card", () => {
     expect(formIdx).toBeGreaterThan(-1);
     expect(assocIdx).toBeGreaterThan(formIdx);
     expect(mapIdx).toBeGreaterThan(-1);
+  });
+
+  it("map pin uses the club logo from the backoffice", async () => {
+    getBranding.mockResolvedValue({ logoUrl: "https://cdn.example/branding/crest.png?v=2" });
+    const { default: Page } = await import("./page");
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain('data-logo-url="https://cdn.example/branding/crest.png?v=2"');
+  });
+
+  it("map pin falls back to /logo.png when branding is unavailable", async () => {
+    getBranding.mockRejectedValue(new Error("API down"));
+    const { default: Page } = await import("./page");
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain('data-logo-url="/logo.png"');
   });
 });

@@ -10,6 +10,7 @@ import {
   PersonCredential,
   PersonMilestone,
   PersonModality,
+  SiteSettings,
   UserRole,
 } from "@vh/database";
 import { homeFeaturedLimitMessage } from "@vh/shared";
@@ -114,6 +115,7 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     createQueryBuilder: vi.fn(),
   };
   const modalities = { find: vi.fn(), findOne: vi.fn() };
+  const siteSettings = { find: vi.fn().mockResolvedValue([]) };
   const media = {
     assertCvObjectValid: vi.fn(),
     tryDeleteCv: vi.fn(),
@@ -153,6 +155,7 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
         { provide: RedisService, useValue: redis },
         { provide: ContentTranslationsService, useValue: translations },
         { provide: MediaService, useValue: media },
+        { provide: getRepositoryToken(SiteSettings), useValue: siteSettings },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();

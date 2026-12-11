@@ -6,6 +6,8 @@ import { mockQb } from "../testing/query-builder.mock";
 vi.mock("@vh/database", () => ({
   Enrollment: class Enrollment {},
   Member: class Member {},
+  SiteSettings: class SiteSettings {},
+  ContactSettings: class ContactSettings {},
   EnrollmentStatus: {
     NEW: "NEW",
     SENT: "SENT",

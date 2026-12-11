@@ -3,6 +3,7 @@ import type { PublicLocale } from "@/lib/locale";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import type { PageContent } from "@/lib/site-content";
+import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
 import type { HomeEvent, HomePost } from "./types";
 
 type Props = {
@@ -11,6 +12,9 @@ type Props = {
   showNews: boolean;
   events: HomeEvent[];
   posts: HomePost[];
+  /** SiteSettings.homeNewsCount / homeEventsCount (default 3). */
+  newsCount?: number;
+  eventsCount?: number;
   /** CMS page "home.events": title and text shown when there are no events. */
   eventsPage?: PageContent | null;
 };
@@ -21,6 +25,8 @@ export function HomeNewsEventsSection({
   showNews,
   events,
   posts,
+  newsCount = SITE_LIMIT_DEFAULTS.homeNewsCount,
+  eventsCount = SITE_LIMIT_DEFAULTS.homeEventsCount,
   eventsPage,
 }: Props) {
   const copy = t(locale);
@@ -39,7 +45,7 @@ export function HomeNewsEventsSection({
               </Link>
             </div>
             <div className="space-y-3">
-              {events.slice(0, 3).map((e) => (
+              {events.slice(0, eventsCount).map((e) => (
                 <Link
                   key={e.id}
                   href={`/eventos/${e.id}`}
@@ -69,7 +75,7 @@ export function HomeNewsEventsSection({
               </Link>
             </div>
             <div className="space-y-3">
-              {posts.slice(0, 3).map((p) => (
+              {posts.slice(0, newsCount).map((p) => (
                 <Link
                   key={p.id}
                   href={`/noticias/${p.slug}`}

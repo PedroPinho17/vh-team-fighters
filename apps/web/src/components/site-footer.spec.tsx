@@ -89,6 +89,35 @@ describe("SiteFooter", () => {
     expect(html).not.toContain('href="/patrocinadores"');
   });
 
+  it("shows at most footerSponsorsMax sponsors (default 8; 0 hides the strip)", () => {
+    const sponsors = Array.from({ length: 12 }, (_, i) => ({
+      id: `s${i}`,
+      name: `Patrocinador ${i}`,
+      logoUrl: "",
+      tier: "OURO" as const,
+      order: i,
+    }));
+    const modules = { ...PUBLIC_MODULE_DEFAULTS, sponsors: true };
+    const count = (html: string) => (html.match(/Patrocinador \d+/g) ?? []).length;
+    const base = { id: "1", clubName: "VH", navigationLinks: [] };
+
+    expect(count(renderToStaticMarkup(<SiteFooter modules={modules} sponsors={sponsors} />))).toBe(8);
+    expect(
+      count(
+        renderToStaticMarkup(
+          <SiteFooter modules={modules} sponsors={sponsors} settings={{ ...base, footerSponsorsMax: 3 }} />,
+        ),
+      ),
+    ).toBe(3);
+    expect(
+      count(
+        renderToStaticMarkup(
+          <SiteFooter modules={modules} sponsors={sponsors} settings={{ ...base, footerSponsorsMax: 0 }} />,
+        ),
+      ),
+    ).toBe(0);
+  });
+
   it("renders back-to-top and language select in the bottom bar", () => {
     const html = renderToStaticMarkup(<SiteFooter />);
     expect(html).toContain("footer-back-to-top");

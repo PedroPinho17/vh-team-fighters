@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpException,
@@ -13,17 +14,30 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
-import { RequirePermission } from "../auth/require-permission.decorator";
+import { RequireBackoffice, RequirePermission } from "../auth/require-permission.decorator";
+import { can } from "@vh/shared";
 import { PermissionGuard } from "../auth/permission.guard";
 import { RedisRateLimiter } from "../common/rate-limit";
 import { RedisService } from "../redis/redis.service";
 import { GeocodingService } from "./geocoding.service";
 import {
   GeocodeAddressDto,
+  SITE_LIMIT_PERMISSIONS,
   UpdatePageContentDto,
+  UpdateSiteLimitsDto,
   UpdateSiteSettingsDto,
 } from "./site-content.dto";
 import { SiteContentService } from "./site-content.service";
+
+export const SITE_LIMITS_FORBIDDEN = "Sem permissão para alterar este limite.";
+
+/** Each sent limit needs the permission of the area that shows it (Horários, Página inicial…). */
+export function assertSiteLimitPermissions(dto: UpdateSiteLimitsDto, role: string | null | undefined) {
+  for (const [field, area] of Object.entries(SITE_LIMIT_PERMISSIONS)) {
+    if ((dto as Record<string, unknown>)[field] === undefined) continue;
+    if (!role || !can(role, area)) throw new ForbiddenException(SITE_LIMITS_FORBIDDEN);
+  }
+}
 
 /** Nominatim usage policy: keep admin geocode calls modest. */
 export const ADMIN_GEOCODE_LIMIT = 20;
@@ -58,15 +72,31 @@ export class SiteContentController implements OnModuleInit {
   @Get("api/admin/site-settings")
   @UseGuards(AdminGuard, PermissionGuard)
   @RequirePermission("site.paginas")
-  getSettings() {
-    return this.siteContent.getSettingsAdmin();
+  getSettings(@CurrentUser() user: SessionUser) {
+    return this.siteContent.getSettingsAdmin(user.role);
   }
 
   @Put("api/admin/site-settings")
   @UseGuards(AdminGuard, PermissionGuard)
   @RequirePermission("site.paginas")
   updateSettings(@Body() dto: UpdateSiteSettingsDto, @CurrentUser() user: SessionUser) {
-    return this.siteContent.updateSettings(dto, user.role);
+    return this.siteContent.updateSettings(dto, user.role, user.id);
+  }
+
+  /** Display limits (no private fields), for the Horários / Página inicial / Patrocinadores pages. */
+  @Get("api/admin/site-limits")
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
+  getLimits() {
+    return this.siteContent.getLimitsAdmin();
+  }
+
+  @Put("api/admin/site-limits")
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
+  updateLimits(@Body() dto: UpdateSiteLimitsDto, @CurrentUser() user: SessionUser) {
+    assertSiteLimitPermissions(dto, user.role);
+    return this.siteContent.updateLimits(dto, user.role, user.id);
   }
 
   /**

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { resolveAppShortName } from "@vh/shared";
 
 /** Site ink palette — keep in sync with globals.css `--ink` (checked in pwa.spec.ts). */
 export const PWA_THEME_COLOR = "#0d0f12";
@@ -15,10 +16,11 @@ export const ADMIN_MANIFEST_PATH = "/admin/manifest.webmanifest";
  * every "/admin/…" page.
  * `id` stays "/" so devices that installed the earlier version keep the same app.
  */
-export function adminManifest(): MetadataRoute.Manifest {
+export function adminManifest(appShortName?: string | null): MetadataRoute.Manifest {
   return {
     name: "VH Team Fighters",
-    short_name: "VHTF",
+    // Definições › Geral «Nome curto da app»; empty → "VHTF".
+    short_name: resolveAppShortName(appShortName),
     description:
       "Gestão da VH Team Fighters: atletas, pagamentos e notificações, com acesso rápido a partir do ecrã principal.",
     lang: "pt-PT",

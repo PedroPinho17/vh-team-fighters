@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { EventsController } from "./events.controller";
+import { EventsController, parsePublicEventsQuery } from "./events.controller";
 
 describe("EventsController", () => {
   const eventsService = {
@@ -26,9 +26,25 @@ describe("EventsController", () => {
     await controller.create({ title: "T" } as never);
     await controller.update("ev1", { title: "U" } as never);
     await controller.remove("ev1");
-    expect(eventsService.listPublic).toHaveBeenCalled();
+    expect(eventsService.listPublic).toHaveBeenCalledWith({});
     expect(eventsService.getPublic).toHaveBeenCalledWith("ev1");
     expect(eventsService.getAdmin).toHaveBeenCalledWith("ev1");
     expect(eventsService.remove).toHaveBeenCalledWith("ev1");
+  });
+
+  it("passes upcoming/limit to the service", async () => {
+    await controller.listPublic("1", "4");
+    expect(eventsService.listPublic).toHaveBeenCalledWith({ upcoming: true, limit: 4 });
+  });
+});
+
+describe("parsePublicEventsQuery", () => {
+  it("accepts upcoming=1|true and limit 1..12; ignores anything else", () => {
+    expect(parsePublicEventsQuery()).toEqual({});
+    expect(parsePublicEventsQuery("true", "12")).toEqual({ upcoming: true, limit: 12 });
+    expect(parsePublicEventsQuery("0", "0")).toEqual({});
+    expect(parsePublicEventsQuery("yes", "13")).toEqual({});
+    expect(parsePublicEventsQuery(undefined, "-1")).toEqual({});
+    expect(parsePublicEventsQuery(undefined, "3.5")).toEqual({});
   });
 });
