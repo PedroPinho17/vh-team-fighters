@@ -7,6 +7,7 @@ import type { AssistantTable } from "@/lib/assistant";
 import {
   deriveAssistantChart,
   deriveAssistantKpis,
+  deriveSqlChart,
   downloadAssistantCsv,
   formatAssistantCell,
   localizeAssistantHeader,
@@ -114,7 +115,7 @@ function AssistantMiniChart({ chart }: { chart: AssistantChart }) {
 export function AssistantTableCard({ table }: { table: AssistantTable }) {
   const columns = visibleAssistantColumns(table.columns);
   const kpis = deriveAssistantKpis(table);
-  const chart = deriveAssistantChart(table);
+  const chart = deriveAssistantChart(table) ?? deriveSqlChart(table);
 
   return (
     <div className="mt-4 space-y-3 rounded-md border border-line-strong/80 bg-ink/30 p-3">
@@ -161,10 +162,27 @@ export function AssistantTableCard({ table }: { table: AssistantTable }) {
         }))}
         empty={
           <p className="rounded-lg border border-line bg-panel px-3 py-6 text-center text-muted">
-            Sem linhas.
+            {table.sql ? "A consulta não encontrou nenhum registo." : "Sem linhas."}
           </p>
         }
       />
+
+      {table.truncated ? (
+        <p className="text-xs text-muted">
+          Há mais resultados do que os {table.rows.length} mostrados. Faz uma pergunta mais concreta para ver o resto.
+        </p>
+      ) : null}
+
+      {table.sql ? (
+        <details className="group rounded-md border border-line bg-ink/40">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold uppercase tracking-widest text-muted hover:text-cream">
+            Ver SQL usado
+          </summary>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words border-t border-line px-3 py-2 font-mono text-xs text-cream/80">
+            {table.sql}
+          </pre>
+        </details>
+      ) : null}
     </div>
   );
 }

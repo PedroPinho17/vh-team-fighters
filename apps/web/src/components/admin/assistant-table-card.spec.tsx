@@ -86,3 +86,32 @@ describe("AssistantTableCard", () => {
     expect(screen.getByRole("img", { name: "Receitas" })).toBeTruthy();
   });
 });
+
+describe("AssistantTableCard with a free question (SQL)", () => {
+  const sqlTable: AssistantTable = {
+    title: "Atletas por modalidade",
+    columns: ["modalidade", "atletas"],
+    rows: [
+      { modalidade: "Muay Thai", atletas: 12 },
+      { modalidade: "Boxe", atletas: 7 },
+    ],
+    sql: "SELECT modalidade, count(*) AS atletas FROM atletas GROUP BY 1",
+    truncated: true,
+  };
+
+  it("shows the query behind it collapsed, the truncation note and a chart", () => {
+    const { container } = render(<AssistantTableCard table={sqlTable} />);
+    const details = container.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(screen.getByText("Ver SQL usado")).toBeTruthy();
+    expect(details.querySelector("pre")!.textContent).toBe(sqlTable.sql);
+    expect(screen.getByText(/Há mais resultados do que os 2 mostrados/)).toBeTruthy();
+    expect(container.querySelector('svg[role="img"]')).toBeTruthy();
+  });
+
+  it("says when the query found nothing", () => {
+    render(<AssistantTableCard table={{ ...sqlTable, rows: [], truncated: false }} />);
+    expect(screen.getAllByText("A consulta não encontrou nenhum registo.").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Há mais resultados/)).toBeNull();
+  });
+});

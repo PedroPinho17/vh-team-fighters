@@ -10,6 +10,7 @@ import {
 } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
+import Link from "next/link";
 import { can } from "@vh/shared";
 import { normalizeRole } from "@/lib/roles";
 import {
@@ -27,6 +28,7 @@ import {
 import {
   assistantSuggestions,
   describeAssistantError,
+  numbersUnverifiedNotice,
   type AssistantReply,
   type ChatTurn,
 } from "@/lib/assistant";
@@ -144,6 +146,7 @@ export default function AdminAssistentePage() {
           text: reply.answer,
           toolsUsed: reply.toolsUsed,
           tables: reply.tables ?? [],
+          ...(reply.numbersUnverified?.length ? { numbersUnverified: reply.numbersUnverified } : {}),
         },
       ]);
     } catch (err) {
@@ -220,11 +223,19 @@ export default function AdminAssistentePage() {
               : "Perguntas em português sobre atletas, sócios e pagamentos. As respostas usam só consultas de leitura à base de dados."}
           </p>
         </div>
-        {turns.length > 0 && (
-          <Button type="button" variant="secondary" size="sm" onClick={clearConversation}>
-            Limpar conversa
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/assistente/acessos"
+            className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted underline-offset-2 hover:text-cream hover:underline"
+          >
+            Que dados o assistente pode ler
+          </Link>
+          {turns.length > 0 && (
+            <Button type="button" variant="secondary" size="sm" onClick={clearConversation}>
+              Limpar conversa
+            </Button>
+          )}
+        </div>
       </div>
 
       {empty && (
@@ -301,6 +312,11 @@ export default function AdminAssistentePage() {
                   ) : (
                     <div className="leading-relaxed">
                       <PublicChatMessage text={turn.text} />
+                      {numbersUnverifiedNotice(turn.numbersUnverified) ? (
+                        <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                          {numbersUnverifiedNotice(turn.numbersUnverified)}
+                        </p>
+                      ) : null}
                     </div>
                   )}
                   {turn.role === "assistant" &&
