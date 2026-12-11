@@ -68,7 +68,7 @@ describe("HomePeopleSection", () => {
     expect(badges.filter((el) => el.textContent === "Coach").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("lists all modalities under the photo without +N truncation", () => {
+  it("coaches show at most 3 modalities, never the full list nor +N", () => {
     render(
       <HomePeopleSection
         locale="pt"
@@ -86,10 +86,9 @@ describe("HomePeopleSection", () => {
         fighters={[]}
       />,
     );
-    expect(screen.getByTestId("home-person-modalities").textContent).toBe(
-      "Boxe, Kick, BJJ, MMA",
-    );
-    expect(screen.queryByText("+1")).toBeNull();
+    expect(screen.getByTestId("home-person-modalities").textContent).toBe("Boxe · Kick · BJJ");
+    expect(screen.queryByText(/MMA/)).toBeNull();
+    expect(screen.queryByText(/\+1/)).toBeNull();
   });
 
   it("shows role badge, name and title snippet below the photo", () => {
@@ -109,6 +108,7 @@ describe("HomePeopleSection", () => {
     expect(screen.getByText("Coach")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Ana" })).toBeTruthy();
     expect(screen.getByTestId("home-person-snippet").textContent).toBe("Campeã nacional");
+    expect(screen.getByTestId("home-person-snippet").getAttribute("data-kind")).toBe("title");
     expect(screen.queryByText(/Primeira linha/)).toBeNull();
   });
 
@@ -134,5 +134,86 @@ describe("HomePeopleSection", () => {
       />,
     );
     expect(screen.getByTestId("home-people-see-all").getAttribute("href")).toBe("/coaches");
+  });
+
+  const many = (n: number, role = "FIGHTER") =>
+    Array.from({ length: n }, (_, i) => person(`p${i}`, `Pessoa ${i}`, { role, featuredOnHome: true }));
+
+  it("up to 4 people: no arrows and no dots", () => {
+    render(<HomePeopleSection locale="pt" coaches={[]} fighters={many(4)} />);
+    expect(screen.getByRole("region", { name: "Equipa" }).getAttribute("tabindex")).toBe("0");
+    expect(screen.getAllByTestId("home-person-card")).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Seguinte" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Anterior" })).toBeNull();
+    expect(screen.queryByTestId("home-people-dots")).toBeNull();
+  });
+
+  it("more than 4 people: next arrow and one dot per page, no previous arrow at the start", () => {
+    render(<HomePeopleSection locale="pt" coaches={many(2, "COACH")} fighters={many(4)} />);
+    expect(screen.getAllByTestId("home-person-card")).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Seguinte" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Anterior" })).toBeNull();
+    const dots = screen.getByTestId("home-people-dots").querySelectorAll("button");
+    expect(dots).toHaveLength(2);
+    expect(dots[0].getAttribute("aria-current")).toBe("true");
+    expect(dots[0].getAttribute("aria-label")).toBe("Página 1 de 2");
+  });
+
+  it("athletes show only the principal modality and their weight", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[]}
+        fighters={[
+          person("f1", "Eva", {
+            role: "FIGHTER",
+            weightKg: 65,
+            modalities: [
+              { id: "1", name: "Muay Thai", slug: "muay-thai" },
+              { id: "2", name: "Boxe", slug: "boxe" },
+            ],
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("home-person-modalities").textContent).toBe("Muay Thai");
+    expect(screen.getByTestId("home-person-weight").textContent).toBe("65 kg");
+  });
+
+  it("highlight: first title with trophy, founder year with star, otherwise first bio sentence", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[
+          person("c1", "Vítor Hugo", { bio: "Treina desde 1990. Fundou o clube." }),
+          person("c2", "Rui", { titles: ["Campeão mundial", "Campeão europeu"] }),
+          person("c3", "Ana", { bio: "Treinadora de boxe. Também dá aulas de kick." }),
+        ]}
+        fighters={[]}
+        founderId="c1"
+        foundedYear={2014}
+      />,
+    );
+    const lines = screen.getAllByTestId("home-person-snippet");
+    expect(lines.map((el) => el.textContent)).toEqual([
+      "Fundador do clube em 2014",
+      "Campeão mundial",
+      "Treinadora de boxe.",
+    ]);
+    expect(lines.map((el) => el.getAttribute("data-kind"))).toEqual(["founder", "title", "bio"]);
+  });
+
+  it("coach cards use the darker red border; the see-all button has a mobile copy", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[person("c1", "Ana")]}
+        fighters={[person("f1", "Eva", { role: "FIGHTER" })]}
+      />,
+    );
+    const [coach, athlete] = screen.getAllByTestId("home-person-card");
+    expect(coach.className).toContain("border-[#4A2328]");
+    expect(athlete.className).not.toContain("border-[#4A2328]");
+    expect(screen.getByTestId("home-people-see-all-mobile").getAttribute("href")).toBe("/coaches");
   });
 });

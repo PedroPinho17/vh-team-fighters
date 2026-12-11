@@ -131,6 +131,35 @@ export function homePersonSnippet(person: {
   return chunks[0] ?? bio;
 }
 
+/** Home card modalities: athletes show only the principal, coaches at most 3 (never "+N"). */
+export function homeCardModalities(person: PublicPerson): string[] {
+  const names = displayPersonModalities(person)
+    .map((m) => m.name.trim())
+    .filter(Boolean);
+  return names.slice(0, person.role === "COACH" ? 3 : 1);
+}
+
+export type HomeCardHighlight = { kind: "title" | "founder" | "bio"; text: string };
+
+/**
+ * Bottom line of a home card: the first title; otherwise, for the founder,
+ * "Fundador do clube em {year}"; otherwise the first sentence of the bio.
+ */
+export function homeCardHighlight(
+  person: { bio?: string | null; titles?: string[] | null },
+  opts: { isFounder?: boolean; foundedYear?: number | null; founderTemplate: string },
+): HomeCardHighlight | null {
+  const title = (person.titles ?? []).map((t) => t.trim()).find(Boolean);
+  if (title) return { kind: "title", text: title };
+  if (opts.isFounder && opts.foundedYear != null) {
+    return { kind: "founder", text: opts.founderTemplate.replaceAll("{year}", String(opts.foundedYear)) };
+  }
+  const chunk = homePersonSnippet({ bio: person.bio });
+  if (!chunk) return null;
+  const sentence = chunk.match(/^(.+?[.!?])(\s|$)/)?.[1] ?? chunk;
+  return { kind: "bio", text: sentence.trim() };
+}
+
 /** Modalities for display: API list (principal first) or legacy single name. */
 export function displayPersonModalities(person: PublicPerson): PublicPersonModality[] {
   if (person.modalities?.length) return person.modalities;

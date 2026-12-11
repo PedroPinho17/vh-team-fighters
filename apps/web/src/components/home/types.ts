@@ -41,6 +41,8 @@ export type HomePerson = {
   bio: string;
   titles?: string[];
   photoKey?: string | null;
+  /** Athletes only: shown as a "{peso} kg" tag on the home card. */
+  weightKg?: number | null;
   featuredOnHome?: boolean | null;
   modalityId?: string | null;
   primaryModalityId?: string | null;

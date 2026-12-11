@@ -670,6 +670,21 @@ export const UI_COPY = {
     roleCoach: pack("Coach", "Coach", "Entrenador", "Coach"),
     roleHeadCoach: pack("Head coach", "Head coach", "Head coach", "Head coach"),
     roleAthlete: pack("Atleta", "Athlete", "Atleta", "Athlète"),
+    teamCarouselLabel: pack("Equipa", "Team", "Equipo", "Équipe"),
+    teamCarouselPrev: pack("Anterior", "Previous", "Anterior", "Précédent"),
+    teamCarouselNext: pack("Seguinte", "Next", "Siguiente", "Suivant"),
+    teamCarouselPage: pack(
+      "Página {n} de {total}",
+      "Page {n} of {total}",
+      "Página {n} de {total}",
+      "Page {n} sur {total}",
+    ),
+    teamFounderSince: pack(
+      "Fundador do clube em {year}",
+      "Club founder in {year}",
+      "Fundador del club en {year}",
+      "Fondateur du club en {year}",
+    ),
     freeClassBandTitle: pack(
       "A primeira aula é por nossa conta",
       "Your first class is on us",
