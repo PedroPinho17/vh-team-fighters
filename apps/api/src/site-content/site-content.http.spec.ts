@@ -9,6 +9,7 @@ import {
   FaqItem,
   Modality,
   PageContent,
+  Person,
   SiteHome,
   SiteSettings,
   UserRole,
@@ -69,6 +70,10 @@ async function createApp(
       {
         provide: getRepositoryToken(EmailLayout),
         useValue: { find: vi.fn().mockResolvedValue([{ logoKey: null }]) },
+      },
+      {
+        provide: getRepositoryToken(Person),
+        useValue: { findOneBy: vi.fn().mockResolvedValue(null) },
       },
       {
         provide: MediaService,

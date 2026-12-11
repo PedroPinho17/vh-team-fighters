@@ -74,7 +74,7 @@ export default async function CoachesPage({ searchParams }: PageProps) {
             people={people}
             variant="profile"
             clubName={content.settings?.clubName}
-            founderName={content.settings?.historyFounderName}
+            founderId={content.settings?.founder?.id ?? null}
             copy={{
               modalitiesLabel: coachesCopy.modalitiesLabel,
               modalitiesHeading: coachesCopy.modalitiesHeading,

@@ -55,8 +55,25 @@ type HistoryAdmin = {
     seoDescription?: string | null;
   } | null;
   foundedYear: number | null;
+  founderPersonId: string | null;
   founderName: string | null;
+  founder?: {
+    id: string;
+    name: string;
+    photoKey?: string | null;
+    published?: boolean;
+  } | null;
   milestones: Milestone[];
+};
+
+type CoachOption = {
+  id: string;
+  name: string;
+  role: string;
+  photoKey?: string | null;
+  published: boolean;
+  modality?: { name: string } | null;
+  modalities?: Array<{ name: string }>;
 };
 
 const emptyMeta = {
@@ -66,7 +83,7 @@ const emptyMeta = {
   seoTitle: "",
   seoDescription: "",
   foundedYear: "",
-  founderName: "",
+  founderPersonId: "",
 };
 
 const emptyMilestone = {
@@ -83,6 +100,7 @@ export default function AdminHistoriaPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [hasPage, setHasPage] = useState(false);
+  const [coaches, setCoaches] = useState<CoachOption[]>([]);
   const [meta, setMeta] = useState(emptyMeta);
   const [milestoneModalOpen, setMilestoneModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -162,7 +180,7 @@ export default function AdminHistoriaPage() {
       seoTitle: normalizeTextInput(meta.seoTitle) || null,
       seoDescription: meta.seoDescription || null,
       foundedYear: year,
-      founderName: normalizeTextInput(meta.founderName) || null,
+      founderPersonId: meta.founderPersonId.trim() || null,
     };
   }
 
@@ -264,7 +282,10 @@ export default function AdminHistoriaPage() {
 
   async function load() {
     await runLoad(async () => {
-      const data = await adminFetch<HistoryAdmin>("/api/admin/history");
+      const [data, people] = await Promise.all([
+        adminFetch<HistoryAdmin>("/api/admin/history"),
+        adminFetch<CoachOption[]>("/api/admin/people"),
+      ]);
       const nextMeta = {
         title: data.page?.title ?? "História",
         intro: data.page?.intro ?? "",
@@ -272,12 +293,17 @@ export default function AdminHistoriaPage() {
         seoTitle: data.page?.seoTitle ?? "",
         seoDescription: data.page?.seoDescription ?? "",
         foundedYear: data.foundedYear != null ? String(data.foundedYear) : "",
-        founderName: data.founderName ?? "",
+        founderPersonId: data.founderPersonId ?? "",
       };
       setMeta(nextMeta);
       metaDirty.markClean(nextMeta);
       setHasPage(data.page != null);
       setMilestones(data.milestones);
+      setCoaches(
+        people
+          .filter((p) => p.role === "COACH")
+          .sort((a, b) => a.name.localeCompare(b.name, "pt")),
+      );
     });
   }
 
@@ -487,12 +513,50 @@ export default function AdminHistoriaPage() {
             <FieldError id="hist-founded-err">{metaFieldErrors.foundedYear}</FieldError>
           </div>
           <div>
-            <FieldLabel htmlFor="hist-founder">Fundador / treinador principal</FieldLabel>
-            <Input
+            <FieldLabel htmlFor="hist-founder">Fundador</FieldLabel>
+            <select
               id="hist-founder"
-              value={meta.founderName}
-              onChange={(e) => setMeta((m) => ({ ...m, founderName: e.target.value }))}
-            />
+              data-testid="hist-founder-select"
+              className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={meta.founderPersonId}
+              onChange={(e) => setMeta((m) => ({ ...m, founderPersonId: e.target.value }))}
+              aria-describedby="hist-founder-help"
+            >
+              <option value="">Nenhum</option>
+              {coaches.map((c) => {
+                const modality =
+                  c.modality?.name ??
+                  c.modalities?.[0]?.name ??
+                  null;
+                const label = [
+                  c.name,
+                  modality,
+                  c.published ? null : "não publicado",
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <option key={c.id} value={c.id}>
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
+            <p id="hist-founder-help" className="mt-1.5 text-sm text-muted-foreground">
+              A foto e o nome vêm do perfil do treinador em Lutadores / Treinadores.
+              {meta.founderPersonId ? (
+                <>
+                  {" "}
+                  <a
+                    href={`/admin/people?edit=${encodeURIComponent(meta.founderPersonId)}`}
+                    className="text-accent underline-offset-2 hover:underline"
+                  >
+                    Editar perfil do treinador
+                  </a>
+                  .
+                </>
+              ) : null}
+            </p>
           </div>
         </div>
         <FieldLabel htmlFor="hist-seo-title">Título para motores de pesquisa</FieldLabel>

@@ -29,14 +29,12 @@ function pathInNav(paths: ReadonlySet<string> | undefined, href: string): boolea
 function roleBadge(
   role: string,
   copy: ReturnType<typeof t>,
-  founderName?: string | null,
-  personName?: string,
+  founderId?: string | null,
+  personId?: string,
 ): { label: string; accent: boolean } {
   const isCoach = role === "COACH";
   if (isCoach) {
-    const founder = founderName?.trim().toLowerCase();
-    const name = personName?.trim().toLowerCase();
-    if (founder && name && founder === name) {
+    if (founderId && personId && founderId === personId) {
       return { label: copy.home.roleHeadCoach, accent: true };
     }
     return { label: copy.home.roleCoach, accent: true };
@@ -47,19 +45,19 @@ function roleBadge(
 function PersonCard({
   person,
   locale,
-  founderName,
+  founderId,
   clubName,
 }: {
   person: HomePerson;
   locale: PublicLocale;
-  founderName?: string | null;
+  founderId?: string | null;
   clubName?: string | null;
 }) {
   const copy = t(locale);
   const photo = mediaUrl(person.photoKey);
   const modalities = displayPersonModalities(person);
   const snippet = homePersonSnippet(person);
-  const badge = roleBadge(person.role, copy, founderName, person.name);
+  const badge = roleBadge(person.role, copy, founderId, person.id);
   const modalityLine = modalities.map((m) => m.name).join(", ");
 
   return (
@@ -110,8 +108,8 @@ export function HomePeopleSection({
   fighters,
   publicNavPaths,
   clubName,
-  founderName,
-}: Props & { founderName?: string | null }) {
+  founderId,
+}: Props & { founderId?: string | null }) {
   const copy = t(locale);
   const people = [...coaches, ...fighters];
   if (people.length === 0) return null;
@@ -135,7 +133,7 @@ export function HomePeopleSection({
               key={p.id}
               person={p}
               locale={locale}
-              founderName={founderName}
+              founderId={founderId}
               clubName={clubName}
             />
           ))}

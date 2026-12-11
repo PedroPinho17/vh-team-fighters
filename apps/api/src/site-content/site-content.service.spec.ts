@@ -24,6 +24,7 @@ describe("SiteContentService", () => {
   const faq = { find: vi.fn() };
   const homes = { find: vi.fn() };
   const emailLayouts = { find: vi.fn() };
+  const people = { findOneBy: vi.fn() };
   const media = {
     assertObjectExists: vi.fn(),
     tryDeleteBrandingIfUnreferenced: vi.fn(),
@@ -37,6 +38,7 @@ describe("SiteContentService", () => {
     vi.clearAllMocks();
     homes.find.mockResolvedValue([{ logoKey: "branding/club.png", faviconKey: "branding/fav.png" }]);
     emailLayouts.find.mockResolvedValue([{ logoKey: null }]);
+    people.findOneBy.mockResolvedValue(null);
     media.assertObjectExists.mockResolvedValue(undefined);
     media.tryDeleteBrandingIfUnreferenced.mockResolvedValue(undefined);
     service = new SiteContentService(
@@ -46,6 +48,7 @@ describe("SiteContentService", () => {
       faq as never,
       homes as never,
       emailLayouts as never,
+      people as never,
       media as never,
       redis as never,
       modules as never,
@@ -72,10 +75,13 @@ describe("SiteContentService", () => {
     modules.isEnabled.mockResolvedValue(false);
     const bundle = await service.getPublicBundle();
     expect(bundle).toMatchObject({
-      settings: { clubName: "VH" },
+      settings: { clubName: "VH", founder: null },
       pages: { sobre: { title: "Sobre" } },
       faq: [],
     });
+    expect(
+      (bundle as { settings: Record<string, unknown> }).settings,
+    ).not.toHaveProperty("historyFounderPersonId");
     expect(faq.find).not.toHaveBeenCalled();
   });
 

@@ -75,9 +75,13 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "int", nullable: true })
   historyFoundedYear!: number | null;
 
-  /** Founder / head coach name on /historia (never translated). */
+  /** Founder / head coach name on /historia (legacy fallback; never translated). */
   @Column({ type: "text", nullable: true })
   historyFounderName!: string | null;
+
+  /** Linked coach Person for the club founder (preferred over historyFounderName). */
+  @Column({ type: "text", nullable: true })
+  historyFounderPersonId!: string | null;
 
   /** World-titles KPI number on /lutadores (null = hide second stat). Range 0–999. */
   @Column({ type: "int", nullable: true })

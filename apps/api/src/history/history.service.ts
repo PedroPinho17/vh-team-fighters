@@ -7,17 +7,27 @@ import {
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
-import { HistoryMilestone, PageContent, SiteSettings } from "@vh/database";
+import { HistoryMilestone, PageContent, Person, SiteSettings } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
-import { PUBLIC_HISTORY_CACHE_KEY } from "../common/cache-keys";
+import {
+  PUBLIC_HISTORY_CACHE_KEY,
+  PUBLIC_SITE_CONTENT_CACHE_KEY,
+} from "../common/cache-keys";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import {
   ReorderHistoryDto,
   UpdateHistoryMetaDto,
   UpsertHistoryMilestoneDto,
 } from "./history.dto";
+import {
+  founderDisplayName,
+  HISTORY_FOUNDER_NOT_COACH,
+  isCoachPerson,
+  toPublicFounder,
+  type ResolvedHistoryFounder,
+} from "./history-founder";
 
 const PAGE_KEY = "historia";
 const DEFAULT_CLUB_NAME = "VH Team Fighters";
@@ -25,6 +35,9 @@ const DEFAULT_CLUB_NAME = "VH Team Fighters";
 export type PublicHistoryPayload = {
   page: PageContent | null;
   foundedYear: number | null;
+  /** Resolved founder when published; otherwise null (use founderName text only). */
+  founder: ResolvedHistoryFounder | null;
+  /** Display name: resolved founder or legacy historyFounderName. */
   founderName: string | null;
   milestones: HistoryMilestone[];
 };
@@ -40,13 +53,38 @@ export class HistoryService {
     private readonly pages: Repository<PageContent>,
     @InjectRepository(SiteSettings)
     private readonly settings: Repository<SiteSettings>,
+    @InjectRepository(Person)
+    private readonly people: Repository<Person>,
     private readonly redis: RedisService,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
   async invalidatePublicCache() {
-    await cacheDel(this.redis, this.logger, PUBLIC_HISTORY_CACHE_KEY);
+    await cacheDel(
+      this.redis,
+      this.logger,
+      PUBLIC_HISTORY_CACHE_KEY,
+      PUBLIC_SITE_CONTENT_CACHE_KEY,
+    );
+  }
+
+  private async loadFounderPerson(
+    personId: string | null | undefined,
+  ): Promise<Person | null> {
+    if (!personId?.trim()) return null;
+    return this.people.findOneBy({ id: personId.trim() });
+  }
+
+  private async resolvePublicFounder(
+    settings: SiteSettings | undefined,
+  ): Promise<{ founder: ResolvedHistoryFounder | null; founderName: string | null }> {
+    const person = await this.loadFounderPerson(settings?.historyFounderPersonId);
+    const founder = toPublicFounder(person);
+    return {
+      founder,
+      founderName: founderDisplayName(founder, settings?.historyFounderName),
+    };
   }
 
   async getPublic(): Promise<PublicHistoryPayload> {
@@ -63,10 +101,12 @@ export class HistoryService {
       this.milestones.find({ order: { sortOrder: "ASC", year: "ASC" } }),
     ]);
 
+    const { founder, founderName } = await this.resolvePublicFounder(settings[0]);
     const payload: PublicHistoryPayload = {
       page: page ?? null,
       foundedYear: settings[0]?.historyFoundedYear ?? null,
-      founderName: settings[0]?.historyFounderName ?? null,
+      founder,
+      founderName,
       milestones,
     };
     await cacheSet(this.redis, this.logger, PUBLIC_HISTORY_CACHE_KEY, payload, 120);
@@ -79,15 +119,35 @@ export class HistoryService {
       this.settings.find({ order: { createdAt: "ASC" }, take: 1 }),
       this.milestones.find({ order: { sortOrder: "ASC", year: "ASC" } }),
     ]);
+    const row = settings[0];
+    const person = await this.loadFounderPerson(row?.historyFounderPersonId);
+    const founder = person && isCoachPerson(person)
+      ? {
+          id: person.id,
+          name: person.name,
+          photoKey: person.photoKey ?? null,
+          published: person.published,
+          publicationConsent: person.publicationConsent,
+        }
+      : null;
     return {
       page: page ?? null,
-      foundedYear: settings[0]?.historyFoundedYear ?? null,
-      founderName: settings[0]?.historyFounderName ?? null,
+      foundedYear: row?.historyFoundedYear ?? null,
+      founderPersonId: row?.historyFounderPersonId ?? null,
+      founderName: row?.historyFounderName ?? null,
+      founder,
       milestones,
     };
   }
 
   async updateMeta(dto: UpdateHistoryMetaDto) {
+    if (dto.founderPersonId !== undefined && dto.founderPersonId != null) {
+      const person = await this.loadFounderPerson(dto.founderPersonId);
+      if (!person || !isCoachPerson(person)) {
+        throw new BadRequestException(HISTORY_FOUNDER_NOT_COACH);
+      }
+    }
+
     // Page content and site settings commit together, or not at all.
     await this.dataSource.transaction(async (manager) => {
       const pagesRepo = manager.getRepository(PageContent);
@@ -120,7 +180,7 @@ export class HistoryService {
       const settingsRows = await settingsRepo.find({ order: { createdAt: "ASC" }, take: 1 });
       const historyFields = stripUndefined({
         historyFoundedYear: dto.foundedYear,
-        historyFounderName: dto.founderName,
+        historyFounderPersonId: dto.founderPersonId,
       });
       if (settingsRows[0]) {
         Object.assign(settingsRows[0], historyFields);
@@ -132,6 +192,7 @@ export class HistoryService {
             clubName: DEFAULT_CLUB_NAME,
             historyFoundedYear: null,
             historyFounderName: null,
+            historyFounderPersonId: null,
             ...historyFields,
           }),
         );

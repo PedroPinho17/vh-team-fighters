@@ -180,6 +180,7 @@ describe("historyPayloadIsEmpty", () => {
     expect(historyPayloadIsEmpty({ page: { bodyMarkdown: "# x" } })).toBe(false);
     expect(historyPayloadIsEmpty({ foundedYear: 2010 })).toBe(false);
     expect(historyPayloadIsEmpty({ founderName: "Vítor" })).toBe(false);
+    expect(historyPayloadIsEmpty({ founder: { id: "p1" } })).toBe(false);
   });
 });
 

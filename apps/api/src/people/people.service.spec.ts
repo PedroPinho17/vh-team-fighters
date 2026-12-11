@@ -13,6 +13,7 @@ import { PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 const ALL_PEOPLE_KEYS = ["public:people:all", "public:people:FIGHTER", "public:people:COACH"];
+const INVALIDATED_PUBLIC_KEYS = [...ALL_PEOPLE_KEYS, "public:history", "public:site-content"];
 
 function makeListPublicQb(rows: unknown[]) {
   const qb = {
@@ -354,7 +355,7 @@ describe("PeopleService", () => {
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
-  it("create with consent invalidates all public people cache keys", async () => {
+  it("create with consent invalidates people, history and site-content caches", async () => {
     people.save.mockResolvedValue({ id: "p1" });
     people.findOneBy.mockResolvedValue({ id: "p1", modalityId: null });
     await service.create({
@@ -365,7 +366,7 @@ describe("PeopleService", () => {
       publicationConsent: true,
     } as never);
     expect(redis.client.keys).toHaveBeenCalledWith("public:people:*");
-    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
   });
 
   describe("modalities on create/update", () => {
@@ -509,7 +510,7 @@ describe("PeopleService", () => {
       primaryModalityId: null,
       modalities: [],
     });
-    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
   });
 
   it("update still applies explicit null (clears a field)", async () => {
@@ -557,7 +558,7 @@ describe("PeopleService", () => {
     expect(translations.deleteForEntity).toHaveBeenCalledWith("person_milestone", "m1");
     expect(translations.deleteForEntity).toHaveBeenCalledWith("person_credential", "c1");
     expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/old.pdf");
-    expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
   });
 
   describe("career milestones and credentials", () => {
@@ -616,7 +617,7 @@ describe("PeopleService", () => {
         ],
       });
       expect(milestones.save).toHaveBeenCalled();
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("createMilestone refreshes translations and invalidates cache", async () => {
@@ -630,7 +631,7 @@ describe("PeopleService", () => {
         "person_milestone",
         "m1",
       );
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("listMilestones requires the person and returns year-desc order", async () => {
@@ -673,7 +674,7 @@ describe("PeopleService", () => {
       milestones.remove.mockResolvedValue({});
       await service.removeMilestone("p1", "m1");
       expect(translations.deleteForEntity).toHaveBeenCalledWith("person_milestone", "m1");
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("createCredential and updateCredential refresh translations", async () => {
@@ -713,7 +714,7 @@ describe("PeopleService", () => {
         ],
       });
       expect(credentials.save).toHaveBeenCalled();
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("reorderMilestones rejects duplicate ids", async () => {
@@ -735,7 +736,7 @@ describe("PeopleService", () => {
       credentials.remove.mockResolvedValue({});
       await service.removeCredential("p1", "c1");
       expect(translations.deleteForEntity).toHaveBeenCalledWith("person_credential", "c1");
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
   });
 
@@ -802,7 +803,7 @@ describe("PeopleService", () => {
       await service.confirmCv("p1", { key: "cvs/p1_new.pdf" });
       expect(media.assertCvObjectValid).toHaveBeenCalledWith("cvs/p1_new.pdf");
       expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("confirmCv does not save when magic validation fails", async () => {
@@ -848,7 +849,7 @@ describe("PeopleService", () => {
       people.save.mockImplementation(async (x) => x);
       await service.removeCv("p1");
       expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
   });
 
@@ -931,7 +932,7 @@ describe("PeopleService", () => {
         featuredOnHome: true,
         modalityIds: [],
       });
-      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
     it("setHomeFeatured with no change does not write", async () => {
