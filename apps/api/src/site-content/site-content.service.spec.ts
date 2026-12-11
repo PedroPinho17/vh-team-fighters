@@ -388,4 +388,47 @@ describe("SiteContentService", () => {
       ]);
     });
   });
+
+  describe("fighters world titles", () => {
+    beforeEach(() => {
+      settings.find.mockResolvedValue([
+        {
+          id: "s1",
+          clubName: "VH Team Fighters",
+          fightersWorldTitlesCount: null,
+          fightersWorldTitlesLabel: null,
+        },
+      ]);
+      settings.save.mockImplementation(async (x) => x);
+    });
+
+    it("saves count and label and invalidates public:site-content", async () => {
+      const saved = await service.updateSettings({
+        fightersWorldTitlesCount: 12,
+        fightersWorldTitlesLabel: "títulos mundiais",
+      } as never);
+      expect(saved).toMatchObject({
+        fightersWorldTitlesCount: 12,
+        fightersWorldTitlesLabel: "títulos mundiais",
+      });
+      expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+    });
+
+    it("clears count and label with null", async () => {
+      settings.find.mockResolvedValue([
+        {
+          id: "s1",
+          clubName: "VH",
+          fightersWorldTitlesCount: 3,
+          fightersWorldTitlesLabel: "world titles",
+        },
+      ]);
+      const saved = await service.updateSettings({
+        fightersWorldTitlesCount: null,
+        fightersWorldTitlesLabel: null,
+      } as never);
+      expect(saved.fightersWorldTitlesCount).toBeNull();
+      expect(saved.fightersWorldTitlesLabel).toBeNull();
+    });
+  });
 });

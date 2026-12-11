@@ -79,6 +79,14 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   historyFounderName!: string | null;
 
+  /** World-titles KPI number on /lutadores (null = hide second stat). Range 0–999. */
+  @Column({ type: "int", nullable: true })
+  fightersWorldTitlesCount!: number | null;
+
+  /** World-titles KPI label on /lutadores (null/empty = UI fallback «títulos mundiais»). */
+  @Column({ type: "text", nullable: true })
+  fightersWorldTitlesLabel!: string | null;
+
   @UpdateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   updatedAt!: Date;
 

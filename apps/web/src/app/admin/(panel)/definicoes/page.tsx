@@ -98,6 +98,13 @@ export default function AdminDefinicoesPage() {
     return Number.isFinite(value) ? value : null;
   }
 
+  function parseOptionalWorldTitlesCount(raw: FormDataEntryValue | null): number | null {
+    const trimmed = String(raw ?? "").trim();
+    if (!trimmed) return null;
+    const value = Number(trimmed);
+    return Number.isInteger(value) ? value : null;
+  }
+
   function buildSettingsPayload(formEl: HTMLFormElement) {
     const form = new FormData(formEl);
     const payload: Record<string, unknown> = {
@@ -112,6 +119,8 @@ export default function AdminDefinicoesPage() {
       associationLogoKey,
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
+      fightersWorldTitlesCount: parseOptionalWorldTitlesCount(form.get("fightersWorldTitlesCount")),
+      fightersWorldTitlesLabel: String(form.get("fightersWorldTitlesLabel") || "").trim() || null,
     };
     if (canEditHeaderBrand) {
       payload.headerBrandLine1 = String(form.get("headerBrandLine1") || "").trim();
@@ -437,6 +446,47 @@ export default function AdminDefinicoesPage() {
           </p>
         </div>
 
+        <div className="space-y-3 border border-line bg-panel p-5 text-cream">
+          <h2 className="font-semibold">Lutadores</h2>
+          <p className="text-sm text-muted">
+            Indicador de títulos mundiais no cabeçalho da página pública «Lutadores». Deixa a
+            contagem em branco para esconder o segundo número; o rótulo vazio usa «títulos mundiais».
+          </p>
+          <FieldLabel htmlFor="settings-fightersWorldTitlesCount">
+            Número de títulos mundiais
+          </FieldLabel>
+          <Input
+            id="settings-fightersWorldTitlesCount"
+            name="fightersWorldTitlesCount"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={999}
+            step={1}
+            defaultValue={
+              settings.fightersWorldTitlesCount != null ? String(settings.fightersWorldTitlesCount) : ""
+            }
+            placeholder="ex.: 12"
+            aria-describedby="settings-fightersWorldTitlesCount-hint"
+            title="Introduz um número inteiro entre 0 e 999, ou deixa em branco."
+          />
+          <p id="settings-fightersWorldTitlesCount-hint" className="-mt-1 text-xs text-muted">
+            Opcional, de 0 a 999. Em branco = não mostrar.
+          </p>
+          <FieldLabel htmlFor="settings-fightersWorldTitlesLabel">Rótulo do indicador</FieldLabel>
+          <Input
+            id="settings-fightersWorldTitlesLabel"
+            name="fightersWorldTitlesLabel"
+            defaultValue={settings.fightersWorldTitlesLabel ?? ""}
+            maxLength={40}
+            placeholder="títulos mundiais"
+            aria-describedby="settings-fightersWorldTitlesLabel-hint"
+          />
+          <p id="settings-fightersWorldTitlesLabel-hint" className="-mt-1 text-xs text-muted">
+            Máximo 40 caracteres. Traduzível abaixo em «Traduções».
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={button.disabled}>
             {button.label}
@@ -467,6 +517,11 @@ export default function AdminDefinicoesPage() {
               field: "defaultSeoDescription",
               label: "Descrição para motores de pesquisa (predefinida)",
               ptValue: settings.defaultSeoDescription ?? "",
+            },
+            {
+              field: "fightersWorldTitlesLabel",
+              label: "Rótulo do indicador (Lutadores)",
+              ptValue: settings.fightersWorldTitlesLabel ?? "",
             },
           ]}
         />

@@ -778,8 +778,14 @@ export const UI_COPY = {
     ),
     readMore: pack("Ver mais", "Read more", "Ver más", "Voir plus"),
     readLess: pack("Ver menos", "Read less", "Ver menos", "Voir moins"),
+    athleteStat: pack("atleta", "athlete", "atleta", "athlète"),
     athletesStat: pack("atletas", "athletes", "atletas", "athlètes"),
-    titlesStat: pack("títulos", "titles", "títulos", "titres"),
+    titlesStat: pack(
+      "títulos mundiais",
+      "world titles",
+      "títulos mundiales",
+      "titres mondiaux",
+    ),
     alsoTrains: pack("Também treina", "Also trains", "También entrena", "Entraîne aussi"),
     viewProfile: pack(
       "Ver perfil completo",

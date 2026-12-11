@@ -44,6 +44,7 @@ import { AssociationCoordinates1768600000000 } from "./migrations/1768600000000-
 import { HomeClubPillars1768700000000 } from "./migrations/1768700000000-HomeClubPillars";
 import { PersonCareer1768800000000 } from "./migrations/1768800000000-PersonCareer";
 import { AssociationLogo1768900000000 } from "./migrations/1768900000000-AssociationLogo";
+import { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-FightersHeaderTitles";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -121,6 +122,7 @@ export function createTypeOrmOptions(
       HomeClubPillars1768700000000,
       PersonCareer1768800000000,
       AssociationLogo1768900000000,
+      FightersHeaderTitles1769000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

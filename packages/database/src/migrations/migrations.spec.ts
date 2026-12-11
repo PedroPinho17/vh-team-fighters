@@ -24,6 +24,7 @@ import { AssociationCoordinates1768600000000 } from "./1768600000000-Association
 import { HomeClubPillars1768700000000 } from "./1768700000000-HomeClubPillars";
 import { PersonCareer1768800000000 } from "./1768800000000-PersonCareer";
 import { AssociationLogo1768900000000 } from "./1768900000000-AssociationLogo";
+import { FightersHeaderTitles1769000000000 } from "./1769000000000-FightersHeaderTitles";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1169,6 +1170,43 @@ describe("AssociationLogo1768900000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("AssociationLogo1768900000000")).toBe(
       names.indexOf("PersonCareer1768800000000") + 1,
+    );
+  });
+});
+
+describe("FightersHeaderTitles1769000000000", () => {
+  const migration = new FightersHeaderTitles1769000000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("FightersHeaderTitles1769000000000");
+  });
+
+  it("up adds count + label columns and a 0–999 check", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('ALTER TABLE "SiteSettings"');
+    expect(joined).toContain('"fightersWorldTitlesCount" INTEGER NULL');
+    expect(joined).toContain('"fightersWorldTitlesLabel" TEXT NULL');
+    expect(joined).toContain('"SiteSettings_fightersWorldTitlesCount_check"');
+    expect(joined).toContain('"fightersWorldTitlesCount" <= 999');
+  });
+
+  it("down drops the check and both columns", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain(
+      'DROP CONSTRAINT IF EXISTS "SiteSettings_fightersWorldTitlesCount_check"',
+    );
+    expect(joined).toContain('DROP COLUMN IF EXISTS "fightersWorldTitlesCount"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "fightersWorldTitlesLabel"');
+  });
+
+  it("is registered in the data source after AssociationLogo", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("FightersHeaderTitles1769000000000")).toBe(
+      names.indexOf("AssociationLogo1768900000000") + 1,
     );
   });
 });
