@@ -9,6 +9,7 @@ import {
   PeopleService,
   cvDownloadFilename,
 } from "./people.service";
+import { PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 const ALL_PEOPLE_KEYS = ["public:people:all", "public:people:FIGHTER", "public:people:COACH"];
@@ -193,11 +194,157 @@ describe("PeopleService", () => {
       expect(row.modalities.map((m) => m.id)).toEqual(["m2", "m1"]);
       expect(row.modalityIds).toEqual(["m2", "m1"]);
     });
+
+    it("strips career data for FIGHTER even when stored on the row", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(
+        makeListPublicQb([
+          {
+            id: "p1",
+            role: "FIGHTER",
+            name: "Ana",
+            modalityId: null,
+            yearsExperience: 12,
+            rank: "cinto negro",
+            foundedYear: 2010,
+            championsSinceYear: 2015,
+            cvPdfKey: "cvs/p1_uuid.pdf",
+          },
+        ]),
+      );
+      milestones.find.mockResolvedValue([
+        { id: "m1", personId: "p1", year: 2020, title: "Título", highlight: false, sortOrder: 0 },
+      ]);
+      credentials.find.mockResolvedValue([
+        { id: "c1", personId: "p1", title: "Cert", sortOrder: 0 },
+      ]);
+      const [row] = await service.listPublic("FIGHTER" as never);
+      expect(row).toMatchObject({
+        id: "p1",
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+        milestones: [],
+        credentials: [],
+        hasCv: false,
+      });
+      expect(row).not.toHaveProperty("cvPdfKey");
+    });
+
+    it("keeps career data for COACH in the public payload", async () => {
+      redis.getJson.mockResolvedValue(null);
+      people.createQueryBuilder.mockReturnValue(
+        makeListPublicQb([
+          {
+            id: "c1",
+            role: "COACH",
+            name: "Vítor",
+            modalityId: null,
+            yearsExperience: 30,
+            rank: "cinto negro",
+            foundedYear: 2017,
+            championsSinceYear: 2018,
+            cvPdfKey: "cvs/c1_uuid.pdf",
+          },
+        ]),
+      );
+      milestones.find.mockResolvedValue([]);
+      credentials.find.mockResolvedValue([]);
+      const [row] = await service.listPublic("COACH" as never);
+      expect(row).toMatchObject({
+        yearsExperience: 30,
+        rank: "cinto negro",
+        foundedYear: 2017,
+        championsSinceYear: 2018,
+        hasCv: true,
+      });
+    });
   });
 
   it("get throws NotFoundException when missing", async () => {
     people.findOneBy.mockResolvedValue(null);
     await expect(service.get("missing")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("create FIGHTER nulls career scalar fields", async () => {
+    people.save.mockImplementation(async (entity) => ({ id: "p1", ...entity }));
+    people.findOneBy.mockResolvedValue({
+      id: "p1",
+      role: "FIGHTER",
+      name: "Ana",
+      modalityId: null,
+      yearsExperience: null,
+      rank: null,
+      foundedYear: null,
+      championsSinceYear: null,
+    });
+    await service.create({
+      role: "FIGHTER",
+      name: "Ana",
+      bio: "Bio",
+      published: false,
+      publicationConsent: false,
+      yearsExperience: 10,
+      rank: "cinto negro",
+      foundedYear: 2010,
+      championsSinceYear: 2012,
+    } as never);
+    expect(people.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+      }),
+    );
+  });
+
+  it("update COACH→FIGHTER nulls career scalars but keeps cvPdfKey on the entity", async () => {
+    people.findOneBy.mockResolvedValue({
+      id: "p1",
+      role: "COACH",
+      name: "Ana",
+      bio: "Bio",
+      published: true,
+      publicationConsent: true,
+      featuredOnHome: false,
+      modalityId: null,
+      yearsExperience: 12,
+      rank: "dan",
+      foundedYear: 2010,
+      championsSinceYear: 2015,
+      cvPdfKey: "cvs/p1_uuid.pdf",
+    });
+    people.save.mockImplementation(async (entity) => entity);
+    const result = await service.update("p1", {
+      role: "FIGHTER",
+      name: "Ana",
+      bio: "Bio",
+      published: true,
+      publicationConsent: true,
+      yearsExperience: 12,
+      rank: "dan",
+      foundedYear: 2010,
+      championsSinceYear: 2015,
+    } as never);
+    expect(people.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "FIGHTER",
+        yearsExperience: null,
+        rank: null,
+        foundedYear: null,
+        championsSinceYear: null,
+        cvPdfKey: "cvs/p1_uuid.pdf",
+      }),
+    );
+    expect(result).toMatchObject({
+      role: "FIGHTER",
+      yearsExperience: null,
+      cvPdfKey: "cvs/p1_uuid.pdf",
+    });
   });
 
   it("create requires publication consent when publishing", async () => {
@@ -414,7 +561,31 @@ describe("PeopleService", () => {
   });
 
   describe("career milestones and credentials", () => {
+    it("rejects career mutations when the person is a FIGHTER", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "FIGHTER" });
+      await expect(
+        service.createMilestone("p1", { year: 2020, title: "X" } as never),
+      ).rejects.toMatchObject({
+        response: { message: PERSON_CAREER_COACH_ONLY },
+      });
+      await expect(
+        service.createCredential("p1", { title: "Cert" } as never),
+      ).rejects.toMatchObject({
+        response: { message: PERSON_CAREER_COACH_ONLY },
+      });
+      await expect(service.confirmCv("p1", { key: "cvs/p1_x.pdf" })).rejects.toMatchObject({
+        response: { message: PERSON_CAREER_COACH_ONLY },
+      });
+      await expect(service.removeCv("p1")).rejects.toMatchObject({
+        response: { message: PERSON_CAREER_COACH_ONLY },
+      });
+      expect(milestones.save).not.toHaveBeenCalled();
+      expect(credentials.save).not.toHaveBeenCalled();
+      expect(people.save).not.toHaveBeenCalled();
+    });
+
     it("updateMilestone returns 404 when the item belongs to another person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "other" });
       await expect(
         service.updateMilestone("p1", "m1", { year: 2020, title: "X" } as never),
@@ -423,6 +594,7 @@ describe("PeopleService", () => {
     });
 
     it("updateCredential returns 404 when the item belongs to another person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       credentials.findOneBy.mockResolvedValue({ id: "c1", personId: "other" });
       await expect(
         service.updateCredential("p1", "c1", { title: "X" } as never),
@@ -430,7 +602,7 @@ describe("PeopleService", () => {
     });
 
     it("reorderMilestones updates sortOrder and invalidates cache", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.findBy.mockResolvedValue([
         { id: "m1", personId: "p1", sortOrder: 0 },
         { id: "m2", personId: "p1", sortOrder: 1 },
@@ -448,7 +620,7 @@ describe("PeopleService", () => {
     });
 
     it("createMilestone refreshes translations and invalidates cache", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.save.mockResolvedValue({ id: "m1", personId: "p1", title: "Marco" });
       await service.createMilestone("p1", {
         year: 2020,
@@ -462,7 +634,7 @@ describe("PeopleService", () => {
     });
 
     it("listMilestones requires the person and returns year-desc order", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.find.mockResolvedValue([{ id: "m1", year: 2024 }]);
       await expect(service.listMilestones("p1")).resolves.toEqual([{ id: "m1", year: 2024 }]);
       expect(milestones.find).toHaveBeenCalledWith({
@@ -472,6 +644,7 @@ describe("PeopleService", () => {
     });
 
     it("updateMilestone saves owned rows and refreshes translations", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.findOneBy.mockResolvedValue({
         id: "m1",
         personId: "p1",
@@ -495,6 +668,7 @@ describe("PeopleService", () => {
     });
 
     it("removeMilestone deletes translations and invalidates", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "p1" });
       milestones.remove.mockResolvedValue({});
       await service.removeMilestone("p1", "m1");
@@ -503,7 +677,7 @@ describe("PeopleService", () => {
     });
 
     it("createCredential and updateCredential refresh translations", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       credentials.save.mockResolvedValue({ id: "c1", personId: "p1", title: "Dan" });
       await service.createCredential("p1", { title: "Dan" } as never);
       expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith(
@@ -525,7 +699,7 @@ describe("PeopleService", () => {
     });
 
     it("reorderCredentials updates sortOrder and invalidates cache", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       credentials.findBy.mockResolvedValue([
         { id: "c1", personId: "p1", sortOrder: 0 },
         { id: "c2", personId: "p1", sortOrder: 1 },
@@ -543,7 +717,7 @@ describe("PeopleService", () => {
     });
 
     it("reorderMilestones rejects duplicate ids", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1" });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       await expect(
         service.reorderMilestones("p1", {
           items: [
@@ -556,6 +730,7 @@ describe("PeopleService", () => {
     });
 
     it("removeCredential deletes translations and invalidates", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       credentials.findOneBy.mockResolvedValue({ id: "c1", personId: "p1" });
       credentials.remove.mockResolvedValue({});
       await service.removeCredential("p1", "c1");
@@ -600,13 +775,27 @@ describe("PeopleService", () => {
       media.tryGetObjectBuffer.mockResolvedValue(null);
       await expect(service.getPublicCv("p1")).rejects.toBeInstanceOf(NotFoundException);
     });
+
+    it("getPublicCv returns 404 for fighters (coach-only query)", async () => {
+      people.findOne.mockResolvedValue(null);
+      await expect(service.getPublicCv("fighter-1")).rejects.toBeInstanceOf(NotFoundException);
+      expect(people.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: "fighter-1",
+            role: "COACH",
+          }),
+        }),
+      );
+      expect(media.tryGetObjectBuffer).not.toHaveBeenCalled();
+    });
   });
 
   describe("CV confirm / remove", () => {
     it("confirmCv validates the object, saves the key and deletes the previous CV", async () => {
       people.findOneBy
-        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
-        .mockResolvedValue({ id: "p1", cvPdfKey: "cvs/p1_new.pdf", modalityId: null });
+        .mockResolvedValueOnce({ id: "p1", role: "COACH", cvPdfKey: "cvs/p1_old.pdf" })
+        .mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: "cvs/p1_new.pdf", modalityId: null });
       people.existsBy.mockResolvedValue(false);
       media.assertCvObjectValid.mockResolvedValue({ key: "cvs/p1_new.pdf", size: 10 });
       people.save.mockImplementation(async (x) => x);
@@ -617,7 +806,7 @@ describe("PeopleService", () => {
     });
 
     it("confirmCv does not save when magic validation fails", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: null });
       people.existsBy.mockResolvedValue(false);
       media.assertCvObjectValid.mockRejectedValue(new BadRequestException("bad"));
       await expect(service.confirmCv("p1", { key: "cvs/p1_bad.pdf" })).rejects.toBeInstanceOf(
@@ -628,7 +817,7 @@ describe("PeopleService", () => {
     });
 
     it("confirmCv rejects keys not scoped to this person", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: null });
       await expect(service.confirmCv("p1", { key: "cvs/other_x.pdf" })).rejects.toBeInstanceOf(
         BadRequestException,
       );
@@ -636,7 +825,7 @@ describe("PeopleService", () => {
     });
 
     it("confirmCv rejects non-cvs keys without calling assert", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: null });
       await expect(service.confirmCv("p1", { key: "people/x.pdf" })).rejects.toBeInstanceOf(
         BadRequestException,
       );
@@ -644,7 +833,7 @@ describe("PeopleService", () => {
     });
 
     it("confirmCv rejects a key already used by another person", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: null });
       people.existsBy.mockResolvedValue(true);
       await expect(service.confirmCv("p1", { key: "cvs/p1_shared.pdf" })).rejects.toBeInstanceOf(
         BadRequestException,
@@ -654,8 +843,8 @@ describe("PeopleService", () => {
 
     it("removeCv clears the key, deletes the object and invalidates", async () => {
       people.findOneBy
-        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
-        .mockResolvedValue({ id: "p1", cvPdfKey: null, modalityId: null });
+        .mockResolvedValueOnce({ id: "p1", role: "COACH", cvPdfKey: "cvs/p1_old.pdf" })
+        .mockResolvedValue({ id: "p1", role: "COACH", cvPdfKey: null, modalityId: null });
       people.save.mockImplementation(async (x) => x);
       await service.removeCv("p1");
       expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");

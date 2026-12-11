@@ -18,7 +18,7 @@ import {
 import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
-import { isCvKeyForPerson } from "../media/media-folders";
+import { isCvKeyForPerson, PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
 import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -145,8 +145,21 @@ export class PeopleService {
     const rows = await qb.getMany();
     const enriched = await this.enrich(rows);
     // Public payload: expose hasCv only — never the storage key.
+    // Career (scalars, milestones, credentials, CV) is coach-only on the public site.
     const publicRows = enriched.map((person) => {
       const { cvPdfKey, ...rest } = person;
+      if (person.role !== PersonRole.COACH) {
+        return {
+          ...rest,
+          yearsExperience: null,
+          rank: null,
+          foundedYear: null,
+          championsSinceYear: null,
+          milestones: [],
+          credentials: [],
+          hasCv: false,
+        };
+      }
       return { ...rest, hasCv: Boolean(cvPdfKey) };
     });
     await this.redis.setJson(key, publicRows, 120);
@@ -172,6 +185,7 @@ export class PeopleService {
     if (dto.featuredOnHome) await this.assertCanFeature(dto.role, null);
     const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.people, "sortOrder"));
     const { personFields, modalityMutation } = this.splitDto(dto);
+    this.nullCareerFieldsForFighter(personFields, dto.role);
 
     const person = await this.dataSource.transaction(async (manager) => {
       const peopleRepo = manager.withRepository(this.people);
@@ -203,6 +217,7 @@ export class PeopleService {
     if (modalityMutation) {
       next.modalityId = modalityMutation.primaryModalityId;
     }
+    this.nullCareerFieldsForFighter(next, next.role);
 
     this.assertConsent(next.published, next.publicationConsent);
     if (next.featuredOnHome && (!wasFeatured || next.role !== previousRole)) {
@@ -257,7 +272,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- milestones
 
   async listMilestones(personId: string) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     return this.milestones.find({
       where: { personId },
       order: { year: "DESC", sortOrder: "ASC" },
@@ -265,7 +280,7 @@ export class PeopleService {
   }
 
   async createMilestone(personId: string, dto: UpsertPersonMilestoneDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const sortOrder =
       dto.sortOrder ?? (await nextSortOrder(this.milestones, "sortOrder"));
     const saved = await this.milestones.save(
@@ -284,6 +299,7 @@ export class PeopleService {
   }
 
   async updateMilestone(personId: string, id: string, dto: UpsertPersonMilestoneDto) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     Object.assign(
       existing,
@@ -302,6 +318,7 @@ export class PeopleService {
   }
 
   async removeMilestone(personId: string, id: string) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     await this.milestones.remove(existing);
     await this.translations.deleteForEntity("person_milestone", id);
@@ -310,7 +327,7 @@ export class PeopleService {
   }
 
   async reorderMilestones(personId: string, dto: ReorderPersonItemsDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const ids = dto.items.map((i) => i.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException("IDs duplicados");
@@ -336,7 +353,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- credentials
 
   async createCredential(personId: string, dto: UpsertPersonCredentialDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const sortOrder =
       dto.sortOrder ?? (await nextSortOrder(this.credentials, "sortOrder"));
     const saved = await this.credentials.save(
@@ -354,6 +371,7 @@ export class PeopleService {
   }
 
   async updateCredential(personId: string, id: string, dto: UpsertPersonCredentialDto) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedCredential(personId, id);
     Object.assign(
       existing,
@@ -371,6 +389,7 @@ export class PeopleService {
   }
 
   async removeCredential(personId: string, id: string) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedCredential(personId, id);
     await this.credentials.remove(existing);
     await this.translations.deleteForEntity("person_credential", id);
@@ -379,7 +398,7 @@ export class PeopleService {
   }
 
   async reorderCredentials(personId: string, dto: ReorderPersonItemsDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const ids = dto.items.map((i) => i.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException("IDs duplicados");
@@ -405,7 +424,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- CV
 
   async confirmCv(personId: string, dto: ConfirmPersonCvDto): Promise<EnrichedPerson> {
-    const person = await this.requirePerson(personId);
+    const person = await this.requireCoachPerson(personId);
     const key = dto.key.trim();
     if (!isCvKeyForPerson(key, personId)) {
       throw new BadRequestException(PERSON_CV_KEY_INVALID);
@@ -426,7 +445,7 @@ export class PeopleService {
   }
 
   async removeCv(personId: string): Promise<EnrichedPerson> {
-    const person = await this.requirePerson(personId);
+    const person = await this.requireCoachPerson(personId);
     const previous = person.cvPdfKey;
     person.cvPdfKey = null;
     await this.people.save(person);
@@ -454,6 +473,15 @@ export class PeopleService {
     return person;
   }
 
+  /** Career nested routes — only COACH. FIGHTER gets 400 with a clear pt-PT message. */
+  private async requireCoachPerson(id: string): Promise<Person> {
+    const person = await this.requirePerson(id);
+    if (person.role !== PersonRole.COACH) {
+      throw new BadRequestException(PERSON_CAREER_COACH_ONLY);
+    }
+    return person;
+  }
+
   private async requireOwnedMilestone(personId: string, id: string): Promise<PersonMilestone> {
     const existing = await this.milestones.findOneBy({ id });
     if (!existing || existing.personId !== personId) throw new NotFoundException();
@@ -478,6 +506,26 @@ export class PeopleService {
     } = dto;
     const modalityMutation = this.resolveModalityMutation(dto);
     return { personFields, modalityMutation };
+  }
+
+  /**
+   * Career scalars are coach-only. FIGHTER rows store NULL; milestones / credentials /
+   * cvPdfKey are left untouched (may remain from a previous COACH role).
+   */
+  private nullCareerFieldsForFighter(
+    fields: {
+      yearsExperience?: number | null;
+      rank?: string | null;
+      foundedYear?: number | null;
+      championsSinceYear?: number | null;
+    },
+    role: PersonRole,
+  ): void {
+    if (role !== PersonRole.FIGHTER) return;
+    fields.yearsExperience = null;
+    fields.rank = null;
+    fields.foundedYear = null;
+    fields.championsSinceYear = null;
   }
 
   /** RGPD: a profile is only published with the person's authorisation. */
