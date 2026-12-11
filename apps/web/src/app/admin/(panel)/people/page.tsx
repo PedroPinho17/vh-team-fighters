@@ -21,6 +21,8 @@ import { normalizeRole } from "@/lib/roles";
 import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
 import { PeopleCareerGate } from "@/components/admin/people-career-gate";
 import { PersonMilestonesEditor } from "@/components/admin/person-milestones-editor";
+import { SelectAllNone } from "@/components/admin/select-all-none";
+import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
 import { PersonCredentialsEditor } from "@/components/admin/person-credentials-editor";
 import { PersonCvEditor } from "@/components/admin/person-cv-editor";
 import { mediaUrl } from "@/lib/utils";
@@ -407,9 +409,10 @@ export default function AdminPeoplePage() {
     );
   }
 
-  function toggleModality(id: string) {
+  /** New selection; the principal modality follows the same rule as a single tick (cleared when none, the only one when one, kept while still selected). */
+  function applyModalityIds(next: (current: string[]) => string[]) {
     setForm((f) => {
-      const modalityIds = togglePersonModalityId(f.modalityIds, id);
+      const modalityIds = next(f.modalityIds);
       const primaryModalityId = resolvePrimaryModalityId(modalityIds, f.primaryModalityId);
       return { ...f, modalityIds, primaryModalityId };
     });
@@ -417,6 +420,10 @@ export default function AdminPeoplePage() {
       const { primaryModalityId: _p, ...rest } = prev;
       return rest;
     });
+  }
+
+  function toggleModality(id: string) {
+    applyModalityIds((current) => togglePersonModalityId(current, id));
   }
 
   /** Featured people of the same role. */
@@ -655,6 +662,17 @@ export default function AdminPeoplePage() {
           <p id="people-modalities-hint" className="text-xs text-muted">
             A principal aparece em destaque no cartão.
           </p>
+          {modalities.length > 0 ? (
+            <SelectAllNone
+              noun="modalidades"
+              allSelected={allOptionsSelected(modalities, form.modalityIds)}
+              noneSelected={form.modalityIds.length === 0}
+              onSelectAll={() =>
+                applyModalityIds((current) => selectAllKeepingUnlisted(modalities, current))
+              }
+              onSelectNone={() => applyModalityIds(() => [])}
+            />
+          ) : null}
           <div className="flex flex-wrap gap-2" role="group" aria-describedby="people-modalities-hint">
             {modalities.map((m) => {
               const checked = form.modalityIds.includes(m.id);

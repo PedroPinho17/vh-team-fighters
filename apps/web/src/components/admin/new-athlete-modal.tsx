@@ -10,6 +10,8 @@ import { formatEuroDisplay } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { toggleModalityId } from "@/lib/members-list";
+import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
+import { SelectAllNone } from "@/components/admin/select-all-none";
 import {
   type AthletePricing,
   type DuplicateConflict,
@@ -350,6 +352,17 @@ export function NewAthleteModal({
             <span className="sr-only"> (obrigatório, pelo menos uma)</span>
           </legend>
           <p className="text-xs text-muted">{MODALITY_CHANGE_HINT}</p>
+          {modalities.length > 0 ? (
+            <SelectAllNone
+              noun="modalidades"
+              allSelected={allOptionsSelected(modalities, form.modalityIds)}
+              noneSelected={form.modalityIds.length === 0}
+              onSelectAll={() =>
+                update("modalityIds", selectAllKeepingUnlisted(modalities, form.modalityIds))
+              }
+              onSelectNone={() => update("modalityIds", [])}
+            />
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {modalities.map((mod) => {
               const checked = form.modalityIds.includes(mod.id);

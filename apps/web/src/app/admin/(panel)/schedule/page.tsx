@@ -17,6 +17,8 @@ import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
+import { SelectAllNone } from "@/components/admin/select-all-none";
+import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
@@ -905,6 +907,21 @@ export default function AdminSchedulePage() {
 
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-cream">Modalidades</legend>
+              {modalities.length > 0 ? (
+                <SelectAllNone
+                  noun="modalidades"
+                  allSelected={allOptionsSelected(modalities, slotForm.modalityIds)}
+                  noneSelected={slotForm.modalityIds.length === 0}
+                  onSelectAll={() =>
+                    setSlotForm((f) => ({
+                      ...f,
+                      modalityIds: selectAllKeepingUnlisted(modalities, f.modalityIds),
+                      modality: "",
+                    }))
+                  }
+                  onSelectNone={() => setSlotForm((f) => ({ ...f, modalityIds: [], modality: "" }))}
+                />
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 {modalities.map((m) => {
                   const checked = slotForm.modalityIds.includes(m.id);

@@ -27,6 +27,7 @@ import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { useAdminToast } from "@/components/admin/admin-toast";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
+import { SelectAllNone } from "@/components/admin/select-all-none";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -918,16 +919,19 @@ export function GraduacoesAdmin() {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel>Atletas convocados</FieldLabel>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
+                <SelectAllNone
+                  noun="atletas"
+                  gender="m"
+                  allSelected={
+                    athletes.length > 0 &&
+                    athletes.every((a) => sessionForm.memberIds.includes(a.memberId))
+                  }
+                  noneSelected={sessionForm.memberIds.length === 0}
+                  onSelectAll={() =>
                     setSessionForm((f) => ({ ...f, memberIds: selectAllMemberIds(athletes) }))
                   }
-                >
-                  Selecionar todos
-                </Button>
+                  onSelectNone={() => setSessionForm((f) => ({ ...f, memberIds: [] }))}
+                />
               </div>
               <ul className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-line p-3">
                 {athletes.map((athlete) => {

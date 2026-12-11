@@ -27,6 +27,8 @@ import { REGISTRATION_MODE_OPTIONS } from "@/lib/new-athlete";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
+import { SelectAllNone } from "@/components/admin/select-all-none";
+import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
@@ -402,6 +404,15 @@ export function ImportAthletesModal({
               <p className="text-xs text-muted">
                 Aplicam-se aos atletas cuja linha não tiver modalidades indicadas.
               </p>
+              <SelectAllNone
+                noun="modalidades"
+                allSelected={allOptionsSelected(selectableModalities, defaultModalityIds)}
+                noneSelected={defaultModalityIds.length === 0}
+                onSelectAll={() =>
+                  setDefaultModalityIds((prev) => selectAllKeepingUnlisted(selectableModalities, prev))
+                }
+                onSelectNone={() => setDefaultModalityIds([])}
+              />
               <div className="flex flex-col gap-1">
                 {selectableModalities.map((m) => (
                   <label

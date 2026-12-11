@@ -256,6 +256,28 @@ describe("SendNotificationModal", () => {
     expect(await screen.findByText("1 de 2")).toBeTruthy();
   });
 
+  it("«Por modalidade»: «Selecionar todas» and «Nenhuma» fill and clear the audience modalities", async () => {
+    adminFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/admin/modalities") {
+        return [
+          { id: "m1", name: "Boxe" },
+          { id: "m2", name: "Kickboxing" },
+        ];
+      }
+      if (path === "/api/admin/notifications/preview") return PREVIEW;
+      throw new Error(`unexpected ${path}`);
+    });
+    render(<SendNotificationModal emailAvailable={false} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Seguinte" }));
+    fireEvent.change(screen.getByLabelText("Quem recebe"), { target: { value: "MODALITIES" } });
+    const shortcuts = await screen.findByRole("group", { name: "Atalhos para modalidades" });
+    const tick = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+    fireEvent.click(within(shortcuts).getByRole("button", { name: "Selecionar todas" }));
+    expect([tick("Boxe").checked, tick("Kickboxing").checked]).toEqual([true, true]);
+    fireEvent.click(within(shortcuts).getByRole("button", { name: "Nenhuma" }));
+    expect([tick("Boxe").checked, tick("Kickboxing").checked]).toEqual([false, false]);
+  });
+
   it("MemberPicker requests only ACTIVE athletes and shows the empty copy", async () => {
     adminFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path === "/api/admin/modalities") return [];
