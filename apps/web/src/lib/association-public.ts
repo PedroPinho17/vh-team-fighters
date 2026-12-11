@@ -63,11 +63,36 @@ export function parseAssociationEventDateInput(
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-/** Whole calendar days from `fromYmd` to `toYmd` (ISO dates). */
+/**
+ * Calendar day (`YYYY-MM-DD`) of an event date: the API may send a plain date or an ISO
+ * timestamp (`2026-12-15T00:00:00.000Z`). Null when there is no valid date.
+ */
+export function associationEventYmd(input: string | null | undefined): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((input ?? "").trim());
+  if (!match) return null;
+  const [, y, m, d] = match;
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d), 12, 0, 0));
+  if (
+    date.getUTCFullYear() !== Number(y) ||
+    date.getUTCMonth() !== Number(m) - 1 ||
+    date.getUTCDate() !== Number(d)
+  ) {
+    return null;
+  }
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Whole calendar days from `fromYmd` to `toYmd`. Accepts plain dates and ISO timestamps
+ * (only the calendar day counts); NaN when either side is not a valid date.
+ */
 export function daysBetweenYmd(fromYmd: string, toYmd: string): number {
-  const from = associationYmdToUtcNoon(fromYmd).getTime();
-  const to = associationYmdToUtcNoon(toYmd).getTime();
-  return Math.round((to - from) / 86_400_000);
+  const from = associationEventYmd(fromYmd);
+  const to = associationEventYmd(toYmd);
+  if (!from || !to) return Number.NaN;
+  return Math.round(
+    (associationYmdToUtcNoon(to).getTime() - associationYmdToUtcNoon(from).getTime()) / 86_400_000,
+  );
 }
 
 function eventStateFromDaysLeft(daysLeft: number): AssociationEventState {
@@ -90,8 +115,9 @@ export function getNextAssociationEvent(
   const today = lisbonTodayYmd(now);
   const limit = addDaysYmd(today, daysBefore);
   const candidates = posts
-    .filter((p) => p.published && Boolean(p.eventDate?.trim()))
-    .map((p) => ({ post: p, ymd: p.eventDate!.trim() }))
+    .filter((p) => p.published)
+    .map((p) => ({ post: p, ymd: associationEventYmd(p.eventDate) }))
+    .filter((c): c is { post: AssociationPost; ymd: string } => c.ymd !== null)
     .filter(({ ymd }) => ymd >= today && ymd <= limit)
     .sort((a, b) => {
       const byDate = a.ymd.localeCompare(b.ymd);

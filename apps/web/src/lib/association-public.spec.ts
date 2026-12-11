@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   associationAnnouncementDismissKey,
   associationCategoryPublicLabel,
+  associationEventYmd,
   associationPostSection,
   buildAssociationEventIcs,
   daysBetweenYmd,
@@ -277,5 +278,39 @@ describe("association date formatting", () => {
   it("computes day gaps on ISO dates", () => {
     expect(daysBetweenYmd("2026-11-24", "2026-12-01")).toBe(7);
     expect(daysBetweenYmd("2026-11-24", "2026-11-24")).toBe(0);
+  });
+
+  it("counts days for a date-only string, an ISO datetime and a mix of both", () => {
+    expect(daysBetweenYmd("2026-12-11", "2026-12-15")).toBe(4);
+    expect(daysBetweenYmd("2026-12-11", "2026-12-15T00:00:00.000Z")).toBe(4);
+    expect(daysBetweenYmd("2026-12-11T09:30:00+01:00", "2026-12-15T23:59:00.000Z")).toBe(4);
+  });
+
+  it("returns NaN (never a wrong count) for an invalid date, and event ymd is null", () => {
+    expect(daysBetweenYmd("2026-12-11", "não é data")).toBeNaN();
+    expect(daysBetweenYmd("2026-12-11", "2026-13-45")).toBeNaN();
+    expect(daysBetweenYmd("", "2026-12-15")).toBeNaN();
+    expect(associationEventYmd("2026-02-30")).toBeNull();
+    expect(associationEventYmd(null)).toBeNull();
+    expect(associationEventYmd(" 2026-12-15T00:00:00.000Z ")).toBe("2026-12-15");
+  });
+
+  it("gives a whole number of days when the API sends the event date as an ISO datetime", () => {
+    const result = getNextAssociationEvent(
+      [post({ id: "sarrabulho", title: "Papas de Sarrabulho", eventDate: "2026-12-15T00:00:00.000Z" })],
+      new Date("2026-12-11T10:00:00Z"),
+    );
+    expect(result?.daysLeft).toBe(4);
+    expect(Number.isNaN(result?.daysLeft)).toBe(false);
+    expect(result?.state).toBe("soon");
+  });
+
+  it("ignores events whose date is invalid instead of failing", () => {
+    expect(
+      getNextAssociationEvent(
+        [post({ id: "x", title: "Sem data válida", eventDate: "em breve" })],
+        new Date("2026-12-11T10:00:00Z"),
+      ),
+    ).toBeNull();
   });
 });

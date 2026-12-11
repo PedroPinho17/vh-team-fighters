@@ -1310,6 +1310,23 @@ export const UI_COPY = {
       "La imagen supera el límite de 10 MB.",
       "L'image dépasse la limite de 10 Mo.",
     ),
+    dragOrPdf: pack("Arrasta um PDF ou", "Drag a PDF or", "Arrastra un PDF o", "Glisse un PDF ou"),
+    formatsPdf: pack("PDF · até 10 MB", "PDF · up to 10 MB", "PDF · hasta 10 MB", "PDF · jusqu'à 10 Mo"),
+    pdfUnsupported: pack(
+      "Formato não suportado. Usa um ficheiro PDF.",
+      "Unsupported format. Use a PDF file.",
+      "Formato no compatible. Usa un archivo PDF.",
+      "Format non pris en charge. Utilise un fichier PDF.",
+    ),
+    pdfTooLarge: pack(
+      "O PDF excede o limite de 10 MB.",
+      "The PDF exceeds the 10 MB limit.",
+      "El PDF supera el límite de 10 MB.",
+      "Le PDF dépasse la limite de 10 Mo.",
+    ),
+    pdfLoaded: pack("PDF carregado", "PDF uploaded", "PDF subido", "PDF envoyé"),
+    removePdf: pack("Remover PDF", "Remove PDF", "Quitar PDF", "Supprimer le PDF"),
+    viewFile: pack("Ver ficheiro", "View file", "Ver archivo", "Voir le fichier"),
     uploadFailed: pack(
       "Não foi possível carregar a imagem.",
       "Could not upload the image.",

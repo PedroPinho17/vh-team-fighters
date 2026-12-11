@@ -39,6 +39,8 @@ function badgeText(
 ): string {
   if (state === "today") return copy.badgeToday;
   if (state === "tomorrow") return copy.badgeTomorrow;
+  // Never show "NaN dias": without a valid count there is no badge text.
+  if (!Number.isFinite(daysLeft)) return "";
   return fillAssociationCopy(copy.badgeSoon, { n: daysLeft });
 }
 
@@ -86,16 +88,18 @@ export function AssociationFeaturedEventCard({
               {title}
             </div>
           )}
-          <span
-            className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
-            data-testid="association-featured-badge"
-          >
+          {badge ? (
             <span
-              aria-hidden
-              className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
-            />
-            {badge}
-          </span>
+              className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
+              data-testid="association-featured-badge"
+            >
+              <span
+                aria-hidden
+                className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
+              />
+              {badge}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col justify-center gap-4 p-5 md:p-7">
