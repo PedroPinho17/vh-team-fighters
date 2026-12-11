@@ -5,9 +5,19 @@ export type PublicChatTurn = {
   content: string;
 };
 
+/** What went wrong, so the widget can pick localised copy and decide on a retry button. */
+export type PublicChatErrorKind = "busy" | "daily" | "unavailable" | "invalid" | "generic";
+
 export type PublicChatApiResult =
   | { ok: true; reply: string }
-  | { ok: false; status: number; message: string };
+  | {
+      ok: false;
+      status: number;
+      message: string;
+      kind: PublicChatErrorKind;
+      /** Worth offering «Tentar outra vez» (transient failure). */
+      retryable: boolean;
+    };
 
 export const PUBLIC_CHAT_QUICK_QUESTIONS = [
   "Que modalidades existem?",
@@ -16,13 +26,19 @@ export const PUBLIC_CHAT_QUICK_QUESTIONS = [
 ] as const;
 
 export const PUBLIC_CHAT_RATE_LIMIT_MSG =
-  "Recebemos demasiados pedidos. Tenta novamente dentro de alguns minutos.";
+  "Há demasiados pedidos neste momento. Espera um pouco e tenta outra vez.";
+
+export const PUBLIC_CHAT_DAILY_MSG =
+  "O assistente atingiu o limite de hoje. Volta amanhã ou contacta o clube em /contactos.";
 
 export const PUBLIC_CHAT_UNAVAILABLE_MSG =
-  "O chat público está temporariamente indisponível.";
+  "O assistente está temporariamente indisponível. Contacta o clube em /contactos.";
 
 export const PUBLIC_CHAT_GENERIC_ERROR_MSG =
-  "Não foi possível obter resposta. Tenta novamente ou visita /contactos.";
+  "Não consegui responder agora. Tenta outra vez daqui a pouco.";
+
+/** Server accepts up to this many characters per history turn. */
+export const PUBLIC_CHAT_HISTORY_CHARS = 1200;
 
 /** Widget only on public pages when the module flag is on — never under /admin. */
 export function shouldShowPublicChatWidget(
@@ -35,16 +51,32 @@ export function shouldShowPublicChatWidget(
   return true;
 }
 
-/** Keep at most the last `max` turns for the API payload. */
+/** Keep at most the last `max` turns for the API payload, each within the server limit. */
 export function trimChatHistory(history: PublicChatTurn[], max = 6): PublicChatTurn[] {
-  if (history.length <= max) return history;
-  return history.slice(-max);
+  const recent = history.length <= max ? history : history.slice(-max);
+  return recent.map((turn) =>
+    turn.content.length > PUBLIC_CHAT_HISTORY_CHARS
+      ? { ...turn, content: turn.content.slice(0, PUBLIC_CHAT_HISTORY_CHARS) }
+      : turn,
+  );
 }
 
-export function messageForPublicChatStatus(status: number, bodyMessage?: string): string {
-  if (status === 429) return bodyMessage?.trim() || PUBLIC_CHAT_RATE_LIMIT_MSG;
-  if (status === 503) return PUBLIC_CHAT_UNAVAILABLE_MSG;
-  return bodyMessage?.trim() || PUBLIC_CHAT_GENERIC_ERROR_MSG;
+/** Map an API failure (status + optional `code` from the body) to a kind. */
+export function classifyPublicChatError(status: number, code?: string): PublicChatErrorKind {
+  if (status === 503) return "unavailable";
+  if (status === 429) return code === "DAILY_CAP" ? "daily" : "busy";
+  if (status === 400 || status === 422) return "invalid";
+  return "generic";
+}
+
+export function messageForPublicChatStatus(status: number, bodyMessage?: string, code?: string): string {
+  const kind = classifyPublicChatError(status, code);
+  if (kind === "busy") return PUBLIC_CHAT_RATE_LIMIT_MSG;
+  if (kind === "daily") return PUBLIC_CHAT_DAILY_MSG;
+  if (kind === "unavailable") return PUBLIC_CHAT_UNAVAILABLE_MSG;
+  if (kind === "invalid") return bodyMessage?.trim() || PUBLIC_CHAT_GENERIC_ERROR_MSG;
+  // Provider/internal wording («fornecedor de IA…») is not shown to visitors.
+  return PUBLIC_CHAT_GENERIC_ERROR_MSG;
 }
 
 export async function postPublicChat(opts: {
@@ -54,19 +86,31 @@ export async function postPublicChat(opts: {
   fetchImpl?: typeof fetch;
 }): Promise<PublicChatApiResult> {
   const fetchFn = opts.fetchImpl ?? fetch;
-  const res = await fetchFn("/api/public/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      message: opts.message,
-      history: trimChatHistory(opts.history),
-      ...(opts.locale ? { locale: opts.locale } : {}),
-    }),
-  });
-
-  let body: { reply?: string; message?: string | string[] } | null = null;
+  let res: Response;
   try {
-    body = (await res.json()) as { reply?: string; message?: string | string[] };
+    res = await fetchFn("/api/public/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: opts.message,
+        history: trimChatHistory(opts.history),
+        ...(opts.locale ? { locale: opts.locale } : {}),
+      }),
+    });
+  } catch {
+    // Offline / connection dropped: transient, worth a retry.
+    return {
+      ok: false,
+      status: 0,
+      message: PUBLIC_CHAT_GENERIC_ERROR_MSG,
+      kind: "generic",
+      retryable: true,
+    };
+  }
+
+  let body: { reply?: string; message?: string | string[]; code?: string } | null = null;
+  try {
+    body = (await res.json()) as { reply?: string; message?: string | string[]; code?: string };
   } catch {
     body = null;
   }
@@ -74,16 +118,25 @@ export async function postPublicChat(opts: {
   if (!res.ok) {
     const raw = body?.message;
     const text = Array.isArray(raw) ? raw.join(" ") : raw;
+    const kind = classifyPublicChatError(res.status, body?.code);
     return {
       ok: false,
       status: res.status,
-      message: messageForPublicChatStatus(res.status, text),
+      message: messageForPublicChatStatus(res.status, text, body?.code),
+      kind,
+      retryable: kind === "busy" || kind === "generic",
     };
   }
 
   const reply = typeof body?.reply === "string" ? body.reply.trim() : "";
   if (!reply) {
-    return { ok: false, status: res.status, message: PUBLIC_CHAT_GENERIC_ERROR_MSG };
+    return {
+      ok: false,
+      status: res.status,
+      message: PUBLIC_CHAT_GENERIC_ERROR_MSG,
+      kind: "generic",
+      retryable: true,
+    };
   }
   return { ok: true, reply };
 }
@@ -111,4 +164,62 @@ export function parseChatInline(text: string): ChatSegment[] {
   return segments
     .map((s) => (s.bold ? s : { ...s, text: s.text.replace(/\*{1,3}/g, "") }))
     .filter((s) => s.text.length > 0);
+}
+
+export type ChatBlock =
+  | { type: "paragraph"; lines: ChatSegment[][] }
+  | { type: "list"; ordered: boolean; items: ChatSegment[][] };
+
+const BULLET_RE = /^\s*[-*•+]\s+(\S.*)$/;
+const ORDERED_RE = /^\s*\d{1,2}[.)]\s+(\S.*)$/;
+
+/**
+ * Safe minimal Markdown subset for assistant replies: paragraphs, `-`/`*` and `1.` lists,
+ * **bold** and line breaks. Everything stays text (React escapes it). A list with a single
+ * item is shown as a normal sentence, so a one-line answer never starts with a lone dash.
+ */
+export function parseChatBlocks(text: string): ChatBlock[] {
+  const blocks: ChatBlock[] = [];
+  let paragraph: string[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    blocks.push({ type: "paragraph", lines: paragraph.map((l) => parseChatInline(l)) });
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!list) return;
+    if (list.items.length === 1) {
+      blocks.push({ type: "paragraph", lines: [parseChatInline(list.items[0])] });
+    } else {
+      blocks.push({ type: "list", ordered: list.ordered, items: list.items.map((i) => parseChatInline(i)) });
+    }
+    list = null;
+  };
+
+  for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = rawLine.replace(/^\s{0,3}#{1,6}\s+/, "").trimEnd();
+    if (!line.trim()) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    const bullet = BULLET_RE.exec(line);
+    const ordered = bullet ? null : ORDERED_RE.exec(line);
+    const match = bullet ?? ordered;
+    if (match) {
+      flushParagraph();
+      const isOrdered = !bullet;
+      if (list && list.ordered !== isOrdered) flushList();
+      if (!list) list = { ordered: isOrdered, items: [] };
+      list.items.push(match[1].trim());
+      continue;
+    }
+    flushList();
+    paragraph.push(line.trim());
+  }
+  flushParagraph();
+  flushList();
+  return blocks.filter((b) => (b.type === "paragraph" ? b.lines.some((l) => l.length) : b.items.length > 0));
 }

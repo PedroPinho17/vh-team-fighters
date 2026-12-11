@@ -2,10 +2,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  PUBLIC_CHAT_DAILY_MSG,
+  PUBLIC_CHAT_GENERIC_ERROR_MSG,
+  PUBLIC_CHAT_HISTORY_CHARS,
   PUBLIC_CHAT_QUICK_QUESTIONS,
   PUBLIC_CHAT_RATE_LIMIT_MSG,
   PUBLIC_CHAT_UNAVAILABLE_MSG,
+  classifyPublicChatError,
   messageForPublicChatStatus,
+  parseChatBlocks,
   postPublicChat,
   shouldShowPublicChatWidget,
   parseChatInline,
@@ -87,6 +92,8 @@ describe("postPublicChat / status messages", () => {
       ok: false,
       status: 429,
       message: PUBLIC_CHAT_RATE_LIMIT_MSG,
+      kind: "busy",
+      retryable: true,
     });
 
     const unavailable = vi.fn().mockResolvedValue({
@@ -103,8 +110,167 @@ describe("postPublicChat / status messages", () => {
       ok: false,
       status: 503,
       message: PUBLIC_CHAT_UNAVAILABLE_MSG,
+      kind: "unavailable",
+      retryable: false,
     });
     expect(JSON.stringify(result)).not.toMatch(/LLM_API_KEY/);
+  });
+});
+
+describe("public chat error mapping", () => {
+  it("classifies statuses and codes", () => {
+    expect(classifyPublicChatError(503)).toBe("unavailable");
+    expect(classifyPublicChatError(429)).toBe("busy");
+    expect(classifyPublicChatError(429, "LLM_RATE_LIMITED")).toBe("busy");
+    expect(classifyPublicChatError(429, "DAILY_CAP")).toBe("daily");
+    expect(classifyPublicChatError(400)).toBe("invalid");
+    expect(classifyPublicChatError(422)).toBe("invalid");
+    expect(classifyPublicChatError(502, "LLM_UPSTREAM")).toBe("generic");
+    expect(classifyPublicChatError(504, "LLM_TIMEOUT")).toBe("generic");
+  });
+
+  it("shows friendly pt-PT copy and never provider wording", () => {
+    expect(messageForPublicChatStatus(502, "O fornecedor de IA está indisponível de momento.")).toBe(
+      PUBLIC_CHAT_GENERIC_ERROR_MSG,
+    );
+    expect(PUBLIC_CHAT_GENERIC_ERROR_MSG).toBe("Não consegui responder agora. Tenta outra vez daqui a pouco.");
+    expect(messageForPublicChatStatus(429, "x", "DAILY_CAP")).toBe(PUBLIC_CHAT_DAILY_MSG);
+    expect(messageForPublicChatStatus(400, "A mensagem deve ter pelo menos 2 caracteres.")).toBe(
+      "A mensagem deve ter pelo menos 2 caracteres.",
+    );
+    expect(messageForPublicChatStatus(400)).toBe(PUBLIC_CHAT_GENERIC_ERROR_MSG);
+  });
+
+  it("marks 502 / 504 / network failures and empty replies as retryable", async () => {
+    const upstream = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => ({ code: "LLM_UPSTREAM", message: "O fornecedor de IA está indisponível" }),
+    });
+    await expect(postPublicChat({ message: "teste", history: [], fetchImpl: upstream })).resolves.toEqual({
+      ok: false,
+      status: 502,
+      message: PUBLIC_CHAT_GENERIC_ERROR_MSG,
+      kind: "generic",
+      retryable: true,
+    });
+
+    const offline = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(postPublicChat({ message: "teste", history: [], fetchImpl: offline })).resolves.toMatchObject({
+      ok: false,
+      status: 0,
+      kind: "generic",
+      retryable: true,
+    });
+
+    const empty = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: "  " }) });
+    await expect(postPublicChat({ message: "teste", history: [], fetchImpl: empty })).resolves.toMatchObject({
+      ok: false,
+      kind: "generic",
+      retryable: true,
+    });
+  });
+
+  it("does not offer a retry for the daily cap or validation errors, and copes with a non-JSON body", async () => {
+    const daily = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({ code: "DAILY_CAP", message: "limite" }),
+    });
+    await expect(postPublicChat({ message: "teste", history: [], fetchImpl: daily })).resolves.toMatchObject({
+      kind: "daily",
+      retryable: false,
+    });
+    const invalid = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ message: ["A mensagem deve ter pelo menos 2 caracteres.", "Outra."] }),
+    });
+    await expect(postPublicChat({ message: "t", history: [], fetchImpl: invalid })).resolves.toMatchObject({
+      kind: "invalid",
+      retryable: false,
+      message: "A mensagem deve ter pelo menos 2 caracteres. Outra.",
+    });
+    const html = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    });
+    await expect(postPublicChat({ message: "teste", history: [], fetchImpl: html })).resolves.toMatchObject({
+      kind: "generic",
+      retryable: true,
+    });
+  });
+
+  it("caps each history turn at the server limit so long answers never cause a 400", async () => {
+    const long = "a".repeat(PUBLIC_CHAT_HISTORY_CHARS + 300);
+    expect(trimChatHistory([{ role: "assistant", content: long }])[0].content).toHaveLength(
+      PUBLIC_CHAT_HISTORY_CHARS,
+    );
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: "ok" }) });
+    await postPublicChat({
+      message: "e agora?",
+      history: [{ role: "assistant", content: long }],
+      locale: "en",
+      fetchImpl: fetchMock,
+    });
+    const sent = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(sent.history[0].content).toHaveLength(PUBLIC_CHAT_HISTORY_CHARS);
+    expect(sent.locale).toBe("en");
+  });
+});
+
+describe("parseChatBlocks", () => {
+  const text = (segs: Array<{ text: string }>) => segs.map((s) => s.text).join("");
+
+  it("strips a lone leading bullet on a single-line answer", () => {
+    const blocks = parseChatBlocks("- Na quarta-feira, o Muay Thai começa às 18:30.");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].type).toBe("paragraph");
+    expect(blocks[0].type === "paragraph" && text(blocks[0].lines[0])).toBe(
+      "Na quarta-feira, o Muay Thai começa às 18:30.",
+    );
+  });
+
+  it("renders two or more bullets as a list, with - and * markers", () => {
+    const blocks = parseChatBlocks("Temos:\n- Boxe\n* Kickboxing\n• MMA");
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "list"]);
+    const list = blocks[1];
+    expect(list.type === "list" && list.ordered).toBe(false);
+    expect(list.type === "list" && list.items.map(text)).toEqual(["Boxe", "Kickboxing", "MMA"]);
+  });
+
+  it("shows a single bullet inside a longer answer as a sentence", () => {
+    const blocks = parseChatBlocks("Resposta curta.\n\n- Só um ponto");
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
+  });
+
+  it("supports numbered lists, bold and soft line breaks inside a paragraph", () => {
+    const blocks = parseChatBlocks("1. Primeiro\n2. **Segundo**\n\nLinha um\nLinha dois");
+    expect(blocks[0].type === "list" && blocks[0].ordered).toBe(true);
+    const items = blocks[0].type === "list" ? blocks[0].items : [];
+    expect(items[1]).toEqual([{ text: "Segundo", bold: true }]);
+    expect(blocks[1].type === "paragraph" && blocks[1].lines).toHaveLength(2);
+  });
+
+  it("splits paragraphs on blank lines and separates answers to several questions", () => {
+    const blocks = parseChatBlocks("Torna-te sócio pelo formulário.\n\n\n\nNão tenho acesso a pagamentos.");
+    expect(blocks).toHaveLength(2);
+  });
+
+  it("drops heading hashes, handles CRLF and keeps tags as literal text", () => {
+    const blocks = parseChatBlocks("## Horários\r\n<script>alert(1)</script>");
+    expect(blocks).toHaveLength(1);
+    const lines = blocks[0].type === "paragraph" ? blocks[0].lines.map(text) : [];
+    expect(lines).toEqual(["Horários", "<script>alert(1)</script>"]);
+  });
+
+  it("returns nothing for blank text and keeps lists apart when the marker type changes", () => {
+    expect(parseChatBlocks("  \n \n")).toEqual([]);
+    const blocks = parseChatBlocks("- a\n- b\n1. x\n2. y");
+    expect(blocks.map((b) => b.type === "list" && b.ordered)).toEqual([false, true]);
   });
 });
 

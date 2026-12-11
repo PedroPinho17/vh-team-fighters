@@ -20,7 +20,7 @@ export class PublicChatHistoryTurnDto {
   @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString()
   @MinLength(1)
-  @MaxLength(500, { message: "Cada mensagem do histórico não pode exceder 500 caracteres." })
+  @MaxLength(1200, { message: "Cada mensagem do histórico não pode exceder 1200 caracteres." })
   content!: string;
 }
 
