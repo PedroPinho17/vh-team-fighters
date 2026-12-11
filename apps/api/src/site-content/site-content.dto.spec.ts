@@ -73,6 +73,60 @@ describe("UpdateSiteSettingsDto associationLogoKey", () => {
   });
 });
 
+describe("UpdateSiteSettingsDto fightersWorldTitles", () => {
+  it("accepts count in 0–999, null, or omitted", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { fightersWorldTitlesCount: 0 }),
+    ).toHaveLength(0);
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { fightersWorldTitlesCount: 999 }),
+    ).toHaveLength(0);
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { fightersWorldTitlesCount: null }),
+    ).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, {})).toHaveLength(0);
+  });
+
+  it("coerces numeric strings for count", async () => {
+    const instance = plainToInstance(UpdateSiteSettingsDto, {
+      fightersWorldTitlesCount: "12",
+    });
+    expect(await validate(instance)).toHaveLength(0);
+    expect(instance.fightersWorldTitlesCount).toBe(12);
+  });
+
+  it.each([{ fightersWorldTitlesCount: -1 }, { fightersWorldTitlesCount: 1000 }, { fightersWorldTitlesCount: 1.5 }])(
+    "rejects invalid count %j",
+    async (plain) => {
+      expect(await errorsOf(UpdateSiteSettingsDto, plain)).not.toHaveLength(0);
+    },
+  );
+
+  it("accepts label up to 40 chars, null, or omitted", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, {
+        fightersWorldTitlesLabel: "títulos mundiais",
+      }),
+    ).toHaveLength(0);
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { fightersWorldTitlesLabel: null }),
+    ).toHaveLength(0);
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, {
+        fightersWorldTitlesLabel: "a".repeat(40),
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("rejects a label longer than 40 characters", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, {
+        fightersWorldTitlesLabel: "a".repeat(41),
+      }),
+    ).not.toHaveLength(0);
+  });
+});
+
 describe("GeocodeAddressDto", () => {
   it("accepts a normal address", async () => {
     expect(

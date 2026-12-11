@@ -63,7 +63,12 @@ export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> =
     "clubPillar3Text",
     "quickInfoCtaLabel",
   ],
-  site_settings: ["footerSlogan", "defaultSeoTitle", "defaultSeoDescription"],
+  site_settings: [
+    "footerSlogan",
+    "defaultSeoTitle",
+    "defaultSeoDescription",
+    "fightersWorldTitlesLabel",
+  ],
   page_content: ["title", "intro", "bodyMarkdown", "seoTitle", "seoDescription"],
   modality: ["name", "shortDescription", "description"],
   person: ["bio", "titles", "rank"],

@@ -2,6 +2,7 @@ import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -120,6 +121,22 @@ export class UpdateSiteSettingsDto {
   @IsSafeUrl({ allowMediaKey: true })
   @MaxLength(URL_MAX_LENGTH)
   associationLogoKey?: string | null;
+
+  /** World-titles KPI on /lutadores; null clears (hides the second stat). Range 0–999. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(999)
+  fightersWorldTitlesCount?: number | null;
+
+  /** World-titles KPI label; null/empty → UI fallback «títulos mundiais». Max 40. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(40)
+  fightersWorldTitlesLabel?: string | null;
 }
 
 export class UpdatePageContentDto {
