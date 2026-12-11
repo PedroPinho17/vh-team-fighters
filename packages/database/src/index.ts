@@ -35,6 +35,7 @@ export { HomeClubPillars1768700000000 } from "./migrations/1768700000000-HomeClu
 export { PersonCareer1768800000000 } from "./migrations/1768800000000-PersonCareer";
 export { AssociationLogo1768900000000 } from "./migrations/1768900000000-AssociationLogo";
 export { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-FightersHeaderTitles";
+export { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettings";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export { PushSubscription1767100000000 } from "./migrations/1767100000000-PushSubscription";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";

@@ -1,17 +1,17 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { renderRequiredEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
-import { createMailTransport, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
 
 export type CredentialsMailKind = "created" | "reset";
 
-/** Sends temporary credentials by e-mail when SMTP is configured (SMTP_HOST set). */
+/** Sends temporary credentials by e-mail when SMTP is configured (DB or env). */
 @Injectable()
 export class UsersMailer {
   private readonly logger = new Logger(UsersMailer.name);
 
-  get enabled(): boolean {
-    return Boolean(process.env.SMTP_HOST?.trim());
+  async isEnabled(): Promise<boolean> {
+    return isSmtpConfigured();
   }
 
   /**
@@ -25,7 +25,7 @@ export class UsersMailer {
     temporaryPassword: string;
     kind: CredentialsMailKind;
   }): Promise<boolean> {
-    if (!this.enabled) return false;
+    if (!(await this.isEnabled())) return false;
     try {
       const email = await renderRequiredEmail(
         input.kind === "created" ? "account_created" : "account_password_reset",
@@ -36,8 +36,9 @@ export class UsersMailer {
           link: `${emailAppBase()}/admin/login`,
         },
       );
-      await createMailTransport().sendMail({
-        from: mailFrom(),
+      const transport = await createMailTransport();
+      await transport.sendMail({
+        from: await mailFrom(),
         to: input.to,
         subject: email.subject,
         text: email.text,

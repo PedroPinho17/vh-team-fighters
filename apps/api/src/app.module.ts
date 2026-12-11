@@ -13,6 +13,7 @@ import { PostsModule } from "./posts/posts.module";
 import { GalleryModule } from "./gallery/gallery.module";
 import { ContactModule } from "./contact/contact.module";
 import { EmailsModule } from "./emails/emails.module";
+import { SmtpModule } from "./smtp/smtp.module";
 import { EnrollmentsModule } from "./enrollments/enrollments.module";
 import { MediaModule } from "./media/media.module";
 import { ModulesModule } from "./modules/modules.module";
@@ -80,6 +81,7 @@ import { AnalyticsModule } from "./analytics/analytics.module";
     NotificationsModule,
     PushModule,
     EmailsModule,
+    SmtpModule,
     AuditModule,
     LlmModule,
     AdminAssistantModule,

@@ -401,6 +401,10 @@ Uma pessoa × um canal de uma Notification: FK `notificationId` CASCADE, FK `mem
 
 Endereço antigo de uma modalidade ou notícia, guardado quando o slug muda: `oldSlug`, FK `modalityId` → `Modality` CASCADE ou FK `postId` → `Post` CASCADE (CHECK `num_nonnulls(modalityId, postId) = 1`: exatamente um alvo). UK parciais (`oldSlug`) por tipo de alvo. Cada linha aponta para a entidade (não para outro slug), por isso cadeias a → b → c resolvem sempre para o slug atual. `/modalidades/<antigo>` responde 301 e `/noticias/<antigo>` redireciona de forma permanente (308).
 
+### SmtpSettings (`SmtpSettings`)
+
+SMTP de saída editável pelo Super Administrador (Definições › Email de envio). Uma só linha: PK `id` VARCHAR(20) com CHECK `id = 'club'`. `enabled`, `host`, `port` (CHECK 1–65535), `secure`, `username`, palavra-passe em AES-256-GCM (`passwordCiphertext` / `passwordIv` / `passwordAuthTag` — CHECK: os três nulos ou os três preenchidos), `fromName`, `fromAddress`, FK `updatedByUserId` → `user` SET NULL. Sem linha ou configuração incompleta → fallback para `SMTP_*` no ambiente. A chave `SETTINGS_ENCRYPTION_KEY` (32 bytes base64) é obrigatória só ao guardar a palavra-passe.
+
 ### EmailLayout (`EmailLayout`)
 
 Aparência comum a todos os emails (página «Emails» › Aparência). Uma só linha: PK `id` VARCHAR(20) com CHECK `id = 'club'`. `logoKey` (nulo = logótipo do site, `SiteHome.logoKey`), `headerImageKey`, `primaryColor` (CHECK `^#[0-9a-f]{6}$`; a API exige contraste mínimo 4,5:1 com texto branco), `footerText`, `instagramUrl` / `facebookUrl` / `websiteUrl` (só https), `whatsappNumber`, `legalNote`, `theme` (`light` \| `dark`, default `light`), `logoPosition` / `footerImagePosition` (`left` \| `center` \| `right`), `logoSize` (`small` \| `medium` \| `large`), `footerImageKey`, `footerImageLinkUrl` (só https), `textAlign` (`left` \| `center`), `signature` (texto; predefinição «Cumprimentos, VH Team Fighters»), FK `updatedByUserId` → `user` SET NULL, `updatedAt`. Sem linha, os valores por omissão vêm do código (tema claro profissional, cor do clube, morada, Instagram e WhatsApp de `SiteSettings`).
@@ -528,6 +532,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768800000000-PersonCareer.ts` | 1768800000000 | Colunas de carreira em `Person` (`cvPdfKey`, `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`); tabelas `PersonMilestone` e `PersonCredential` (FK CASCADE); o `down` remove tabelas e colunas |
 | `1768900000000-AssociationLogo.ts` | 1768900000000 | `SiteSettings.associationLogoKey` TEXT NULL (logótipo da associação em `branding/`); o `down` remove a coluna |
 | `1769000000000-FightersHeaderTitles.ts` | 1769000000000 | `SiteSettings.fightersWorldTitlesCount` INTEGER NULL (0–999) e `fightersWorldTitlesLabel` TEXT NULL (KPI do cabeçalho `/lutadores`); o `down` remove as colunas e o CHECK |
+| `1769100000000-SmtpSettings.ts` | 1769100000000 | Tabela singleton `SmtpSettings` (`id='club'`): host/porta/secure/utilizador, palavra-passe AES-GCM (`passwordCiphertext`/`passwordIv`/`passwordAuthTag` todos nulos ou todos preenchidos), remetente; o `down` remove a tabela |
 
 ---
 

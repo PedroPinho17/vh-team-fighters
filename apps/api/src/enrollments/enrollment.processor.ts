@@ -56,8 +56,9 @@ export class EnrollmentEmailProcessor extends WorkerHost {
         consentimento: enrollment.privacyConsent ? "Sim" : "Não",
         link_inscricoes: `${emailAppBase()}/admin/enrollments`,
       });
-      await createMailTransport().sendMail({
-        from: mailFrom(),
+      const transport = await createMailTransport();
+      await transport.sendMail({
+        from: await mailFrom(),
         to: notifyTo,
         ...(REPLY_TO_EMAIL.test(emailAddr) ? { replyTo: emailAddr } : {}),
         subject: email.subject,
