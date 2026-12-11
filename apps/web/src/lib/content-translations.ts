@@ -410,6 +410,19 @@ export function attentionCount(counts: LocaleCounts): number {
 
 const BASE = "/api/admin/translations";
 
+/** Fired on window after any successful translation write, so list badges reload without F5. */
+export const TRANSLATIONS_CHANGED_EVENT = "vh:translations-changed";
+
+function notifyTranslationsChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(TRANSLATIONS_CHANGED_EVENT));
+}
+
+async function notifyAfter<T>(request: Promise<T>): Promise<T> {
+  const result = await request;
+  notifyTranslationsChanged();
+  return result;
+}
+
 export type MutationTags = { tags: string[] };
 
 export function fetchEntityTranslations(
@@ -448,7 +461,7 @@ export function saveManualTranslation(input: {
   locale: NonPtLocale;
   value: string;
 }): Promise<MutationTags & { item: TranslationItem }> {
-  return adminFetch(BASE, { method: "PUT", body: JSON.stringify(input) });
+  return notifyAfter(adminFetch(BASE, { method: "PUT", body: JSON.stringify(input) }));
 }
 
 export function generateTranslations(input: {
@@ -466,7 +479,7 @@ export function generateTranslations(input: {
     keptManual?: TranslationItem[];
   }
 > {
-  return adminFetch(`${BASE}/generate`, { method: "POST", body: JSON.stringify(input) });
+  return notifyAfter(adminFetch(`${BASE}/generate`, { method: "POST", body: JSON.stringify(input) }));
 }
 
 export type ResetResult = MutationTags & { deleted: number; regenerated: boolean; message?: string };
@@ -483,7 +496,7 @@ export function resetTranslation(input: {
   locale: NonPtLocale;
 }): Promise<ResetResult> {
   const query = new URLSearchParams({ ...input, regenerate: "true" });
-  return adminFetch(`${BASE}?${query}`, { method: "DELETE" });
+  return notifyAfter(adminFetch(`${BASE}?${query}`, { method: "DELETE" }));
 }
 
 export function deleteManualTranslation(input: {
@@ -493,7 +506,7 @@ export function deleteManualTranslation(input: {
   locale: NonPtLocale;
 }): Promise<MutationTags & { deleted: number }> {
   const query = new URLSearchParams(input);
-  return adminFetch(`${BASE}?${query}`, { method: "DELETE" });
+  return notifyAfter(adminFetch(`${BASE}?${query}`, { method: "DELETE" }));
 }
 
 /** Success copy after "Traduzir tudo". */
@@ -551,10 +564,12 @@ export function generateMissingTranslations(params: {
   locale?: NonPtLocale;
   limit?: number;
 }): Promise<GenerateMissingResult> {
-  return adminFetch(`${BASE}/generate-missing`, {
-    method: "POST",
-    body: JSON.stringify(params),
-  });
+  return notifyAfter(
+    adminFetch(`${BASE}/generate-missing`, {
+      method: "POST",
+      body: JSON.stringify(params),
+    }),
+  );
 }
 
 /** Plain pt-PT label for a locale glance status (badges / aria). */
