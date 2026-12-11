@@ -1,13 +1,11 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Star, Trophy } from "lucide-react";
 import Link from "next/link";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
-import { mediaUrl } from "@/lib/utils";
-import {
-  displayPersonModalities,
-  homePersonSnippet,
-} from "@/lib/people-public";
+import { cn, mediaUrl } from "@/lib/utils";
+import { homeCardHighlight, homeCardModalities } from "@/lib/people-public";
 import { PersonPhoto } from "@/components/person-photo";
+import { HomePeopleCarousel } from "./home-people-carousel";
 import type { HomePerson } from "./types";
 
 type Props = {
@@ -20,7 +18,13 @@ type Props = {
   /** Paths present in the public menu — hide "see all" when the target is hidden. */
   publicNavPaths?: ReadonlySet<string>;
   clubName?: string | null;
+  founderId?: string | null;
+  /** SiteSettings.historyFoundedYear, for the founder's highlight line. */
+  foundedYear?: number | null;
 };
+
+const TAG = "inline-flex rounded-sm px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest";
+const NUMBER_LOCALE: Record<PublicLocale, string> = { pt: "pt-PT", en: "en-GB", es: "es-ES", fr: "fr-FR" };
 
 function pathInNav(paths: ReadonlySet<string> | undefined, href: string): boolean {
   return paths ? paths.has(href) : true;
@@ -46,59 +50,106 @@ function PersonCard({
   person,
   locale,
   founderId,
+  foundedYear,
   clubName,
 }: {
   person: HomePerson;
   locale: PublicLocale;
   founderId?: string | null;
+  foundedYear?: number | null;
   clubName?: string | null;
 }) {
   const copy = t(locale);
   const photo = mediaUrl(person.photoKey);
-  const modalities = displayPersonModalities(person);
-  const snippet = homePersonSnippet(person);
+  const isCoach = person.role === "COACH";
   const badge = roleBadge(person.role, copy, founderId, person.id);
-  const modalityLine = modalities.map((m) => m.name).join(", ");
+  const modalities = homeCardModalities(person);
+  const highlight = homeCardHighlight(person, {
+    isFounder: Boolean(founderId && founderId === person.id),
+    foundedYear,
+    founderTemplate: copy.home.teamFounderSince,
+  });
+  const weight =
+    !isCoach && typeof person.weightKg === "number" && Number.isFinite(person.weightKg) && person.weightKg > 0
+      ? new Intl.NumberFormat(NUMBER_LOCALE[locale], { maximumFractionDigits: 1 }).format(person.weightKg)
+      : null;
+  const Icon = highlight?.kind === "title" ? Trophy : highlight?.kind === "founder" ? Star : null;
 
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-xl border border-line bg-panel"
+      className={cn(
+        "flex h-full w-full flex-col overflow-hidden rounded-xl border bg-panel",
+        isCoach ? "border-[#4A2328]" : "border-line",
+      )}
       data-testid="home-person-card"
     >
       <div className="relative">
         <PersonPhoto
           src={photo}
           alt={person.name}
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          sizes="(max-width: 480px) 85vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
           clubName={clubName}
           className="md:h-auto"
+          imageClassName="object-[center_25%]"
         />
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 via-ink/40 to-transparent px-4 pb-3 pt-10">
-          <span
-            className={
-              badge.accent
-                ? "inline-flex rounded-sm bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white"
-                : "inline-flex rounded-sm bg-panel-2/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-cream"
-            }
-          >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-ink/90 to-transparent"
+        />
+        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          <span className={cn(TAG, badge.accent ? "bg-accent text-white" : "bg-ink/70 text-cream backdrop-blur-sm")}>
             {badge.label}
           </span>
+          {weight ? (
+            <span className={cn(TAG, "bg-ink/70 text-cream backdrop-blur-sm")} data-testid="home-person-weight">
+              {weight} kg
+            </span>
+          ) : null}
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <h3 className="font-display text-2xl tracking-wide text-cream uppercase">{person.name}</h3>
-        {modalityLine ? (
-          <p className="text-sm text-muted" data-testid="home-person-modalities">
-            {modalityLine}
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <h3 className="font-display text-[28px] uppercase leading-none tracking-wide text-cream">{person.name}</h3>
+        {modalities.length > 0 ? (
+          <p
+            className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-bright"
+            data-testid="home-person-modalities"
+          >
+            {modalities.join(" · ")}
           </p>
         ) : null}
-        {snippet ? (
-          <p className="text-sm leading-relaxed text-cream/80" data-testid="home-person-snippet">
-            {snippet}
+        {highlight ? (
+          <p
+            className="mt-auto flex items-start gap-2 border-t border-line pt-3 text-sm leading-snug text-cream/80"
+            data-testid="home-person-snippet"
+            data-kind={highlight.kind}
+          >
+            {Icon ? <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden /> : null}
+            <span>{highlight.text}</span>
           </p>
         ) : null}
       </div>
     </article>
+  );
+}
+
+function SeeFullTeamLink({ href, label, className, testId }: {
+  href: string;
+  label: string;
+  className?: string;
+  testId: string;
+}) {
+  return (
+    <Link
+      href={href}
+      data-testid={testId}
+      className={cn(
+        "min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-panel/40 px-5 text-sm font-semibold text-cream transition hover:border-accent",
+        className,
+      )}
+    >
+      {label}
+      <ArrowRight className="h-4 w-4 text-accent-bright" aria-hidden />
+    </Link>
   );
 }
 
@@ -109,8 +160,10 @@ export function HomePeopleSection({
   publicNavPaths,
   clubName,
   founderId,
-}: Props & { founderId?: string | null }) {
+  foundedYear,
+}: Props) {
   const copy = t(locale);
+  // Featured on home (pickHomeFeatured upstream), coaches first.
   const people = [...coaches, ...fighters];
   if (people.length === 0) return null;
 
@@ -121,35 +174,47 @@ export function HomePeopleSection({
   return (
     <section className="border-b border-line bg-ink">
       <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
-        <div className="mb-10 max-w-2xl">
-          <h2 className="font-display text-5xl tracking-wide text-cream md:text-6xl">
-            {copy.home.teamTitle}
-          </h2>
-          <p className="mt-3 text-muted">{copy.home.teamIntro}</p>
+        <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <h2 className="font-display text-5xl tracking-wide text-cream md:text-6xl">
+              {copy.home.teamTitle}
+            </h2>
+            <p className="mt-3 text-muted">{copy.home.teamIntro}</p>
+          </div>
+          {teamHref ? (
+            <SeeFullTeamLink
+              href={teamHref}
+              label={copy.home.seeFullTeam}
+              className="hidden md:inline-flex"
+              testId="home-people-see-all"
+            />
+          ) : null}
         </div>
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <HomePeopleCarousel
+          label={copy.home.teamCarouselLabel}
+          prevLabel={copy.home.teamCarouselPrev}
+          nextLabel={copy.home.teamCarouselNext}
+          pageLabel={copy.home.teamCarouselPage}
+        >
           {people.map((p) => (
             <PersonCard
               key={p.id}
               person={p}
               locale={locale}
               founderId={founderId}
+              foundedYear={foundedYear}
               clubName={clubName}
             />
           ))}
-          {teamHref ? (
-            <Link
-              href={teamHref}
-              className="flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-strong bg-transparent p-6 text-center transition hover:border-accent hover:bg-panel/40"
-              data-testid="home-people-see-all"
-            >
-              <span className="font-display text-2xl tracking-wide text-cream uppercase">
-                {copy.home.seeFullTeam}
-              </span>
-              <ArrowRight className="h-6 w-6 text-accent-bright" aria-hidden />
-            </Link>
-          ) : null}
-        </div>
+        </HomePeopleCarousel>
+        {teamHref ? (
+          <SeeFullTeamLink
+            href={teamHref}
+            label={copy.home.seeFullTeam}
+            className="mt-8 flex w-full md:hidden"
+            testId="home-people-see-all-mobile"
+          />
+        ) : null}
       </div>
     </section>
   );

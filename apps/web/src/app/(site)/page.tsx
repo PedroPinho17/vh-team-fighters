@@ -233,6 +233,7 @@ export default async function HomePage() {
         publicNavPaths={publicNavPaths}
         clubName={clubName}
         founderId={content.settings?.founder?.id ?? null}
+        foundedYear={content.settings?.historyFoundedYear ?? null}
       />
     ),
     plans: show("plans", modules.payments) && (
