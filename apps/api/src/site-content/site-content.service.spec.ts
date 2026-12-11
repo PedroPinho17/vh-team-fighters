@@ -25,6 +25,8 @@ describe("SiteContentService", () => {
   const homes = { find: vi.fn() };
   const emailLayouts = { find: vi.fn() };
   const people = { findOneBy: vi.fn() };
+  const contacts = { find: vi.fn() };
+  const audit = { record: vi.fn() };
   const media = {
     assertObjectExists: vi.fn(),
     tryDeleteBrandingIfUnreferenced: vi.fn(),
@@ -39,6 +41,8 @@ describe("SiteContentService", () => {
     homes.find.mockResolvedValue([{ logoKey: "branding/club.png", faviconKey: "branding/fav.png" }]);
     emailLayouts.find.mockResolvedValue([{ logoKey: null }]);
     people.findOneBy.mockResolvedValue(null);
+    contacts.find.mockResolvedValue([]);
+    delete process.env.ENROLLMENT_NOTIFY_TO;
     media.assertObjectExists.mockResolvedValue(undefined);
     media.tryDeleteBrandingIfUnreferenced.mockResolvedValue(undefined);
     service = new SiteContentService(
@@ -49,10 +53,12 @@ describe("SiteContentService", () => {
       homes as never,
       emailLayouts as never,
       people as never,
+      contacts as never,
       media as never,
       redis as never,
       modules as never,
       translations as never,
+      audit as never,
     );
   });
 
@@ -96,11 +102,90 @@ describe("SiteContentService", () => {
     expect(Array.isArray(bundle.faq)).toBe(true);
   });
 
-  it("getSettingsAdmin returns the first row or null", async () => {
+  it("getSettingsAdmin returns the first row (with enrollmentNotifyReady) or null", async () => {
     settings.find.mockResolvedValue([{ id: "1", clubName: "VH" }]);
-    await expect(service.getSettingsAdmin()).resolves.toEqual({ id: "1", clubName: "VH" });
+    await expect(service.getSettingsAdmin()).resolves.toEqual({
+      id: "1",
+      clubName: "VH",
+      enrollmentNotifyReady: false,
+    });
     settings.find.mockResolvedValue([]);
     await expect(service.getSettingsAdmin()).resolves.toBeNull();
+  });
+
+  it("enrollmentNotifyReady follows setting → env → contact email", async () => {
+    settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "inscricoes@clube.pt" }]);
+    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+
+    settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: null }]);
+    contacts.find.mockResolvedValue([{ email: "geral@clube.pt" }]);
+    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+
+    contacts.find.mockResolvedValue([{ email: null }]);
+    process.env.ENROLLMENT_NOTIFY_TO = "equipa@clube.pt";
+    await expect(service.getSettingsAdmin()).resolves.toMatchObject({ enrollmentNotifyReady: true });
+  });
+
+  it("never exposes enrollmentNotifyEmail in the public bundle", async () => {
+    redis.getJson.mockResolvedValue(null);
+    settings.find.mockResolvedValue([
+      {
+        id: "1",
+        clubName: "VH",
+        enrollmentNotifyEmail: "privado@clube.pt",
+        historyFounderPersonId: "p1",
+        homeEventsCount: 4,
+      },
+    ]);
+    pages.find.mockResolvedValue([]);
+    modalities.find.mockResolvedValue([]);
+    modules.isEnabled.mockResolvedValue(false);
+    const bundle = (await service.getPublicBundle()) as { settings: Record<string, unknown> };
+    expect(bundle.settings).not.toHaveProperty("enrollmentNotifyEmail");
+    expect(bundle.settings).not.toHaveProperty("historyFounderPersonId");
+    expect(bundle.settings.homeEventsCount).toBe(4);
+    expect(JSON.stringify(bundle)).not.toContain("privado@clube.pt");
+    expect(JSON.stringify(redis.setJson.mock.calls)).not.toContain("privado@clube.pt");
+  });
+
+  it("getHomeFeaturedMax reads the stored value with the default as fallback", async () => {
+    settings.find.mockResolvedValue([{ homeFeaturedMax: 6 }]);
+    await expect(service.getHomeFeaturedMax()).resolves.toBe(6);
+    settings.find.mockResolvedValue([]);
+    await expect(service.getHomeFeaturedMax()).resolves.toBe(3);
+  });
+
+  describe("enrollmentNotifyEmail audit", () => {
+    beforeEach(() => {
+      settings.save.mockImplementation(async (entity) => entity);
+    });
+
+    it("records a change by field name only (never the address)", async () => {
+      settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "antigo@clube.pt" }]);
+      const saved = await service.updateSettings(
+        { enrollmentNotifyEmail: "novo@clube.pt" } as never,
+        "ADMIN",
+        "u1",
+      );
+      expect(saved).toMatchObject({ enrollmentNotifyEmail: "novo@clube.pt", enrollmentNotifyReady: true });
+      expect(audit.record).toHaveBeenCalledTimes(1);
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: "u1",
+          action: "SITE_SETTINGS_UPDATED",
+          metadata: { fields: ["enrollmentNotifyEmail"] },
+        }),
+      );
+      expect(JSON.stringify(audit.record.mock.calls)).not.toContain("@clube.pt");
+      expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+    });
+
+    it("does not audit when the address is unchanged or omitted", async () => {
+      settings.find.mockResolvedValue([{ id: "1", enrollmentNotifyEmail: "igual@clube.pt" }]);
+      await service.updateSettings({ enrollmentNotifyEmail: "igual@clube.pt" } as never, "ADMIN", "u1");
+      await service.updateSettings({ homeNewsCount: 5 } as never, "ADMIN", "u1");
+      expect(audit.record).not.toHaveBeenCalled();
+    });
   });
 
   it("listPagesAdmin and getPageAdmin load stored pages", async () => {

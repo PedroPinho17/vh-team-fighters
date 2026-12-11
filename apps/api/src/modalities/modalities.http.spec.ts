@@ -53,7 +53,7 @@ describe("modalities HTTP («Mostrar na página inicial»)", () => {
     count: vi.fn(),
     createQueryBuilder: vi.fn(),
   };
-  const siteContent = { invalidatePublic: vi.fn() };
+  const siteContent = { invalidatePublic: vi.fn(), getHomeFeaturedMax: vi.fn(async () => 3) };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   const apps: INestApplication[] = [];
   let upsertApp: INestApplication;

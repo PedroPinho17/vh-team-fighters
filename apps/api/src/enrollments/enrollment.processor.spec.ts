@@ -10,6 +10,8 @@ vi.mock("nodemailer", () => ({
 
 vi.mock("@vh/database", () => ({
   Enrollment: class Enrollment {},
+  SiteSettings: class SiteSettings {},
+  ContactSettings: class ContactSettings {},
   EnrollmentStatus: {
     NEW: "NEW",
     SENT: "SENT",
@@ -18,7 +20,12 @@ vi.mock("@vh/database", () => ({
   },
 }));
 
-import { EnrollmentEmailProcessor, enrollmentTelHref } from "./enrollment.processor";
+import { Logger } from "@nestjs/common";
+import {
+  ENROLLMENT_NOTIFY_MISSING,
+  EnrollmentEmailProcessor,
+  enrollmentTelHref,
+} from "./enrollment.processor";
 
 function enrollmentRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -48,6 +55,8 @@ describe("EnrollmentEmailProcessor", () => {
     findOneBy: vi.fn(),
     save: vi.fn(),
   };
+  const settings = { find: vi.fn() };
+  const contacts = { find: vi.fn() };
   /** Status value at the moment of each save() call (not the later-mutated object). */
   let savedStatuses: string[];
   let processor: EnrollmentEmailProcessor;
@@ -59,7 +68,9 @@ describe("EnrollmentEmailProcessor", () => {
       savedStatuses.push(entity.status);
       return entity;
     });
-    processor = new EnrollmentEmailProcessor(enrollments as never);
+    settings.find.mockResolvedValue([{ enrollmentNotifyEmail: null }]);
+    contacts.find.mockResolvedValue([{ email: null }]);
+    processor = new EnrollmentEmailProcessor(enrollments as never, settings as never, contacts as never);
     process.env.ENROLLMENT_NOTIFY_TO = "notify@cliente.pt";
     process.env.SMTP_HOST = "smtp.example.com";
   });
@@ -79,14 +90,37 @@ describe("EnrollmentEmailProcessor", () => {
     expect(enrollments.save).not.toHaveBeenCalled();
   });
 
-  it("throws when ENROLLMENT_NOTIFY_TO is empty", async () => {
+  it("warns and completes (no retry) when no recipient is configured anywhere", async () => {
     enrollments.findOneBy.mockResolvedValue(enrollmentRow());
     process.env.ENROLLMENT_NOTIFY_TO = "  ";
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
     await expect(
       processor.process({ data: { enrollmentId: "e1" } } as never),
-    ).rejects.toThrow(/ENROLLMENT_NOTIFY_TO/);
+    ).resolves.toBeUndefined();
     expect(sendMail).not.toHaveBeenCalled();
-    expect(enrollments.save).not.toHaveBeenCalled();
+    expect(savedStatuses).toEqual(["FAILED"]);
+    expect(warn).toHaveBeenCalledWith(ENROLLMENT_NOTIFY_MISSING);
+    expect(String(warn.mock.calls[0]?.[0])).not.toMatch(/@/);
+    warn.mockRestore();
+  });
+
+  it("prefers the backoffice setting over env and contact email", async () => {
+    enrollments.findOneBy.mockResolvedValue(enrollmentRow());
+    settings.find.mockResolvedValue([{ enrollmentNotifyEmail: " inscricoes@clube.pt " }]);
+    contacts.find.mockResolvedValue([{ email: "geral@clube.pt" }]);
+    sendMail.mockResolvedValue({});
+    await processor.process({ data: { enrollmentId: "e1" } } as never);
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "inscricoes@clube.pt" }));
+  });
+
+  it("falls back to the club contact email when setting and env are empty", async () => {
+    enrollments.findOneBy.mockResolvedValue(enrollmentRow());
+    delete process.env.ENROLLMENT_NOTIFY_TO;
+    settings.find.mockResolvedValue([]);
+    contacts.find.mockResolvedValue([{ email: "geral@clube.pt" }]);
+    sendMail.mockResolvedValue({});
+    await processor.process({ data: { enrollmentId: "e1" } } as never);
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "geral@clube.pt" }));
   });
 
   it("sends mail and marks SENT on success", async () => {

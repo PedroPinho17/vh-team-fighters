@@ -2,6 +2,7 @@ import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsEmail,
   IsInt,
   IsNumber,
   IsOptional,
@@ -15,6 +16,16 @@ import {
 } from "class-validator";
 import { IsSafeUrl, URL_MAX_LENGTH } from "../common/validators";
 
+/** "" (or spaces) = not sent; numeric strings become numbers; null stays null so it fails IsInt. */
+function optionalIntTransform({ value }: { value: unknown }) {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : Number(trimmed);
+}
+
+/** NOT NULL limit columns: skip when omitted, but reject null (unlike IsOptional). */
+const whenSent = ValidateIf((_: unknown, v: unknown) => v !== undefined);
+
 export class NavLinkDto {
   /** Site path ("/eventos") or absolute http(s) URL — never javascript:/data:. */
   @IsSafeUrl({ allowRelative: true })
@@ -26,7 +37,57 @@ export class NavLinkDto {
   label!: string;
 }
 
-export class UpdateSiteSettingsDto {
+/** Which permission may change each limit through PUT /api/admin/site-limits. */
+export const SITE_LIMIT_PERMISSIONS = {
+  scheduleNoticeDaysAhead: "site.horarios",
+  homeNewsCount: "site.home",
+  homeEventsCount: "site.home",
+  homeFeaturedMax: "site.home",
+  footerSponsorsMax: "site.patrocinadores",
+} as const;
+
+/**
+ * Display limits each area edits from its own page (Horários, Página inicial, Patrocinadores).
+ * Mirrors the SiteSettings CHECKs. Also the base of UpdateSiteSettingsDto.
+ */
+export class UpdateSiteLimitsDto {
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "Os dias de aviso de horários têm de ser um número inteiro." })
+  @Min(1, { message: "Os dias de aviso de horários têm de ser entre 1 e 60." })
+  @Max(60, { message: "Os dias de aviso de horários têm de ser entre 1 e 60." })
+  scheduleNoticeDaysAhead?: number;
+
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "O número de notícias tem de ser um número inteiro." })
+  @Min(1, { message: "O número de notícias tem de ser entre 1 e 12." })
+  @Max(12, { message: "O número de notícias tem de ser entre 1 e 12." })
+  homeNewsCount?: number;
+
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "O número de eventos tem de ser um número inteiro." })
+  @Min(1, { message: "O número de eventos tem de ser entre 1 e 12." })
+  @Max(12, { message: "O número de eventos tem de ser entre 1 e 12." })
+  homeEventsCount?: number;
+
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "O máximo em destaque tem de ser um número inteiro." })
+  @Min(1, { message: "O máximo em destaque tem de ser entre 1 e 12." })
+  @Max(12, { message: "O máximo em destaque tem de ser entre 1 e 12." })
+  homeFeaturedMax?: number;
+
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "O máximo de patrocinadores no rodapé tem de ser um número inteiro." })
+  @Min(0, { message: "O máximo de patrocinadores no rodapé tem de ser entre 0 e 24." })
+  @Max(24, { message: "O máximo de patrocinadores no rodapé tem de ser entre 0 e 24." })
+  footerSponsorsMax?: number;
+}
+
+export class UpdateSiteSettingsDto extends UpdateSiteLimitsDto {
   @IsOptional()
   @IsString()
   @MaxLength(200)
@@ -148,6 +209,40 @@ export class UpdateSiteSettingsDto {
   @IsString()
   @MaxLength(40)
   fightersWorldTitlesLabel?: string | null;
+
+  /** Days before an association event to show the top bar (0 = off). */
+  @whenSent
+  @Transform(optionalIntTransform)
+  @IsInt({ message: "Os dias da barra da associação têm de ser um número inteiro." })
+  @Min(0, { message: "Os dias da barra da associação têm de ser entre 0 e 60." })
+  @Max(60, { message: "Os dias da barra da associação têm de ser entre 0 e 60." })
+  associationBarDaysBefore?: number;
+
+  /** Inbox for enrollment emails (admin-only). Empty/null clears. */
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value == null) return value;
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  })
+  @ValidateIf((_, v) => v != null)
+  @IsEmail({}, { message: "Indica um email válido para receber os pedidos de inscrição." })
+  @MaxLength(200)
+  enrollmentNotifyEmail?: string | null;
+
+  /** PWA short_name; empty/null clears (fallback chain applies). Max 12. */
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value == null) return value;
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  })
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(12, { message: "O nome curto da app tem no máximo 12 caracteres." })
+  appShortName?: string | null;
 }
 
 export class UpdatePageContentDto {

@@ -10,6 +10,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import {
+  ContactSettings,
   EmailLayout,
   FaqItem,
   Modality,
@@ -21,7 +22,15 @@ import {
   SiteSettings,
 } from "@vh/database";
 import { toPublicFounder } from "../history/history-founder";
-import { isSuperAdmin, pageEntityRef } from "@vh/shared";
+import {
+  isSuperAdmin,
+  pageEntityRef,
+  resolveEnrollmentNotifyEmail,
+  resolveSiteLimit,
+  SITE_LIMIT_DEFAULTS,
+  type SiteLimitKey,
+} from "@vh/shared";
+import { AuditService } from "../billing/audit.service";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { isBrandingKey } from "../media/media-folders";
 import { MediaService } from "../media/media.service";
@@ -41,7 +50,24 @@ import {
   effectiveHeaderBrandLine,
   normalizeHeaderBrandLine,
 } from "./header-brand";
-import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
+import {
+  SITE_LIMIT_PERMISSIONS,
+  UpdatePageContentDto,
+  UpdateSiteLimitsDto,
+  UpdateSiteSettingsDto,
+} from "./site-content.dto";
+
+/** Every display limit of a settings row, each resolved to its range / default. */
+export function pickSiteLimits(row: Partial<SiteSettings> | null | undefined): Record<SiteLimitKey, number> {
+  const out = {} as Record<SiteLimitKey, number>;
+  for (const key of Object.keys(SITE_LIMIT_DEFAULTS) as SiteLimitKey[]) {
+    out[key] = resolveSiteLimit(key, row?.[key]);
+  }
+  return out;
+}
+
+/** Fields stripped from the public site-content settings object. */
+const PUBLIC_SETTINGS_OMIT = ["historyFounderPersonId", "enrollmentNotifyEmail"] as const;
 
 const CACHE_KEY = PUBLIC_SITE_CONTENT_CACHE_KEY;
 const CACHE_TTL = 120;
@@ -68,11 +94,58 @@ export class SiteContentService {
     private readonly emailLayouts: Repository<EmailLayout>,
     @InjectRepository(Person)
     private readonly people: Repository<Person>,
+    @InjectRepository(ContactSettings)
+    private readonly contacts: Repository<ContactSettings>,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
+
+  private toPublicSettings(row: SiteSettings) {
+    const publicSettings: Record<string, unknown> = { ...row };
+    for (const key of PUBLIC_SETTINGS_OMIT) {
+      delete publicSettings[key];
+    }
+    return publicSettings;
+  }
+
+  async getHomeFeaturedMax(): Promise<number> {
+    const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
+    return resolveSiteLimit("homeFeaturedMax", rows[0]?.homeFeaturedMax);
+  }
+
+  /** Stored display limits only (defaults when missing); never private fields. */
+  async getLimitsAdmin(): Promise<Record<SiteLimitKey, number>> {
+    const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
+    return pickSiteLimits(rows[0]);
+  }
+
+  /** Saves only limit fields (same invalidation and translation refresh as updateSettings). */
+  async updateLimits(
+    dto: UpdateSiteLimitsDto,
+    actorRole?: string | null,
+    actorUserId?: string | null,
+  ): Promise<Record<SiteLimitKey, number>> {
+    const limitsOnly: UpdateSiteLimitsDto = {};
+    for (const key of Object.keys(SITE_LIMIT_PERMISSIONS) as Array<keyof UpdateSiteLimitsDto>) {
+      if (dto[key] !== undefined) limitsOnly[key] = dto[key];
+    }
+    const saved = await this.updateSettings(limitsOnly as UpdateSiteSettingsDto, actorRole, actorUserId);
+    return pickSiteLimits(saved);
+  }
+
+  private async enrollmentNotifyReady(settingEmail: string | null | undefined): Promise<boolean> {
+    const contactRows = await this.contacts.find({ order: { createdAt: "ASC" }, take: 1 });
+    return Boolean(
+      resolveEnrollmentNotifyEmail({
+        setting: settingEmail,
+        env: process.env.ENROLLMENT_NOTIFY_TO,
+        contactEmail: contactRows[0]?.email,
+      }),
+    );
+  }
 
   private async resolveSettingsFounder(row: SiteSettings | null | undefined) {
     const personId = row?.historyFounderPersonId?.trim();
@@ -108,12 +181,10 @@ export class SiteContentService {
 
     const row = settingsRow[0] ?? null;
     const founder = await this.resolveSettingsFounder(row);
-    // Never expose the internal FK on the public bundle (unpublished links stay private).
-    const { historyFounderPersonId: _founderFk, ...publicSettings } = row ?? ({} as SiteSettings);
     const payload = {
       settings: row
         ? {
-            ...publicSettings,
+            ...this.toPublicSettings(row),
             founder,
           }
         : null,
@@ -127,10 +198,17 @@ export class SiteContentService {
 
   async getSettingsAdmin() {
     const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
-    return rows[0] ?? null;
+    const row = rows[0] ?? null;
+    if (!row) return null;
+    const enrollmentNotifyReady = await this.enrollmentNotifyReady(row.enrollmentNotifyEmail);
+    return { ...row, enrollmentNotifyReady };
   }
 
-  async updateSettings(dto: UpdateSiteSettingsDto, actorRole?: string | null) {
+  async updateSettings(
+    dto: UpdateSiteSettingsDto,
+    actorRole?: string | null,
+    actorUserId?: string | null,
+  ) {
     const rows = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
     const existing = rows[0] ?? null;
     this.assertHeaderBrandEditAllowed(dto, existing, actorRole);
@@ -159,6 +237,13 @@ export class SiteContentService {
     }
 
     const previousLogoKey = existing?.associationLogoKey ?? null;
+    const previousNotify =
+      existing?.enrollmentNotifyEmail?.trim() || null;
+    const notifyChanging = patch.enrollmentNotifyEmail !== undefined;
+    const nextNotify =
+      patch.enrollmentNotifyEmail === undefined
+        ? previousNotify
+        : patch.enrollmentNotifyEmail?.trim() || null;
 
     const saved = existing
       ? await this.settings.save(Object.assign(existing, patch))
@@ -186,10 +271,22 @@ export class SiteContentService {
       ]);
     }
 
+    if (notifyChanging && previousNotify !== nextNotify) {
+      await this.audit.record({
+        actorUserId: actorUserId ?? null,
+        actorRole: actorRole ?? null,
+        action: "SITE_SETTINGS_UPDATED",
+        entityType: "SiteSettings",
+        entityId: saved.id,
+        metadata: { fields: ["enrollmentNotifyEmail"] },
+      });
+    }
+
     // The association page also shows hours / address / Instagram / WhatsApp from these settings.
     await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);
-    return saved;
+    const enrollmentNotifyReady = await this.enrollmentNotifyReady(saved.enrollmentNotifyEmail);
+    return { ...saved, enrollmentNotifyReady };
   }
 
   /**

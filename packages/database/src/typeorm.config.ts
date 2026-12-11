@@ -47,6 +47,7 @@ import { AssociationLogo1768900000000 } from "./migrations/1768900000000-Associa
 import { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-FightersHeaderTitles";
 import { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettings";
 import { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
+import { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -127,6 +128,7 @@ export function createTypeOrmOptions(
       FightersHeaderTitles1769000000000,
       SmtpSettings1769100000000,
       HistoryFounderPerson1769200000000,
+      DynamicSiteLimits1769300000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

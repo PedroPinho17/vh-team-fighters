@@ -2,12 +2,23 @@ import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Event } from "@vh/database";
+import { lisbonTodayYmd, splitEventsByDate } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertEventDto } from "./events.dto";
 
 const CACHE_KEY = "public:events";
+
+/** Most events a public list may ask for with `limit` (mirrors SiteSettings.homeEventsCount). */
+export const PUBLIC_EVENTS_LIMIT_MAX = 12;
+
+export type PublicEventsQuery = {
+  /** Only events today or later (Europe/Lisbon), soonest first — same rule as /eventos. */
+  upcoming?: boolean;
+  /** Cut the list to this many items (1–12). */
+  limit?: number;
+};
 
 @Injectable()
 export class EventsService {
@@ -18,8 +29,15 @@ export class EventsService {
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
-  async listPublic() {
-    const cached = await this.redis.getJson(CACHE_KEY);
+  async listPublic(query: PublicEventsQuery = {}) {
+    const all = await this.listPublicAll();
+    if (!query.upcoming && query.limit == null) return all;
+    const list = query.upcoming ? splitEventsByDate(all, lisbonTodayYmd()).upcoming : all;
+    return query.limit == null ? list : list.slice(0, query.limit);
+  }
+
+  private async listPublicAll(): Promise<Event[]> {
+    const cached = await this.redis.getJson<Event[]>(CACHE_KEY);
     if (cached) return cached;
     const events = await this.events.find({
       where: { published: true },

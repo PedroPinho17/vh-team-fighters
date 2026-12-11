@@ -5,6 +5,7 @@ import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
 import {
+  ContactSettings,
   EmailLayout,
   FaqItem,
   Modality,
@@ -15,6 +16,7 @@ import {
   UserRole,
 } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
+import { AuditService } from "../billing/audit.service";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
@@ -26,6 +28,7 @@ import { GeocodingService } from "./geocoding.service";
 import {
   GeocodeAddressDto,
   UpdatePageContentDto,
+  UpdateSiteLimitsDto,
   UpdateSiteSettingsDto,
 } from "./site-content.dto";
 import { SiteContentService } from "./site-content.service";
@@ -49,7 +52,11 @@ const geocoding = { geocodeAddress: vi.fn() };
 
 /** One app per body DTO: Vitest has no decorator metadata (see BodyValidationPipe). */
 async function createApp(
-  dto: typeof UpdatePageContentDto | typeof UpdateSiteSettingsDto | typeof GeocodeAddressDto,
+  dto:
+    | typeof UpdatePageContentDto
+    | typeof UpdateSiteSettingsDto
+    | typeof UpdateSiteLimitsDto
+    | typeof GeocodeAddressDto,
 ) {
   const moduleRef = await Test.createTestingModule({
     controllers: [SiteContentController],
@@ -83,6 +90,8 @@ async function createApp(
         },
       },
       { provide: RedisService, useValue: redis },
+      { provide: getRepositoryToken(ContactSettings), useValue: { find: vi.fn().mockResolvedValue([]) } },
+      { provide: AuditService, useValue: { record: vi.fn() } },
       { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(false) } },
       {
         provide: ContentTranslationsService,
@@ -142,6 +151,65 @@ describe("PUT /api/admin/pages/:key", () => {
     asRole(UserRole.NONE);
     const res = await request(app.getHttpServer()).put("/api/admin/pages/sobre").send({ title: "x" });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("/api/admin/site-limits", () => {
+  let app: INestApplication;
+  beforeAll(async () => {
+    app = await createApp(UpdateSiteLimitsDto);
+  });
+  afterAll(async () => app.close());
+
+  it("GET returns only the limits (defaults when unset), never private fields", async () => {
+    asRole(UserRole.EDITOR);
+    settings.find.mockResolvedValue([
+      { id: "s1", clubName: "VH", enrollmentNotifyEmail: "privado@clube.pt", homeNewsCount: 5 },
+    ]);
+    const res = await request(app.getHttpServer()).get("/api/admin/site-limits");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      associationBarDaysBefore: 7,
+      scheduleNoticeDaysAhead: 14,
+      homeNewsCount: 5,
+      homeEventsCount: 3,
+      homeFeaturedMax: 3,
+      footerSponsorsMax: 8,
+    });
+  });
+
+  it("PUT saves the sent limits and clears the public caches", async () => {
+    asRole(UserRole.EDITOR);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-limits")
+      .send({ homeEventsCount: 6, footerSponsorsMax: 0 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ homeEventsCount: 6, footerSponsorsMax: 0 });
+    expect(res.body).not.toHaveProperty("clubName");
+    expect(settings.save).toHaveBeenCalledWith(
+      expect.objectContaining({ homeEventsCount: 6, footerSponsorsMax: 0 }),
+    );
+    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+  });
+
+  it("PUT rejects out-of-range values and other settings fields", async () => {
+    asRole(UserRole.ADMIN);
+    const tooMany = await request(app.getHttpServer())
+      .put("/api/admin/site-limits")
+      .send({ homeFeaturedMax: 13 });
+    expect(tooMany.status).toBe(400);
+    const other = await request(app.getHttpServer())
+      .put("/api/admin/site-limits")
+      .send({ enrollmentNotifyEmail: "x@clube.pt" });
+    expect(other.status).toBe(400);
+    expect(settings.save).not.toHaveBeenCalled();
+  });
+
+  it("NONE → 403", async () => {
+    asRole(UserRole.NONE);
+    const res = await request(app.getHttpServer()).put("/api/admin/site-limits").send({ homeNewsCount: 4 });
+    expect(res.status).toBe(403);
+    expect(settings.save).not.toHaveBeenCalled();
   });
 });
 

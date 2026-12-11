@@ -14,8 +14,9 @@ import {
   PersonMilestone,
   PersonModality,
   PersonRole,
+  SiteSettings,
 } from "@vh/database";
-import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
+import { homeFeaturedLimitMessage, resolveSiteLimit } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
 import { isCvKeyForPerson, PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
@@ -94,6 +95,8 @@ export class PeopleService {
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
     @Inject(MediaService) private readonly media: MediaService,
+    @InjectRepository(SiteSettings)
+    private readonly siteSettings: Repository<SiteSettings>,
   ) {}
 
   private cacheKey(role?: string, modalitySlug?: string) {
@@ -533,13 +536,17 @@ export class PeopleService {
     if (published && !consent) throw new BadRequestException(PERSON_CONSENT_REQUIRED);
   }
 
-  /** At most HOME_FEATURED_MAX featured per role (coaches and fighters are counted apart). */
+  /** At most SiteSettings.homeFeaturedMax featured per role (coaches and fighters are counted apart). */
   private async assertCanFeature(role: PersonRole, selfId: string | null) {
-    const featured = await this.people.count({
-      where: { role, featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
-    });
-    if (featured >= HOME_FEATURED_MAX) {
-      throw new ConflictException(homeFeaturedLimitMessage(role));
+    const [featured, settingsRows] = await Promise.all([
+      this.people.count({
+        where: { role, featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
+      }),
+      this.siteSettings.find({ order: { createdAt: "ASC" }, take: 1 }),
+    ]);
+    const max = resolveSiteLimit("homeFeaturedMax", settingsRows[0]?.homeFeaturedMax);
+    if (featured >= max) {
+      throw new ConflictException(homeFeaturedLimitMessage(role, max));
     }
   }
 

@@ -57,7 +57,6 @@ export function assertProductionEnv(): void {
     "DATABASE_URL",
     "SMTP_HOST",
     "SMTP_FROM",
-    "ENROLLMENT_NOTIFY_TO",
     "S3_ENDPOINT",
     "S3_PUBLIC_URL",
     "S3_ACCESS_KEY",
@@ -80,8 +79,14 @@ export function assertProductionEnv(): void {
     );
   }
 
-  const notifyTo = process.env.ENROLLMENT_NOTIFY_TO!.trim();
-  if (notifyTo.endsWith(".local") || notifyTo.includes("example.com")) {
+  // Optional: the backoffice setting (Definições › Notificações) or the club contact email
+  // can receive enrollment emails instead, so a missing value is only a warning.
+  const notifyTo = process.env.ENROLLMENT_NOTIFY_TO?.trim() ?? "";
+  if (!notifyTo) {
+    console.warn(
+      "ENROLLMENT_NOTIFY_TO não está definido: os pedidos de inscrição vão para o email definido no backoffice ou para o email dos Contactos.",
+    );
+  } else if (notifyTo.endsWith(".local") || notifyTo.includes("example.com")) {
     throw new Error(
       "ENROLLMENT_NOTIFY_TO deve ser um email real do cliente em produção (não .local).",
     );

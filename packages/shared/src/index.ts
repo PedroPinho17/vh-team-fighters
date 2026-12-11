@@ -39,6 +39,16 @@ export {
   type HomeSectionKey,
 } from "./home-sections";
 export {
+  SITE_LIMIT_DEFAULTS,
+  resolveSiteLimit,
+  resolveEnrollmentNotifyEmail,
+  emailDomainForLog,
+  resolveAppShortName,
+  APP_SHORT_NAME_FALLBACK,
+  type SiteLimitKey,
+} from "./site-limits";
+export { lisbonTodayYmd, splitEventsByDate } from "./upcoming-events";
+export {
   CLUB_HEADING_MAX,
   CLUB_LINK_LABEL_MAX,
   CLUB_PILLAR_COUNT,

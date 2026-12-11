@@ -180,3 +180,48 @@ describe("GeocodeAddressDto", () => {
     expect(await errorsOf(GeocodeAddressDto, {})).not.toHaveLength(0);
   });
 });
+
+describe("UpdateSiteSettingsDto site limits (mirror the DB CHECKs)", () => {
+  const ranges: Array<[string, number, number]> = [
+    ["associationBarDaysBefore", 0, 60],
+    ["scheduleNoticeDaysAhead", 1, 60],
+    ["homeNewsCount", 1, 12],
+    ["homeEventsCount", 1, 12],
+    ["homeFeaturedMax", 1, 12],
+    ["footerSponsorsMax", 0, 24],
+  ];
+
+  it.each(ranges)("%s accepts %i..%i and rejects outside, decimals and null", async (field, min, max) => {
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: min })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: max })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: String(max) })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: min - 1 })).not.toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: max + 1 })).not.toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: 2.5 })).not.toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: null })).not.toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: "abc" })).not.toHaveLength(0);
+    // Omitted or blank = unchanged.
+    expect(await errorsOf(UpdateSiteSettingsDto, {})).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { [field]: " " })).toHaveLength(0);
+  });
+
+  it("errors are plain pt-PT", async () => {
+    const [err] = await errorsOf(UpdateSiteSettingsDto, { homeEventsCount: 20 });
+    expect(Object.values(err!.constraints ?? {})).toContain(
+      "O número de eventos tem de ser entre 1 e 12.",
+    );
+  });
+
+  it("enrollmentNotifyEmail accepts an email or empty, rejects junk", async () => {
+    expect(await errorsOf(UpdateSiteSettingsDto, { enrollmentNotifyEmail: "a@clube.pt" })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { enrollmentNotifyEmail: "" })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { enrollmentNotifyEmail: null })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { enrollmentNotifyEmail: "nao-e-email" })).not.toHaveLength(0);
+  });
+
+  it("appShortName allows up to 12 characters", async () => {
+    expect(await errorsOf(UpdateSiteSettingsDto, { appShortName: "VH Fighters" })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { appShortName: "" })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { appShortName: "1234567890123" })).not.toHaveLength(0);
+  });
+});
