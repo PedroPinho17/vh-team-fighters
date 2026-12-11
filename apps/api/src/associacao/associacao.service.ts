@@ -46,6 +46,7 @@ export class AssociacaoService {
             instagram: settings.associationInstagram,
             whatsapp: settings.associationWhatsapp,
             clubName: settings.clubName,
+            logoKey: settings.associationLogoKey ?? null,
           }
         : null,
       posts,

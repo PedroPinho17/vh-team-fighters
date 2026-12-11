@@ -4,10 +4,11 @@ import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import request from "supertest";
-import { FaqItem, Modality, PageContent, SiteSettings, UserRole } from "@vh/database";
+import { FaqItem, Modality, PageContent, SiteHome, SiteSettings, UserRole } from "@vh/database";
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { MediaService } from "../media/media.service";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
@@ -53,6 +54,17 @@ async function createApp(
       { provide: getRepositoryToken(PageContent), useValue: pages },
       { provide: getRepositoryToken(Modality), useValue: { find: vi.fn() } },
       { provide: getRepositoryToken(FaqItem), useValue: { find: vi.fn() } },
+      {
+        provide: getRepositoryToken(SiteHome),
+        useValue: { find: vi.fn().mockResolvedValue([{ logoKey: null, faviconKey: null }]) },
+      },
+      {
+        provide: MediaService,
+        useValue: {
+          assertObjectExists: vi.fn().mockResolvedValue(undefined),
+          tryDeleteBrandingIfUnreferenced: vi.fn().mockResolvedValue(undefined),
+        },
+      },
       { provide: RedisService, useValue: redis },
       { provide: ModulesService, useValue: { isEnabled: vi.fn().mockResolvedValue(false) } },
       {

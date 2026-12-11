@@ -110,6 +110,16 @@ export class UpdateSiteSettingsDto {
   @IsSafeUrl()
   @MaxLength(URL_MAX_LENGTH)
   associationWhatsapp?: string | null;
+
+  /**
+   * Association logo media key (`branding/…`) or null/empty to clear.
+   * Branding folder is enforced in SiteContentService.updateSettings.
+   */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null && v !== "")
+  @IsSafeUrl({ allowMediaKey: true })
+  @MaxLength(URL_MAX_LENGTH)
+  associationLogoKey?: string | null;
 }
 
 export class UpdatePageContentDto {

@@ -111,6 +111,7 @@ describe("associacao HTTP", () => {
         associationInstagram: "https://www.instagram.com/associacao_vhteamfighters",
         associationWhatsapp: null,
         clubName: "VH Team Fighters",
+        associationLogoKey: "branding/assoc.png",
       },
     ]);
   });
@@ -125,6 +126,7 @@ describe("associacao HTTP", () => {
     const res = await request(app.getHttpServer()).get("/api/public/associacao");
     expect(res.status).toBe(200);
     expect(res.body.association.address).toContain("São Roque");
+    expect(res.body.association.logoKey).toBe("branding/assoc.png");
     expect(res.body.posts).toHaveLength(1);
   });
 

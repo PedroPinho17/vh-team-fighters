@@ -23,6 +23,7 @@ import { HeaderBrandWordmark1768500000000 } from "./1768500000000-HeaderBrandWor
 import { AssociationCoordinates1768600000000 } from "./1768600000000-AssociationCoordinates";
 import { HomeClubPillars1768700000000 } from "./1768700000000-HomeClubPillars";
 import { PersonCareer1768800000000 } from "./1768800000000-PersonCareer";
+import { AssociationLogo1768900000000 } from "./1768900000000-AssociationLogo";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1139,6 +1140,35 @@ describe("PersonCareer1768800000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("PersonCareer1768800000000")).toBe(
       names.indexOf("HomeClubPillars1768700000000") + 1,
+    );
+  });
+});
+
+describe("AssociationLogo1768900000000", () => {
+  const migration = new AssociationLogo1768900000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("AssociationLogo1768900000000");
+  });
+
+  it("up adds associationLogoKey text column", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('ALTER TABLE "SiteSettings"');
+    expect(joined).toContain('"associationLogoKey" TEXT NULL');
+  });
+
+  it("down drops associationLogoKey", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "associationLogoKey"');
+  });
+
+  it("is registered in the data source after PersonCareer", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("AssociationLogo1768900000000")).toBe(
+      names.indexOf("PersonCareer1768800000000") + 1,
     );
   });
 });

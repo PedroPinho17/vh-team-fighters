@@ -53,6 +53,26 @@ describe("UpdateSiteSettingsDto association coordinates", () => {
   });
 });
 
+describe("UpdateSiteSettingsDto associationLogoKey", () => {
+  it("accepts a branding media key, null, empty, or omitted", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { associationLogoKey: "branding/logo.png" }),
+    ).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { associationLogoKey: null })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, { associationLogoKey: "" })).toHaveLength(0);
+    expect(await errorsOf(UpdateSiteSettingsDto, {})).toHaveLength(0);
+  });
+
+  it("rejects javascript: and non-media strings", async () => {
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { associationLogoKey: "javascript:alert(1)" }),
+    ).not.toHaveLength(0);
+    expect(
+      await errorsOf(UpdateSiteSettingsDto, { associationLogoKey: "not-a-key" }),
+    ).not.toHaveLength(0);
+  });
+});
+
 describe("GeocodeAddressDto", () => {
   it("accepts a normal address", async () => {
     expect(
