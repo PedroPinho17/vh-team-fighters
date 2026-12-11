@@ -26,4 +26,11 @@ export const REMINDER_JOB_OPTIONS = {
 /** «Enviar teste para mim» in «Emails»: already rendered, always to the signed-in admin. */
 export const EMAIL_TEST_JOB = "email-test";
 
-export type EmailTestJobData = { to: string; subject: string; html: string; text: string };
+export type EmailTestJobData = {
+  to: string;
+  /** Display name of the signed-in admin (optional; older jobs omit it). */
+  name?: string | null;
+  subject: string;
+  html: string;
+  text: string;
+};

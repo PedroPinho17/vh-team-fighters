@@ -15,11 +15,12 @@ const row = (over: Record<string, unknown> = {}) => ({
   destination: "ana@example.com",
   renderedSubject: "Lembrete",
   renderedBody: "Olá Ana,\n\nTem <35,00 €> por pagar.\nObrigado",
+  member: { fullName: "Ana Silva" },
   ...over,
 });
 
 describe("sendNotificationEmail", () => {
-  const recipients = { findOneBy: vi.fn(), update: vi.fn() };
+  const recipients = { findOne: vi.fn(), update: vi.fn() };
   const modules = { isEnabled: vi.fn() };
   const logger = { warn: vi.fn(), error: vi.fn() };
 
@@ -27,13 +28,17 @@ describe("sendNotificationEmail", () => {
     vi.clearAllMocks();
     modules.isEnabled.mockResolvedValue(true);
     sendMail.mockResolvedValue({});
-    recipients.findOneBy.mockResolvedValue(row());
+    recipients.findOne.mockResolvedValue(row());
   });
 
   it("sends the personalised email and marks it SENT", async () => {
     await sendNotificationEmail("r1", recipients as never, modules, logger);
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "ana@example.com", subject: "Lembrete", text: expect.stringContaining(row().renderedBody) }),
+      expect.objectContaining({
+        to: { name: "Ana Silva", address: "ana@example.com" },
+        subject: "Lembrete",
+        text: expect.stringContaining(row().renderedBody),
+      }),
     );
     expect(recipients.update).toHaveBeenCalledWith(
       { id: "r1" },
@@ -46,14 +51,14 @@ describe("sendNotificationEmail", () => {
     await expect(sendNotificationEmail("r1", recipients as never, modules, logger)).rejects.toThrow("smtp down");
     expect(recipients.update).toHaveBeenCalledWith({ id: "r1" }, { status: RS.FAILED, error: "smtp down" });
 
-    recipients.findOneBy.mockResolvedValue(row({ status: RS.FAILED }));
+    recipients.findOne.mockResolvedValue(row({ status: RS.FAILED }));
     await sendNotificationEmail("r1", recipients as never, modules, logger);
     expect(recipients.update).toHaveBeenLastCalledWith({ id: "r1" }, expect.objectContaining({ status: RS.SENT }));
   });
 
   it("never sends twice, never sends WhatsApp or skipped rows", async () => {
     for (const r of [row({ status: RS.SENT }), row({ channel: RC.WHATSAPP }), row({ status: RS.SKIPPED }), row({ destination: null }), null]) {
-      recipients.findOneBy.mockResolvedValueOnce(r);
+      recipients.findOne.mockResolvedValueOnce(r);
       await sendNotificationEmail("r1", recipients as never, modules, logger);
     }
     expect(sendMail).not.toHaveBeenCalled();
@@ -73,7 +78,7 @@ describe("sendNotificationEmail", () => {
   });
 
   it("keeps the admin's message as written, escaped, inside the club layout (no extra signature)", async () => {
-    recipients.findOneBy.mockResolvedValue(row({ renderedBody: "Olá <b>\n\nLinha 1\nLinha 2" }));
+    recipients.findOne.mockResolvedValue(row({ renderedBody: "Olá <b>\n\nLinha 1\nLinha 2" }));
     await sendNotificationEmail("r1", recipients as never, modules, logger);
     const sent = sendMail.mock.calls[0][0] as { html: string; text: string };
     expect(sent.html).toContain("Olá &lt;b&gt;<br><br>Linha 1<br>Linha 2</p>");
@@ -87,7 +92,10 @@ describe("EmailRemindersProcessor routes notification jobs", () => {
   it("hands «notification» jobs to sendNotificationEmail", async () => {
     vi.clearAllMocks();
     sendMail.mockResolvedValue({});
-    const recipients = { findOneBy: vi.fn().mockResolvedValue(row()), update: vi.fn() };
+    const recipients = {
+      findOne: vi.fn().mockResolvedValue(row()),
+      update: vi.fn(),
+    };
     const modules = { isEnabled: vi.fn().mockResolvedValue(true) };
     const charges = { findOne: vi.fn() };
     const processor = new EmailRemindersProcessor(
@@ -100,7 +108,10 @@ describe("EmailRemindersProcessor routes notification jobs", () => {
       recipients as never,
     );
     await processor.process({ name: NOTIFICATION_EMAIL_JOB, data: { recipientId: "r1" } } as never);
-    expect(recipients.findOneBy).toHaveBeenCalledWith({ id: "r1" });
+    expect(recipients.findOne).toHaveBeenCalledWith({
+      where: { id: "r1" },
+      relations: { member: true },
+    });
     expect(charges.findOne).not.toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalledTimes(1);
   });

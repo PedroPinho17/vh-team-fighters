@@ -4,7 +4,7 @@ import { In, Repository } from "typeorm";
 import { Modality } from "@vh/database";
 import { renderAppEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
-import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom, mailRecipient } from "../reminders/mail";
 import type { RegistrationOption } from "../billing/billing-automation.service";
 
 export type AthleteWelcomeBilling = {
@@ -76,7 +76,7 @@ export class MembersWelcomeMailer {
       const transport = await createMailTransport();
       await transport.sendMail({
         from: await mailFrom(),
-        to,
+        to: mailRecipient(to, input.fullName),
         subject: email.subject,
         text: email.text,
         html: email.html,

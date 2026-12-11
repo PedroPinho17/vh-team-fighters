@@ -6,7 +6,7 @@ import {
   NotificationRecipientStatus,
 } from "@vh/database";
 import type { ModulesService } from "../modules/modules.service";
-import { createMailTransport, mailFrom } from "./mail";
+import { createMailTransport, mailFrom, mailRecipient } from "./mail";
 import { renderRequiredEmail } from "../emails/email-registry";
 
 /**
@@ -20,7 +20,10 @@ export async function sendNotificationEmail(
   modules: Pick<ModulesService, "isEnabled">,
   logger: Pick<Logger, "warn" | "error">,
 ): Promise<void> {
-  const row = await recipients.findOneBy({ id: recipientId });
+  const row = await recipients.findOne({
+    where: { id: recipientId },
+    relations: { member: true },
+  });
   if (!row || row.channel !== NotificationRecipientChannel.EMAIL) return;
   if (
     row.status !== NotificationRecipientStatus.QUEUED &&
@@ -50,7 +53,7 @@ export async function sendNotificationEmail(
     const transport = await createMailTransport();
     await transport.sendMail({
       from: await mailFrom(),
-      to: row.destination,
+      to: mailRecipient(row.destination, row.member?.fullName),
       subject: email.subject,
       text: email.text,
       html: email.html,

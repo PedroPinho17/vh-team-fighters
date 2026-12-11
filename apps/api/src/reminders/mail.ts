@@ -67,6 +67,29 @@ export function formatMailFrom(fromName: string, fromAddress: string): string {
   return `${name} <${address}>`;
 }
 
+/** Nodemailer `to` / `replyTo`: named address when a clean display name is known. */
+export type MailRecipient = string | { name: string; address: string };
+
+const MAIL_RECIPIENT_NAME_MAX = 100;
+
+/**
+ * Build a nodemailer recipient. Never alters `address`. Strips CR/LF, quotes,
+ * angle brackets and commas from the display name (header-injection risks),
+ * caps length, and falls back to the plain address when the name is empty.
+ */
+export function mailRecipient(address: string, name?: string | null): MailRecipient {
+  if (name == null) return address;
+  const cleaned = name
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[<>"'`,]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAIL_RECIPIENT_NAME_MAX)
+    .trim();
+  if (!cleaned) return address;
+  return { name: cleaned, address };
+}
+
 /** Build config purely from SMTP_* env (sync fallback). */
 export function envSmtpConfig(): EffectiveSmtpConfig {
   const port = Number(process.env.SMTP_PORT ?? 587);

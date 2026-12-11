@@ -39,7 +39,7 @@ describe("sendResetPasswordEmail", () => {
     expect(createTransport).toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "a@example.com",
+        to: { name: "Ana", address: "a@example.com" },
         subject: "Repor palavra-passe — VH Team Fighters",
         // localhost never reaches an email
         text: expect.stringContaining("Repor palavra-passe: http://127.0.0.1/admin/reset-password?token=abc"),

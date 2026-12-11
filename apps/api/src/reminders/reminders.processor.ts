@@ -23,7 +23,7 @@ import {
 } from "../payments/payment-receipt.service";
 import { renderAppEmail } from "../emails/email-registry";
 import { reminderEmailTemplate } from "./reminder-email";
-import { createMailTransport, mailFrom } from "./mail";
+import { createMailTransport, mailFrom, mailRecipient } from "./mail";
 import {
   EMAIL_REMINDERS_QUEUE,
   EMAIL_TEST_JOB,
@@ -54,9 +54,15 @@ export class EmailRemindersProcessor extends WorkerHost {
   async process(job: Job<ReminderJobData | NotificationEmailJobData | EmailTestJobData>): Promise<void> {
     // «Enviar teste para mim» (Emails): rendered when queued, to the admin who asked.
     if (job.name === EMAIL_TEST_JOB) {
-      const { to, subject, html, text } = job.data as EmailTestJobData;
+      const { to, name, subject, html, text } = job.data as EmailTestJobData;
       const transport = await createMailTransport();
-      await transport.sendMail({ from: await mailFrom(), to, subject, html, text });
+      await transport.sendMail({
+        from: await mailFrom(),
+        to: mailRecipient(to, name),
+        subject,
+        html,
+        text,
+      });
       return;
     }
     // «Enviar notificação» shares this queue (same SMTP, same retry rules).
@@ -183,7 +189,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     try {
       await transporter.sendMail({
         from: await mailFrom(),
-        to: recipient,
+        to: mailRecipient(recipient, charge.member.fullName),
         subject: email.subject,
         text: email.text,
         html: email.html,

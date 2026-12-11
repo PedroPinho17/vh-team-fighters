@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { renderRequiredEmail } from "../emails/email-registry";
-import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom, mailRecipient } from "../reminders/mail";
 
 const logger = new Logger("SendResetPasswordEmail");
 
@@ -26,7 +26,7 @@ export async function sendResetPasswordEmail(input: {
     const transport = await createMailTransport();
     await transport.sendMail({
       from: await mailFrom(),
-      to: input.to,
+      to: mailRecipient(input.to, input.name),
       subject: email.subject,
       text: email.text,
       html: email.html,

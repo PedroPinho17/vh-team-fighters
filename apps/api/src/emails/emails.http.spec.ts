@@ -251,6 +251,7 @@ describe("emails HTTP", () => {
       const [name, data] = queue.add.mock.calls[0];
       expect(name).toBe(EMAIL_TEST_JOB);
       expect(data.to).toBe("eu@vhteamfighters.pt");
+      expect(data.name).toBe("Admin");
       expect(data.subject).toBe("[TESTE] Repor palavra-passe — VH Team Fighters");
       expect(data.html).toContain("Repor palavra-passe</a>");
       expect(data.text).toContain("Repor palavra-passe:");

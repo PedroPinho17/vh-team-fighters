@@ -70,6 +70,11 @@ describe("EmailRemindersProcessor", () => {
   describe("H2 — never re-send a delivered email", () => {
     it("records SENT with INSERT … ON CONFLICT DO NOTHING after a successful send", async () => {
       await processor.process(job({ type: ReminderType.BEFORE_DUE, chargeId: "c1" }));
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: { name: "Ana", address: "ana@example.com" },
+        }),
+      );
       expect(sendMail).toHaveBeenCalledTimes(1);
       expect(sentInsert.orIgnore).toHaveBeenCalled();
       expect(sentInsert.values).toHaveBeenCalledWith(
@@ -217,10 +222,21 @@ describe("EmailRemindersProcessor — «Enviar teste para mim»", () => {
     );
     await processor.process({
       name: "email-test",
-      data: { to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" },
+      data: {
+        to: "eu@vhteamfighters.pt",
+        name: "Admin VH",
+        subject: "[TESTE] Olá",
+        html: "<p>Olá</p>",
+        text: "Olá",
+      },
     } as never);
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "eu@vhteamfighters.pt", subject: "[TESTE] Olá", html: "<p>Olá</p>", text: "Olá" }),
+      expect.objectContaining({
+        to: { name: "Admin VH", address: "eu@vhteamfighters.pt" },
+        subject: "[TESTE] Olá",
+        html: "<p>Olá</p>",
+        text: "Olá",
+      }),
     );
     expect(modules.isEnabled).not.toHaveBeenCalled();
   });
