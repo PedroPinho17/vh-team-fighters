@@ -90,6 +90,18 @@ describe("PublicChatDto validation", () => {
     expect(tooMany.some((e) => e.property === "history")).toBe(true);
   });
 
+  it("accepts long assistant replies in history (up to 1200 characters)", async () => {
+    const ok = await check({
+      message: "E o preço?",
+      history: [{ role: "assistant", content: "a".repeat(1200) }],
+    });
+    expect(ok).toHaveLength(0);
+    const tooLong = await check({
+      message: "E o preço?",
+      history: [{ role: "assistant", content: "a".repeat(1201) }],
+    });
+    expect(tooLong.some((e) => e.property === "history")).toBe(true);
+  });
   it("PublicChatHistoryTurnDto only allows user|assistant", async () => {
     const bad = plainToInstance(PublicChatHistoryTurnDto, {
       role: "system",

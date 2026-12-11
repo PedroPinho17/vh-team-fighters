@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PlanKind } from "@vh/database";
+import { Person, PlanKind } from "@vh/database";
 import {
   publicChatContextCacheKey,
   publicChatFlagFingerprint,
@@ -53,11 +53,12 @@ describe("PublicChatContextService", () => {
   });
   const pages = repoMock();
   const priceGroups = { find: vi.fn().mockResolvedValue([]) };
+  const people = { find: vi.fn().mockResolvedValue([]) };
   const modalities = repoMock({
     find: vi.fn().mockResolvedValue([
       { name: "Boxe", shortDescription: "Treino", description: "Desc longa" },
     ]),
-    manager: { getRepository: () => priceGroups },
+    manager: { getRepository: (entity: unknown) => (entity === Person ? people : priceGroups) },
   });
   const slots = repoMock();
   const plans = repoMock({
@@ -151,9 +152,77 @@ describe("PublicChatContextService", () => {
     ]);
     const ctx = await service.getContext();
     expect(ctx.plans).toEqual([
-      { name: "Striking", description: "Boxe", billingCycle: "MONTHLY", priceEuros: expect.any(String) },
+      {
+        name: "Striking",
+        description: "Boxe",
+        billingCycle: "MONTHLY",
+        periodicity: "mensal",
+        priceEuros: "35,00",
+        includedModalities: ["Boxe"],
+      },
     ]);
     expect(plans.find).not.toHaveBeenCalled();
+  });
+
+  it("gives every schedule entry the class, modalities, weekday, times and public coaches", async () => {
+    slots.find.mockResolvedValueOnce([
+      {
+        day: "WEDNESDAY",
+        startTime: "18:30",
+        endTime: "20:00",
+        modality: "Muay Thai",
+        level: null,
+        note: null,
+        slotModalities: [{ modalityId: "m1", modality: { name: "Muay Thai", published: true } }],
+      },
+    ]);
+    modalities.find.mockResolvedValueOnce([{ id: "m1", name: "Muay Thai", shortDescription: "K1" }]);
+    people.find.mockResolvedValueOnce([
+      { name: "Mestre Rui", modalityId: null, personModalities: [{ modalityId: "m1" }] },
+      { name: "Ana", modalityId: "m1", personModalities: [{ modalityId: "m1" }] },
+    ]);
+    const ctx = await service.getContext();
+    expect(ctx.schedule).toEqual([
+      {
+        className: "Muay Thai",
+        modalities: ["Muay Thai"],
+        weekday: "quarta-feira",
+        startTime: "18:30",
+        endTime: "20:00",
+        coaches: ["Mestre Rui", "Ana"],
+      },
+    ]);
+    expect(ctx.modalities).toEqual([
+      expect.objectContaining({ name: "Muay Thai", coaches: ["Mestre Rui", "Ana"] }),
+    ]);
+    expect(slots.find).toHaveBeenCalledWith(
+      expect.objectContaining({ relations: { slotModalities: { modality: true } } }),
+    );
+    // Only coaches who are published with consent are ever asked for.
+    expect(people.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ role: "COACH", published: true, publicationConsent: true }),
+      }),
+    );
+  });
+
+  it("tells each modality which plan includes it (price group list)", async () => {
+    modules.isEnabled.mockImplementation(async (key: string) => key !== "plans");
+    priceGroups.find.mockResolvedValueOnce([
+      { id: "g1", name: "Striking", monthlyPriceCents: 3500, sortOrder: 1, active: true, amountPendingConfirmation: false },
+    ]);
+    modalities.find
+      .mockResolvedValueOnce([{ id: "m2", name: "Kickboxing", shortDescription: "x" }])
+      .mockResolvedValueOnce([
+        { name: "Boxe", priceGroupId: "g1", published: true, order: 1 },
+        { name: "Kickboxing", priceGroupId: "g1", published: true, order: 2 },
+        { name: "Oculta", priceGroupId: "g1", published: false, order: 3 },
+      ]);
+    const ctx = await service.getContext();
+    expect(ctx.plans[0]).toMatchObject({ includedModalities: ["Boxe", "Kickboxing"] });
+    expect(ctx.modalities).toEqual([
+      expect.objectContaining({ name: "Kickboxing", includedInPlans: ["Striking"] }),
+    ]);
   });
 
   it("omits association, sponsors, faq and plans when flags are off", async () => {

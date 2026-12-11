@@ -29,6 +29,8 @@ export type LlmChatRequest = {
   tools?: LlmToolDefinition[];
   tool_choice?: "auto" | "none";
   temperature?: number;
+  /** Only sent for reasoning models (gpt-oss) so short answers are not eaten by thinking. */
+  reasoning_effort?: "low" | "medium" | "high";
 };
 
 export type LlmChatChoice = {
@@ -38,5 +40,5 @@ export type LlmChatChoice = {
 
 export type LlmChatResponse = {
   choices?: LlmChatChoice[];
-  error?: { message?: string };
+  error?: { message?: string; type?: string; code?: string };
 };

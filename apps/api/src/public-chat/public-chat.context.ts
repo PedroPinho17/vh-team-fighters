@@ -9,6 +9,8 @@ import {
   PageContent,
   Plan,
   PriceGroup,
+  Person,
+  PersonRole,
   PlanKind,
   SiteSettings,
   Sponsor,
@@ -18,16 +20,18 @@ import { publicChatContextCacheKey } from "../common/cache-keys";
 import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { priceGroupsAsPublicList } from "../plans/plans.service";
+import {
+  attachPlansToModalities,
+  buildPlanEntry,
+  buildScheduleEntries,
+  truncate,
+} from "./public-chat.format";
 
 const CACHE_TTL_SEC = 60;
 
 const PAGE_KEYS = ["sobre", "contactos", "associacao", "patrocinadores"] as const;
 
-function eurosFromCents(cents: number): string {
-  const whole = Math.trunc(cents / 100);
-  const frac = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${whole},${frac}`;
-}
+
 
 export type PublicChatContext = {
   club: Record<string, unknown>;
@@ -133,27 +137,19 @@ export class PublicChatContextService {
     const modalityRows = await this.modalities.find({
       where: { published: true },
       order: { order: "ASC" },
-      select: ["name", "shortDescription", "description"],
+      select: ["id", "name", "shortDescription", "description"],
     });
-    const modalities = modalityRows.map((m) => ({
+    let modalities: Array<Record<string, unknown>> = modalityRows.map((m) => ({
       name: m.name,
       description: m.shortDescription || truncate(m.description ?? "", 300),
     }));
 
+    // Class label + joined catalogue modalities, so the model can name the exact class.
     const slotRows = await this.slots.find({
       where: { published: true },
+      relations: { slotModalities: { modality: true } },
       order: { day: "ASC", sortOrder: "ASC" },
-      select: ["day", "startTime", "endTime", "modality", "level", "note"],
     });
-    const schedule = slotRows.map((s) => ({
-      day: s.day,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      modality: s.modality,
-      level: s.level,
-      note: s.note,
-    }));
-
     let plans: Array<Record<string, unknown>> = [];
     // Same price list as the site: training plans only with the «plans» module on, otherwise
     // the price groups. (Any module toggle clears every cached context, so no extra key.)
@@ -163,12 +159,15 @@ export class PublicChatContextService {
         this.modalities.manager.getRepository(PriceGroup).find({ where: { active: true } }),
         this.modalities.find({ select: ["name", "priceGroupId", "published", "order"] }),
       ]);
-      plans = priceGroupsAsPublicList(groups, mods).map((p) => ({
-        name: p.name,
-        description: truncate(p.description ?? "", 200),
-        billingCycle: p.billingCycle,
-        priceEuros: eurosFromCents(p.amountCents),
-      }));
+      plans = priceGroupsAsPublicList(groups, mods).map((p) =>
+        buildPlanEntry(
+          p,
+          mods
+            .filter((m) => m.priceGroupId === p.id && m.published !== false)
+            .sort((x, y) => x.order - y.order || x.name.localeCompare(y.name, "pt"))
+            .map((m) => m.name),
+        ),
+      );
     }
     if (plansOn) {
       const planRows = await this.plans.find({
@@ -176,13 +175,35 @@ export class PublicChatContextService {
         order: { sortOrder: "ASC" },
         select: ["name", "description", "billingCycle", "amountCents"],
       });
-      plans = planRows.map((p) => ({
-        name: p.name,
-        description: truncate(p.description ?? "", 200),
-        billingCycle: p.billingCycle,
-        priceEuros: eurosFromCents(p.amountCents),
-      }));
+      plans = planRows.map((p) => buildPlanEntry(p));
     }
+
+    // Public coaches only (published with consent), by modality, for modalities and schedule.
+    const coachesByModalityId = new Map<string, string[]>();
+    const coachRows = await this.modalities.manager.getRepository(Person).find({
+      where: { role: PersonRole.COACH, published: true, publicationConsent: true },
+      relations: { personModalities: true },
+      order: { sortOrder: "ASC", name: "ASC" },
+      select: { id: true, name: true, modalityId: true, personModalities: { id: true, modalityId: true } },
+    });
+    for (const person of coachRows ?? []) {
+      const ids = new Set<string>(
+        [person.modalityId, ...(person.personModalities ?? []).map((pm) => pm.modalityId)].filter(
+          (id): id is string => Boolean(id),
+        ),
+      );
+      for (const id of ids) {
+        coachesByModalityId.set(id, [...(coachesByModalityId.get(id) ?? []), person.name]);
+      }
+    }
+    const schedule = buildScheduleEntries(slotRows, coachesByModalityId);
+    modalities = attachPlansToModalities(
+      modalities.map((m, i) => {
+        const coaches = coachesByModalityId.get(modalityRows[i]?.id ?? "") ?? [];
+        return coaches.length ? { ...m, coaches } : m;
+      }),
+      plans,
+    );
 
     let faq: Array<Record<string, unknown>> = [];
     if (faqOn) {
@@ -249,10 +270,4 @@ export class PublicChatContextService {
     }
     return context;
   }
-}
-
-function truncate(value: string, max: number): string {
-  const t = value.trim();
-  if (t.length <= max) return t;
-  return `${t.slice(0, max - 1)}…`;
 }

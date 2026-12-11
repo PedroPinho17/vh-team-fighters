@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HttpException, ServiceUnavailableException } from "@nestjs/common";
-import { LLM_NOT_CONFIGURED, LlmService, resolveLlmConfig } from "./llm.service";
+import { HttpException, Logger, ServiceUnavailableException } from "@nestjs/common";
+import {
+  LLM_NOT_CONFIGURED,
+  LlmError,
+  LlmService,
+  parseRetryAfterMs,
+  resolveLlmConfig,
+} from "./llm.service";
 
 describe("resolveLlmConfig", () => {
   it("applies defaults", () => {
@@ -103,10 +109,199 @@ describe("LlmService", () => {
   });
 });
 
-function jsonResponse(body: unknown, status = 200) {
+describe("LlmService retries and typed errors", () => {
+  const OK = { choices: [{ message: { role: "assistant", content: "Olá" } }] };
+  const config = {
+    baseUrl: "https://example.test/v1",
+    apiKey: "secret-should-not-leak",
+    model: "m",
+    timeoutMs: 1000,
+    retryBaseMs: 0,
+  };
+  const req = { messages: [{ role: "user" as const, content: "texto privado do utilizador" }] };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("retries once after a 429 and returns the second answer", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { message: "slow down" } }, 429))
+      .mockResolvedValueOnce(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(new LlmService(config).chatCompletion(req)).resolves.toEqual(OK);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries once after a 5xx and after a network error", async () => {
+    const fetch5xx = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({}, 503))
+      .mockResolvedValueOnce(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetch5xx);
+    await expect(new LlmService(config).chatCompletion(req)).resolves.toEqual(OK);
+    expect(fetch5xx).toHaveBeenCalledTimes(2);
+
+    const fetchNet = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetchNet);
+    await expect(new LlmService(config).chatCompletion(req)).resolves.toEqual(OK);
+    expect(fetchNet).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after one retry with a typed 429 (LLM_RATE_LIMITED)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { type: "tokens" } }, 429));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(error).toBeInstanceOf(LlmError);
+    expect(error.getStatus()).toBe(429);
+    expect(error.getResponse()).toMatchObject({ statusCode: 429, code: "LLM_RATE_LIMITED" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("maps a persistent 5xx / network failure to typed 502 errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 500)));
+    const upstream = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(upstream.getStatus()).toBe(502);
+    expect(upstream.getResponse()).toMatchObject({ code: "LLM_UPSTREAM" });
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    const network = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(network.getStatus()).toBe(502);
+    expect(network.getResponse()).toMatchObject({ code: "LLM_NETWORK" });
+  });
+
+  it.each([400, 401, 403, 404, 413])("does not retry a %i (our request is wrong)", async (status) => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { message: "nope" } }, status));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error.getStatus()).toBe(502);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_UPSTREAM" });
+  });
+
+  it("does not retry timeouts, and types them as 504", async () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    const fetchMock = vi.fn().mockRejectedValue(abort);
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error.getStatus()).toBe(504);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_TIMEOUT" });
+  });
+
+  it("flags an invalid JSON 200 as LLM_BAD_RESPONSE without retrying", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => "<html>" });
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_BAD_RESPONSE" });
+  });
+
+  it("treats a non-JSON 502 page as a retryable outage", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 502, text: async () => "<html>bad gateway</html>" })
+      .mockResolvedValueOnce(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(new LlmService(config).chatCompletion(req)).resolves.toEqual(OK);
+  });
+
+  it("honours a short Retry-After and skips the retry when it is long", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchShort = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({}, 429, { "retry-after": "1" }))
+        .mockResolvedValueOnce(jsonResponse(OK));
+      vi.stubGlobal("fetch", fetchShort);
+      const pending = new LlmService(config).chatCompletion(req);
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(pending).resolves.toEqual(OK);
+      expect(fetchShort).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const fetchLong = vi.fn().mockResolvedValue(jsonResponse({}, 429, { "retry-after": "30" }));
+    vi.stubGlobal("fetch", fetchLong);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchLong).toHaveBeenCalledTimes(1);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_RATE_LIMITED" });
+  });
+
+  it("supports per-call maxRetries and timeout overrides", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, 500));
+    vi.stubGlobal("fetch", fetchMock);
+    await new LlmService(config).chatCompletion(req, { maxRetries: 0, timeoutMs: 500 }).catch(() => null);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends reasoning_effort only when asked", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetchMock);
+    await new LlmService(config).chatCompletion({ ...req, reasoning_effort: "low" });
+    await new LlmService(config).chatCompletion(req);
+    const first = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    const second = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string);
+    expect(first.reasoning_effort).toBe("low");
+    expect(second).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("logs the cause without secrets, provider text or user text", async () => {
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({ error: { message: "Invalid key secret-should-not-leak", type: "invalid_request_error" } }, 401),
+      ),
+    );
+    await new LlmService(config).chatCompletion(req).catch(() => null);
+    const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toMatch(/status=401/);
+    expect(logged).toMatch(/type=invalid_request_error/);
+    expect(logged).not.toMatch(/secret-should-not-leak|texto privado|Invalid key/);
+  });
+
+  it("falls back to type '-' when the provider tag is not a safe slug", async () => {
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: { code: "has spaces & <b>" } }, 400)));
+    await new LlmService(config).chatCompletion(req).catch(() => null);
+    expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/type=-/);
+  });
+
+  it("chatWithTools raises a typed LLM_EMPTY when the provider returns no message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ choices: [] })));
+    const error = await new LlmService(config)
+      .chatWithTools({ system: "s", user: "u", tools: [], executeTool: vi.fn() })
+      .catch((e) => e);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_EMPTY" });
+  });
+});
+
+describe("parseRetryAfterMs", () => {
+  it("reads seconds and HTTP dates, ignores junk", () => {
+    expect(parseRetryAfterMs("2")).toBe(2000);
+    expect(parseRetryAfterMs("0.5")).toBe(500);
+    expect(parseRetryAfterMs(undefined)).toBeUndefined();
+    expect(parseRetryAfterMs("")).toBeUndefined();
+    expect(parseRetryAfterMs("soon")).toBeUndefined();
+    const now = Date.parse("2026-12-11T10:00:00Z");
+    expect(parseRetryAfterMs("Fri, 11 Dec 2026 10:00:03 GMT", now)).toBe(3000);
+    expect(parseRetryAfterMs("Fri, 11 Dec 2026 09:00:00 GMT", now)).toBe(0);
+  });
+});
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
     text: async () => JSON.stringify(body),
   };
 }

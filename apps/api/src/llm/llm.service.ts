@@ -16,13 +16,61 @@ import type {
 export const LLM_NOT_CONFIGURED =
   "Assistente de IA não configurado (LLM_API_KEY em falta).";
 
+export const LLM_MSG_RATE_LIMITED =
+  "O fornecedor de IA está com demasiados pedidos. Tenta daqui a pouco.";
+export const LLM_MSG_UPSTREAM =
+  "O fornecedor de IA está indisponível de momento. Tenta mais tarde.";
+export const LLM_MSG_TIMEOUT = "O pedido ao assistente demorou demasiado tempo.";
+export const LLM_MSG_NETWORK = "Não foi possível contactar o assistente de IA.";
+export const LLM_MSG_BAD_RESPONSE = "O fornecedor de IA devolveu uma resposta inválida.";
+export const LLM_MSG_EMPTY = "O assistente não devolveu uma resposta útil.";
+
 const MAX_TOOL_ROUNDS = 3;
+/** One retry (so at most two attempts) for 429 / 5xx / network errors. */
+const DEFAULT_MAX_RETRIES = 1;
+const DEFAULT_RETRY_BASE_MS = 500;
+/** A provider asking us to wait longer than this is not worth holding the request for. */
+const MAX_RETRY_AFTER_MS = 3000;
+
+/** Stable machine-readable cause, sent to the client as `code` and used for logs. */
+export type LlmErrorCode =
+  | "LLM_RATE_LIMITED"
+  | "LLM_TIMEOUT"
+  | "LLM_UPSTREAM"
+  | "LLM_NETWORK"
+  | "LLM_BAD_RESPONSE"
+  | "LLM_EMPTY";
+
+/**
+ * Typed provider failure. The body carries `{ statusCode, message, code }` and never the
+ * provider payload, API key or user text.
+ */
+export class LlmError extends HttpException {
+  constructor(
+    readonly code: LlmErrorCode,
+    message: string,
+    status: HttpStatus,
+    readonly retryable = false,
+    readonly retryAfterMs?: number,
+  ) {
+    super({ statusCode: status, message, code }, status);
+  }
+}
 
 export type LlmConfig = {
   baseUrl: string;
   apiKey: string | null;
   model: string;
   timeoutMs: number;
+  /** Extra attempts after the first for retryable errors (default 1). */
+  maxRetries?: number;
+  /** Base of the exponential backoff in ms (default 500; 0 disables the wait). */
+  retryBaseMs?: number;
+};
+
+export type LlmCallOptions = {
+  timeoutMs?: number;
+  maxRetries?: number;
 };
 
 export function resolveLlmConfig(env: NodeJS.ProcessEnv = process.env): LlmConfig {
@@ -36,6 +84,22 @@ export function resolveLlmConfig(env: NodeJS.ProcessEnv = process.env): LlmConfi
         ? timeoutRaw
         : 20_000,
   };
+}
+
+/** `Retry-After` in seconds (or an HTTP date) → ms, or undefined when absent/invalid. */
+export function parseRetryAfterMs(header: string | null | undefined, now = Date.now()): number | undefined {
+  const raw = header?.trim();
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.round(seconds * 1000));
+  const date = Date.parse(raw);
+  return Number.isFinite(date) ? Math.max(0, date - now) : undefined;
+}
+
+/** Provider error type/code is safe to log (short slug); its free text is not. */
+function safeProviderTag(json: LlmChatResponse): string {
+  const tag = json.error?.code ?? json.error?.type;
+  return typeof tag === "string" && /^[A-Za-z0-9_.-]{1,60}$/.test(tag) ? tag : "-";
 }
 
 export type ToolExecutor = (
@@ -65,11 +129,56 @@ export class LlmService {
     }
   }
 
-  /** Low-level chat completion with timeout. Never returns API keys in errors. */
-  async chatCompletion(body: Omit<LlmChatRequest, "model"> & { model?: string }): Promise<LlmChatResponse> {
+  /**
+   * Chat completion with a timeout and one retry (exponential backoff, honouring a short
+   * `Retry-After`) for 429 / 5xx / network failures only. Never puts API keys, provider
+   * payloads or user text in errors or logs.
+   */
+  async chatCompletion(
+    body: Omit<LlmChatRequest, "model"> & { model?: string },
+    options: LlmCallOptions = {},
+  ): Promise<LlmChatResponse> {
     this.assertConfigured();
+    const maxRetries = Math.max(0, options.maxRetries ?? this.config.maxRetries ?? DEFAULT_MAX_RETRIES);
+    const timeoutMs = options.timeoutMs ?? this.config.timeoutMs;
+    const model = body.model ?? this.config.model;
+
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.attemptCompletion(body, model, timeoutMs);
+      } catch (error) {
+        if (!(error instanceof LlmError)) throw error;
+        const canRetry =
+          error.retryable &&
+          attempt < maxRetries &&
+          (error.retryAfterMs === undefined || error.retryAfterMs <= MAX_RETRY_AFTER_MS);
+        this.logger.warn(
+          `LLM ${error.code} status=${error.getStatus()} model=${model} attempt=${attempt + 1}/${maxRetries + 1} ${canRetry ? "retrying" : "giving up"}`,
+        );
+        if (!canRetry) throw error;
+        await this.wait(this.backoffMs(attempt, error.retryAfterMs));
+      }
+    }
+  }
+
+  private backoffMs(attempt: number, retryAfterMs?: number): number {
+    if (retryAfterMs !== undefined) return Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
+    const base = this.config.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
+    return base * 2 ** attempt + Math.random() * (base / 2);
+  }
+
+  private wait(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private async attemptCompletion(
+    body: Omit<LlmChatRequest, "model"> & { model?: string },
+    model: string,
+    timeoutMs: number,
+  ): Promise<LlmChatResponse> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch(`${this.config.baseUrl}/chat/completions`, {
         method: "POST",
@@ -78,11 +187,12 @@ export class LlmService {
           Authorization: `Bearer ${this.config.apiKey}`,
         },
         body: JSON.stringify({
-          model: body.model ?? this.config.model,
+          model,
           messages: body.messages,
           tools: body.tools,
           tool_choice: body.tool_choice,
           temperature: body.temperature ?? 0.2,
+          reasoning_effort: body.reasoning_effort,
         } satisfies LlmChatRequest),
         signal: controller.signal,
       });
@@ -91,32 +201,32 @@ export class LlmService {
       try {
         json = text ? (JSON.parse(text) as LlmChatResponse) : {};
       } catch {
-        throw new HttpException(
-          "O fornecedor de IA devolveu uma resposta inválida.",
-          HttpStatus.BAD_GATEWAY,
-        );
+        // A non-JSON 5xx/429 page is still a provider outage, not a malformed success.
+        if (!res.ok) json = {};
+        else throw new LlmError("LLM_BAD_RESPONSE", LLM_MSG_BAD_RESPONSE, HttpStatus.BAD_GATEWAY);
       }
       if (!res.ok) {
-        this.logger.warn(`LLM upstream ${res.status}`);
-        throw new HttpException(
-          "O fornecedor de IA está indisponível de momento. Tenta mais tarde.",
-          res.status >= 500 ? HttpStatus.BAD_GATEWAY : HttpStatus.BAD_REQUEST,
-        );
+        const tag = safeProviderTag(json);
+        this.logger.warn(`LLM upstream status=${res.status} type=${tag}`);
+        if (res.status === 429) {
+          throw new LlmError(
+            "LLM_RATE_LIMITED",
+            LLM_MSG_RATE_LIMITED,
+            HttpStatus.TOO_MANY_REQUESTS,
+            true,
+            parseRetryAfterMs(res.headers?.get?.("retry-after")),
+          );
+        }
+        // 5xx: transient. Other 4xx (bad key, bad model, too large) are our problem: no retry.
+        throw new LlmError("LLM_UPSTREAM", LLM_MSG_UPSTREAM, HttpStatus.BAD_GATEWAY, res.status >= 500);
       }
       return json;
     } catch (error) {
-      if (error instanceof HttpException) throw error;
+      if (error instanceof LlmError) throw error;
       if (error instanceof Error && error.name === "AbortError") {
-        throw new HttpException(
-          "O pedido ao assistente demorou demasiado tempo.",
-          HttpStatus.GATEWAY_TIMEOUT,
-        );
+        throw new LlmError("LLM_TIMEOUT", LLM_MSG_TIMEOUT, HttpStatus.GATEWAY_TIMEOUT);
       }
-      this.logger.warn(`LLM request failed: ${error instanceof Error ? error.message : "unknown"}`);
-      throw new HttpException(
-        "Não foi possível contactar o assistente de IA.",
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new LlmError("LLM_NETWORK", LLM_MSG_NETWORK, HttpStatus.BAD_GATEWAY, true);
     } finally {
       clearTimeout(timer);
     }
@@ -147,10 +257,7 @@ export class LlmService {
       });
       const message = response.choices?.[0]?.message;
       if (!message) {
-        throw new HttpException(
-          "O assistente não devolveu uma resposta útil.",
-          HttpStatus.BAD_GATEWAY,
-        );
+        throw new LlmError("LLM_EMPTY", LLM_MSG_EMPTY, HttpStatus.BAD_GATEWAY);
       }
 
       const toolCalls = message.tool_calls ?? [];

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpException, HttpStatus, ServiceUnavailableException } from "@nestjs/common";
 import { INCR_WITH_TTL_LUA } from "../common/rate-limit";
+import { LlmError } from "../llm/llm.service";
 import {
   PUBLIC_CHAT_DAILY_CAP,
   PUBLIC_CHAT_RATE_LIMITED,
@@ -59,7 +60,9 @@ describe("PublicChatService", () => {
           expect.objectContaining({ role: "system" }),
           expect.objectContaining({ role: "user", content: "Que modalidades existem?" }),
         ]),
+        reasoning_effort: "low",
       }),
+      { timeoutMs: 15_000 },
     );
     const system = llm.chatCompletion.mock.calls[0][0].messages[0].content as string;
     expect(system).toMatch(/pt-PT|português europeu/i);
@@ -162,6 +165,91 @@ describe("PublicChatService", () => {
     const clientRoles = msgs.slice(1, -1).map((m) => m.role);
     expect(clientRoles).toEqual(["user", "assistant"]);
     expect(msgs.filter((m) => m.role === "system")).toHaveLength(1);
+  });
+
+  it("does not send reasoning_effort to non-gpt-oss models", async () => {
+    process.env.LLM_MODEL_PUBLIC = "llama-3.3-70b-versatile";
+    await service.chat({ message: "Horários?" }, "1.1.1.2");
+    expect(llm.chatCompletion.mock.calls[0][0]).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("asks once more when the model returns an empty answer, then succeeds", async () => {
+    llm.chatCompletion
+      .mockResolvedValueOnce({ choices: [{ message: { content: "   " } }] })
+      .mockResolvedValueOnce({ choices: [{ message: { content: "Treinamos à segunda." } }] });
+    await expect(service.chat({ message: "Horários?" }, "4.4.4.4")).resolves.toEqual({
+      reply: "Treinamos à segunda.",
+    });
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns a typed 502 (not a fake reply) when the answer stays empty", async () => {
+    llm.chatCompletion.mockResolvedValue({ choices: [{ message: { content: null } }] });
+    const error = await service.chat({ message: "Horários?" }, "5.5.5.5").catch((e) => e);
+    expect(error).toBeInstanceOf(LlmError);
+    expect(error.getStatus()).toBe(HttpStatus.BAD_GATEWAY);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_EMPTY" });
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks the per-IP and daily 429s with a machine-readable code", async () => {
+    redisClient.eval.mockResolvedValue(11);
+    const ipError = await service.chat({ message: "Onde fica?" }, "6.6.6.6").catch((e) => e);
+    expect(ipError.getResponse()).toMatchObject({
+      statusCode: 429,
+      message: PUBLIC_CHAT_RATE_LIMITED,
+      code: "RATE_LIMITED",
+    });
+
+    process.env.PUBLIC_CHAT_DAILY_LIMIT = "1";
+    service = new PublicChatService(llm as never, redis as never, context as never);
+    service.onModuleInit();
+    redisClient.eval.mockReset();
+    redisClient.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    const dailyError = await service.chat({ message: "Onde fica?" }, "6.6.6.7").catch((e) => e);
+    expect(dailyError.getResponse()).toMatchObject({ code: "DAILY_CAP" });
+  });
+
+  it("passes provider errors through with their typed code", async () => {
+    llm.chatCompletion.mockRejectedValue(
+      new LlmError("LLM_RATE_LIMITED", "demasiados pedidos", HttpStatus.TOO_MANY_REQUESTS, true),
+    );
+    const error = await service.chat({ message: "Teste" }, "7.7.7.7").catch((e) => e);
+    expect(error.getStatus()).toBe(429);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_RATE_LIMITED" });
+  });
+
+  it("wraps unexpected non-HTTP failures in a typed 502 without leaking the cause", async () => {
+    llm.chatCompletion.mockRejectedValue(new TypeError("boom: secret-detail"));
+    const error = await service.chat({ message: "Teste" }, "8.8.4.4").catch((e) => e);
+    expect(error).toBeInstanceOf(LlmError);
+    expect(JSON.stringify(error.getResponse())).not.toMatch(/secret-detail|boom/);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_UPSTREAM" });
+  });
+
+  it("keeps long assistant replies in history up to 1200 characters", async () => {
+    await service.chat(
+      {
+        message: "E o preço?",
+        history: [
+          { role: "user", content: "Contactos?" },
+          { role: "assistant", content: "x".repeat(1500) },
+        ],
+      },
+      "2.2.2.3",
+    );
+    const msgs = llm.chatCompletion.mock.calls[0][0].messages as Array<{ content: string }>;
+    expect(msgs[2].content).toHaveLength(1200);
+  });
+
+  it("puts the concrete-answer rules in the system prompt", async () => {
+    await service.chat({ message: "Quanto custa kickboxing?" }, "9.9.9.8");
+    const system = llm.chatCompletion.mock.calls[0][0].messages[0].content as string;
+    expect(system).toMatch(/Nomeia sempre a aula ou o plano/);
+    expect(system).toMatch(/2 ou mais itens/);
+    expect(system).toMatch(/várias perguntas/);
+    expect(system).toMatch(/Nunca inventes/);
+    expect(system).toMatch(/pagamentos pessoais/);
   });
 
   it("rethrows non-503 HttpExceptions from LLM", async () => {
