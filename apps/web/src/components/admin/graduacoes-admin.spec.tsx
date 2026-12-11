@@ -182,6 +182,22 @@ describe("GraduacoesAdmin", () => {
     });
   });
 
+  it("«Nenhum» clears the called-up athletes and «Selecionar todos» ticks them again", async () => {
+    render(<GraduacoesAdmin />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Convocatórias" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nova convocatória" }));
+    const all = screen.getByRole("button", { name: "Selecionar todos" });
+    const none = screen.getByRole("button", { name: "Nenhum" });
+    const boxes = () => screen.getAllByRole("checkbox").filter((b) => !(b as HTMLInputElement).disabled) as HTMLInputElement[];
+    fireEvent.click(all);
+    const ticked = boxes().filter((b) => b.checked).length;
+    expect(ticked).toBeGreaterThanOrEqual(2);
+    fireEvent.click(none);
+    expect(boxes().filter((b) => b.checked)).toHaveLength(0);
+    fireEvent.click(all);
+    expect(boxes().filter((b) => b.checked).length).toBe(ticked);
+  });
+
   it("records Passou and shows the promotion banner", async () => {
     expect(
       promotionBannerText([{ memberName: "Ana Silva", newRankName: "Amarelo" }]),

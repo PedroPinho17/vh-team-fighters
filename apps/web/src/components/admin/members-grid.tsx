@@ -23,6 +23,8 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { authClient } from "@/lib/auth-client";
 import { isSuperAdmin } from "@/lib/roles";
+import { SelectAllNone } from "@/components/admin/select-all-none";
+import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -1400,6 +1402,21 @@ export function MembersGrid({
               <div>
                 <FieldLabel>Modalidades</FieldLabel>
                 {form.isAthlete && <p className="mt-1 text-xs text-muted">{MODALITY_CHANGE_HINT}</p>}
+                {modalityOptions.length > 0 ? (
+                  <SelectAllNone
+                    className="mt-2 flex flex-wrap gap-2"
+                    noun="modalidades"
+                    allSelected={allOptionsSelected(modalityOptions, form.modalityIds)}
+                    noneSelected={form.modalityIds.length === 0}
+                    onSelectAll={() =>
+                      setForm((f) => ({
+                        ...f,
+                        modalityIds: selectAllKeepingUnlisted(modalityOptions, f.modalityIds),
+                      }))
+                    }
+                    onSelectNone={() => setForm((f) => ({ ...f, modalityIds: [] }))}
+                  />
+                ) : null}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {modalityOptions.map((mod) => {
                     const checked = form.modalityIds.includes(mod.id);

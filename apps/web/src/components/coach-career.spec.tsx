@@ -79,7 +79,7 @@ describe("CoachCareer", () => {
     expect(link.textContent).toContain("Descarregar CV (PDF)");
   });
 
-  it("orders the timeline newest year first, then sortOrder ascending", () => {
+  it("orders the timeline by the manual order (sortOrder), the newest year only breaking ties", () => {
     render(
       <CoachCareer
         person={basePerson({
@@ -93,10 +93,32 @@ describe("CoachCareer", () => {
       />,
     );
     const items = screen.getByTestId("coach-career-timeline").querySelectorAll("li");
+    // The hand-set order wins: the 2018 marco was put first on purpose.
     expect([...items].map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Old"),
       expect.stringContaining("New early"),
       expect.stringContaining("New late"),
-      expect.stringContaining("Old"),
+    ]);
+  });
+
+  it("marcos with the same sortOrder keep the newest year first", () => {
+    render(
+      <CoachCareer
+        person={basePerson({
+          milestones: [
+            { id: "a", year: 2010, title: "Antigo", sortOrder: 0 },
+            { id: "b", year: 2024, title: "Recente", sortOrder: 0 },
+            { id: "c", year: 2018, title: "Meio", sortOrder: 0 },
+          ],
+        })}
+        copy={copyPt()}
+      />,
+    );
+    const items = screen.getByTestId("coach-career-timeline").querySelectorAll("li");
+    expect([...items].map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Recente"),
+      expect.stringContaining("Meio"),
+      expect.stringContaining("Antigo"),
     ]);
   });
 

@@ -77,6 +77,19 @@ describe("NewAthleteModal", () => {
     expect(screen.queryByLabelText(/Nome completo/)).toBeNull();
   });
 
+  it("«Selecionar todas» and «Nenhuma» tick and clear every modality", () => {
+    routes(() => ({ id: "n", fullName: "Ana" }));
+    renderModal();
+    const tick = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+    const all = screen.getByRole("button", { name: "Selecionar todas" });
+    const none = screen.getByRole("button", { name: "Nenhuma" });
+    expect(all.getAttribute("type")).toBe("button");
+    fireEvent.click(all);
+    expect([tick("Boxe").checked, tick("Jiu-jitsu").checked]).toEqual([true, true]);
+    fireEvent.click(none);
+    expect([tick("Boxe").checked, tick("Jiu-jitsu").checked]).toEqual([false, false]);
+  });
+
   it("shows the welcome-email checkbox when there is an email", () => {
     routes(() => ({ id: "n", fullName: "Ana" }));
     renderModal({ prefill: { fullName: "Ana", email: "ana@exemplo.pt" } });

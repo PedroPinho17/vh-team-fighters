@@ -45,7 +45,7 @@ import {
   type ScheduleException,
   type ScheduleSlot,
 } from "@/lib/schedule-week";
-import { pickHomeFeatured } from "@vh/shared";
+import { pickHomeFeatured, pickHomePeople } from "@vh/shared";
 import { withLocalizedModalities } from "@/lib/people-public";
 import {
   collectPublicNavPaths,
@@ -124,8 +124,10 @@ export default async function HomePage() {
     slug: m.slug,
   }));
   const slots = withLocalizedSlotModalities(rawSlots, modalityCatalog);
-  const homeCoaches = pickHomeFeatured(withLocalizedModalities(coaches, modalityCatalog), featuredMax);
-  const homeFighters = pickHomeFeatured(
+  // People: every one marked «Mostrar na página inicial» (the carousel pages through them);
+  // featuredMax only sets how many show when nobody is marked.
+  const homeCoaches = pickHomePeople(withLocalizedModalities(coaches, modalityCatalog), featuredMax);
+  const homeFighters = pickHomePeople(
     withLocalizedModalities(fighters, modalityCatalog),
     featuredMax,
   );

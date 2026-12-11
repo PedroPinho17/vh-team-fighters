@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,9 +13,7 @@ import {
   PersonMilestone,
   PersonModality,
   PersonRole,
-  SiteSettings,
 } from "@vh/database";
-import { homeFeaturedLimitMessage, resolveSiteLimit } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
 import { isCvKeyForPerson, PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
@@ -77,6 +74,12 @@ export function cvDownloadFilename(name: string): string {
   return `${base}-cv.pdf`;
 }
 
+/**
+ * Career milestones: the manual order (sortOrder) wins. Year (newest first) and creation time
+ * only break ties, so rows that all share one sortOrder keep today's newest-first display.
+ */
+export const MILESTONE_ORDER = { sortOrder: "ASC", year: "DESC", createdAt: "ASC" } as const;
+
 @Injectable()
 export class PeopleService {
   constructor(
@@ -95,8 +98,6 @@ export class PeopleService {
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
     @Inject(MediaService) private readonly media: MediaService,
-    @InjectRepository(SiteSettings)
-    private readonly siteSettings: Repository<SiteSettings>,
   ) {}
 
   private cacheKey(role?: string, modalitySlug?: string) {
@@ -185,7 +186,6 @@ export class PeopleService {
 
   async create(dto: UpsertPersonDto): Promise<EnrichedPerson> {
     this.assertConsent(dto.published ?? true, dto.publicationConsent ?? false);
-    if (dto.featuredOnHome) await this.assertCanFeature(dto.role, null);
     const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.people, "sortOrder"));
     const { personFields, modalityMutation } = this.splitDto(dto);
     this.nullCareerFieldsForFighter(personFields, dto.role);
@@ -211,8 +211,6 @@ export class PeopleService {
   async update(id: string, dto: UpsertPersonDto): Promise<EnrichedPerson> {
     const existing = await this.people.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const wasFeatured = existing.featuredOnHome;
-    const previousRole = existing.role;
 
     const modalityMutation = this.resolveModalityMutation(dto);
     const { personFields } = this.splitDto(dto);
@@ -223,9 +221,6 @@ export class PeopleService {
     this.nullCareerFieldsForFighter(next, next.role);
 
     this.assertConsent(next.published, next.publicationConsent);
-    if (next.featuredOnHome && (!wasFeatured || next.role !== previousRole)) {
-      await this.assertCanFeature(next.role, id);
-    }
 
     await this.dataSource.transaction(async (manager) => {
       const peopleRepo = manager.withRepository(this.people);
@@ -240,12 +235,11 @@ export class PeopleService {
     return this.get(id);
   }
 
-  /** Backoffice list toggle «Mostrar na página inicial». */
+  /** Backoffice list toggle «Mostrar na página inicial» (no cap: the homepage carousel shows them all). */
   async setHomeFeatured(id: string, dto: SetPersonHomeFeaturedDto): Promise<EnrichedPerson> {
     const existing = await this.people.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     if (existing.featuredOnHome === dto.featuredOnHome) return this.get(id);
-    if (dto.featuredOnHome) await this.assertCanFeature(existing.role, id);
     existing.featuredOnHome = dto.featuredOnHome;
     await this.people.save(existing);
     await this.invalidate();
@@ -278,14 +272,36 @@ export class PeopleService {
     await this.requireCoachPerson(personId);
     return this.milestones.find({
       where: { personId },
-      order: { year: "DESC", sortOrder: "ASC" },
+      order: MILESTONE_ORDER,
     });
+  }
+
+  /**
+   * Position for a new milestone that has no explicit order: newest-first among the existing
+   * ones (just above the first older year; after equal years). Later rows shift down by one so
+   * the manual order of the others is untouched.
+   */
+  private async defaultMilestoneSortOrder(personId: string, year: number): Promise<number> {
+    const rows =
+      (await this.milestones.find({ where: { personId }, order: MILESTONE_ORDER })) ?? [];
+    const firstOlder = rows.findIndex((row) => row.year < year);
+    const index = firstOlder === -1 ? rows.length : firstOlder;
+    const shifted: PersonMilestone[] = [];
+    rows.forEach((row, i) => {
+      const target = i < index ? i : i + 1;
+      if (row.sortOrder !== target) {
+        row.sortOrder = target;
+        shifted.push(row);
+      }
+    });
+    if (shifted.length) await this.milestones.save(shifted);
+    return index;
   }
 
   async createMilestone(personId: string, dto: UpsertPersonMilestoneDto) {
     await this.requireCoachPerson(personId);
     const sortOrder =
-      dto.sortOrder ?? (await nextSortOrder(this.milestones, "sortOrder"));
+      dto.sortOrder ?? (await this.defaultMilestoneSortOrder(personId, dto.year));
     const saved = await this.milestones.save(
       this.milestones.create({
         personId,
@@ -349,7 +365,7 @@ export class PeopleService {
     await this.invalidate();
     return this.milestones.find({
       where: { personId },
-      order: { year: "DESC", sortOrder: "ASC" },
+      order: MILESTONE_ORDER,
     });
   }
 
@@ -536,19 +552,6 @@ export class PeopleService {
     if (published && !consent) throw new BadRequestException(PERSON_CONSENT_REQUIRED);
   }
 
-  /** At most SiteSettings.homeFeaturedMax featured per role (coaches and fighters are counted apart). */
-  private async assertCanFeature(role: PersonRole, selfId: string | null) {
-    const [featured, settingsRows] = await Promise.all([
-      this.people.count({
-        where: { role, featuredOnHome: true, ...(selfId ? { id: Not(selfId) } : {}) },
-      }),
-      this.siteSettings.find({ order: { createdAt: "ASC" }, take: 1 }),
-    ]);
-    const max = resolveSiteLimit("homeFeaturedMax", settingsRows[0]?.homeFeaturedMax);
-    if (featured >= max) {
-      throw new ConflictException(homeFeaturedLimitMessage(role, max));
-    }
-  }
 
   /**
    * Returns null when the DTO omits all modality fields (no change on update).
@@ -697,7 +700,7 @@ export class PeopleService {
     if (!personIds.length) return map;
     const rows = await this.milestones.find({
       where: { personId: In(personIds) },
-      order: { year: "DESC", sortOrder: "ASC" },
+      order: MILESTONE_ORDER,
     });
     for (const row of rows) {
       const list = map.get(row.personId) ?? [];

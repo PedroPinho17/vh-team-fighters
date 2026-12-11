@@ -85,7 +85,7 @@ export class UpsertPersonDto {
   @IsBoolean()
   publicationConsent?: boolean;
 
-  /** «Mostrar na página inicial» — at most HOME_FEATURED_MAX per role. */
+  /** «Mostrar na página inicial» — no cap: the homepage carousel shows every marked person. */
   @IsOptional()
   @IsBoolean()
   featuredOnHome?: boolean;

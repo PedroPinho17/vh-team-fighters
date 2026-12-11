@@ -65,7 +65,10 @@ export function moveHomeSection(
   return next;
 }
 
-/** Default how many modalities / coaches / fighters the backoffice may feature on the homepage. */
+/**
+ * Default homepage count: how many modalities may be featured, and how many people the team
+ * block shows when nobody is marked (people marked as featured are not capped).
+ */
 export const HOME_FEATURED_MAX = 3;
 
 /**
@@ -80,15 +83,27 @@ export function pickHomeFeatured<T extends { featuredOnHome?: boolean | null }>(
   return (featured.length > 0 ? featured : items).slice(0, max);
 }
 
-export type HomeFeaturedKind = "modality" | "COACH" | "FIGHTER";
+/**
+ * What the homepage team carousel shows, from a list already in display order: every person
+ * marked «Mostrar na página inicial» (no cap: the carousel pages through them all); when
+ * nobody is marked, the first `fallbackCount` published people.
+ */
+export function pickHomePeople<T extends { featuredOnHome?: boolean | null }>(
+  items: readonly T[],
+  fallbackCount: number = HOME_FEATURED_MAX,
+): T[] {
+  const featured = items.filter((item) => item.featuredOnHome === true);
+  return featured.length > 0 ? featured : items.slice(0, fallbackCount);
+}
+
+/** Only modalities still have a cap on «Mostrar na página inicial» (they are a fixed grid, not a carousel). */
+export type HomeFeaturedKind = "modality";
 
 const HOME_FEATURED_NOUNS: Record<HomeFeaturedKind, { plural: string; other: string; self: string }> = {
   modality: { plural: "modalidades", other: "outra modalidade", self: "esta" },
-  COACH: { plural: "treinadores", other: "outro treinador", self: "este" },
-  FIGHTER: { plural: "lutadores", other: "outro lutador", self: "este" },
 };
 
-/** pt-PT error when the backoffice tries to feature one more than `max` (default HOME_FEATURED_MAX). */
+/** pt-PT error when the backoffice tries to feature one more modality than `max` (default HOME_FEATURED_MAX). */
 export function homeFeaturedLimitMessage(
   kind: HomeFeaturedKind,
   max: number = HOME_FEATURED_MAX,

@@ -29,6 +29,7 @@ import { SmtpSettings1769100000000 } from "./1769100000000-SmtpSettings";
 import { HistoryFounderPerson1769200000000 } from "./1769200000000-HistoryFounderPerson";
 import { DynamicSiteLimits1769300000000 } from "./1769300000000-DynamicSiteLimits";
 import { GalleryAlbums1769400000000 } from "./1769400000000-GalleryAlbums";
+import { PersonMilestoneOrder1769500000000 } from "./1769500000000-PersonMilestoneOrder";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1306,6 +1307,37 @@ describe("GalleryAlbums1769400000000", () => {
   });
 });
 
+describe("PersonMilestoneOrder1769500000000", () => {
+  const migration = new PersonMilestoneOrder1769500000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PersonMilestoneOrder1769500000000");
+  });
+
+  it("up renumbers each person's milestones from the order shown until now, only where it changes", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(1);
+    const text = sql[0].replace(/\s+/g, " ");
+    expect(text).toContain('UPDATE "PersonMilestone"');
+    expect(text).toContain('PARTITION BY "personId"');
+    expect(text).toContain('ORDER BY "year" DESC, "sortOrder" ASC, "createdAt" ASC, "id" ASC');
+    expect(text).toContain('- 1)::integer AS "position"');
+    expect(text).toContain('"sortOrder" IS DISTINCT FROM ranked."position"');
+  });
+
+  it("down runs no statements", async () => {
+    await expect(run(migration, "down")).resolves.toEqual([]);
+  });
+
+  it("is registered after GalleryAlbums", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PersonMilestoneOrder1769500000000")).toBe(
+      names.indexOf("GalleryAlbums1769400000000") + 1,
+    );
+  });
+});
 describe("DynamicSiteLimits1769300000000", () => {
   const migration = new DynamicSiteLimits1769300000000();
 

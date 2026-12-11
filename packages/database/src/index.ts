@@ -45,6 +45,7 @@ export { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettin
 export { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
 export { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
 export { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAlbums";
+export { PersonMilestoneOrder1769500000000 } from "./migrations/1769500000000-PersonMilestoneOrder";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

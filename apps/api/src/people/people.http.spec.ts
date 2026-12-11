@@ -10,10 +10,9 @@ import {
   PersonCredential,
   PersonMilestone,
   PersonModality,
-  SiteSettings,
   UserRole,
 } from "@vh/database";
-import { homeFeaturedLimitMessage } from "@vh/shared";
+
 import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -115,7 +114,6 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     createQueryBuilder: vi.fn(),
   };
   const modalities = { find: vi.fn(), findOne: vi.fn() };
-  const siteSettings = { find: vi.fn().mockResolvedValue([]) };
   const media = {
     assertCvObjectValid: vi.fn(),
     tryDeleteCv: vi.fn(),
@@ -155,7 +153,6 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
         { provide: RedisService, useValue: redis },
         { provide: ContentTranslationsService, useValue: translations },
         { provide: MediaService, useValue: media },
-        { provide: getRepositoryToken(SiteSettings), useValue: siteSettings },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();
@@ -313,13 +310,14 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     expect(res.body).toMatchObject({ id: "p1", featuredOnHome: true });
   });
 
-  it("a 4th featured coach → 409 with the pt-PT message", async () => {
+  it("a 4th (or 10th) featured coach is allowed: no cap on the homepage carousel", async () => {
     asRole(UserRole.EDITOR);
-    repo.count.mockResolvedValue(3);
+    repo.count.mockResolvedValue(9);
     const res = await patch({ featuredOnHome: true });
-    expect(res.status).toBe(409);
-    expect(res.body.message).toBe(homeFeaturedLimitMessage("COACH"));
-    expect(repo.save).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: "p1", featuredOnHome: true });
+    expect(repo.save).toHaveBeenCalled();
+    expect(repo.count).not.toHaveBeenCalled();
   });
 
   it("PUT publish without consent → 400 with the RGPD message", async () => {

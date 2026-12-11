@@ -6,6 +6,8 @@ import { NOTIFICATION_VARIABLES, notificationTemplate, plural } from "@vh/shared
 import { adminFetch } from "@/lib/admin-api";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { NotificationQueue } from "@/components/admin/notification-queue";
+import { SelectAllNone } from "@/components/admin/select-all-none";
+import { allOptionIds, allOptionsSelected } from "@/lib/bulk-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -400,6 +402,16 @@ export function SendNotificationModal({
               {modalities.length === 0 ? (
                 <p className="text-sm text-muted">Sem modalidades.</p>
               ) : (
+                <>
+                <SelectAllNone
+                  noun="modalidades"
+                  allSelected={allOptionsSelected(modalities, audience.modalityIds ?? [])}
+                  noneSelected={(audience.modalityIds ?? []).length === 0}
+                  onSelectAll={() =>
+                    setAudience((a) => ({ ...a, modalityIds: allOptionIds(modalities) }))
+                  }
+                  onSelectNone={() => setAudience((a) => ({ ...a, modalityIds: [] }))}
+                />
                 <div className="grid gap-1 sm:grid-cols-2">
                   {modalities.map((m) => (
                     <label key={m.id} className="flex min-h-11 items-center gap-2 text-sm">
@@ -420,6 +432,7 @@ export function SendNotificationModal({
                     </label>
                   ))}
                 </div>
+                </>
               )}
             </fieldset>
           )}
