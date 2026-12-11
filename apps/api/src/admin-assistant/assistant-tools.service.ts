@@ -925,7 +925,7 @@ export class AssistantToolsService {
     const [events, posts, gallery, faq, slots] = await Promise.all([
       this.events.find({ order: { date: "DESC" }, take: 5 }),
       this.posts.find({ order: { publishedAt: "DESC", createdAt: "DESC" }, take: 5 }),
-      this.gallery.find({ order: { sortOrder: "ASC" }, take: 5 }),
+      this.gallery.find({ relations: { album: true }, order: { sortOrder: "ASC" }, take: 5 }),
       this.faq.find({ order: { order: "ASC" }, take: 5 }),
       this.slots.count(),
     ]);
@@ -940,7 +940,7 @@ export class AssistantToolsService {
       posts: { count: postCount, recentTitles: posts.map((p) => p.title) },
       gallery: {
         count: galleryCount,
-        recentTitles: gallery.map((g) => g.alt || g.album || "Imagem"),
+        recentTitles: gallery.map((g) => g.alt || g.album?.name || "Imagem"),
       },
       faq: { count: faqCount, recentTitles: faq.map((f) => f.question) },
       trainingSlots: { count: slots },

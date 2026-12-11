@@ -6,6 +6,12 @@ export type { OpeningHourEntry } from "./entities/contact-settings.entity";
 export { createTypeOrmOptions, poolSizeFromEnv, resolveDatabaseUrl } from "./typeorm.config";
 export { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 export { normalizeDatabaseUrl } from "./utils";
+export {
+  galleryAlbumKey,
+  galleryAlbumSlug,
+  groupLegacyAlbums,
+  uniqueGalleryAlbumSlug,
+} from "./gallery-album-slug";
 export { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-account";
 export { RolesAndModuleFlags1764900000000 } from "./migrations/1764900000000-RolesAndModuleFlags";
 export { CmsAssociationSponsors1765000000000 } from "./migrations/1765000000000-CmsAssociationSponsors";
@@ -38,6 +44,7 @@ export { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-Fi
 export { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettings";
 export { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
 export { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
+export { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAlbums";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

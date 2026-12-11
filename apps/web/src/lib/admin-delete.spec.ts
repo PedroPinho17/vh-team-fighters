@@ -26,9 +26,12 @@ describe("buildDeleteConfirm", () => {
 describe("galleryItemLabel", () => {
   it("prefers alt, then file name (with album), then album", () => {
     expect(galleryItemLabel({ alt: "Treino", imageKey: "gallery/a.jpg" })).toBe("Treino");
-    expect(galleryItemLabel({ imageKey: "gallery/a.jpg", album: "2025" })).toBe("a.jpg (2025)");
+    expect(galleryItemLabel({ imageKey: "gallery/a.jpg", album: { name: "2025" } })).toBe(
+      "a.jpg (2025)",
+    );
+    expect(galleryItemLabel({ imageKey: "gallery/a.jpg", album: null })).toBe("a.jpg");
     expect(galleryItemLabel({ imageKey: "gallery/a.jpg" })).toBe("a.jpg");
-    expect(galleryItemLabel({ album: "2025" })).toBe("2025");
+    expect(galleryItemLabel({ album: { name: "2025" } })).toBe("2025");
   });
 });
 

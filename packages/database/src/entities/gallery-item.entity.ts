@@ -1,8 +1,18 @@
-import { Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from "typeorm";
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  UpdateDateColumn,
+} from "typeorm";
 import { BaseIdEntity } from "./base-id";
+import { GalleryAlbum } from "./gallery-album.entity";
 
 @Entity({ name: "GalleryItem" })
 @Index("GalleryItem_published_sortOrder_idx", ["published", "sortOrder"])
+@Index("GalleryItem_albumId_idx", ["albumId"])
 export class GalleryItem extends BaseIdEntity {
   @Column({ type: "text" })
   imageKey!: string;
@@ -10,8 +20,13 @@ export class GalleryItem extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   alt!: string | null;
 
+  /** Optional album; deleting the album leaves the photo without one (SET NULL). */
   @Column({ type: "text", nullable: true })
-  album!: string | null;
+  albumId!: string | null;
+
+  @ManyToOne(() => GalleryAlbum, { onDelete: "SET NULL", onUpdate: "CASCADE", nullable: true })
+  @JoinColumn({ name: "albumId" })
+  album?: GalleryAlbum | null;
 
   @Column({ type: "int", default: 0 })
   sortOrder!: number;

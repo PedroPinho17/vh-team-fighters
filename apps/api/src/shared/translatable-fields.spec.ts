@@ -40,6 +40,7 @@ describe("translatable fields registry", () => {
         "history_page",
         "contact_settings",
         "gallery_item",
+        "gallery_album",
         "nav_item",
         "custom_page",
       ].sort(),
@@ -52,8 +53,8 @@ describe("translatable fields registry", () => {
       /^(id|name|fullName|clubName|slug|.*url|.*href|email|phone|nif|address|amountCents|year|.*key|.*Key|date|createdAt|updatedAt)$/i;
     for (const type of CONTENT_ENTITY_TYPES) {
       for (const field of TRANSLATABLE_FIELDS[type]) {
-        // modality / plan names are copy; person, sponsor and club names are proper names.
-        if (field === "name" && (type === "modality" || type === "plan")) continue;
+        // modality / plan / gallery album names are copy; person, sponsor and club names are proper names.
+        if (field === "name" && (type === "modality" || type === "plan" || type === "gallery_album")) continue;
         expect(field, `${type}.${field}`).not.toMatch(forbidden);
       }
     }

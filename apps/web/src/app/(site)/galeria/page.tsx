@@ -8,19 +8,14 @@ import { t } from "@/lib/i18n";
 import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
 import { getSiteContent } from "@/lib/site-content";
+import type { PublicGalleryItem } from "@/lib/gallery";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).gallery;
   return { title: copy.title, description: copy.metaDescription };
 }
 
-type Item = {
-  id: string;
-  imageKey: string;
-  alt?: string | null;
-  album?: string | null;
-  createdAt?: string | null;
-};
+type Item = PublicGalleryItem;
 
 export default async function GaleriaPage() {
   if (!(await getPublicModules()).gallery) notFound();

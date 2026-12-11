@@ -30,6 +30,7 @@ export const CONTENT_ENTITY_TYPES = [
   "history_page",
   "contact_settings",
   "gallery_item",
+  "gallery_album",
   "nav_item",
   "custom_page",
 ] as const;
@@ -44,6 +45,7 @@ export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
  * - `contact_settings`: address, phone, email, map and socials are data; opening hours are
  *   structured. No translatable text today.
  * - `history_page`: the "historia" PageContent, edited from /admin/historia.
+ * - `gallery_album`: album names are copy (themes, events), so they are translated too.
  */
 export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> = {
   site_home: [
@@ -84,6 +86,7 @@ export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> =
   history_page: ["title", "intro", "bodyMarkdown", "seoTitle", "seoDescription"],
   contact_settings: [],
   gallery_item: ["alt"],
+  gallery_album: ["name"],
   nav_item: ["label"],
   custom_page: ["title", "intro", "seoTitle", "seoDescription"],
 };
@@ -245,7 +248,7 @@ export const TRANSLATION_AREAS = {
   faq: { label: "Perguntas frequentes", entityTypes: ["faq_item"] },
   plans: { label: "Planos", entityTypes: ["plan"] },
   associacao: { label: "Associação", entityTypes: ["association_post"] },
-  gallery: { label: "Galeria", entityTypes: ["gallery_item"] },
+  gallery: { label: "Galeria", entityTypes: ["gallery_item", "gallery_album"] },
   menu: { label: "Menu", entityTypes: ["nav_item"] },
 } as const satisfies Record<string, { label: string; entityTypes: readonly ContentEntityType[] }>;
 

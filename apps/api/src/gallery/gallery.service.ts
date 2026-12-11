@@ -7,8 +7,14 @@ import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
+import { GALLERY_CACHE_KEY, GalleryAlbumsService, albumRef } from "./gallery-albums.service";
 
-const CACHE_KEY = "public:gallery";
+const CACHE_KEY = GALLERY_CACHE_KEY;
+
+/** A photo with its album as `{ id, slug, name, sortOrder }` (or null). */
+function view(item: GalleryItem) {
+  return { ...item, album: albumRef(item.album) };
+}
 
 @Injectable()
 export class GalleryService {
@@ -17,43 +23,56 @@ export class GalleryService {
     private readonly items: Repository<GalleryItem>,
     private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(GalleryAlbumsService) private readonly albums: GalleryAlbumsService,
   ) {}
 
   async listPublic() {
     const cached = await this.redis.getJson(CACHE_KEY);
     if (cached) return cached;
-    const items = await this.items.find({
-      where: { published: true },
-      order: { sortOrder: "ASC" },
-    });
+    const items = (
+      await this.items.find({
+        where: { published: true },
+        relations: { album: true },
+        order: { sortOrder: "ASC" },
+      })
+    ).map(view);
     await this.redis.setJson(CACHE_KEY, items, 120);
     return items;
   }
 
   async listAdmin() {
-    return this.items.find({ order: { sortOrder: "ASC" } });
+    const items = await this.items.find({ relations: { album: true }, order: { sortOrder: "ASC" } });
+    return items.map(view);
   }
 
   async getAdmin(id: string) {
-    const item = await this.items.findOneBy({ id });
+    const item = await this.items.findOne({ where: { id }, relations: { album: true } });
     if (!item) throw new NotFoundException();
-    return item;
+    return view(item);
   }
 
   async create(dto: UpsertGalleryDto) {
-    const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.items, "sortOrder"));
-    const item = await this.items.save(this.items.create({ ...dto, sortOrder }));
+    const { albumName, albumId: albumIdInput, ...rest } = dto;
+    const albumId = await this.albums.resolveForPhoto({ albumId: albumIdInput, albumName });
+    const sortOrder = rest.sortOrder ?? (await nextSortOrder(this.items, "sortOrder"));
+    const item = await this.items.save(
+      this.items.create({ ...stripUndefined(rest), albumId: albumId ?? null, sortOrder }),
+    );
     await this.redis.del(CACHE_KEY);
-    return item;
+    return this.getAdmin(item.id);
   }
 
   async update(id: string, dto: UpsertGalleryDto) {
     const existing = await this.items.findOneBy({ id });
     if (!existing) throw new NotFoundException();
-    const item = await this.items.save(Object.assign(existing, stripUndefined(dto)));
+    const { albumName, albumId: albumIdInput, ...rest } = dto;
+    const albumId = await this.albums.resolveForPhoto({ albumId: albumIdInput, albumName });
+    const item = await this.items.save(
+      Object.assign(existing, stripUndefined({ ...rest, albumId })),
+    );
     await this.redis.del(CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("gallery_item", item.id);
-    return item;
+    return this.getAdmin(item.id);
   }
 
   async remove(id: string) {

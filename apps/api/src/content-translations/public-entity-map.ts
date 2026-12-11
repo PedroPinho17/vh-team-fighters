@@ -158,6 +158,10 @@ export function collectContentSlots(path: string, payload: unknown): CollectedSl
     collectAll(out, payload, "plan");
   } else if (pathname === "/api/public/gallery") {
     collectAll(out, payload, "gallery_item");
+    // Each photo carries its album ({ id, slug, name }); the name is translated by album id.
+    for (const row of rowsOf(payload)) {
+      if (isRow(row.album)) collectEntity(out, row.album, "gallery_album", row.album.id);
+    }
   } else if (pathname === "/api/public/history" && isRow(payload)) {
     if (isRow(payload.page)) {
       collectEntity(out, payload.page, "history_page", "historia");

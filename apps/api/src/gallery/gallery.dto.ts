@@ -3,6 +3,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateIf,
 } from "class-validator";
 
@@ -15,10 +16,18 @@ export class UpsertGalleryDto {
   @IsString()
   alt?: string | null;
 
+  /** Existing album id; null = no album. */
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()
-  album?: string | null;
+  albumId?: string | null;
+
+  /** Album by name: picks the album with that name (any case) or creates it; empty = no album. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @MaxLength(80, { message: "O nome do álbum pode ter até 80 caracteres." })
+  albumName?: string | null;
 
   @IsOptional()
   @IsNumber()
