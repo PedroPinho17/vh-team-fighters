@@ -6,6 +6,8 @@ import {
   CV_MAGIC,
   CV_MAGIC_MESSAGE,
   CV_MAX_BYTES,
+  CV_OWNER_INVALID_MESSAGE,
+  CV_OWNER_REQUIRED_MESSAGE,
   CV_PDF_FOLDER_MESSAGE,
   CV_SIZE_MESSAGE,
   MEDIA_CONTENT_TYPES,
@@ -168,7 +170,12 @@ export class MediaService implements OnModuleInit {
     }
   }
 
-  async createPresignedUpload(contentType: string, folder = "uploads", contentLength?: number) {
+  async createPresignedUpload(
+    contentType: string,
+    folder = "uploads",
+    contentLength?: number,
+    ownerId?: string,
+  ) {
     const type = contentType.trim().toLowerCase();
     const safeFolder = (folder ?? "uploads").trim().replace(/^\/+|\/+$/g, "");
     if (!ALLOWED_FOLDERS.has(safeFolder)) {
@@ -199,8 +206,19 @@ export class MediaService implements OnModuleInit {
       throw new BadRequestException(sizeMessage);
     }
 
-    const ext = isCvFolder ? CV_EXT : MEDIA_EXT_BY_TYPE[type as MediaContentType];
-    const key = `${safeFolder}/${randomUUID()}.${ext}`;
+    let key: string;
+    if (isCvFolder) {
+      const owner = ownerId?.trim() ?? "";
+      if (!owner) throw new BadRequestException(CV_OWNER_REQUIRED_MESSAGE);
+      if (!/^[A-Za-z0-9._-]+$/.test(owner)) {
+        throw new BadRequestException(CV_OWNER_INVALID_MESSAGE);
+      }
+      // Person-scoped: confirmCv rejects keys that are not `cvs/{personId}_…`.
+      key = `cvs/${owner}_${randomUUID()}.${CV_EXT}`;
+    } else {
+      const ext = MEDIA_EXT_BY_TYPE[type as MediaContentType];
+      key = `${safeFolder}/${randomUUID()}.${ext}`;
+    }
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,

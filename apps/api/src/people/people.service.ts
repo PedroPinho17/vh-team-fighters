@@ -18,7 +18,7 @@ import {
 import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
-import { isCvKey } from "../media/media-folders";
+import { isCvKeyForPerson } from "../media/media-folders";
 import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -43,7 +43,10 @@ export const PERSON_PRIMARY_NOT_IN_SELECTION =
   "A modalidade principal tem de estar entre as modalidades selecionadas.";
 
 export const PERSON_CV_KEY_INVALID =
-  "Chave de CV inválida — confirma o carregamento com uma chave cvs/….pdf.";
+  "Chave de CV inválida — tem de ser um ficheiro cvs/{idPessoa}_….pdf desta pessoa.";
+
+export const PERSON_CV_KEY_IN_USE =
+  "Este CV já está associado a outro perfil. Carrega o ficheiro de novo.";
 
 type ModalitySummary = { id: string; name: string; slug: string };
 
@@ -141,8 +144,13 @@ export class PeopleService {
     qb.orderBy("p.sortOrder", "ASC").addOrderBy("p.name", "ASC");
     const rows = await qb.getMany();
     const enriched = await this.enrich(rows);
-    await this.redis.setJson(key, enriched, 120);
-    return enriched;
+    // Public payload: expose hasCv only — never the storage key.
+    const publicRows = enriched.map((person) => {
+      const { cvPdfKey, ...rest } = person;
+      return { ...rest, hasCv: Boolean(cvPdfKey) };
+    });
+    await this.redis.setJson(key, publicRows, 120);
+    return publicRows as unknown as EnrichedPerson[];
   }
 
   async listAdmin(): Promise<EnrichedPerson[]> {
@@ -399,8 +407,12 @@ export class PeopleService {
   async confirmCv(personId: string, dto: ConfirmPersonCvDto): Promise<EnrichedPerson> {
     const person = await this.requirePerson(personId);
     const key = dto.key.trim();
-    if (!isCvKey(key)) {
+    if (!isCvKeyForPerson(key, personId)) {
       throw new BadRequestException(PERSON_CV_KEY_INVALID);
+    }
+    const taken = await this.people.existsBy({ cvPdfKey: key, id: Not(personId) });
+    if (taken) {
+      throw new BadRequestException(PERSON_CV_KEY_IN_USE);
     }
     await this.media.assertCvObjectValid(key);
     const previous = person.cvPdfKey;
@@ -425,7 +437,7 @@ export class PeopleService {
 
   async getPublicCv(id: string): Promise<{ buffer: Buffer; filename: string }> {
     const person = await this.people.findOne({
-      where: { id, ...PUBLIC_PERSON_WHERE },
+      where: { id, role: PersonRole.COACH, ...PUBLIC_PERSON_WHERE },
       select: { id: true, name: true, cvPdfKey: true },
     });
     if (!person?.cvPdfKey) throw new NotFoundException();

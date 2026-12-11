@@ -73,3 +73,17 @@ export const CV_KEY_INVALID_MESSAGE = "Chave de CV inválida — use uma chave c
 export function isCvKey(value: string): boolean {
   return isMediaKey(value) && value.startsWith("cvs/") && value.endsWith(".pdf");
 }
+
+/**
+ * True when the CV key was issued for this person: `cvs/{personId}_{uuid}.pdf`.
+ * Prevents binding another person's (or an orphan) object at confirm time.
+ */
+export function isCvKeyForPerson(key: string, personId: string): boolean {
+  const id = personId.trim();
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) return false;
+  return isCvKey(key) && key.startsWith(`cvs/${id}_`);
+}
+
+export const CV_OWNER_REQUIRED_MESSAGE =
+  "Para carregar um CV, indica o identificador da pessoa (ownerId).";
+export const CV_OWNER_INVALID_MESSAGE = "Identificador da pessoa inválido para o CV.";

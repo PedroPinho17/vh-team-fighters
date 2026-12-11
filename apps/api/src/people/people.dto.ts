@@ -14,8 +14,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
+  type ValidationOptions,
 } from "class-validator";
 import { PersonRole } from "@vh/database";
 
@@ -24,7 +26,23 @@ export function maxCareerYear(now = new Date()): number {
   return now.getFullYear() + 1;
 }
 
-const CAREER_YEAR_MAX = maxCareerYear();
+/** Year between 1950 and current year + 1 (evaluated at validation time). */
+export function IsCareerYear(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isCareerYear",
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === "number" &&
+          Number.isInteger(value) &&
+          value >= 1950 &&
+          value <= maxCareerYear(),
+        defaultMessage: () => `O ano tem de estar entre 1950 e ${maxCareerYear()}.`,
+      },
+    },
+    validationOptions,
+  );
+}
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === "string" ? value.trim() : value;
@@ -114,16 +132,14 @@ export class UpsertPersonDto {
   @ValidateIf((_, v) => v != null)
   @Type(() => Number)
   @IsInt()
-  @Min(1950)
-  @Max(CAREER_YEAR_MAX)
+  @IsCareerYear()
   foundedYear?: number | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @Type(() => Number)
   @IsInt()
-  @Min(1950)
-  @Max(CAREER_YEAR_MAX)
+  @IsCareerYear()
   championsSinceYear?: number | null;
 }
 
@@ -136,8 +152,7 @@ export class SetPersonHomeFeaturedDto {
 export class UpsertPersonMilestoneDto {
   @Type(() => Number)
   @IsInt()
-  @Min(1950)
-  @Max(CAREER_YEAR_MAX)
+  @IsCareerYear()
   year!: number;
 
   @Transform(trimString)
@@ -182,8 +197,7 @@ export class UpsertPersonCredentialDto {
   @ValidateIf((_, v) => v != null)
   @Type(() => Number)
   @IsInt()
-  @Min(1950)
-  @Max(CAREER_YEAR_MAX)
+  @IsCareerYear()
   year?: number | null;
 
   @IsOptional()

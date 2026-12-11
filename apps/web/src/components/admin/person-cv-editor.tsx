@@ -52,7 +52,7 @@ export function PersonCvEditor({
     }
     setUploading(true);
     try {
-      const { key } = await uploadPdf(file, "cvs");
+      const { key } = await uploadPdf(file, personId);
       const ok = await run(
         async () => {
           const person = await adminFetch<PersonWithCv>(

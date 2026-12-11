@@ -43,6 +43,7 @@ describe("PeopleService", () => {
     find: vi.fn(),
     findOne: vi.fn(),
     findOneBy: vi.fn(),
+    existsBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
@@ -569,11 +570,11 @@ describe("PeopleService", () => {
       expect(cvDownloadFilename("!!!")).toBe("cv-cv.pdf");
     });
 
-    it("getPublicCv streams the stored PDF for a published person", async () => {
+    it("getPublicCv streams the stored PDF for a published coach", async () => {
       people.findOne.mockResolvedValue({
         id: "p1",
         name: "Ana",
-        cvPdfKey: "cvs/a.pdf",
+        cvPdfKey: "cvs/p1_a.pdf",
       });
       media.tryGetObjectBuffer.mockResolvedValue(Buffer.from("%PDF-1.4"));
       await expect(service.getPublicCv("p1")).resolves.toEqual({
@@ -582,7 +583,11 @@ describe("PeopleService", () => {
       });
       expect(people.findOne).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "p1", ...PUBLIC_PERSON_WHERE },
+          where: expect.objectContaining({
+            id: "p1",
+            role: "COACH",
+            ...PUBLIC_PERSON_WHERE,
+          }),
         }),
       );
     });
@@ -591,7 +596,7 @@ describe("PeopleService", () => {
       people.findOne.mockResolvedValue({ id: "p1", name: "Ana", cvPdfKey: null });
       await expect(service.getPublicCv("p1")).rejects.toBeInstanceOf(NotFoundException);
 
-      people.findOne.mockResolvedValue({ id: "p1", name: "Ana", cvPdfKey: "cvs/a.pdf" });
+      people.findOne.mockResolvedValue({ id: "p1", name: "Ana", cvPdfKey: "cvs/p1_a.pdf" });
       media.tryGetObjectBuffer.mockResolvedValue(null);
       await expect(service.getPublicCv("p1")).rejects.toBeInstanceOf(NotFoundException);
     });
@@ -600,24 +605,34 @@ describe("PeopleService", () => {
   describe("CV confirm / remove", () => {
     it("confirmCv validates the object, saves the key and deletes the previous CV", async () => {
       people.findOneBy
-        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/old.pdf" })
-        .mockResolvedValue({ id: "p1", cvPdfKey: "cvs/new.pdf", modalityId: null });
-      media.assertCvObjectValid.mockResolvedValue({ key: "cvs/new.pdf", size: 10 });
+        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
+        .mockResolvedValue({ id: "p1", cvPdfKey: "cvs/p1_new.pdf", modalityId: null });
+      people.existsBy.mockResolvedValue(false);
+      media.assertCvObjectValid.mockResolvedValue({ key: "cvs/p1_new.pdf", size: 10 });
       people.save.mockImplementation(async (x) => x);
-      await service.confirmCv("p1", { key: "cvs/new.pdf" });
-      expect(media.assertCvObjectValid).toHaveBeenCalledWith("cvs/new.pdf");
-      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/old.pdf");
+      await service.confirmCv("p1", { key: "cvs/p1_new.pdf" });
+      expect(media.assertCvObjectValid).toHaveBeenCalledWith("cvs/p1_new.pdf");
+      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
       expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
     });
 
     it("confirmCv does not save when magic validation fails", async () => {
       people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.existsBy.mockResolvedValue(false);
       media.assertCvObjectValid.mockRejectedValue(new BadRequestException("bad"));
-      await expect(service.confirmCv("p1", { key: "cvs/bad.pdf" })).rejects.toBeInstanceOf(
+      await expect(service.confirmCv("p1", { key: "cvs/p1_bad.pdf" })).rejects.toBeInstanceOf(
         BadRequestException,
       );
       expect(people.save).not.toHaveBeenCalled();
       expect(media.tryDeleteCv).not.toHaveBeenCalled();
+    });
+
+    it("confirmCv rejects keys not scoped to this person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      await expect(service.confirmCv("p1", { key: "cvs/other_x.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(media.assertCvObjectValid).not.toHaveBeenCalled();
     });
 
     it("confirmCv rejects non-cvs keys without calling assert", async () => {
@@ -628,13 +643,22 @@ describe("PeopleService", () => {
       expect(media.assertCvObjectValid).not.toHaveBeenCalled();
     });
 
+    it("confirmCv rejects a key already used by another person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.existsBy.mockResolvedValue(true);
+      await expect(service.confirmCv("p1", { key: "cvs/p1_shared.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(media.assertCvObjectValid).not.toHaveBeenCalled();
+    });
+
     it("removeCv clears the key, deletes the object and invalidates", async () => {
       people.findOneBy
-        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/old.pdf" })
+        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
         .mockResolvedValue({ id: "p1", cvPdfKey: null, modalityId: null });
       people.save.mockImplementation(async (x) => x);
       await service.removeCv("p1");
-      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/old.pdf");
+      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
       expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
     });
   });

@@ -66,17 +66,26 @@ export async function uploadImage(file: File, folder = "uploads") {
   return { key, publicUrl };
 }
 
-/** Presign + PUT a CV PDF (no crop). Default folder is `cvs`. */
-export async function uploadPdf(file: File, folder = "cvs") {
+/**
+ * Presign + PUT a CV PDF (no crop). Keys are person-scoped (`cvs/{ownerId}_{uuid}.pdf`).
+ * `ownerId` is required so confirm cannot bind another person's object.
+ */
+export async function uploadPdf(file: File, ownerId: string, folder = "cvs") {
   const invalid = pdfUploadError(file);
   if (invalid) throw new Error(invalid);
+  if (!ownerId.trim()) throw new Error("Identificador da pessoa em falta para o CV.");
   const { key, uploadUrl, publicUrl } = await adminFetch<{
     key: string;
     uploadUrl: string;
     publicUrl: string;
   }>("/api/admin/media/presign", {
     method: "POST",
-    body: JSON.stringify({ contentType: file.type, folder, contentLength: file.size }),
+    body: JSON.stringify({
+      contentType: file.type,
+      folder,
+      contentLength: file.size,
+      ownerId: ownerId.trim(),
+    }),
   });
   const put = await fetch(uploadUrl, {
     method: "PUT",

@@ -45,6 +45,7 @@ export class PeopleController {
     const file = await this.peopleService.getPublicCv(id);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, max-age=60");
     return new StreamableFile(file.buffer);
   }

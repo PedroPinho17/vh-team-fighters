@@ -212,7 +212,7 @@ describe("coach career helpers", () => {
   it("detects when Percurso should render", () => {
     expect(hasCoachCareer({ id: "1", name: "A", bio: "" })).toBe(false);
     expect(hasCoachCareer({ id: "1", name: "A", bio: "", yearsExperience: 0 })).toBe(true);
-    expect(hasCoachCareer({ id: "1", name: "A", bio: "", cvPdfKey: "cvs/a.pdf" })).toBe(true);
+    expect(hasCoachCareer({ id: "1", name: "A", bio: "", hasCv: true })).toBe(true);
     expect(
       hasCoachCareer({
         id: "1",

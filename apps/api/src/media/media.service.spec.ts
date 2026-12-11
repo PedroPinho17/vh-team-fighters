@@ -142,12 +142,20 @@ describe("MediaService", () => {
     );
   });
 
-  it("presigns application/pdf only for folder cvs", async () => {
+  it("presigns application/pdf only for folder cvs with a person-scoped key", async () => {
     getSignedUrl.mockResolvedValue("https://signed/upload");
     const service = new MediaService();
-    const { key } = await service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096);
-    expect(key).toBe("cvs/00000000-0000-4000-8000-000000000001.pdf");
+    const { key } = await service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096, "person1");
+    expect(key).toBe("cvs/person1_00000000-0000-4000-8000-000000000001.pdf");
     expect(isCvKey(key)).toBe(true);
+  });
+
+  it("rejects cvs PDF presign without ownerId", async () => {
+    const service = new MediaService();
+    await expect(service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096)).rejects.toThrow(
+      /identificador da pessoa/i,
+    );
+    expect(getSignedUrl).not.toHaveBeenCalled();
   });
 
   it("rejects application/pdf outside cvs", async () => {
@@ -160,9 +168,9 @@ describe("MediaService", () => {
 
   it("rejects images in folder cvs", async () => {
     const service = new MediaService();
-    await expect(service.createPresignedUpload("image/png", "cvs", 4096)).rejects.toThrow(
-      /só aceita ficheiros PDF/i,
-    );
+    await expect(
+      service.createPresignedUpload("image/png", "cvs", 4096, "person1"),
+    ).rejects.toThrow(/só aceita ficheiros PDF/i);
     expect(getSignedUrl).not.toHaveBeenCalled();
   });
 

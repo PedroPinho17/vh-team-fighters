@@ -124,7 +124,7 @@ export function CoachCareer({ person, copy, clubName }: Props) {
   const stats = buildStats(person, copy, clubName);
   const milestones = sortCareerMilestones(person.milestones ?? []);
   const credentials = sortCareerCredentials(person.credentials ?? []);
-  const hasCv = Boolean(person.cvPdfKey?.trim());
+  const hasCv = Boolean(person.hasCv);
   const cvHref = hasCv ? publicCvHref(person.id) : null;
   const subtitle = copy.careerSubtitle.replace("{name}", person.name);
 

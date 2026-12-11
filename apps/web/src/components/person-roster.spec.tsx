@@ -93,7 +93,7 @@ describe("PersonRoster", () => {
       rank: "3º Dan",
       foundedYear: 2014,
       championsSinceYear: 2021,
-      cvPdfKey: "cvs/vitor.pdf",
+      hasCv: true,
       milestones: [{ id: "m1", year: 2024, title: "Marco", highlight: true }],
     };
     render(

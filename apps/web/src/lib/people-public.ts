@@ -38,7 +38,8 @@ export type PublicPerson = {
   rank?: string | null;
   foundedYear?: number | null;
   championsSinceYear?: number | null;
-  cvPdfKey?: string | null;
+  /** Public list exposes presence only — never the storage key. */
+  hasCv?: boolean;
   milestones?: PublicPersonMilestone[];
   credentials?: PublicPersonCredential[];
 };
@@ -51,7 +52,7 @@ export function hasCoachCareer(person: PublicPerson): boolean {
   if (person.rank?.trim()) return true;
   if (person.foundedYear != null) return true;
   if (person.championsSinceYear != null) return true;
-  if (person.cvPdfKey?.trim()) return true;
+  if (person.hasCv) return true;
   return false;
 }
 

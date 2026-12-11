@@ -55,7 +55,7 @@ describe("CoachCareer", () => {
     expect(container.querySelector('[data-testid="coach-career"]')).toBeNull();
   });
 
-  it("shows the CV button only when cvPdfKey is set", () => {
+  it("shows the CV button only when hasCv is set", () => {
     const { rerender } = render(
       <CoachCareer
         person={basePerson({ yearsExperience: 10 })}
@@ -67,7 +67,7 @@ describe("CoachCareer", () => {
 
     rerender(
       <CoachCareer
-        person={basePerson({ yearsExperience: 10, cvPdfKey: "cvs/vitor.pdf" })}
+        person={basePerson({ yearsExperience: 10, hasCv: true })}
         copy={copyPt()}
         clubName="VH Team Fighters"
       />,
@@ -132,7 +132,7 @@ describe("CoachCareer", () => {
           credentials: [
             { id: "c1", title: "Black belt", issuer: "FPB", year: 2010, sortOrder: 0 },
           ],
-          cvPdfKey: "cvs/x.pdf",
+          hasCv: true,
         })}
         copy={copyEn()}
         clubName="VH Team Fighters"

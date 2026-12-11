@@ -102,6 +102,7 @@ describe("PeopleController", () => {
       "Content-Disposition",
       'attachment; filename="Ana-cv.pdf"',
     );
+    expect(res.setHeader).toHaveBeenCalledWith("X-Content-Type-Options", "nosniff");
     expect(file).toBeTruthy();
   });
 });
