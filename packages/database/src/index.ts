@@ -36,7 +36,12 @@ export { PersonCareer1768800000000 } from "./migrations/1768800000000-PersonCare
 export { AssociationLogo1768900000000 } from "./migrations/1768900000000-AssociationLogo";
 export { FightersHeaderTitles1769000000000 } from "./migrations/1769000000000-FightersHeaderTitles";
 export { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettings";
+export { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
+export {
+  normalizePersonNameForMatch,
+  pickUniqueNormalizedMatch,
+} from "./normalize-person-name";
 export { PushSubscription1767100000000 } from "./migrations/1767100000000-PushSubscription";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";
 export { PresidentRole1767700000000 } from "./migrations/1767700000000-PresidentRole";

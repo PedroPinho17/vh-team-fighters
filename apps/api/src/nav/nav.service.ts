@@ -95,6 +95,7 @@ export function historyPayloadIsEmpty(
         page?: { intro?: string | null; bodyMarkdown?: string | null } | null;
         foundedYear?: number | null;
         founderName?: string | null;
+        founder?: { id?: string } | null;
         milestones?: unknown[] | null;
       }
     | null
@@ -106,6 +107,7 @@ export function historyPayloadIsEmpty(
     history.page?.intro?.trim() ||
     history.page?.bodyMarkdown?.trim() ||
     history.foundedYear ||
+    history.founder?.id ||
     history.founderName?.trim()
   );
 }

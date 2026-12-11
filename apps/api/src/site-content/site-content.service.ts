@@ -16,9 +16,11 @@ import {
   MODULE_FLAG_DEFAULTS,
   PAGE_CONTENT_KEYS,
   PageContent,
+  Person,
   SiteHome,
   SiteSettings,
 } from "@vh/database";
+import { toPublicFounder } from "../history/history-founder";
 import { isSuperAdmin, pageEntityRef } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { isBrandingKey } from "../media/media-folders";
@@ -64,11 +66,20 @@ export class SiteContentService {
     private readonly homes: Repository<SiteHome>,
     @InjectRepository(EmailLayout)
     private readonly emailLayouts: Repository<EmailLayout>,
+    @InjectRepository(Person)
+    private readonly people: Repository<Person>,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
+
+  private async resolveSettingsFounder(row: SiteSettings | null | undefined) {
+    const personId = row?.historyFounderPersonId?.trim();
+    if (!personId) return null;
+    const person = await this.people.findOneBy({ id: personId });
+    return toPublicFounder(person);
+  }
 
   async getPublicBundle() {
     const cached = await cacheGet<unknown>(this.redis, this.logger, CACHE_KEY);
@@ -95,8 +106,15 @@ export class SiteContentService {
       });
     }
 
+    const row = settingsRow[0] ?? null;
+    const founder = await this.resolveSettingsFounder(row);
     const payload = {
-      settings: settingsRow[0] ?? null,
+      settings: row
+        ? {
+            ...row,
+            founder,
+          }
+        : null,
       pages: pagesMap,
       modalities,
       faq,

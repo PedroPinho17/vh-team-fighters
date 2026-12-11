@@ -717,6 +717,9 @@ export class PeopleService {
 
   private async invalidate() {
     const keys = await this.redis.client.keys("public:people:*");
-    if (keys.length) await this.redis.del(...keys);
+    // Founder photo/name/publish state also feed /historia and site-content badges.
+    const extra = ["public:history", "public:site-content"];
+    const all = [...keys, ...extra];
+    if (all.length) await this.redis.del(...all);
   }
 }

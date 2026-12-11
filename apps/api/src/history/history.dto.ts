@@ -1,4 +1,4 @@
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -43,6 +43,11 @@ export class UpsertHistoryMilestoneDto {
   sortOrder?: number;
 }
 
+function emptyToNull({ value }: { value: unknown }) {
+  if (value === "" || value === undefined) return null;
+  return value;
+}
+
 export class UpdateHistoryMetaDto {
   @IsOptional()
   @IsString()
@@ -76,10 +81,14 @@ export class UpdateHistoryMetaDto {
   @Max(2100)
   foundedYear?: number | null;
 
+  /** Linked coach Person id, or null to clear. Free-text founderName is no longer accepted. */
   @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
   @IsString()
-  @MaxLength(200)
-  founderName?: string | null;
+  @MinLength(1)
+  @MaxLength(40)
+  founderPersonId?: string | null;
 }
 
 export class ReorderHistoryDto {

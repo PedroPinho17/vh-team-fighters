@@ -26,6 +26,7 @@ import { PersonCareer1768800000000 } from "./1768800000000-PersonCareer";
 import { AssociationLogo1768900000000 } from "./1768900000000-AssociationLogo";
 import { FightersHeaderTitles1769000000000 } from "./1769000000000-FightersHeaderTitles";
 import { SmtpSettings1769100000000 } from "./1769100000000-SmtpSettings";
+import { HistoryFounderPerson1769200000000 } from "./1769200000000-HistoryFounderPerson";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1205,6 +1206,96 @@ describe("SmtpSettings1769100000000", () => {
     expect(names.indexOf("SmtpSettings1769100000000")).toBe(
       names.indexOf("FightersHeaderTitles1769000000000") + 1,
     );
+  });
+});
+
+describe("HistoryFounderPerson1769200000000", () => {
+  const migration = new HistoryFounderPerson1769200000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HistoryFounderPerson1769200000000");
+  });
+
+  it("up adds historyFounderPersonId with FK to Person and index", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('"historyFounderPersonId" TEXT NULL');
+    expect(joined).toContain("SiteSettings_historyFounderPersonId_idx");
+    expect(joined).toContain('REFERENCES "Person"("id")');
+    expect(joined).toContain("ON DELETE SET NULL");
+  });
+
+  it("down drops FK, index and column", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain("SiteSettings_historyFounderPersonId_fkey");
+    expect(joined).toContain("SiteSettings_historyFounderPersonId_idx");
+    expect(joined).toContain('DROP COLUMN IF EXISTS "historyFounderPersonId"');
+  });
+
+  it("is registered after SmtpSettings", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("HistoryFounderPerson1769200000000")).toBe(
+      names.indexOf("SmtpSettings1769100000000") + 1,
+    );
+  });
+
+  it("backfills when exactly one coach matches the legacy name", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const statements: string[] = [];
+    const queryRunner = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        statements.push(sql.replace(/\s+/g, " ").trim());
+        if (sql.includes('FROM "SiteSettings"')) {
+          return [{ id: "s1", historyFounderName: "Vítor Hugo" }];
+        }
+        if (sql.includes('FROM "Person"')) {
+          return [
+            { id: "p1", name: "Ana" },
+            { id: "p2", name: "Vitor Hugo" },
+          ];
+        }
+        if (sql.includes("UPDATE") && params) {
+          expect(params).toEqual(["p2", "s1"]);
+        }
+        return [];
+      }),
+    };
+    await migration.up(queryRunner as never);
+    expect(statements.some((s) => s.startsWith('UPDATE "SiteSettings"'))).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("leaves NULL and logs when homonyms or no match", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const queryRunner = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM "SiteSettings"')) {
+          return [
+            { id: "s1", historyFounderName: "José Silva" },
+            { id: "s2", historyFounderName: "Desconhecido" },
+          ];
+        }
+        if (sql.includes('FROM "Person"')) {
+          return [
+            { id: "a", name: "José Silva" },
+            { id: "b", name: "Jose Silva" },
+          ];
+        }
+        return [];
+      }),
+    };
+    await migration.up(queryRunner as never);
+    expect(warn).toHaveBeenCalled();
+    expect(
+      (queryRunner.query.mock.calls as unknown[][]).filter((c) =>
+        String(c[0]).includes('UPDATE "SiteSettings" SET "historyFounderPersonId"'),
+      ),
+    ).toHaveLength(0);
+    warn.mockRestore();
   });
 });
 

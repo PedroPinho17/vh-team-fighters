@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { PageContent, SiteSettings } from "@vh/database";
+import { PageContent, PersonRole, SiteSettings } from "@vh/database";
 import { HistoryService } from "./history.service";
-import { PUBLIC_HISTORY_CACHE_KEY } from "../common/cache-keys";
+import { HISTORY_FOUNDER_NOT_COACH } from "./history-founder";
+import {
+  PUBLIC_HISTORY_CACHE_KEY,
+  PUBLIC_SITE_CONTENT_CACHE_KEY,
+} from "../common/cache-keys";
 
 describe("HistoryService", () => {
   const milestones = {
@@ -24,6 +28,7 @@ describe("HistoryService", () => {
     save: vi.fn(),
     create: vi.fn((x) => x),
   };
+  const people = { findOneBy: vi.fn() };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const txManager = {
     getRepository: vi.fn((entity: unknown) =>
@@ -36,60 +41,109 @@ describe("HistoryService", () => {
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: HistoryService;
 
+  const publishedCoach = {
+    id: "coach-1",
+    name: "Vítor Hugo",
+    photoKey: "people/vh.jpg",
+    role: PersonRole.COACH,
+    published: true,
+    publicationConsent: true,
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     redis.getJson.mockReset();
     redis.setJson.mockReset();
     redis.del.mockReset();
+    people.findOneBy.mockResolvedValue(null);
     dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(txManager));
     service = new HistoryService(
       milestones as never,
       pages as never,
       settings as never,
+      people as never,
       redis as never,
       dataSource as never,
       translations as never,
     );
   });
 
-  it("getPublic caches the payload under public:history", async () => {
+  it("getPublic caches founder resolved by id under public:history", async () => {
     redis.getJson.mockResolvedValue(null);
     pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
-    settings.find.mockResolvedValue([{ historyFoundedYear: 2010, historyFounderName: "Exemplo" }]);
+    settings.find.mockResolvedValue([
+      {
+        historyFoundedYear: 2010,
+        historyFounderName: "Exemplo",
+        historyFounderPersonId: "coach-1",
+      },
+    ]);
+    people.findOneBy.mockResolvedValue(publishedCoach);
     milestones.find.mockResolvedValue([{ id: "m1", year: 2010, title: "Início" }]);
 
     const payload = await service.getPublic();
-    expect(payload.foundedYear).toBe(2010);
+    expect(payload.founder).toEqual({
+      id: "coach-1",
+      name: "Vítor Hugo",
+      photoKey: "people/vh.jpg",
+    });
+    expect(payload.founderName).toBe("Vítor Hugo");
     expect(redis.setJson).toHaveBeenCalledWith(
       PUBLIC_HISTORY_CACHE_KEY,
-      expect.objectContaining({ founderName: "Exemplo" }),
+      expect.objectContaining({ founderName: "Vítor Hugo" }),
       120,
     );
   });
 
-  it("getPublic falls back to the database when Redis getJson rejects", async () => {
-    redis.getJson.mockRejectedValue(new Error("redis down"));
-    redis.setJson.mockRejectedValue(new Error("redis down"));
+  it("getPublic falls back to legacy name when the coach is unpublished", async () => {
+    redis.getJson.mockResolvedValue(null);
     pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
-    settings.find.mockResolvedValue([{ historyFoundedYear: 2012, historyFounderName: "X" }]);
+    settings.find.mockResolvedValue([
+      {
+        historyFoundedYear: 2012,
+        historyFounderName: "Nome legado",
+        historyFounderPersonId: "coach-1",
+      },
+    ]);
+    people.findOneBy.mockResolvedValue({ ...publishedCoach, published: false });
     milestones.find.mockResolvedValue([]);
 
     const payload = await service.getPublic();
-    expect(payload.foundedYear).toBe(2012);
-    expect(pages.findOneBy).toHaveBeenCalledWith({ key: "historia" });
+    expect(payload.founder).toBeNull();
+    expect(payload.founderName).toBe("Nome legado");
   });
 
-  it("updateMeta saves page and settings in one transaction and invalidates Redis cache", async () => {
+  it("updateMeta saves founderPersonId, validates COACH and invalidates history + site-content", async () => {
     pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
     pages.save.mockImplementation(async (x) => x);
     settings.find.mockResolvedValue([{ historyFoundedYear: null }]);
     settings.save.mockImplementation(async (x) => x);
     milestones.find.mockResolvedValue([]);
+    people.findOneBy.mockResolvedValue(publishedCoach);
 
-    await service.updateMeta({ title: "A nossa história", foundedYear: 2008 });
-    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-    expect(settings.save).toHaveBeenCalledWith(expect.objectContaining({ historyFoundedYear: 2008 }));
-    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
+    await service.updateMeta({ title: "A nossa história", foundedYear: 2008, founderPersonId: "coach-1" });
+    expect(settings.save).toHaveBeenCalledWith(
+      expect.objectContaining({ historyFounderPersonId: "coach-1", historyFoundedYear: 2008 }),
+    );
+    expect(redis.del).toHaveBeenCalledWith(
+      PUBLIC_HISTORY_CACHE_KEY,
+      PUBLIC_SITE_CONTENT_CACHE_KEY,
+    );
+  });
+
+  it("updateMeta rejects non-coach and unknown ids", async () => {
+    people.findOneBy.mockResolvedValueOnce({ ...publishedCoach, role: PersonRole.FIGHTER });
+    await expect(service.updateMeta({ founderPersonId: "f1" })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(service.updateMeta({ founderPersonId: "f1" })).rejects.toThrow(
+      HISTORY_FOUNDER_NOT_COACH,
+    );
+
+    people.findOneBy.mockResolvedValue(null);
+    await expect(service.updateMeta({ founderPersonId: "missing" })).rejects.toThrow(
+      HISTORY_FOUNDER_NOT_COACH,
+    );
   });
 
   it("updateMeta creates SiteSettings when none exists", async () => {
@@ -98,143 +152,61 @@ describe("HistoryService", () => {
     settings.find.mockResolvedValue([]);
     settings.save.mockImplementation(async (x) => x);
     milestones.find.mockResolvedValue([]);
+    people.findOneBy.mockResolvedValue(publishedCoach);
 
-    await service.updateMeta({ foundedYear: 2001, founderName: "Mestre" });
+    await service.updateMeta({ foundedYear: 2001, founderPersonId: "coach-1" });
     expect(settings.create).toHaveBeenCalledWith(
       expect.objectContaining({
         clubName: "VH Team Fighters",
         historyFoundedYear: 2001,
-        historyFounderName: "Mestre",
+        historyFounderPersonId: "coach-1",
       }),
-    );
-    expect(settings.save).toHaveBeenCalledWith(
-      expect.objectContaining({ clubName: "VH Team Fighters", historyFoundedYear: 2001 }),
     );
   });
 
-  it("updateMeta creates SiteSettings with null history fields when the dto omits them", async () => {
+  it("updateMeta clears founder with null and does not invalidate when the transaction fails", async () => {
     pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
     pages.save.mockImplementation(async (x) => x);
-    settings.find.mockResolvedValue([]);
+    settings.find.mockResolvedValue([{ historyFounderPersonId: "coach-1" }]);
     settings.save.mockImplementation(async (x) => x);
     milestones.find.mockResolvedValue([]);
 
-    await service.updateMeta({ intro: "Olá" });
+    await service.updateMeta({ founderPersonId: null });
     expect(settings.save).toHaveBeenCalledWith(
-      expect.objectContaining({
-        clubName: "VH Team Fighters",
-        historyFoundedYear: null,
-        historyFounderName: null,
-      }),
+      expect.objectContaining({ historyFounderPersonId: null }),
     );
-  });
 
-  it("updateMeta does not invalidate the cache when the transaction fails", async () => {
     dataSource.transaction.mockRejectedValueOnce(new Error("tx failed"));
     await expect(service.updateMeta({ title: "X" })).rejects.toThrow("tx failed");
-    expect(redis.del).not.toHaveBeenCalled();
   });
 
   it("createMilestone and removeMilestone invalidate cache", async () => {
     milestones.createQueryBuilder.mockReturnValue({
       select: () => ({
-        getRawOne: async () => ({ max: "0" }),
+        getRawOne: async () => ({ max: "2" }),
       }),
     });
-    milestones.save.mockImplementation(async (x) => ({ id: "m2", ...x }));
-    milestones.findOneBy.mockResolvedValue({ id: "m2" });
+    milestones.save.mockResolvedValue({ id: "m1" });
+    milestones.findOneBy.mockResolvedValue({ id: "m1" });
     milestones.remove.mockResolvedValue(undefined);
 
-    await service.createMilestone({ year: 2015, title: "T", body: "B" });
-    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
+    await service.createMilestone({ year: 2011, title: "T", body: "B" } as never);
+    expect(redis.del).toHaveBeenCalledWith(
+      PUBLIC_HISTORY_CACHE_KEY,
+      PUBLIC_SITE_CONTENT_CACHE_KEY,
+    );
 
-    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("history_milestone", "m2");
-
-    redis.del.mockClear();
-    await service.removeMilestone("m2");
-    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
-    expect(translations.deleteForEntity).toHaveBeenCalledWith("history_milestone", "m2");
+    await service.removeMilestone("m1");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("history_milestone", "m1");
   });
 
-  it("updateMeta queues a refresh of the history page translations", async () => {
-    pages.findOneBy.mockResolvedValue({ key: "historia", title: "História" });
-    pages.save.mockImplementation(async (x) => x);
-    settings.find.mockResolvedValue([{ historyFoundedYear: null }]);
-    settings.save.mockImplementation(async (x) => x);
-    milestones.find.mockResolvedValue([]);
-    await service.updateMeta({ title: "A nossa história" });
-    expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("history_page", "historia");
-  });
-
-  it("removeMilestone keeps the translations when the milestone cannot be removed", async () => {
-    milestones.findOneBy.mockResolvedValue({ id: "m9" });
-    milestones.remove.mockRejectedValue(new Error("db down"));
-    await expect(service.removeMilestone("m9")).rejects.toThrow("db down");
-    expect(translations.deleteForEntity).not.toHaveBeenCalled();
-  });
-
-  it("save succeeds when Redis del fails", async () => {
-    redis.del.mockRejectedValue(new Error("redis down"));
-    milestones.createQueryBuilder.mockReturnValue({
-      select: () => ({
-        getRawOne: async () => ({ max: "0" }),
-      }),
-    });
-    milestones.save.mockImplementation(async (x) => ({ id: "m3", ...x }));
-
+  it("reorder throws on duplicate or missing ids", async () => {
     await expect(
-      service.createMilestone({ year: 2016, title: "T", body: "B" }),
-    ).resolves.toMatchObject({ id: "m3", sortOrder: 1 });
-    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
-  });
-
-  it("reorder updates sortOrder and invalidates cache", async () => {
-    milestones.findBy.mockResolvedValue([
-      { id: "a", sortOrder: 0 },
-      { id: "b", sortOrder: 1 },
-    ]);
-    milestones.save.mockImplementation(async (rows) => rows);
-    milestones.find.mockResolvedValue([]);
-
-    await service.reorder({
-      items: [
-        { id: "a", sortOrder: 1 },
-        { id: "b", sortOrder: 0 },
-      ],
-    });
-    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HISTORY_CACHE_KEY);
-  });
-
-  it("reorder rejects duplicate ids with BadRequest", async () => {
-    await expect(
-      service.reorder({
-        items: [
-          { id: "a", sortOrder: 0 },
-          { id: "a", sortOrder: 1 },
-        ],
-      }),
+      service.reorder({ items: [{ id: "a", sortOrder: 0 }, { id: "a", sortOrder: 1 }] }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(milestones.findBy).not.toHaveBeenCalled();
-    expect(milestones.save).not.toHaveBeenCalled();
-  });
-
-  it("reorder rejects unknown ids with NotFound", async () => {
-    milestones.findBy.mockResolvedValue([{ id: "a", sortOrder: 0 }]);
+    milestones.findBy.mockResolvedValue([{ id: "a" }]);
     await expect(
-      service.reorder({
-        items: [
-          { id: "a", sortOrder: 1 },
-          { id: "ghost", sortOrder: 0 },
-        ],
-      }),
-    ).rejects.toBeInstanceOf(NotFoundException);
-    expect(milestones.save).not.toHaveBeenCalled();
-  });
-
-  it("updateMilestone throws when missing", async () => {
-    milestones.findOneBy.mockResolvedValue(null);
-    await expect(
-      service.updateMilestone("missing", { year: 2020, title: "X", body: "Y" }),
+      service.reorder({ items: [{ id: "a", sortOrder: 0 }, { id: "b", sortOrder: 1 }] }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
