@@ -467,8 +467,12 @@ export default function AdminDefinicoesPage() {
               settings.fightersWorldTitlesCount != null ? String(settings.fightersWorldTitlesCount) : ""
             }
             placeholder="ex.: 12"
+            aria-describedby="settings-fightersWorldTitlesCount-hint"
+            title="Introduz um número inteiro entre 0 e 999, ou deixa em branco."
           />
-          <p className="-mt-1 text-xs text-muted">Opcional, de 0 a 999. Em branco = não mostrar.</p>
+          <p id="settings-fightersWorldTitlesCount-hint" className="-mt-1 text-xs text-muted">
+            Opcional, de 0 a 999. Em branco = não mostrar.
+          </p>
           <FieldLabel htmlFor="settings-fightersWorldTitlesLabel">Rótulo do indicador</FieldLabel>
           <Input
             id="settings-fightersWorldTitlesLabel"
@@ -476,8 +480,9 @@ export default function AdminDefinicoesPage() {
             defaultValue={settings.fightersWorldTitlesLabel ?? ""}
             maxLength={40}
             placeholder="títulos mundiais"
+            aria-describedby="settings-fightersWorldTitlesLabel-hint"
           />
-          <p className="-mt-1 text-xs text-muted">
+          <p id="settings-fightersWorldTitlesLabel-hint" className="-mt-1 text-xs text-muted">
             Máximo 40 caracteres. Traduzível abaixo em «Traduções».
           </p>
         </div>

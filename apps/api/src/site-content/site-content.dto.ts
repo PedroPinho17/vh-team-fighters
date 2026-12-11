@@ -122,10 +122,15 @@ export class UpdateSiteSettingsDto {
   @MaxLength(URL_MAX_LENGTH)
   associationLogoKey?: string | null;
 
-  /** World-titles KPI on /lutadores; null clears (hides the second stat). Range 0–999. */
+  /** World-titles KPI on /lutadores; null/"" clears (hides the second stat). Range 0–999. */
   @IsOptional()
+  @Transform(({ value }) => {
+    if (value === "" || value === null || value === undefined) {
+      return value === "" ? null : value;
+    }
+    return typeof value === "string" ? Number(value) : value;
+  })
   @ValidateIf((_, v) => v != null)
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(999)
@@ -133,6 +138,12 @@ export class UpdateSiteSettingsDto {
 
   /** World-titles KPI label; null/empty → UI fallback «títulos mundiais». Max 40. */
   @IsOptional()
+  @Transform(({ value }) => {
+    if (value == null) return value;
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  })
   @ValidateIf((_, v) => v != null)
   @IsString()
   @MaxLength(40)

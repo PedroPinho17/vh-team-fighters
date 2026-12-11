@@ -159,6 +159,7 @@ export const FIELD_LABELS_PT: Record<string, string> = {
   footerSlogan: "Slogan do rodapé",
   defaultSeoTitle: "Título para motores de pesquisa (predefinido)",
   defaultSeoDescription: "Descrição para motores de pesquisa (predefinida)",
+  fightersWorldTitlesLabel: "Rótulo do indicador (Lutadores)",
   title: "Título",
   intro: "Introdução",
   bodyMarkdown: "Texto",

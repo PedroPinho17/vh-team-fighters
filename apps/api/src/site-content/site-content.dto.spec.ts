@@ -87,6 +87,14 @@ describe("UpdateSiteSettingsDto fightersWorldTitles", () => {
     expect(await errorsOf(UpdateSiteSettingsDto, {})).toHaveLength(0);
   });
 
+  it("turns an empty-string count into null (not 0)", async () => {
+    const instance = plainToInstance(UpdateSiteSettingsDto, {
+      fightersWorldTitlesCount: "",
+    });
+    expect(await validate(instance)).toHaveLength(0);
+    expect(instance.fightersWorldTitlesCount).toBeNull();
+  });
+
   it("coerces numeric strings for count", async () => {
     const instance = plainToInstance(UpdateSiteSettingsDto, {
       fightersWorldTitlesCount: "12",
@@ -116,6 +124,20 @@ describe("UpdateSiteSettingsDto fightersWorldTitles", () => {
         fightersWorldTitlesLabel: "a".repeat(40),
       }),
     ).toHaveLength(0);
+  });
+
+  it("trims the label and turns blank into null", async () => {
+    const blank = plainToInstance(UpdateSiteSettingsDto, {
+      fightersWorldTitlesLabel: "   ",
+    });
+    expect(await validate(blank)).toHaveLength(0);
+    expect(blank.fightersWorldTitlesLabel).toBeNull();
+
+    const trimmed = plainToInstance(UpdateSiteSettingsDto, {
+      fightersWorldTitlesLabel: "  títulos  ",
+    });
+    expect(await validate(trimmed)).toHaveLength(0);
+    expect(trimmed.fightersWorldTitlesLabel).toBe("títulos");
   });
 
   it("rejects a label longer than 40 characters", async () => {
