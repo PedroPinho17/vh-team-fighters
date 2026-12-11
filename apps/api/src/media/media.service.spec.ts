@@ -330,4 +330,54 @@ describe("MediaService", () => {
     await service.tryDeleteMemberPhoto("avatars/old.png");
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("assertObjectExists resolves when HeadObject succeeds", async () => {
+    send.mockResolvedValue({});
+    const service = new MediaService();
+    await expect(service.assertObjectExists("branding/logo.png")).resolves.toBeUndefined();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "HeadObject", input: expect.objectContaining({ Key: "branding/logo.png" }) }),
+    );
+  });
+
+  it("assertObjectExists throws BadRequest in pt-PT when the object is missing", async () => {
+    send.mockRejectedValue(new Error("NotFound"));
+    const service = new MediaService();
+    await expect(service.assertObjectExists("branding/missing.png")).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/não existe|armazenamento/i),
+    });
+  });
+
+  it("tryDeleteBrandingIfUnreferenced skips non-branding and still-referenced keys", async () => {
+    const service = new MediaService();
+    await service.tryDeleteBrandingIfUnreferenced("avatars/x.png", []);
+    await service.tryDeleteBrandingIfUnreferenced("branding/logo.png", ["branding/logo.png"]);
+    await service.tryDeleteBrandingIfUnreferenced(null, []);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("tryDeleteBrandingIfUnreferenced deletes unreferenced branding keys via DeleteObject", async () => {
+    send.mockResolvedValue({});
+    const service = new MediaService();
+    await service.tryDeleteBrandingIfUnreferenced("branding/old.png", [
+      "branding/new.png",
+      null,
+      "branding/fav.png",
+    ]);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "DeleteObject",
+        input: expect.objectContaining({ Key: "branding/old.png" }),
+      }),
+    );
+  });
+
+  it("tryDeleteBrandingIfUnreferenced swallows DeleteObject failures", async () => {
+    send.mockRejectedValue(new Error("fail"));
+    const service = new MediaService();
+    await expect(
+      service.tryDeleteBrandingIfUnreferenced("branding/orphan.png", []),
+    ).resolves.toBeUndefined();
+  });
 });

@@ -33,6 +33,10 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   associationAddress!: string | null;
 
+  /** Media key under `branding/` for the association logo (/associacao + map pin). */
+  @Column({ type: "text", nullable: true })
+  associationLogoKey!: string | null;
+
   /** WGS84 latitude for the association map pin (nullable until set in admin). */
   @Column({
     type: "numeric",

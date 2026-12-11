@@ -263,7 +263,7 @@ Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroI
 
 ### SiteSettings (`SiteSettings`)
 
-`clubName`, `headerBrandLine1` / `headerBrandLine2` (nome em duas linhas junto ao emblema; só Super Administrador altera), SEO, `navigationLinks` jsonb (legado), campos associação/história. `associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (WGS84) marcam o pin do mapa «Onde estamos» em `/associacao`; preenchem-se no painel, à mão ou pelo botão que consulta o Nominatim através de `POST /api/admin/geocode` (só administração, com limite de pedidos). Sem coordenadas, a página mostra só o cartão da morada; nunca usa as coordenadas do ginásio (`ContactSettings`).
+`clubName`, `headerBrandLine1` / `headerBrandLine2` (nome em duas linhas junto ao emblema; só Super Administrador altera), SEO, `navigationLinks` jsonb (legado), campos associação/história. `associationLogoKey` TEXT opcional (chave `branding/…` no object storage) — logótipo da associação no hero e no pin do mapa de `/associacao`. `associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (WGS84) marcam o pin do mapa «Onde estamos» em `/associacao`; preenchem-se no painel, à mão ou pelo botão que consulta o Nominatim através de `POST /api/admin/geocode` (só administração, com limite de pedidos). Sem coordenadas, a página mostra só o cartão da morada; nunca usa as coordenadas do ginásio (`ContactSettings`).
 
 ### PageContent (`PageContent`)
 
@@ -526,6 +526,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768600000000-AssociationCoordinates.ts` | 1768600000000 | `SiteSettings.associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (pin do mapa da associação); o `down` remove as duas colunas |
 | `1768700000000-HomeClubPillars.ts` | 1768700000000 | `SiteHome.clubHeading` / `clubLinkLabel` e `clubPillar{1,2,3}Icon|Title|Text` (TEXT NULL; NULL = UI_COPY); o `down` remove as colunas |
 | `1768800000000-PersonCareer.ts` | 1768800000000 | Colunas de carreira em `Person` (`cvPdfKey`, `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`); tabelas `PersonMilestone` e `PersonCredential` (FK CASCADE); o `down` remove tabelas e colunas |
+| `1768900000000-AssociationLogo.ts` | 1768900000000 | `SiteSettings.associationLogoKey` TEXT NULL (logótipo da associação em `branding/`); o `down` remove a coluna |
 
 ---
 

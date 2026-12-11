@@ -16,6 +16,7 @@ import {
   MEDIA_FOLDERS,
   MEDIA_MAX_BYTES,
   MEDIA_SIZE_MESSAGE,
+  isBrandingKey,
   isCvKey,
   isMediaKey,
   type MediaContentType,
@@ -305,6 +306,53 @@ export class MediaService implements OnModuleInit {
       await this.deleteObject(key);
     } catch (error) {
       this.logger.warn(`Falha ao apagar avatar ${key}: ${String(error)}`);
+    }
+  }
+
+  /**
+   * Ensure a media object exists in the bucket (HeadObject).
+   * Throws BadRequest (pt-PT) when the key is missing or storage is unavailable.
+   */
+  async assertObjectExists(key: string): Promise<void> {
+    const trimmed = key.trim();
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: trimmed }));
+    } catch {
+      throw new BadRequestException(
+        "A imagem indicada não existe no armazenamento. Carrega a imagem outra vez.",
+      );
+    }
+  }
+
+  /**
+   * Best-effort branding cleanup — only `branding/` keys that pass isMediaKey.
+   * Skips when `key` still appears in `stillReferenced`. Uses a dedicated DeleteObject
+   * path (branding is not on the general deleteObject allowlist). Logs and swallows failures.
+   */
+  async tryDeleteBrandingIfUnreferenced(
+    key: string | null | undefined,
+    stillReferenced: Iterable<string | null | undefined>,
+  ): Promise<void> {
+    if (!key) return;
+    const trimmed = key.trim();
+    if (!isBrandingKey(trimmed)) return;
+
+    const refs = new Set(
+      [...stillReferenced]
+        .map((v) => (typeof v === "string" ? v.trim() : ""))
+        .filter(Boolean),
+    );
+    if (refs.has(trimmed)) return;
+
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: this.bucket,
+          Key: trimmed,
+        }),
+      );
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar branding ${trimmed}: ${String(error)}`);
     }
   }
 

@@ -74,6 +74,11 @@ export function isCvKey(value: string): boolean {
   return isMediaKey(value) && value.startsWith("cvs/") && value.endsWith(".pdf");
 }
 
+/** True when `value` is a safe media key under `branding/`. */
+export function isBrandingKey(value: string): boolean {
+  return isMediaKey(value) && value.startsWith("branding/");
+}
+
 /**
  * True when the CV key was issued for this person: `cvs/{personId}_{uuid}.pdf`.
  * Prevents binding another person's (or an orphan) object at confirm time.

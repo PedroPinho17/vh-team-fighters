@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -9,15 +10,19 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import {
+  EmailLayout,
   FaqItem,
   Modality,
   MODULE_FLAG_DEFAULTS,
   PAGE_CONTENT_KEYS,
   PageContent,
+  SiteHome,
   SiteSettings,
 } from "@vh/database";
 import { isSuperAdmin, pageEntityRef } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { isBrandingKey } from "../media/media-folders";
+import { MediaService } from "../media/media.service";
 import { RedisService } from "../redis/redis.service";
 import { ModulesService } from "../modules/modules.service";
 import { stripUndefined } from "../common/strip-undefined";
@@ -39,6 +44,9 @@ import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto"
 const CACHE_KEY = PUBLIC_SITE_CONTENT_CACHE_KEY;
 const CACHE_TTL = 120;
 
+const ASSOCIATION_LOGO_INVALID =
+  "Logótipo da associação inválido — usa uma imagem da pasta branding.";
+
 @Injectable()
 export class SiteContentService {
   private readonly logger = new Logger(SiteContentService.name);
@@ -52,6 +60,11 @@ export class SiteContentService {
     private readonly modalities: Repository<Modality>,
     @InjectRepository(FaqItem)
     private readonly faq: Repository<FaqItem>,
+    @InjectRepository(SiteHome)
+    private readonly homes: Repository<SiteHome>,
+    @InjectRepository(EmailLayout)
+    private readonly emailLayouts: Repository<EmailLayout>,
+    @Inject(MediaService) private readonly media: MediaService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
@@ -111,6 +124,22 @@ export class SiteContentService {
       patch.headerBrandLine2 = normalizeHeaderBrandLine(patch.headerBrandLine2);
     }
 
+    if (patch.associationLogoKey !== undefined) {
+      const raw = patch.associationLogoKey;
+      if (raw == null || (typeof raw === "string" && raw.trim() === "")) {
+        patch.associationLogoKey = null;
+      } else {
+        const key = String(raw).trim();
+        if (!isBrandingKey(key)) {
+          throw new BadRequestException(ASSOCIATION_LOGO_INVALID);
+        }
+        await this.media.assertObjectExists(key);
+        patch.associationLogoKey = key;
+      }
+    }
+
+    const previousLogoKey = existing?.associationLogoKey ?? null;
+
     const saved = existing
       ? await this.settings.save(Object.assign(existing, patch))
       : await this.settings.save(
@@ -121,6 +150,22 @@ export class SiteContentService {
             ...patch,
           }),
         );
+
+    if (previousLogoKey && previousLogoKey !== saved.associationLogoKey) {
+      const [homeRows, emailLayoutRows] = await Promise.all([
+        this.homes.find({ order: { createdAt: "ASC" }, take: 1 }),
+        this.emailLayouts.find({ take: 1 }),
+      ]);
+      const home = homeRows[0];
+      const emailLayout = emailLayoutRows[0];
+      await this.media.tryDeleteBrandingIfUnreferenced(previousLogoKey, [
+        saved.associationLogoKey,
+        home?.logoKey,
+        home?.faviconKey,
+        emailLayout?.logoKey,
+      ]);
+    }
+
     // The association page also shows hours / address / Instagram / WhatsApp from these settings.
     await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);

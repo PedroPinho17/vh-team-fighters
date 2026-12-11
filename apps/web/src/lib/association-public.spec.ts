@@ -264,6 +264,9 @@ describe("association date formatting", () => {
     expect(
       fillAssociationCopy("Associação {clubName}", { clubName: "VH Team Fighters" }),
     ).toBe("Associação VH Team Fighters");
+    expect(fillAssociationCopy("Logótipo da {name}", { name: "VH Team Fighters" })).toBe(
+      "Logótipo da VH Team Fighters",
+    );
     expect(
       fillAssociationCopy("Procuras o ginásio? Fica em {address}", {
         address: "R. Principal n.º 104, Lobão",

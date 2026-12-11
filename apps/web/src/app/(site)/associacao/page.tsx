@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Clock, Info, MessageCircle, Share2 } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -29,17 +30,33 @@ import {
   whatsappReserveUrl,
   type AssociationPost,
 } from "@/lib/site-content";
-import { mediaUrl } from "@/lib/utils";
+import { isConfiguredMediaUrl, mediaUrl } from "@/lib/utils";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [content, locale] = await Promise.all([getSiteContent(), getRequestLocale()]);
+  const [content, payload, locale] = await Promise.all([
+    getSiteContent(),
+    getPublicAssociacao(),
+    getRequestLocale(),
+  ]);
   const copy = t(locale).association;
   const page = pageOf(content, "associacao");
+  const logoKey =
+    content.settings?.associationLogoKey?.trim() ||
+    payload?.association?.logoKey?.trim() ||
+    null;
+  const logoOg = logoKey ? mediaUrl(logoKey) : null;
   return {
     title: page?.seoTitle ?? page?.title ?? copy.metaTitle,
     description: page?.seoDescription ?? page?.intro ?? copy.metaDescription,
+    ...(logoOg
+      ? {
+          openGraph: {
+            images: [{ url: logoOg }],
+          },
+        }
+      : {}),
   };
 }
 
@@ -130,6 +147,11 @@ export default async function AssociacaoPage() {
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
   const brand = clubName?.trim() || "VH Team Fighters";
+  const associationLogoKey =
+    content.settings?.associationLogoKey?.trim() || association?.logoKey?.trim() || null;
+  const associationLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) : null;
+  const mapLogoUrl = associationLogoUrl || "/logo.png";
+  const logoAlt = fillAssociationCopy(copy.logoAlt, { name: brand });
 
   const instagram =
     association?.instagram?.trim() || content.settings?.associationInstagram?.trim() || null;
@@ -173,6 +195,21 @@ export default async function AssociacaoPage() {
       <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
         <div className="grid gap-10 md:grid-cols-2 md:items-center">
           <div>
+            {associationLogoUrl ? (
+              <div
+                className="relative mb-5 h-24 w-24 overflow-hidden rounded-full border border-line bg-panel"
+                data-testid="association-hero-logo"
+              >
+                <Image
+                  src={associationLogoUrl}
+                  alt={logoAlt}
+                  fill
+                  sizes="96px"
+                  className="object-contain p-1.5"
+                  unoptimized={!isConfiguredMediaUrl(associationLogoUrl)}
+                />
+              </div>
+            ) : null}
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent-bright">
               {copy.metaTitle}
             </p>
@@ -233,6 +270,22 @@ export default async function AssociacaoPage() {
                 addToCalendar: copy.addToCalendar,
               }}
             />
+          ) : associationLogoUrl ? (
+            <div
+              className="relative mx-auto flex aspect-[4/3] max-w-sm items-center justify-center"
+              data-testid="association-hero-logo-panel"
+            >
+              <div className="relative h-48 w-48 overflow-hidden rounded-full border border-line bg-panel md:h-56 md:w-56">
+                <Image
+                  src={associationLogoUrl}
+                  alt={logoAlt}
+                  fill
+                  sizes="224px"
+                  className="object-contain p-3"
+                  unoptimized={!isConfiguredMediaUrl(associationLogoUrl)}
+                />
+              </div>
+            </div>
           ) : (
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
               <BrandCover clubName={clubName} subtitle={copy.metaTitle} />
@@ -254,7 +307,7 @@ export default async function AssociacaoPage() {
                     address={address}
                     title={mapTitle}
                     directionsUrl={assocDirectionsUrl}
-                    logoUrl="/logo.png"
+                    logoUrl={mapLogoUrl}
                     heightClass="h-[400px]"
                     copy={{
                       loadLabel: messages.home.loadMap,
@@ -269,7 +322,7 @@ export default async function AssociacaoPage() {
                     address={address}
                     title={mapTitle}
                     directionsUrl={assocDirectionsUrl}
-                    logoUrl="/logo.png"
+                    logoUrl={mapLogoUrl}
                     copy={{
                       loadLabel: messages.home.loadMap,
                       privacyHint: messages.home.mapPrivacy,
