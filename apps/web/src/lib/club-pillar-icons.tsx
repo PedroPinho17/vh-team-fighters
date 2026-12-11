@@ -11,7 +11,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  CLUB_PILLAR_ICONS,
   resolveClubPillarIcon,
   type ClubPillarIcon,
 } from "@vh/shared";
@@ -55,4 +54,3 @@ export function ClubPillarIconView({
   return <Icon className={className} aria-hidden strokeWidth={1.75} />;
 }
 
-export { CLUB_PILLAR_ICONS };

@@ -437,7 +437,7 @@ export default function AdminHomeContentPage() {
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
-            <h2 className="font-display text-3xl tracking-wide">Faixa rápida</h2>
+            <h2 className="font-display text-3xl tracking-wide">Faixa rápida e introdução «O clube»</h2>
             <p className="mt-1 text-sm text-muted">
               Botão da faixa sob o topo e texto curto da introdução «O clube».
             </p>

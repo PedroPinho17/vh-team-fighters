@@ -115,7 +115,8 @@ describe("EmailTemplates migration against Postgres", () => {
 
   it("down drops the tables and the enum; up recreates them", async () => {
     if (!available) return;
-    for (let i = 0; i < 20; i += 1) {
+    // Bounded by the registered migrations so new ones never cut the loop short.
+    for (let i = 0; i < ds.migrations.length; i += 1) {
       const present = await ds.query(`SELECT 1 FROM pg_type WHERE typname = 'EmailTemplateKey'`);
       if (!present.length) break;
       await ds.undoLastMigration({ transaction: "each" });

@@ -71,7 +71,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Associação | OK | Idem CMS |
 | História | OK | `buildDeleteConfirm` no marco |
 | Páginas | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
-| Home | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
+| Home | Parcial | FieldLabel; unsaved; skeleton. Bloco «O clube»: contadores de caracteres, «Repor textos originais», pré-visualização, seletor de ícones (`radiogroup` com setas, Home e End, um só ponto de tabulação); campos em branco ou iguais ao texto original guardam-se vazios e o site mostra o texto original de cada idioma. Sem `aria-invalid` por campo |
 | Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
 | Definições gerais | Parcial | FieldLabel; focus; trim / Instagram / WhatsApp. Sem `aria-invalid` por campo |
 | Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |

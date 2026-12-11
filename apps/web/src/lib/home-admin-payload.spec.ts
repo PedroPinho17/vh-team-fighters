@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_HOME_SECTION_ORDER, DEFAULT_HOME_SECTION_VISIBILITY } from "@/lib/home-sections";
 import { buildHomeUpdatePayload } from "./home-admin-payload";
+import { homeClubPillarsDefaults } from "./home-club-pillars";
 
 const fields = {
   heroTitle: "VH",
@@ -11,10 +12,10 @@ const fields = {
   ctaSecondaryLabel: "",
   ctaSecondaryHref: "",
   clubIntro: "Intro",
-  clubHeading: "O clube",
+  clubHeading: "O nosso clube",
   clubLinkLabel: "Conhece a nossa história",
-  clubPillar1Icon: "crosshair",
-  clubPillar1Title: "Técnica",
+  clubPillar1Icon: "dumbbell",
+  clubPillar1Title: "Base técnica",
   clubPillar1Text: "Fundamentos.",
   clubPillar2Icon: "sparkles",
   clubPillar2Title: "Condição física",
@@ -42,9 +43,9 @@ describe("buildHomeUpdatePayload", () => {
     expect(payload.heroImageKey).toBe("home/hero.jpg");
     expect(payload.ctaSecondaryLabel).toBeNull();
     expect(payload.clubIntro).toBe("Intro");
-    expect(payload.clubHeading).toBe("O clube");
-    expect(payload.clubPillar1Icon).toBe("crosshair");
-    expect(payload.clubPillar1Title).toBe("Técnica");
+    expect(payload.clubHeading).toBe("O nosso clube");
+    expect(payload.clubPillar1Icon).toBe("dumbbell");
+    expect(payload.clubPillar1Title).toBe("Base técnica");
   });
 
   it("sends null heroImagePosition when cleared and normalizes mode", () => {
@@ -91,5 +92,24 @@ describe("buildHomeUpdatePayload", () => {
     expect(payload.clubPillar1Icon).toBeNull();
     expect(payload.clubPillar1Title).toBeNull();
     expect(payload.clubPillar3Text).toBeNull();
+  });
+
+  it("keeps untouched pt defaults as null so EN/ES/FR keep their own UI_COPY", () => {
+    const defaults = homeClubPillarsDefaults();
+    const payload = buildHomeUpdatePayload({
+      fields: { ...fields, ...defaults, clubPillar2Title: "  Forma física  " },
+      sectionOrder: DEFAULT_HOME_SECTION_ORDER,
+      sectionVisibility: DEFAULT_HOME_SECTION_VISIBILITY,
+      heroImageKey: null,
+      heroImagePosition: null,
+      heroImageMode: "BACKGROUND",
+      logoKey: null,
+      faviconKey: null,
+    });
+    for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+      if (key === "clubPillar2Title") continue;
+      expect(payload[key]).toBeNull();
+    }
+    expect(payload.clubPillar2Title).toBe("Forma física");
   });
 });
