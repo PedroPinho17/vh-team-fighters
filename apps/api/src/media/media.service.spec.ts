@@ -59,10 +59,17 @@ import {
   CV_MAGIC,
   CV_MAX_BYTES,
   MEDIA_MAX_BYTES,
+  PERSON_CAREER_COACH_ONLY,
   isCvKey,
   isMediaKey,
 } from "./media-folders";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
+
+function coachPeopleRepo(id = "person1") {
+  return {
+    findOneBy: vi.fn().mockResolvedValue({ id, role: "COACH" }),
+  };
+}
 
 describe("MediaService", () => {
   beforeEach(() => {
@@ -144,17 +151,28 @@ describe("MediaService", () => {
 
   it("presigns application/pdf only for folder cvs with a person-scoped key", async () => {
     getSignedUrl.mockResolvedValue("https://signed/upload");
-    const service = new MediaService();
+    const service = new MediaService(coachPeopleRepo() as never);
     const { key } = await service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096, "person1");
     expect(key).toBe("cvs/person1_00000000-0000-4000-8000-000000000001.pdf");
     expect(isCvKey(key)).toBe(true);
   });
 
   it("rejects cvs PDF presign without ownerId", async () => {
-    const service = new MediaService();
+    const service = new MediaService(coachPeopleRepo() as never);
     await expect(service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096)).rejects.toThrow(
       /identificador da pessoa/i,
     );
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("rejects cvs PDF presign when the person is a FIGHTER", async () => {
+    const people = {
+      findOneBy: vi.fn().mockResolvedValue({ id: "person1", role: "FIGHTER" }),
+    };
+    const service = new MediaService(people as never);
+    await expect(
+      service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096, "person1"),
+    ).rejects.toThrow(PERSON_CAREER_COACH_ONLY);
     expect(getSignedUrl).not.toHaveBeenCalled();
   });
 
@@ -167,7 +185,7 @@ describe("MediaService", () => {
   });
 
   it("rejects images in folder cvs", async () => {
-    const service = new MediaService();
+    const service = new MediaService(coachPeopleRepo() as never);
     await expect(
       service.createPresignedUpload("image/png", "cvs", 4096, "person1"),
     ).rejects.toThrow(/só aceita ficheiros PDF/i);

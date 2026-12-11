@@ -9,6 +9,7 @@ import {
   CV_OWNER_INVALID_MESSAGE,
   CV_OWNER_REQUIRED_MESSAGE,
   CV_PDF_FOLDER_MESSAGE,
+  CV_PERSON_NOT_FOUND_MESSAGE,
   CV_SIZE_MESSAGE,
   MEDIA_CONTENT_TYPES,
   MEDIA_CONTENT_TYPE_MESSAGE,
@@ -16,12 +17,16 @@ import {
   MEDIA_FOLDERS,
   MEDIA_MAX_BYTES,
   MEDIA_SIZE_MESSAGE,
+  PERSON_CAREER_COACH_ONLY,
   isBrandingKey,
   isCvKey,
   isMediaKey,
   type MediaContentType,
 } from "./media-folders";
-import { BadRequestException, Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Person, PersonRole } from "@vh/database";
+import type { Repository } from "typeorm";
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
@@ -98,8 +103,12 @@ export class MediaService implements OnModuleInit {
   private bucket: string;
   private publicUrl: string;
   private includeBucketInPublicUrl: boolean;
+  private readonly people: Repository<Person> | null;
 
-  constructor() {
+  constructor(
+    @Optional() @InjectRepository(Person) people: Repository<Person> | null = null,
+  ) {
+    this.people = people;
     this.bucket = process.env.S3_BUCKET ?? "vh-media";
     this.publicUrl = process.env.S3_PUBLIC_URL ?? "http://vh-media.web.garage.localhost:3902";
     this.includeBucketInPublicUrl = process.env.S3_PUBLIC_INCLUDE_BUCKET === "true";
@@ -213,6 +222,14 @@ export class MediaService implements OnModuleInit {
       if (!owner) throw new BadRequestException(CV_OWNER_REQUIRED_MESSAGE);
       if (!/^[A-Za-z0-9._-]+$/.test(owner)) {
         throw new BadRequestException(CV_OWNER_INVALID_MESSAGE);
+      }
+      if (!this.people) {
+        throw new BadRequestException(CV_PERSON_NOT_FOUND_MESSAGE);
+      }
+      const person = await this.people.findOneBy({ id: owner });
+      if (!person) throw new BadRequestException(CV_PERSON_NOT_FOUND_MESSAGE);
+      if (person.role !== PersonRole.COACH) {
+        throw new BadRequestException(PERSON_CAREER_COACH_ONLY);
       }
       // Person-scoped: confirmCv rejects keys that are not `cvs/{personId}_…`.
       key = `cvs/${owner}_${randomUUID()}.${CV_EXT}`;

@@ -92,3 +92,7 @@ export function isCvKeyForPerson(key: string, personId: string): boolean {
 export const CV_OWNER_REQUIRED_MESSAGE =
   "Para carregar um CV, indica o identificador da pessoa (ownerId).";
 export const CV_OWNER_INVALID_MESSAGE = "Identificador da pessoa inválido para o CV.";
+/** CV / Percurso / Graduações — coach profiles only (admin nested routes + cvs presign). */
+export const PERSON_CAREER_COACH_ONLY =
+  "O percurso, as graduações e o CV só estão disponíveis para treinadores.";
+export const CV_PERSON_NOT_FOUND_MESSAGE = "Pessoa não encontrada.";

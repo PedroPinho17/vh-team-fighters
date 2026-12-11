@@ -18,7 +18,7 @@ import {
 import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
-import { isCvKeyForPerson } from "../media/media-folders";
+import { isCvKeyForPerson, PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
 import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -272,7 +272,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- milestones
 
   async listMilestones(personId: string) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     return this.milestones.find({
       where: { personId },
       order: { year: "DESC", sortOrder: "ASC" },
@@ -280,7 +280,7 @@ export class PeopleService {
   }
 
   async createMilestone(personId: string, dto: UpsertPersonMilestoneDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const sortOrder =
       dto.sortOrder ?? (await nextSortOrder(this.milestones, "sortOrder"));
     const saved = await this.milestones.save(
@@ -299,6 +299,7 @@ export class PeopleService {
   }
 
   async updateMilestone(personId: string, id: string, dto: UpsertPersonMilestoneDto) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     Object.assign(
       existing,
@@ -317,6 +318,7 @@ export class PeopleService {
   }
 
   async removeMilestone(personId: string, id: string) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     await this.milestones.remove(existing);
     await this.translations.deleteForEntity("person_milestone", id);
@@ -325,7 +327,7 @@ export class PeopleService {
   }
 
   async reorderMilestones(personId: string, dto: ReorderPersonItemsDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const ids = dto.items.map((i) => i.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException("IDs duplicados");
@@ -351,7 +353,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- credentials
 
   async createCredential(personId: string, dto: UpsertPersonCredentialDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const sortOrder =
       dto.sortOrder ?? (await nextSortOrder(this.credentials, "sortOrder"));
     const saved = await this.credentials.save(
@@ -369,6 +371,7 @@ export class PeopleService {
   }
 
   async updateCredential(personId: string, id: string, dto: UpsertPersonCredentialDto) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedCredential(personId, id);
     Object.assign(
       existing,
@@ -386,6 +389,7 @@ export class PeopleService {
   }
 
   async removeCredential(personId: string, id: string) {
+    await this.requireCoachPerson(personId);
     const existing = await this.requireOwnedCredential(personId, id);
     await this.credentials.remove(existing);
     await this.translations.deleteForEntity("person_credential", id);
@@ -394,7 +398,7 @@ export class PeopleService {
   }
 
   async reorderCredentials(personId: string, dto: ReorderPersonItemsDto) {
-    await this.requirePerson(personId);
+    await this.requireCoachPerson(personId);
     const ids = dto.items.map((i) => i.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException("IDs duplicados");
@@ -420,7 +424,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- CV
 
   async confirmCv(personId: string, dto: ConfirmPersonCvDto): Promise<EnrichedPerson> {
-    const person = await this.requirePerson(personId);
+    const person = await this.requireCoachPerson(personId);
     const key = dto.key.trim();
     if (!isCvKeyForPerson(key, personId)) {
       throw new BadRequestException(PERSON_CV_KEY_INVALID);
@@ -441,7 +445,7 @@ export class PeopleService {
   }
 
   async removeCv(personId: string): Promise<EnrichedPerson> {
-    const person = await this.requirePerson(personId);
+    const person = await this.requireCoachPerson(personId);
     const previous = person.cvPdfKey;
     person.cvPdfKey = null;
     await this.people.save(person);
@@ -466,6 +470,15 @@ export class PeopleService {
   private async requirePerson(id: string): Promise<Person> {
     const person = await this.people.findOneBy({ id });
     if (!person) throw new NotFoundException();
+    return person;
+  }
+
+  /** Career nested routes — only COACH. FIGHTER gets 400 with a clear pt-PT message. */
+  private async requireCoachPerson(id: string): Promise<Person> {
+    const person = await this.requirePerson(id);
+    if (person.role !== PersonRole.COACH) {
+      throw new BadRequestException(PERSON_CAREER_COACH_ONLY);
+    }
     return person;
   }
 
