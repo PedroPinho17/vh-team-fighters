@@ -533,7 +533,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768900000000-AssociationLogo.ts` | 1768900000000 | `SiteSettings.associationLogoKey` TEXT NULL (logótipo da associação em `branding/`); o `down` remove a coluna |
 | `1769000000000-FightersHeaderTitles.ts` | 1769000000000 | `SiteSettings.fightersWorldTitlesCount` INTEGER NULL (0–999) e `fightersWorldTitlesLabel` TEXT NULL (KPI do cabeçalho `/lutadores`); o `down` remove as colunas e o CHECK |
 | `1769100000000-SmtpSettings.ts` | 1769100000000 | Tabela singleton `SmtpSettings` (`id='club'`): host/porta/secure/utilizador, palavra-passe AES-GCM (`passwordCiphertext`/`passwordIv`/`passwordAuthTag` todos nulos ou todos preenchidos), remetente; o `down` remove a tabela |
-| `1769200000000-HistoryFounderPerson.ts` | 1769200000000 | `SiteSettings.historyFounderPersonId` TEXT NULL FK → `Person` SET NULL + índice; backfill a partir de `historyFounderName` (só se houver exactamente um COACH com nome equivalente); o `down` remove FK, índice e coluna |
+| `1769200000000-HistoryFounderPerson.ts` | 1769200000000 | `SiteSettings.historyFounderPersonId` TEXT NULL FK → `Person` SET NULL + índice; backfill a partir de `historyFounderName` (só se houver exatamente um COACH com nome equivalente); o `down` remove FK, índice e coluna |
 
 ---
 

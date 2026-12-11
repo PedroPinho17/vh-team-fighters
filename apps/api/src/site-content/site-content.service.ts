@@ -108,10 +108,12 @@ export class SiteContentService {
 
     const row = settingsRow[0] ?? null;
     const founder = await this.resolveSettingsFounder(row);
+    // Never expose the internal FK on the public bundle (unpublished links stay private).
+    const { historyFounderPersonId: _founderFk, ...publicSettings } = row ?? ({} as SiteSettings);
     const payload = {
       settings: row
         ? {
-            ...row,
+            ...publicSettings,
             founder,
           }
         : null,

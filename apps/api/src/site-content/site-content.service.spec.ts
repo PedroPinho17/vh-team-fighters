@@ -79,6 +79,9 @@ describe("SiteContentService", () => {
       pages: { sobre: { title: "Sobre" } },
       faq: [],
     });
+    expect(
+      (bundle as { settings: Record<string, unknown> }).settings,
+    ).not.toHaveProperty("historyFounderPersonId");
     expect(faq.find).not.toHaveBeenCalled();
   });
 
