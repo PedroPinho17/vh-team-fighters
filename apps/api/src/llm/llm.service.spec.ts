@@ -275,12 +275,54 @@ describe("LlmService retries and typed errors", () => {
     expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/type=-/);
   });
 
-  it("chatWithTools raises a typed LLM_EMPTY when the provider returns no message", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ choices: [] })));
+  it("chatWithTools asks again once when the provider returns no message, then raises LLM_EMPTY", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ choices: [] }));
+    vi.stubGlobal("fetch", fetchMock);
     const error = await new LlmService(config)
       .chatWithTools({ system: "s", user: "u", tools: [], executeTool: vi.fn() })
       .catch((e) => e);
     expect(error.getResponse()).toMatchObject({ code: "LLM_EMPTY" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("chatWithTools treats a blank answer as empty (no fake «Sem resposta») and recovers on the retry", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ choices: [{ message: { role: "assistant", content: "  " } }] }))
+      .mockResolvedValueOnce(jsonResponse({ choices: [{ message: { role: "assistant", content: "Há 3 em atraso." } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await new LlmService(config).chatWithTools({
+      system: "s",
+      user: "u",
+      tools: [],
+      executeTool: vi.fn(),
+    });
+    expect(result.answer).toBe("Há 3 em atraso.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("chatWithTools keeps a tool-call round independent of the empty-answer retry", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ choices: [{ message: { role: "assistant", content: null } }] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: null,
+                tool_calls: [{ id: "c1", type: "function", function: { name: "t", arguments: "{}" } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ choices: [{ message: { role: "assistant", content: "Feito." } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const executeTool = vi.fn().mockResolvedValue({ ok: true });
+    const result = await new LlmService(config).chatWithTools({ system: "s", user: "u", tools: [], executeTool });
+    expect(result).toMatchObject({ answer: "Feito.", toolsUsed: ["t"], rounds: 1 });
   });
 });
 

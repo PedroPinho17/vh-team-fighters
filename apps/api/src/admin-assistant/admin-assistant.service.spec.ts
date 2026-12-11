@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { HttpException, HttpStatus } from "@nestjs/common";
+import { LlmError } from "../llm/llm.service";
 import { UserRole } from "@vh/database";
-import { AdminAssistantService } from "./admin-assistant.service";
+import { ASSISTANT_RATE_LIMITED, AdminAssistantService, SYSTEM_PROMPT, systemPromptFor } from "./admin-assistant.service";
 
 describe("AdminAssistantService", () => {
   function buildService(overrides?: {
@@ -118,6 +120,49 @@ describe("AdminAssistantService", () => {
     expect(execute).toHaveBeenCalledWith("getMemberStatus", { name: "Ana Silva" }, UserRole.ADMIN);
     expect(result.answer).toBe("Ana Silva e Bruno Costa estão em atraso.");
     expect(result.tables[0].rows).toEqual([{ Nome: "Ana Silva" }, { Nome: "Bruno Costa" }]);
+  });
+
+  it("answers 429 with a pt-PT message and a machine-readable code when the per-user limit is hit", async () => {
+    const { service } = buildService();
+    (service as unknown as { limiter: { allow: () => Promise<boolean> } }).limiter = {
+      allow: async () => false,
+    };
+    const error = await service.query("quem está em atraso?", { id: "admin1", role: UserRole.ADMIN }).catch((e) => e);
+    expect(error.getStatus()).toBe(429);
+    expect(error.getResponse()).toMatchObject({
+      statusCode: 429,
+      message: ASSISTANT_RATE_LIMITED,
+      code: "RATE_LIMITED",
+    });
+  });
+
+  it("lets the missing-key 503 and typed provider errors reach the client unchanged", async () => {
+    const { service, llm } = buildService();
+    llm.assertConfigured.mockImplementation(() => {
+      throw new HttpException("Assistente de IA não configurado (LLM_API_KEY em falta).", 503);
+    });
+    await expect(service.query("olá clube", { id: "a", role: UserRole.ADMIN })).rejects.toMatchObject({ status: 503 });
+
+    llm.assertConfigured.mockReset();
+    llm.chatWithTools.mockRejectedValue(
+      new LlmError("LLM_RATE_LIMITED", "demasiados pedidos", HttpStatus.TOO_MANY_REQUESTS, true),
+    );
+    const error = await service.query("olá clube", { id: "a", role: UserRole.ADMIN }).catch((e) => e);
+    expect(error.getResponse()).toMatchObject({ code: "LLM_RATE_LIMITED" });
+  });
+
+  it("keeps the privacy, permission and tool rules while asking for short, concrete answers", () => {
+    for (const prompt of [SYSTEM_PROMPT, systemPromptFor("ADMIN")]) {
+      expect(prompt).toMatch(/Nunca inventes números, nomes ou estados/);
+      expect(prompt).toMatch(/Só podes responder com base nos resultados das ferramentas/);
+      expect(prompt).toMatch(/pseudónimos/);
+      expect(prompt).toMatch(/2 ou mais itens/);
+      expect(prompt).toMatch(/várias partes/);
+      expect(prompt).toMatch(/Nunca uses emojis/);
+    }
+    const editor = systemPromptFor("EDITOR");
+    expect(editor).toMatch(/És um editor de conteúdos/);
+    expect(editor).toMatch(/2 ou mais itens/);
   });
 
   it("soft-fails AuditLog errors without breaking the response", async () => {

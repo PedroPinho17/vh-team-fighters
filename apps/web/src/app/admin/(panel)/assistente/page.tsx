@@ -18,6 +18,7 @@ import {
   type PublicModules,
 } from "@/lib/modules";
 import { AssistantTableCard } from "@/components/admin/assistant-table-card";
+import { PublicChatMessage } from "@/components/public-chat-message";
 import { Button } from "@/components/ui/button";
 import {
   ASSISTANT_SESSION_KEY,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/admin-assistant-format";
 import {
   assistantSuggestions,
-  formatAssistantError,
+  describeAssistantError,
   type AssistantReply,
   type ChatTurn,
 } from "@/lib/assistant";
@@ -120,13 +121,16 @@ export default function AdminAssistentePage() {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [question]);
 
-  async function submit(text: string) {
+  /** `retry` resends a question whose bubble is already in the conversation. */
+  async function submit(text: string, retry = false) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setBusy(true);
-    setQuestion("");
-    const userTurn: ChatTurn = { id: newId(), role: "user", text: trimmed };
-    setTurns((prev) => [...prev, userTurn]);
+    if (!retry) {
+      setQuestion("");
+      const userTurn: ChatTurn = { id: newId(), role: "user", text: trimmed };
+      setTurns((prev) => [...prev, userTurn]);
+    }
     try {
       const reply = await adminFetch<AssistantReply>("/api/admin/assistant/query", {
         method: "POST",
@@ -143,22 +147,35 @@ export default function AdminAssistentePage() {
         },
       ]);
     } catch (err) {
-      const status = err instanceof ApiError ? err.status : 500;
-      const message = err instanceof Error ? err.message : "Erro";
+      // Not an ApiError = the request never got an answer (offline / dropped): status 0.
+      const status = err instanceof ApiError ? err.status : 0;
+      const message = err instanceof Error ? err.message : "";
+      const info = describeAssistantError(status, message);
       setTurns((prev) => [
         ...prev,
         {
           id: newId(),
           role: "assistant",
-          text: formatAssistantError(status, message),
+          text: info.text,
           toolsUsed: [],
           tables: [],
           error: true,
+          retryable: info.retryable,
         },
       ]);
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Drop the error bubble and resend the question before it, without a second user bubble. */
+  function retryTurn(turnId: string) {
+    if (busy) return;
+    const index = turns.findIndex((t) => t.id === turnId);
+    const lastUser = [...turns.slice(0, Math.max(index, 0))].reverse().find((t) => t.role === "user");
+    if (index < 0 || !lastUser) return;
+    setTurns((prev) => prev.filter((t) => t.id !== turnId));
+    void submit(lastUser.text, true);
   }
 
   function onSubmit(e: FormEvent) {
@@ -263,7 +280,29 @@ export default function AdminAssistentePage() {
                         }`
                   }
                 >
-                  <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
+                  {turn.role === "user" ? (
+                    <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
+                  ) : turn.error ? (
+                    <div role="alert">
+                      <p className="leading-relaxed">{turn.text}</p>
+                      {turn.retryable && turnIndex === turns.length - 1 ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="mt-3"
+                          disabled={busy}
+                          onClick={() => retryTurn(turn.id)}
+                        >
+                          Tentar outra vez
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="leading-relaxed">
+                      <PublicChatMessage text={turn.text} />
+                    </div>
+                  )}
                   {turn.role === "assistant" &&
                     turn.tables.map((table, idx) => (
                       <AssistantTableCard key={`${turn.id}-t-${idx}`} table={table} />
