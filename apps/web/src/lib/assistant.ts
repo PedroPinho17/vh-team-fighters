@@ -23,6 +23,8 @@ export type ChatTurn =
       toolsUsed: string[];
       tables: AssistantTable[];
       error?: boolean;
+      /** Error turn worth a «Tentar outra vez» button (transient failure). */
+      retryable?: boolean;
     };
 
 export const EDITOR_ASSISTANT_SUGGESTIONS = [
@@ -52,15 +54,32 @@ export function assistantSuggestions(modules: PublicModules, role?: unknown): st
   return chips;
 }
 
+export const ASSISTANT_NOT_CONFIGURED_MSG =
+  "IA não configurada. Pede a quem gere o servidor para ligar a chave do assistente.";
+export const ASSISTANT_RATE_LIMITED_MSG =
+  "Demasiados pedidos. Espera alguns minutos e tenta novamente.";
+export const ASSISTANT_FORBIDDEN_MSG =
+  "Não tens permissão para usar o assistente, ou o módulo está desativado.";
+export const ASSISTANT_GENERIC_ERROR_MSG =
+  "Não consegui obter uma resposta agora. Tenta outra vez daqui a pouco.";
+
+export type AssistantErrorInfo = { text: string; retryable: boolean };
+
+/**
+ * Plain pt-PT message for a failed question. Provider wording (502/504) is never shown;
+ * validation messages from the API (400/422) are, because they say what to fix.
+ * `status` 0 means the request never got an answer (offline, connection dropped).
+ */
+export function describeAssistantError(status: number, message?: string): AssistantErrorInfo {
+  if (status === 503) return { text: ASSISTANT_NOT_CONFIGURED_MSG, retryable: false };
+  if (status === 429) return { text: ASSISTANT_RATE_LIMITED_MSG, retryable: true };
+  if (status === 403) return { text: ASSISTANT_FORBIDDEN_MSG, retryable: false };
+  if (status === 400 || status === 422) {
+    return { text: message?.trim() || ASSISTANT_GENERIC_ERROR_MSG, retryable: false };
+  }
+  return { text: ASSISTANT_GENERIC_ERROR_MSG, retryable: true };
+}
+
 export function formatAssistantError(status: number, message: string): string {
-  if (status === 503) {
-    return message || "Assistente de IA não configurado (LLM_API_KEY em falta).";
-  }
-  if (status === 429) {
-    return message || "Demasiados pedidos. Espera alguns minutos e tenta novamente.";
-  }
-  if (status === 403) {
-    return message || "Não tens permissão para usar o assistente, ou o módulo está desativado.";
-  }
-  return message || "Não foi possível obter uma resposta do assistente.";
+  return describeAssistantError(status, message).text;
 }

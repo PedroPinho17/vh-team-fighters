@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { PUBLIC_MODULE_DEFAULTS } from "./modules";
-import { assistantSuggestions, EDITOR_ASSISTANT_SUGGESTIONS, formatAssistantError } from "./assistant";
+import {
+  assistantSuggestions,
+  describeAssistantError,
+  EDITOR_ASSISTANT_SUGGESTIONS,
+  formatAssistantError,
+} from "./assistant";
 
 describe("assistantSuggestions", () => {
   it("includes payment chips only when payments is enabled", () => {
@@ -55,19 +60,37 @@ describe("assistantSuggestions", () => {
   });
 });
 
-describe("formatAssistantError", () => {
-  it("surfaces 503 LLM configuration message", () => {
-    expect(formatAssistantError(503, "Assistente de IA não configurado (LLM_API_KEY em falta).")).toMatch(
-      /LLM_API_KEY/,
-    );
+describe("formatAssistantError / describeAssistantError", () => {
+  it("says the AI is not configured on 503, without the variable name, and offers no retry", () => {
+    const info = describeAssistantError(503, "Assistente de IA não configurado (LLM_API_KEY em falta).");
+    expect(info.text).toMatch(/IA não configurada/);
+    expect(info.text).not.toMatch(/LLM_API_KEY/);
+    expect(info.retryable).toBe(false);
   });
 
   it("maps 403/429 clearly", () => {
     expect(formatAssistantError(403, "")).toMatch(/permissão|desativado/i);
+    expect(describeAssistantError(403).retryable).toBe(false);
     expect(formatAssistantError(429, "")).toMatch(/Demasiados/i);
+    expect(describeAssistantError(429).retryable).toBe(true);
+  });
+
+  it("hides provider wording on 5xx and network failures and allows a retry", () => {
+    for (const status of [0, 500, 502, 504]) {
+      const info = describeAssistantError(status, "O fornecedor de IA está indisponível de momento.");
+      expect(info.text).toBe("Não consegui obter uma resposta agora. Tenta outra vez daqui a pouco.");
+      expect(info.retryable).toBe(true);
+    }
+  });
+
+  it("keeps API validation messages and does not offer a retry for them", () => {
+    expect(describeAssistantError(400, "A pergunta deve ter pelo menos 2 caracteres.")).toEqual({
+      text: "A pergunta deve ter pelo menos 2 caracteres.",
+      retryable: false,
+    });
+    expect(describeAssistantError(422, "")).toMatchObject({ retryable: false });
   });
 });
-
 describe("assistant table rendering contract", () => {
   it("keeps cell values as plain data (no HTML)", () => {
     const row = {
