@@ -26,6 +26,7 @@ vi.mock("@/components/club-map", () => ({
     lng?: number | null;
     address?: string | null;
     title?: string;
+    logoUrl?: string;
   }) => (
     <div
       data-testid="club-map"
@@ -33,11 +34,19 @@ vi.mock("@/components/club-map", () => ({
       data-lat={props.lat ?? ""}
       data-lng={props.lng ?? ""}
       data-title={props.title ?? ""}
+      data-logo-url={props.logoUrl ?? ""}
     >
       <p>{props.title}</p>
       {props.address ? <p>{props.address}</p> : null}
       <span>Como chegar</span>
     </div>
+  ),
+}));
+
+vi.mock("next/image", () => ({
+  default: (props: { src: string; alt: string; className?: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={props.src} alt={props.alt} className={props.className} data-testid="next-image" />
   ),
 }));
 
@@ -131,5 +140,61 @@ describe("/associacao Onde estamos", () => {
     expect(map.textContent).toContain("São Roque");
     expect(map.textContent).toContain("Como chegar");
     expect(screen.getByTestId("association-info-card")).toBeTruthy();
+  });
+
+  it("without association logo keeps BrandCover and map pin /logo.png", async () => {
+    const { default: Page } = await import("./page");
+    const ui = await Page();
+    render(ui);
+
+    expect(screen.queryByTestId("association-hero-logo")).toBeNull();
+    expect(screen.getByTestId("brand-cover")).toBeTruthy();
+    expect(screen.getByTestId("club-map").getAttribute("data-logo-url")).toBe("/logo.png");
+  });
+
+  it("with association logo shows round hero image and media URL on the map pin", async () => {
+    getSiteContent.mockResolvedValue({
+      settings: {
+        id: "s1",
+        clubName: "VH Team Fighters",
+        navigationLinks: [],
+        associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        associationHours: "Nas noites de evento",
+        associationInstagram: "@associacao_vh",
+        associationWhatsapp: "+351912345678",
+        associationLatitude: 41.001,
+        associationLongitude: -8.45,
+        associationLogoKey: "branding/assoc-logo.png",
+      },
+      pages: {},
+      modalities: [],
+      faq: [],
+    });
+    getPublicAssociacao.mockResolvedValue({
+      association: {
+        hours: "Nas noites de evento",
+        address: "Rua São Roque 214, 4525-099 Várzea/Canedo",
+        instagram: "@associacao_vh",
+        whatsapp: "+351912345678",
+        clubName: "VH Team Fighters",
+        logoKey: "branding/assoc-logo.png",
+      },
+      posts: [],
+    });
+
+    const { default: Page } = await import("./page");
+    const ui = await Page();
+    render(ui);
+
+    const heroLogo = screen.getByTestId("association-hero-logo");
+    expect(heroLogo.className).toContain("rounded-full");
+    const img = heroLogo.querySelector("img");
+    expect(img?.getAttribute("src")).toContain("branding/assoc-logo.png");
+    expect(img?.getAttribute("alt")).toBe("Logótipo da VH Team Fighters");
+    expect(img?.className).toContain("object-contain");
+
+    const mapLogo = screen.getByTestId("club-map").getAttribute("data-logo-url") ?? "";
+    expect(mapLogo).toContain("branding/assoc-logo.png");
+    expect(mapLogo).not.toBe("/logo.png");
   });
 });

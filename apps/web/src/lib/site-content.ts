@@ -15,6 +15,8 @@ export type SiteSettings = {
   navigationLinks: NavLink[];
   associationHours?: string | null;
   associationAddress?: string | null;
+  /** Media key under `branding/` for the association logo. */
+  associationLogoKey?: string | null;
   associationLatitude?: number | null;
   associationLongitude?: number | null;
   associationInstagram?: string | null;
@@ -118,6 +120,8 @@ export type AssociationInfo = {
   instagram?: string | null;
   whatsapp?: string | null;
   clubName?: string | null;
+  /** Association logo media key (`branding/…`). */
+  logoKey?: string | null;
 };
 
 export type AssociationPost = {

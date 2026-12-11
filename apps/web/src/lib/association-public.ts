@@ -279,6 +279,7 @@ export function fillAssociationCopy(
     n?: number | string;
     clubName?: string;
     address?: string;
+    name?: string;
   },
 ): string {
   let out = template;
@@ -287,6 +288,7 @@ export function fillAssociationCopy(
   if (vars.n != null) out = out.replaceAll("{n}", String(vars.n));
   if (vars.clubName != null) out = out.replaceAll("{clubName}", vars.clubName);
   if (vars.address != null) out = out.replaceAll("{address}", vars.address);
+  if (vars.name != null) out = out.replaceAll("{name}", vars.name);
   return out;
 }
 

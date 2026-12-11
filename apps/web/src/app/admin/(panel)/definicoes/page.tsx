@@ -7,6 +7,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
+import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { Textarea } from "@/components/ui/textarea";
 import { can, isSuperAdmin, normalizeInstagram, normalizeWhatsapp } from "@vh/shared";
@@ -42,6 +43,7 @@ export default function AdminDefinicoesPage() {
   const [formVersion, setFormVersion] = useState(0);
   const [associationLatitude, setAssociationLatitude] = useState("");
   const [associationLongitude, setAssociationLongitude] = useState("");
+  const [associationLogoKey, setAssociationLogoKey] = useState<string | null>(null);
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeMessage, setGeocodeMessage] = useState<{
     tone: "ok" | "error";
@@ -50,7 +52,7 @@ export default function AdminDefinicoesPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const { dirty, onFormInput } = useFormElementDirty(
     formRef,
-    { associationLatitude, associationLongitude },
+    { associationLatitude, associationLongitude, associationLogoKey },
     `${formVersion}:${settings ? "loaded" : "empty"}`,
   );
   // Unsaved text in a translation tab counts as unsaved work too.
@@ -77,6 +79,7 @@ export default function AdminDefinicoesPage() {
             ? String(row.associationLongitude)
             : "",
         );
+        setAssociationLogoKey(row?.associationLogoKey ?? null);
       })
       .catch(console.error);
   }, [userId, session]);
@@ -106,6 +109,7 @@ export default function AdminDefinicoesPage() {
       associationAddress: String(form.get("associationAddress") || "") || null,
       associationLatitude: parseOptionalCoordinate(associationLatitude),
       associationLongitude: parseOptionalCoordinate(associationLongitude),
+      associationLogoKey,
       associationInstagram: normalizeInstagram(String(form.get("associationInstagram") || "")),
       associationWhatsapp: normalizeWhatsapp(String(form.get("associationWhatsapp") || "")),
     };
@@ -185,6 +189,7 @@ export default function AdminDefinicoesPage() {
               ? String(saved.associationLongitude)
               : "",
           );
+          setAssociationLogoKey(saved.associationLogoKey ?? null);
           setGeocodeMessage(null);
           setFormVersion((v) => v + 1);
           return saved.id;
@@ -225,6 +230,7 @@ export default function AdminDefinicoesPage() {
             ? String(saved.associationLongitude)
             : "",
         );
+        setAssociationLogoKey(saved.associationLogoKey ?? null);
         setGeocodeMessage(null);
         setFormVersion((v) => v + 1);
       },
@@ -320,6 +326,18 @@ export default function AdminDefinicoesPage() {
 
         <div className="space-y-3 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Associação</h2>
+          <KrajeeFileInput
+            label="Logótipo da associação"
+            folder="branding"
+            value={associationLogoKey}
+            onChange={(key) => {
+              setAssociationLogoKey(key);
+              onFormInput();
+            }}
+            preview="square"
+            optional
+            hint="JPG, PNG, WebP ou AVIF, até 10 MB."
+          />
           <FieldLabel htmlFor="settings-associationHours">Horário / notas</FieldLabel>
           <Textarea
             id="settings-associationHours"

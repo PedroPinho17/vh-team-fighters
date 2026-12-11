@@ -1123,6 +1123,12 @@ export const UI_COPY = {
       "Asociación {clubName}",
       "Association {clubName}",
     ),
+    logoAlt: pack(
+      "Logótipo da {name}",
+      "Logo of {name}",
+      "Logotipo de {name}",
+      "Logo de {name}",
+    ),
     lookingForGym: pack(
       "Procuras o ginásio? Fica em {address}",
       "Looking for the gym? It's at {address}",
