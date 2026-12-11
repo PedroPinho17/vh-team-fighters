@@ -6,6 +6,8 @@ import {
 } from "@nestjs/common";
 
 export const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
+/** Upper bound for one Nominatim round-trip so admin requests never hang. */
+export const NOMINATIM_TIMEOUT_MS = 8000;
 export const NOMINATIM_USER_AGENT =
   "VHTeamFightersAdmin/1.0 (+https://vhteamfighters.pt)";
 
@@ -29,6 +31,9 @@ export class GeocodingService {
    */
   async geocodeAddress(address: string): Promise<{ latitude: number; longitude: number }> {
     const q = address.trim();
+    if (q.length < 3) {
+      throw new NotFoundException(GEOCODE_NOT_FOUND);
+    }
     const url = new URL(NOMINATIM_SEARCH_URL);
     url.searchParams.set("format", "json");
     url.searchParams.set("limit", "1");
@@ -41,6 +46,7 @@ export class GeocodingService {
           "User-Agent": NOMINATIM_USER_AGENT,
           Accept: "application/json",
         },
+        signal: AbortSignal.timeout(NOMINATIM_TIMEOUT_MS),
       });
     } catch (error) {
       this.logger.warn(`Nominatim fetch failed: ${String(error)}`);

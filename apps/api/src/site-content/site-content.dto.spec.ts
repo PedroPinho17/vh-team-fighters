@@ -66,6 +66,20 @@ describe("GeocodeAddressDto", () => {
     expect(await errorsOf(GeocodeAddressDto, { address: "ab" })).not.toHaveLength(0);
   });
 
+  it("trims the address and rejects whitespace-only input", async () => {
+    expect(await errorsOf(GeocodeAddressDto, { address: "     " })).not.toHaveLength(0);
+    const instance = plainToInstance(GeocodeAddressDto, { address: "  Rua São Roque 214  " });
+    expect(instance.address).toBe("Rua São Roque 214");
+  });
+
+  it("rejects an address longer than 500 characters", async () => {
+    expect(await errorsOf(GeocodeAddressDto, { address: "a".repeat(501) })).not.toHaveLength(0);
+  });
+
+  it("rejects a non-string address", async () => {
+    expect(await errorsOf(GeocodeAddressDto, { address: 12345 })).not.toHaveLength(0);
+  });
+
   it("rejects a missing address", async () => {
     expect(await errorsOf(GeocodeAddressDto, {})).not.toHaveLength(0);
   });

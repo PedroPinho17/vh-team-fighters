@@ -3,7 +3,12 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Navigation } from "lucide-react";
-import { mapsDirectionsUrl, mapsSearchUrl, safePinLogoUrl } from "@/lib/maps";
+import {
+  mapsDirectionsUrl,
+  mapsSearchUrl,
+  safeExternalHttpUrl,
+  safePinLogoUrl,
+} from "@/lib/maps";
 
 const ClubMapLeaflet = dynamic(() => import("@/components/club-map-leaflet"), {
   ssr: false,
@@ -126,7 +131,7 @@ export function ClubMap({
     Number.isFinite(resolvedLng);
 
   const directionsHref =
-    directionsUrl?.trim() ||
+    safeExternalHttpUrl(directionsUrl) ||
     (hasCoords
       ? mapsDirectionsUrl(resolvedLat!, resolvedLng!)
       : address

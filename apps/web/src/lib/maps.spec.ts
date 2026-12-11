@@ -15,6 +15,7 @@ import {
   parseCoordinatesFromMapEmbedUrl,
   resolveGymMapCoordinates,
   resolveMapEmbedUrl,
+  safeExternalHttpUrl,
   safePinLogoUrl,
 } from "./maps";
 
@@ -220,4 +221,19 @@ describe("resolveGymMapCoordinates", () => {
   it("returns null without address or coordinates", () => {
     expect(resolveGymMapCoordinates({})).toBeNull();
   });
+});
+
+describe("safeExternalHttpUrl", () => {
+  it("keeps absolute http(s) URLs", () => {
+    expect(safeExternalHttpUrl(" https://www.google.com/maps/dir/?api=1&destination=1,2 ")).toBe(
+      "https://www.google.com/maps/dir/?api=1&destination=1,2",
+    );
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "/relative", "//evil.example", "", null])(
+    "rejects %j",
+    (raw) => {
+      expect(safeExternalHttpUrl(raw)).toBeNull();
+    },
+  );
 });

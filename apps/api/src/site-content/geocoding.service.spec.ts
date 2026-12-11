@@ -5,6 +5,7 @@ import {
   GEOCODE_UPSTREAM_FAILED,
   GeocodingService,
   NOMINATIM_SEARCH_URL,
+  NOMINATIM_TIMEOUT_MS,
   NOMINATIM_USER_AGENT,
 } from "./geocoding.service";
 
@@ -42,6 +43,23 @@ describe("GeocodingService", () => {
     expect(init.headers).toMatchObject({
       "User-Agent": NOMINATIM_USER_AGENT,
       Accept: "application/json",
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(NOMINATIM_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(NOMINATIM_TIMEOUT_MS).toBeLessThanOrEqual(15_000);
+  });
+
+  it("rejects a blank address without calling Nominatim", async () => {
+    stubFetch();
+    await expect(service.geocodeAddress("    ")).rejects.toBeInstanceOf(NotFoundException);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("maps an upstream timeout to a generic BadGateway error", async () => {
+    stubFetch();
+    fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    await expect(service.geocodeAddress("Rua X")).rejects.toMatchObject({
+      message: GEOCODE_UPSTREAM_FAILED,
     });
   });
 

@@ -5,7 +5,7 @@ import { EnrollmentForm } from "@/components/enrollment-form";
 import { EnrollmentsClosed } from "@/components/enrollments-closed";
 import { ClubMap } from "@/components/club-map";
 import { getPublicModules } from "@/lib/modules";
-import { mapsSearchUrl, resolveGymMapCoordinates } from "@/lib/maps";
+import { mapsDirectionsUrl, mapsSearchUrl, resolveGymMapCoordinates } from "@/lib/maps";
 import { getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
@@ -219,7 +219,7 @@ export default async function ContactosPage() {
                     <a
                       href={
                         gymCoords
-                          ? `https://www.google.com/maps/dir/?api=1&destination=${gymCoords.lat},${gymCoords.lng}`
+                          ? mapsDirectionsUrl(gymCoords.lat, gymCoords.lng)
                           : mapsSearchUrl(address)
                       }
                       target="_blank"

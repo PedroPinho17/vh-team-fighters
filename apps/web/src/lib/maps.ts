@@ -114,6 +114,19 @@ export function safePinLogoUrl(raw: string | null | undefined): string {
   return DEFAULT_PIN_LOGO;
 }
 
+/** Absolute http(s) URL for an external link, or null (rejects javascript:, data:, relative). */
+export function safeExternalHttpUrl(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {
+    /* not an absolute URL */
+  }
+  return null;
+}
+
 /** HTML for the Leaflet divIcon club pin; the logo URL is validated and attribute-escaped. */
 export function clubPinIconHtml(logoUrl: string | null | undefined): string {
   const src = escapeHtml(safePinLogoUrl(logoUrl));
