@@ -104,7 +104,8 @@ export default async function HomePage() {
   const [fighters, coaches, events, posts, sponsors, apiNav, navContent] = await Promise.all([
     listIf<HomePerson>(visibility.people, "/api/public/people?role=FIGHTER"),
     listIf<HomePerson>(visibility.people, "/api/public/people?role=COACH"),
-    listIf<HomeEvent>(wantsEvents, `/api/public/events?limit=${eventsCount}`),
+    // Upcoming only (today or later, Lisbon), soonest first, at most homeEventsCount.
+    listIf<HomeEvent>(wantsEvents, `/api/public/events?upcoming=1&limit=${eventsCount}`),
     listIf<HomePost>(wantsNews, "/api/public/posts"),
     visibility.sponsors && modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
     getPublicNav(),
