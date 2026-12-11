@@ -81,10 +81,26 @@ export function resolveGymMapCoordinates(input: {
   return null;
 }
 
-export const CARTO_DARK_TILES =
-  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+/**
+ * Standard OpenStreetMap tiles: no API key and no watermark (CARTO basemaps now require a key).
+ * Usage policy: https://operations.osmfoundation.org/policies/tiles/ (light, attributed use).
+ */
+export const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-export const CARTO_ATTRIBUTION = "© OpenStreetMap · © CARTO";
+/** Attribution required by the OSM tile policy (rendered by Leaflet; static, trusted HTML). */
+export const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
+
+/**
+ * Dark look for the light OSM tiles. Applied to `.leaflet-tile-pane` only, so the red pin,
+ * the crest, the floating card, the zoom controls and the attribution keep their real colours.
+ */
+export const DARK_TILE_FILTER =
+  "invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.95) saturate(0.35)";
+
+/** Tailwind classes for the Leaflet container: dark backdrop + {@link DARK_TILE_FILTER} on tiles. */
+export const DARK_TILE_PANE_CLASS =
+  "bg-ink! [&_.leaflet-tile-pane]:[filter:invert(1)_hue-rotate(180deg)_brightness(0.92)_contrast(0.95)_saturate(0.35)]";
 
 export const DEFAULT_PIN_LOGO = "/logo.png";
 
@@ -133,7 +149,7 @@ export function clubPinIconHtml(logoUrl: string | null | undefined): string {
   return `<div style="position:relative;width:76px;height:92px" aria-hidden="true" data-testid="club-leaflet-pin">
       <div style="position:absolute;left:50%;top:38px;width:76px;height:76px;transform:translate(-50%,-50%);border-radius:9999px;box-shadow:0 0 0 8px rgba(217,31,38,.18);pointer-events:none"></div>
       <div style="position:absolute;left:50%;top:0;display:flex;width:76px;height:76px;transform:translateX(-50%);align-items:center;justify-content:center;border-radius:9999px;border:3px solid #d91f26;background:#0b0b0c">
-        <img src="${src}" alt="" style="width:40px;height:40px;object-fit:contain" data-testid="club-leaflet-pin-logo" />
+        <img src="${src}" alt="" style="width:40px;height:40px;border-radius:9999px;object-fit:cover;overflow:hidden" data-testid="club-leaflet-pin-logo" />
       </div>
       <div style="position:absolute;left:50%;bottom:0;width:0;height:0;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-top:14px solid #d91f26"></div>
     </div>`;

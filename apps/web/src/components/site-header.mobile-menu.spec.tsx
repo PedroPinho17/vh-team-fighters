@@ -53,7 +53,7 @@ describe("SiteHeader mobile menu", () => {
     expect(document.getElementById("conteudo")!.inert).toBe(true);
     await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
     // Below the header, clear of the notch and the home indicator.
-    expect(drawer.className).toContain("top-[calc(5rem+env(safe-area-inset-top))]");
+    expect(drawer.className).toContain("top-[calc(5rem+env(safe-area-inset-top)+var(--announcement-offset,0px))]");
   });
 
   it("traps Tab between the toggle and the drawer", async () => {

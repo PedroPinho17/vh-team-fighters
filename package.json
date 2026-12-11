@@ -1,6 +1,7 @@
 {
   "name": "vh-team-fighters",
   "private": true,
+  "license": "UNLICENSED",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "dev": "turbo run dev --filter=@vh/api --filter=web",

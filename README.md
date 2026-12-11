@@ -4,7 +4,9 @@
 
 # VH Team Fighters
 
-**Site institucional e CMS para a equipa de kickboxing VH Team Fighters.**
+**Full-stack club platform for the VH Team Fighters kickboxing club: public multilingual site, association hub and admin backoffice.**
+
+[Português (PT)](./README.pt.md) | English
 
 [![CI](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
@@ -17,83 +19,113 @@
 
 ---
 
-## Índice
+## Contents
 
-- [Sobre o projeto](#sobre-o-projeto)
-- [Funcionalidades](#funcionalidades)
-- [Stack](#stack)
-- [Arquitetura](#arquitetura)
-- [Estrutura do repositório](#estrutura-do-repositório)
-- [Começar](#começar)
+- [Overview](#overview)
+- [Visual previews](#visual-previews)
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
 - [Scripts](#scripts)
-- [Testes e qualidade](#testes-e-qualidade)
-- [Segurança e RGPD](#segurança-e-rgpd)
-- [Deploy](#deploy)
-- [Documentação](#documentação)
-- [Documentação de engenharia](#documentação-de-engenharia)
-- [Autor](#autor)
+- [Testing and CI quality gates](#testing-and-ci-quality-gates)
+- [Security and GDPR](#security-and-gdpr)
+- [Deployment](#deployment)
+- [Documentation](#documentation)
+- [Licence](#licence)
 
----
+## Overview
 
-## Sobre o projeto
+VH Team Fighters is a full-stack platform for a kickboxing club. It has three parts:
 
-O **VH Team Fighters** é uma plataforma web completa para um clube de kickboxing. Tem duas partes:
+- **Public site** in four languages (`pt`, `en`, `es`, `fr`): club, fighters, coaches, schedule,
+  events, news, gallery, graduations, sponsors and contacts, with an enrolment form.
+- **Association hub** (`/associacao`): themed nights, menus and activities, a red announcement bar
+  above the navigation when an event is within 7 days, `.ics` calendar export, WhatsApp bookings
+  and a dedicated association map, separate from the gym map.
+- **Admin backoffice** (`/admin`): the club manages content, members, plans and payments without
+  touching code.
 
-- **Site público**: apresenta a equipa, os horários, os eventos e as notícias, e recebe inscrições de novos atletas.
-- **Backoffice (admin)**: a equipa gere todo o conteúdo do site sem tocar em código.
+The project is a **monorepo** (pnpm workspaces + Turborepo). Frontend, API and data layer are
+separate packages that share types.
 
-O projeto está organizado como **monorepo** (pnpm workspaces + Turborepo). Frontend, API e camada de dados estão separados e partilham tipos entre si.
+## Visual previews
 
-## Funcionalidades
+The full archive of design mockups is indexed in [`docs/mockups/README.md`](docs/mockups/README.md).
 
-### Site público
-
-| Página | Descrição |
+| Home | Association: where we are |
 | --- | --- |
-| `/` | Página inicial editável pelo admin |
-| `/lutadores` | Perfis dos atletas |
-| `/coaches` | Equipa técnica |
-| `/horarios` | Horário semanal de treinos |
-| `/eventos` | Lista e detalhe de eventos e competições |
-| `/noticias` | Blog e notícias com página de detalhe por *slug* |
-| `/galeria` | Galeria de fotografias |
-| `/contactos` | Contactos e formulário de inscrição |
-| `/privacidade` | Política de privacidade (RGPD) |
+| ![Home](docs/mockups/home-01-inicio.png) | ![Association map](docs/mockups/associacao-04-onde-estamos.png) |
+
+| Announcement bar above the navbar | Backoffice login |
+| --- | --- |
+| ![Announcement bar](docs/mockups/barra-anuncio-02-acima-do-menu.webp) | ![Backoffice login](docs/mockups/backoffice-login.png) |
+
+## Features
+
+### Public site
+
+| Route | Description |
+| --- | --- |
+| `/` | Home page, editable in the backoffice, with FAQ, contacts and the gym map |
+| `/historia`, `/coaches`, `/lutadores` | Club history, coaching staff and fighter profiles |
+| `/modalidades`, `/horarios`, `/graduacoes` | Disciplines, weekly training schedule and graduations |
+| `/eventos`, `/noticias`, `/galeria` | Events, news (by slug) and photo gallery |
+| `/associacao` | Association hub: next event, «Where we are» map, past events |
+| `/patrocinadores` | Sponsors |
+| `/contactos` | Contacts, enrolment form, gym map and association card |
+| `/privacidade` | Privacy policy (GDPR) |
+| `/[slug]` | Custom pages built from blocks in the backoffice |
+
+- Content translations for `en`, `es` and `fr` (DeepL, optional).
+- Maps: Leaflet with free OpenStreetMap tiles in a dark style, loaded only after the visitor
+  accepts (no third-party request before consent).
+- Optional public chat assistant and push notifications (Web Push / VAPID).
+- Modules (association, sponsors, enrolments, plans, payment receipts, public chat and others)
+  can be switched on and off in the backoffice.
 
 ### Backoffice (`/admin`)
 
-- Gestão de **página inicial, pessoas (lutadores e coaches), horários, eventos, notícias e galeria**
-- Gestão de **inscrições**, com estados e notificação por email
-- Configuração de **contactos**
-- **Upload de media** para armazenamento S3-compatível (URLs pré-assinados)
-- **Segurança da conta**: autenticação com password e **passkeys** (WebAuthn), com troca de password obrigatória no primeiro login
-- **Perfis de acesso**: `ADMIN`, `EDITOR` e `NONE` (sem acesso ao backoffice)
+- Content: home page, pages, menu, people, schedule, disciplines, events, news, gallery, FAQ,
+  history, sponsors, translations and email templates.
+- Members and athletes, plans, charges and payments, with **non-fiscal branded PDF receipts**.
+- Validation of Portuguese **NIF** and phone numbers.
+- **Club Analytics** (`/admin/estatisticas`): growth and activity of the club over time.
+- **Admin Assistant v2**: questions about the club's data answered by an OpenAI-compatible LLM
+  (optional), with member names pseudonymised before they leave the server.
+- Association settings, including **admin-only Nominatim geocoding** of the association address
+  (`POST /api/admin/geocode`, rate limited, never called from public pages).
+- Accounts with password and **passkeys** (WebAuthn); roles `SUPER_ADMIN`, `ADMIN`, `PRESIDENT`,
+  `EDITOR` and `NONE` (no backoffice access).
 
-## Stack
+## Tech stack
 
-| Camada | Tecnologia |
+| Layer | Technology |
 | --- | --- |
 | Frontend | [Next.js 15](https://nextjs.org/) (App Router), React 19, Tailwind CSS 4, lucide-react |
+| Maps | [Leaflet](https://leafletjs.com/) + react-leaflet, [OpenStreetMap](https://www.openstreetmap.org/) tiles, Nominatim (admin geocoding) |
 | API | [NestJS 11](https://nestjs.com/), class-validator, Helmet |
-| Autenticação | [Better Auth](https://www.better-auth.com/) + passkeys |
-| Base de dados | PostgreSQL + [TypeORM](https://typeorm.io/) (`pg`); Better Auth em `pg.Pool` nativo |
-| Filas e cache | Redis + [BullMQ](https://docs.bullmq.io/) (emails de inscrição, rate limiting) |
-| Media | S3-compatível: Garage (local) / Cloudflare R2 (produção) |
-| Email | Nodemailer (SMTP), com Mailpit em desenvolvimento |
-| Observabilidade | Sentry (opcional, ativado via DSN) |
-| Infraestrutura | Docker, Docker Compose, Coolify |
+| Authentication | [Better Auth](https://www.better-auth.com/) + passkeys |
+| Database | PostgreSQL + [TypeORM](https://typeorm.io/) (`pg`) |
+| Queues and cache | Redis + [BullMQ](https://docs.bullmq.io/) (emails, reminders, rate limiting) |
+| Media | S3-compatible storage: Garage (local) / Cloudflare R2 (production) |
+| Email | Nodemailer (SMTP), with Mailpit in development |
+| PDF | PDFKit (receipts) |
+| Observability | Sentry (optional, enabled by DSN) |
+| Infrastructure | Docker, Docker Compose, Coolify |
 | CI | GitHub Actions |
 
-## Arquitetura
+## Architecture
 
 ```text
                     ┌────────────────────────────┐
-  Browser  ───────▶ │  Reverse proxy (domínio)   │
+  Browser  ───────► │  Reverse proxy (domain)    │
                     └─────────────┬──────────────┘
                      /            │           /api
                      ▼            │            ▼
             ┌──────────────┐      │    ┌──────────────┐
-            │  apps/web    │──────┘──▶ │  apps/api    │  (rede interna)
+            │  apps/web    │──────┘──► │  apps/api    │  (internal network)
             │  Next.js     │  proxy    │  NestJS      │
             │  :3000       │  /api     │  :3001       │
             └──────────────┘           └──────┬───────┘
@@ -104,76 +136,96 @@ O projeto está organizado como **monorepo** (pnpm workspaces + Turborepo). Fron
                (TypeORM)          (BullMQ)          (media)        (emails)
 ```
 
-- O browser comunica sempre com o **mesmo domínio**. O Next.js encaminha `/api` para a API NestJS, o que mantém os cookies de sessão *same-site*.
-- A API **nunca é exposta diretamente** à Internet.
+- The browser always talks to **one domain**. Next.js forwards `/api` to the NestJS API, which
+  keeps session cookies same-site.
+- The API is **never exposed directly** to the internet.
 
-## Estrutura do repositório
+## Repository layout
 
 ```text
 vh-team-fighters/
 ├── apps/
-│   ├── web/              # Next.js: site público + backoffice
-│   └── api/              # NestJS: API REST, auth, filas, media
+│   ├── web/              # Next.js: public site + backoffice
+│   └── api/              # NestJS: REST API, auth, queues, media, PDF
 ├── packages/
-│   ├── database/         # TypeORM: entities, migrações e seed
-│   └── shared/           # Tipos e utilitários partilhados
-├── docker/               # Entrypoints, config Garage e notas Coolify
+│   ├── database/         # TypeORM: entities, migrations and seed
+│   └── shared/           # Shared types and utilities
+├── docker/               # Entrypoints, Garage config and Coolify notes
 ├── docs/
-│   └── RUNBOOK.md        # Operação, backups e procedimentos
-├── scripts/              # env-sync, smoke-check, vapid:generate e plugin:*
-├── plugin/               # Cópia offline das dependências (só o README vai para o git)
-├── docker-compose.yml    # Serviços locais (Postgres, Redis, Garage, Mailpit)
+│   ├── engenharia/       # Engineering documentation (pt-PT)
+│   ├── mockups/          # Archived design mockups
+│   └── RUNBOOK.md        # Operations, backups and procedures
+├── scripts/              # env-sync, smoke-check, vapid:generate, dev snapshots, plugin:*
+├── plugin/               # Offline copy of dependencies (only its README is in git)
+├── docker-compose.yml    # Local services (Postgres, Redis, Garage, Mailpit)
 ├── turbo.json
 └── pnpm-workspace.yaml
 ```
 
-## Começar
+## Getting started
 
-### Pré-requisitos
+### Prerequisites
 
 - [Node.js 22](https://nodejs.org/)
 - [pnpm 9](https://pnpm.io/) (`corepack enable`)
 - [Docker](https://www.docker.com/) + Docker Compose
 
-### Instalação
+### Installation
 
 ```bash
-# 1. Clonar o repositório
+# 1. Clone the repository
 git clone https://github.com/PedroPinho17/vh-team-fighters.git
 cd vh-team-fighters
 
-# 2. Instalar dependências
+# 2. Install dependencies
 pnpm install
 
-# 3. Configurar variáveis de ambiente
+# 3. Configure environment variables
 cp .env.example .env
-# Preencher pelo menos: ADMIN_EMAIL, ADMIN_PASSWORD (≥ 12 caracteres),
-# BETTER_AUTH_SECRET (≥ 32 caracteres) e ENROLLMENT_NOTIFY_TO
+# Fill in at least: ADMIN_EMAIL, ADMIN_PASSWORD (>= 12 characters),
+# BETTER_AUTH_SECRET (>= 32 characters) and ENROLLMENT_NOTIFY_TO
 
-# 4. Levantar serviços locais (Postgres, Redis, Garage S3, Mailpit)
+# 4. Start local services (Postgres, Redis, Garage S3, Mailpit)
 pnpm docker:up
 
-# 5. Preparar a base de dados
+# 5. Prepare the database
 pnpm db:migrate
 pnpm db:seed
 
-# 6. Arrancar em modo de desenvolvimento
+# 6. Start in development mode
 pnpm dev
 ```
 
-Para copiar a base e as imagens de desenvolvimento entre PCs: `pnpm dev:snapshot` / `pnpm dev:restore` (ver [RUNBOOK — Levar os dados de dev para outro PC](docs/RUNBOOK.md#levar-os-dados-de-dev-para-outro-pc)).
+There are no default credentials in the repository: the seed creates the admin user from
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` in your `.env`.
 
-> **Nota:** não existem credenciais por omissão no repositório. O utilizador admin é criado pelo seed com os valores de `ADMIN_EMAIL` e `ADMIN_PASSWORD` definidos no teu `.env`.
+To move the development database and images between machines: `pnpm dev:snapshot` /
+`pnpm dev:restore` (see the [RUNBOOK](docs/RUNBOOK.md#levar-os-dados-de-dev-para-outro-pc)).
 
-> **Imagens em desenvolvimento:** não é preciso editar o ficheiro `hosts`. Com `pnpm dev`, o site serve as imagens do Garage local a partir de `/media/...` (o Next encaminha para `127.0.0.1:3902`). Se as imagens não aparecerem, ver «Imagens não aparecem em dev» no [RUNBOOK](docs/RUNBOOK.md).
+### Windows notes
 
-### Sem internet
+- Use **`127.0.0.1`**, not `localhost`, for the Docker services (`DATABASE_URL`, `REDIS_URL`).
+  On Windows `localhost` can resolve to IPv6 `::1` first, where the containers are not listening.
+  `.env.example` already uses `127.0.0.1`.
+- For a local production build of the web app, disable the standalone output, which needs
+  symlink permissions that Windows does not grant by default:
 
-Com internet, `pnpm plugin:sync` guarda em `plugin/` todos os pacotes do `pnpm-lock.yaml` e as imagens Docker do projeto. Mais tarde, sem rede, `pnpm plugin:install-offline` instala tudo a partir daí. Ver [plugin/README.md](plugin/README.md) e o [RUNBOOK](docs/RUNBOOK.md).
+  ```powershell
+  $env:NEXT_STANDALONE="false"; pnpm --dir apps/web build
+  ```
 
-### Endereços locais
+- If `pnpm dev` is running, `apps/web/.next` may be locked; build from a separate `git worktree`
+  instead of stopping the dev server.
 
-| Serviço | URL |
+### Offline installs
+
+With internet access, `pnpm plugin:sync` stores every package in `pnpm-lock.yaml` and the
+project's Docker images in `plugin/`. Later, without network, `pnpm plugin:install-offline`
+installs everything from there. See [plugin/README.md](plugin/README.md).
+
+### Local addresses
+
+| Service | URL |
 | --- | --- |
 | Site | http://localhost:3000 |
 | Backoffice | http://localhost:3000/admin/login |
@@ -183,84 +235,89 @@ Com internet, `pnpm plugin:sync` guarda em `plugin/` todos os pacotes do `pnpm-l
 | PostgreSQL | `127.0.0.1:5435` |
 | Redis | `127.0.0.1:6382` |
 
-Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
+Infrastructure services bind to `127.0.0.1` only.
 
 ## Scripts
 
-| Comando | Descrição |
+| Command | Description |
 | --- | --- |
-| `pnpm dev` | Arranca web + API em modo de desenvolvimento |
-| `pnpm build` | Build de produção de todos os pacotes |
-| `pnpm lint` | Lint de todo o monorepo |
-| `pnpm typecheck` | Verificação de tipos (API + web) |
-| `pnpm test` | Testes da API, web e database |
-| `pnpm test:cov` | Testes da API **com cobertura** (limiares; usado no CI) |
-| `pnpm smoke` | Smoke test contra a API em execução |
-| `pnpm docker:up` / `docker:down` | Liga ou desliga os serviços locais |
-| `pnpm db:migrate` | Cria e aplica migrações (desenvolvimento) |
-| `pnpm db:deploy` | Aplica migrações (produção) |
-| `pnpm db:seed` | Popula a base de dados |
-| `pnpm vapid:generate` | Gera chaves VAPID para as notificações no dispositivo (imprime no terminal) |
-| `pnpm plugin:sync` | Copia pacotes (pnpm) e imagens Docker para `plugin/` (precisa de internet) |
-| `pnpm plugin:check` | Confirma que `plugin/` chega para instalar sem internet |
-| `pnpm plugin:install-offline` | Instala o projeto e carrega as imagens a partir de `plugin/`, sem internet |
+| `pnpm dev` | Start web + API in development mode |
+| `pnpm build` | Production build of every package |
+| `pnpm lint` | Lint the whole monorepo |
+| `pnpm typecheck` | Type checking (API + web) |
+| `pnpm test` | API, web and database tests |
+| `pnpm test:cov` | API tests **with coverage thresholds** (used in CI) |
+| `pnpm smoke` | Smoke test against a running API |
+| `pnpm docker:up` / `docker:down` | Start or stop local services |
+| `pnpm db:migrate` | Create and apply migrations (development) |
+| `pnpm db:deploy` | Apply migrations (production) |
+| `pnpm db:seed` | Seed the database |
+| `pnpm vapid:generate` | Generate VAPID keys for push notifications (printed to the terminal) |
+| `pnpm plugin:sync` / `plugin:check` / `plugin:install-offline` | Offline dependency cache |
 
-## Testes e qualidade
+## Testing and CI quality gates
 
-O pipeline de CI (`.github/workflows/ci.yml`) corre em cada *push* e *pull request* para `main`:
+The CI pipeline (`.github/workflows/ci.yml`) runs on every push and pull request to `main`:
 
-| Job | O que valida |
+| Job | What it checks |
 | --- | --- |
-| `audit` | Análise de vulnerabilidades nas dependências (Trivy, HIGH/CRITICAL) |
-| `test` | Migrações + seed, typecheck, lint, testes da API com `test:cov`, build e teste de backup/restore |
-| `docker` | Build das imagens Docker da API e da web |
-| `compose-smoke` | Levanta a stack completa e testa API, upload de media e site |
+| `audit` | Dependency vulnerability scan (Trivy, HIGH/CRITICAL) |
+| `test` | Migrations + seed against PostgreSQL, typecheck, lint, API tests with coverage thresholds, web and database tests, build and backup/restore test |
+| `docker` | Docker image builds for the API and the web app |
+| `compose-smoke` | Starts the full stack and tests the API, media upload and the site |
 
-O ramo `main` está protegido: só aceita alterações com todos os *checks* aprovados.
+`main` is protected: changes are merged only when every check passes. Testing strategy and
+coverage are described in [`docs/testing.md`](docs/testing.md) and
+[`docs/engenharia/09-testes-e-qualidade.md`](docs/engenharia/09-testes-e-qualidade.md).
 
-## Segurança e RGPD
+## Security and GDPR
 
-- Registo público **desativado**. Novas contas têm o papel `NONE` por omissão.
-- **Helmet**, limites de tamanho de *body* e validação de DTOs.
-- **Rate limiting** com Redis e **honeypot** no formulário de inscrições.
-- **Passkeys** (WebAuthn) e troca obrigatória de password no primeiro login.
-- Validação das variáveis de ambiente obrigatórias em produção (auth, SMTP, S3, notificações).
-- **RGPD**: consentimento explícito, página de privacidade, e exportação e eliminação de dados pessoais a partir do backoffice.
+- Public sign-up is **disabled**; new accounts get the `NONE` role.
+- Helmet, body size limits, DTO validation and a permission matrix per role.
+- Redis-backed **rate limiting** and a **honeypot** on the enrolment form.
+- **Passkeys** (WebAuthn) and a mandatory password change on first login.
+- Required environment variables are validated in production (auth, SMTP, S3, notifications).
+- Maps load only after consent; geocoding runs server-side and only for admins.
+- **GDPR**: explicit consent, privacy page, export and deletion of personal data from the
+  backoffice, and pseudonymisation of names sent to the admin assistant.
 
-## Deploy
+## Deployment
 
-A aplicação está preparada para deploy com **Docker** em [Coolify](https://coolify.io/) (ou qualquer plataforma de containers):
+The application is packaged for **Docker** on [Coolify](https://coolify.io/) (or any container
+platform):
 
-1. Provisionar **PostgreSQL**, **Redis** e storage **S3/R2**, sempre com credenciais fortes.
-2. Deploy de `apps/api` (`apps/api/Dockerfile`, porta `3001`), **apenas na rede interna**.
-3. Deploy de `apps/web` (`apps/web/Dockerfile`, porta `3000`).
-4. Configurar o *reverse proxy* no mesmo domínio:
-   - `/` → web
-   - `/api` → api
-5. Definir as variáveis de ambiente a partir de `.env.example`, com segredos reais.
+1. Provision **PostgreSQL**, **Redis** and **S3/R2** storage, always with strong credentials.
+2. Deploy `apps/api` (`apps/api/Dockerfile`, port `3001`) on the **internal network only**.
+3. Deploy `apps/web` (`apps/web/Dockerfile`, port `3000`).
+4. Configure the reverse proxy on a single domain: `/` to web, `/api` to api.
+5. Set environment variables from `.env.example`, with real secrets.
 
-Os detalhes estão em [`docker/COOLIFY.md`](docker/COOLIFY.md).
+Details are in [`docker/COOLIFY.md`](docker/COOLIFY.md).
 
-## Documentação
+## Documentation
 
-- [`docs/engenharia/00-indice.md`](docs/engenharia/00-indice.md): documentação de engenharia completa (índice)
-- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): operação, backups e resolução de problemas
-- [`docker/COOLIFY.md`](docker/COOLIFY.md): guia de deploy
-- [`.env.example`](.env.example): referência de todas as variáveis de ambiente
+Engineering documentation is written in European Portuguese. Start with the index:
+[`docs/engenharia/00-indice.md`](docs/engenharia/00-indice.md).
 
-## Documentação de engenharia
-
-Começar pelo índice: [`docs/engenharia/00-indice.md`](docs/engenharia/00-indice.md) (requisitos, casos de uso, modelo de dados, arquitetura, API, testes, segurança e operação).
-
-| Documento | Conteúdo |
+| Document | Content |
 | --- | --- |
-| [`docs/LEARNING.md`](docs/LEARNING.md) | Guia de aprendizagem + auto-avaliação |
-| [`docs/testing.md`](docs/testing.md) | Estratégia de testes, mocks e cobertura (`test:cov`) |
+| [`docs/engenharia/`](docs/engenharia/00-indice.md) | Scope, requirements, use cases, data model, architecture and decisions, API, tests, security and operations |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operations, backups and troubleshooting |
+| [`docs/mockups/README.md`](docs/mockups/README.md) | Archived design mockups by area |
+| [`docs/testing.md`](docs/testing.md) | Testing strategy, mocks and coverage |
+| [`docs/LEARNING.md`](docs/LEARNING.md) | Learning guide and self-assessment |
+| [`docker/COOLIFY.md`](docker/COOLIFY.md) | Deployment guide |
+| [`.env.example`](.env.example) | Reference for every environment variable |
 
-## Autor
+## Licence
 
-**Pedro Pinho**: [@PedroPinho17](https://github.com/PedroPinho17)
+Copyright (c) 2026 Pedro Pinho. All rights reserved.
 
----
+This is **proprietary software**. Copying, modification, redistribution, sublicensing or
+commercial use without prior written permission from Pedro Pinho is prohibited. See
+[`LICENSE`](LICENSE).
 
-<sub>© Pedro Pinho. Todos os direitos reservados.</sub>
+Open-source components used by the project remain under their own licences; see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+**Author:** Pedro Pinho ([@PedroPinho17](https://github.com/PedroPinho17))

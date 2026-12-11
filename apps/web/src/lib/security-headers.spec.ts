@@ -14,7 +14,7 @@ describe("web security headers", () => {
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
     expect(h["content-security-policy"]).toContain("frame-src https://www.google.com");
-    // CARTO map tiles and http media (dev) must not be blocked by an img-src allow-list.
+    // OpenStreetMap tiles and http media (dev) must not be blocked by an img-src allow-list.
     expect(h["content-security-policy"]).not.toContain("img-src");
     expect(h["content-security-policy"]).not.toContain("default-src");
     expect(h["permissions-policy"]).toContain("camera=()");
