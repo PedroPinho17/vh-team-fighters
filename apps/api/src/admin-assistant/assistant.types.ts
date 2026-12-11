@@ -2,6 +2,10 @@ export type AssistantTable = {
   title: string;
   columns: string[];
   rows: Array<Record<string, string | number | boolean | null>>;
+  /** Query that produced the table (text-to-SQL only), shown under «Ver SQL usado». */
+  sql?: string;
+  /** The query had more rows than the limit (or hit the size cap). */
+  truncated?: boolean;
 };
 
 export type ToolExecution = {
@@ -16,6 +20,8 @@ export type AssistantQueryResult = {
   toolsUsed: string[];
   tables: AssistantTable[];
   generatedAt: string;
+  /** Numbers in the answer not found in the SQL results (only when SQL was used). */
+  numbersUnverified?: string[];
 };
 
 /** Keys that must never appear in LLM tool payloads. */

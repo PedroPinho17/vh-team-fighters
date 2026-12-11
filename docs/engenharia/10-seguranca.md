@@ -15,6 +15,7 @@
 | Proxy | IP spoofing | `TRUST_PROXY_HOPS`; Express + `clientIp`; ver §3 | Implementado (com ops) |
 | RGPD | Dados de menores / atletas | Consentimento; export/erase enrollments; ficha sensível só Admin | Implementado (âmbitos) |
 | CSRF / cookies | Roubo de sessão | httpOnly, SameSite=Lax, Secure em prod | Implementado |
+| Assistente (SQL) | Ler/alterar dados fora do perfil, fuga para a IA externa | Vistas + papéis Postgres só de leitura, validador com o *parser* do Postgres, transação READ ONLY com limites, acessos por perfil na BD; ver §6 | Implementado (interno); assistente público por ligar |
 
 ## 2. Detalhes implementados
 
@@ -60,3 +61,17 @@ Implementação:
 - Cron automático de lembretes (hoje manual) — risco operacional, não de intrusão.
 - Revisão contínua de dependências (Trivy ignore list).
 - Política formal de retenção de AuditLog / backups — **A confirmar com o clube**.
+
+## 6. Assistente: consultas em SQL (`consultar_dados`)
+
+O assistente interno pode responder a perguntas livres com uma consulta SQL escrita pelo modelo. Camadas, da mais externa para a mais interna:
+
+1. **Perfil e módulos** ([`sql-catalog.ts`](../../apps/api/src/admin-assistant/sql/sql-catalog.ts)): sem a área `clube.assistente` (Membro/EDITOR, sem perfil) não há ferramenta. Cada vista tem a área de `can()` e os módulos de que depende. Um EDITOR, mesmo que um dia receba a área, fica limitado às vistas de conteúdo e ao papel `vh_assistant_editor`.
+2. **Acessos por perfil** (`AssistantSqlScopeView`, página «Acessos do assistente»): o Super Administrador liga/desliga vistas e colunas por perfil, sempre dentro do teto do código. As colunas sensíveis (NIF, contactos, morada, encarregado, notas, referências) começam desligadas; ligar uma pede confirmação explícita (os valores passam a ser enviados ao fornecedor de IA externo) e fica no `AuditLog` com antes/depois. No âmbito público nunca há colunas sensíveis: o servidor recusa-as mesmo num pedido direto. Credenciais (palavras-passe, *tokens*, segredos, valores cifrados) não existem em nenhuma vista e o servidor recusa qualquer nome com esse aspeto. Cache de 60 s por processo, invalidada ao guardar (noutro processo da API a alteração chega no máximo em 60 s).
+3. **Validador** ([`sql-validator.ts`](../../apps/api/src/admin-assistant/sql/sql-validator.ts)): usa o *parser* do próprio Postgres (`libpg-query`). Uma única instrução `SELECT` (pode ter `WITH`, sem `RECURSIVE`), sem comentários, `;`, `$`, `INTO`, `FOR UPDATE`, `VALUES`; só vistas do esquema do perfil, sem nome de esquema; só nós da árvore, funções (agregados, datas, números, texto simples), tipos e operadores em listas fechadas; `*` e referências à linha inteira recusados; cada coluna tem de estar ligada na vista de onde vem. O resultado é embrulhado num `LIMIT` (100 por omissão, 500 no máximo).
+4. **Execução** ([`sql-executor.ts`](../../apps/api/src/admin-assistant/sql/sql-executor.ts)): na ligação normal da API, `BEGIN TRANSACTION READ ONLY`, `SET LOCAL statement_timeout = 5000`, `lock_timeout = 1000`, `search_path` = esquema do perfil e `SET LOCAL ROLE` para o papel NOLOGIN; termina sempre em `ROLLBACK`. Uma ligação que falhe a meio é destruída, nunca volta ao *pool* com outro papel. Células cortadas a 500 caracteres, resultado limitado a 256 KB. Mensagens de erro do Postgres nunca mostram valores das linhas.
+5. **Base de dados**: os papéis só têm `SELECT` nas vistas (`security_barrier`) e nada no esquema `public`; mesmo que o validador falhasse, o Postgres recusa ler tabelas, escrever ou ver vistas de outro perfil (teste `assistant-sql.pg.spec.ts`).
+6. **Para o modelo**: os nomes de pessoas (atletas, sócios, pessoas, pedidos de inscrição) são trocados por pseudónimos em qualquer célula, porque o SQL livre pode renomear ou juntar colunas; só 50 linhas seguem para o modelo, a tabela do ecrã tem os nomes reais. Números da resposta que não aparecem nos dados lidos são assinalados ao utilizador («Confirma na tabela»). Cada consulta fica no `AuditLog` (SQL com pseudónimos, vistas, linhas, erro), no máximo 4 consultas por pergunta e o limite de pedidos do assistente mantém-se.
+
+Pendente: ligar o assistente público às vistas `assistant_public` (o âmbito, o papel e os acessos já existem).
+

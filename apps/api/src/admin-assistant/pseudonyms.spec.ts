@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NamePseudonymizer, PERSON_NAME_FIELDS } from "./pseudonyms";
+import { KnownNames, NamePseudonymizer, PERSON_NAME_FIELDS } from "./pseudonyms";
 
 describe("NamePseudonymizer", () => {
   it("gives each distinct name a stable alias in order of first appearance", () => {
@@ -85,5 +85,34 @@ describe("NamePseudonymizer", () => {
     expect(names.restoreText("Atleta #1 e Atleta #10 devem; Atleta #11 é desconhecido.")).toBe(
       "Pessoa 1 $& e Pessoa 10 $& devem; Atleta #11 é desconhecido.",
     );
+  });
+});
+
+describe("SQL helpers", () => {
+  it("restoreSql puts real names back with quotes doubled; unknown aliases stay", () => {
+    const names = new NamePseudonymizer();
+    names.aliasFor("Joana D'Arc");
+    expect(names.restoreSql("WHERE nome = 'Atleta #1' OR nome = 'Atleta #12'")).toBe(
+      "WHERE nome = 'Joana D''Arc' OR nome = 'Atleta #12'",
+    );
+  });
+
+  it("KnownNames matches whole names in any case and spacing, longest first", () => {
+    const known = new KnownNames(["Ana", "Ana Silva", "  Rui   Costa ", "Al", "", "ana silva", 7 as never]);
+    expect(known.size).toBe(3);
+    const names = new NamePseudonymizer();
+    expect(names.pseudonymizeText("ANA SILVA e rui costa, Anabela e Ana", known)).toBe(
+      "Atleta #1 e Atleta #2, Anabela e Atleta #3",
+    );
+    expect(new KnownNames([]).replaceIn("Ana", () => "x")).toBe("Ana");
+  });
+
+  it("pseudonymizeValues walks nested values and keeps the rest", () => {
+    const names = new NamePseudonymizer();
+    const known = new KnownNames(["Ana Silva"]);
+    expect(names.pseudonymizeValues({ a: ["Ana Silva (sub-12)", 3, null], b: { c: true } }, known)).toEqual({
+      a: ["Atleta #1 (sub-12)", 3, null],
+      b: { c: true },
+    });
   });
 });
