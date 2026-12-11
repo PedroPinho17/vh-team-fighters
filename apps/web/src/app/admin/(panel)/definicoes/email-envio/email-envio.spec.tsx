@@ -31,11 +31,11 @@ const baseView = {
 describe("Admin Email de envio", () => {
   afterEach(() => {
     cleanup();
-    vi.resetModules();
   });
 
   beforeEach(() => {
     adminFetch.mockReset();
+    useSession.mockReset();
   });
 
   it("blocks non-super-admin roles", async () => {
@@ -55,13 +55,14 @@ describe("Admin Email de envio", () => {
       data: { user: { id: "sa1", role: "SUPER_ADMIN", email: "sa@vh.pt" } },
       isPending: false,
     });
-    adminFetch.mockResolvedValueOnce(baseView);
+    adminFetch
+      .mockResolvedValueOnce(baseView)
+      .mockResolvedValueOnce({ ok: true, message: "Email de teste enviado." });
     const { default: Page } = await import("./page");
     render(<Page />);
     await waitFor(() => expect(screen.getByTestId("smtp-settings-form")).toBeTruthy());
     expect(adminFetch).toHaveBeenCalledWith("/api/admin/smtp-settings");
 
-    adminFetch.mockResolvedValueOnce({ ok: true, message: "Email de teste enviado." });
     await userEvent.click(screen.getByTestId("smtp-test-button"));
     await waitFor(() =>
       expect(screen.getByTestId("smtp-test-result").textContent).toMatch(/teste enviado/i),
@@ -73,7 +74,11 @@ describe("Admin Email de envio", () => {
       data: { user: { id: "sa1", role: "SUPER_ADMIN", email: "sa@vh.pt" } },
       isPending: false,
     });
-    adminFetch.mockResolvedValueOnce({ ...baseView, passwordSet: true, passwordUnreadable: true });
+    adminFetch.mockResolvedValue({
+      ...baseView,
+      passwordSet: true,
+      passwordUnreadable: true,
+    });
     const { default: Page } = await import("./page");
     render(<Page />);
     await waitFor(() => expect(screen.getByTestId("smtp-password-unreadable")).toBeTruthy());
