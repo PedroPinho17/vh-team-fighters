@@ -248,6 +248,8 @@ export class LlmService {
     ];
     const toolsUsed: string[] = [];
     let rounds = 0;
+    // A completion with no text and no tool call is asked again once, then fails clearly.
+    let emptyRetries = 0;
 
     while (rounds < MAX_TOOL_ROUNDS) {
       const response = await this.chatCompletion({
@@ -256,23 +258,24 @@ export class LlmService {
         tool_choice: "auto",
       });
       const message = response.choices?.[0]?.message;
-      if (!message) {
-        throw new LlmError("LLM_EMPTY", LLM_MSG_EMPTY, HttpStatus.BAD_GATEWAY);
-      }
-
-      const toolCalls = message.tool_calls ?? [];
+      const toolCalls = message?.tool_calls ?? [];
       if (!toolCalls.length) {
-        return {
-          answer: (message.content ?? "").trim() || "Sem resposta do assistente.",
-          toolsUsed: [...new Set(toolsUsed)],
-          rounds,
-        };
+        const answer = (message?.content ?? "").trim();
+        if (answer) {
+          return { answer, toolsUsed: [...new Set(toolsUsed)], rounds };
+        }
+        this.logger.warn(`LLM empty completion attempt=${emptyRetries + 1}/2`);
+        if (emptyRetries >= 1) {
+          throw new LlmError("LLM_EMPTY", LLM_MSG_EMPTY, HttpStatus.BAD_GATEWAY);
+        }
+        emptyRetries += 1;
+        continue;
       }
 
       rounds += 1;
       messages.push({
         role: "assistant",
-        content: message.content ?? null,
+        content: message?.content ?? null,
         tool_calls: toolCalls,
       });
 
