@@ -233,8 +233,3 @@ export function firstBioSentence(bio: string | null | undefined): string {
   // No terminator — keep whole text, but avoid orphan partial words if truncated elsewhere.
   return plain;
 }
-
-/** Sum of `titles.length` across a roster (KPI). */
-export function countPersonTitles(people: Array<{ titles?: string[] | null }>): number {
-  return people.reduce((sum, p) => sum + (p.titles?.length ?? 0), 0);
-}

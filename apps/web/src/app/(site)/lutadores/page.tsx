@@ -6,7 +6,6 @@ import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { getSiteContent } from "@/lib/site-content";
 import {
-  countPersonTitles,
   modalitiesWithPeople,
   peopleEmptyFiltered,
   withLocalizedModalities,
@@ -54,7 +53,16 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
     : null;
 
   const athleteCount = localizedPeople.length;
-  const titlesCount = countPersonTitles(localizedPeople);
+  const worldTitlesRaw = content.settings?.fightersWorldTitlesCount;
+  const worldTitlesCount =
+    worldTitlesRaw != null && Number.isFinite(Number(worldTitlesRaw))
+      ? Number(worldTitlesRaw)
+      : null;
+  const showKpis = athleteCount > 0 || worldTitlesCount != null;
+  const titlesLabel =
+    content.settings?.fightersWorldTitlesLabel?.trim() || fightersCopy.titlesStat;
+  const athletesLabel =
+    athleteCount === 1 ? fightersCopy.athleteStat : fightersCopy.athletesStat;
 
   return (
     <div className="bg-ink">
@@ -71,16 +79,25 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
             </h1>
             <p className="mt-3 text-lg text-cream/70">{fightersCopy.intro}</p>
           </div>
-          {athleteCount > 0 ? (
-            <dl className="flex gap-8 md:shrink-0" data-testid="fighters-kpis">
-              <div>
-                <dt className="text-sm text-muted">{fightersCopy.athletesStat}</dt>
-                <dd className="font-display text-4xl text-cream md:text-5xl">{athleteCount}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted">{fightersCopy.titlesStat}</dt>
-                <dd className="font-display text-4xl text-cream md:text-5xl">{titlesCount}</dd>
-              </div>
+          {showKpis ? (
+            <dl
+              className="flex gap-8 md:shrink-0 md:text-right"
+              data-testid="fighters-kpis"
+            >
+              {athleteCount > 0 ? (
+                <div>
+                  <dd className="font-display text-4xl text-cream md:text-5xl">{athleteCount}</dd>
+                  <dt className="text-sm text-muted">{athletesLabel}</dt>
+                </div>
+              ) : null}
+              {worldTitlesCount != null ? (
+                <div>
+                  <dd className="font-display text-4xl text-cream md:text-5xl">
+                    {worldTitlesCount}
+                  </dd>
+                  <dt className="text-sm text-muted">{titlesLabel}</dt>
+                </div>
+              ) : null}
             </dl>
           ) : null}
         </div>

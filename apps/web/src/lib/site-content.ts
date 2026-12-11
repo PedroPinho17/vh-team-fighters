@@ -25,6 +25,10 @@ export type SiteSettings = {
   historyFoundedYear?: number | null;
   /** Founder / head coach name (from SiteSettings; never translated). */
   historyFounderName?: string | null;
+  /** World-titles KPI on /lutadores (null = hide second stat). */
+  fightersWorldTitlesCount?: number | null;
+  /** World-titles KPI label (empty = UI fallback «títulos mundiais»). */
+  fightersWorldTitlesLabel?: string | null;
 };
 
 export type PageContent = {

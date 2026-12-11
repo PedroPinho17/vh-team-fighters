@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  countPersonTitles,
   credentialMetaLine,
   displayPersonModalities,
   firstBioSentence,
@@ -47,19 +46,6 @@ describe("firstBioSentence", () => {
 
   it("keeps the whole cleaned text when there is no terminator", () => {
     expect(firstBioSentence("Sem ponto final")).toBe("Sem ponto final");
-  });
-});
-
-describe("countPersonTitles", () => {
-  it("sums titles across the roster", () => {
-    expect(
-      countPersonTitles([
-        { titles: ["A", "B"] },
-        { titles: ["C"] },
-        { titles: [] },
-        {},
-      ]),
-    ).toBe(3);
   });
 });
 
