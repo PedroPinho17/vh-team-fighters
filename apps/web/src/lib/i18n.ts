@@ -1054,6 +1054,37 @@ export const UI_COPY = {
     whatWeDo: pack("O que fazemos", "What we do", "Lo que hacemos", "Ce que nous faisons"),
     addressLabel: pack("Morada", "Address", "Dirección", "Adresse"),
     whenOpen: pack("Quando abre", "When we open", "Cuándo abre", "Quand on ouvre"),
+    whereWeAre: pack("Onde estamos", "Where we are", "Dónde estamos", "Où nous sommes"),
+    whereWeAreSubtitle: pack(
+      "A associação fica num local diferente do ginásio.",
+      "The association is in a different place from the gym.",
+      "La asociación está en un lugar distinto del gimnasio.",
+      "L'association se trouve à un endroit différent du gymnase.",
+    ),
+    newsAndReservations: pack(
+      "Novidades e reservas",
+      "News and bookings",
+      "Novedades y reservas",
+      "Actualités et réservations",
+    ),
+    associationMapTitle: pack(
+      "Associação {clubName}",
+      "Association {clubName}",
+      "Asociación {clubName}",
+      "Association {clubName}",
+    ),
+    lookingForGym: pack(
+      "Procuras o ginásio? Fica em {address}",
+      "Looking for the gym? It's at {address}",
+      "¿Buscas el gimnasio? Está en {address}",
+      "Tu cherches le gymnase ? Il est à {address}",
+    ),
+    seeGymMap: pack(
+      "Ver mapa do ginásio →",
+      "See gym map →",
+      "Ver mapa del gimnasio →",
+      "Voir la carte du gymnase →",
+    ),
     reserve: pack(
       "Reservar / Confirmar no WhatsApp",
       "Book / Confirm on WhatsApp",

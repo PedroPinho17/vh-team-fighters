@@ -1,13 +1,54 @@
-import { Body, Controller, Get, Inject, Param, Put, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  OnModuleInit,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from "@nestjs/common";
 import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
-import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
+import { RedisRateLimiter } from "../common/rate-limit";
+import { RedisService } from "../redis/redis.service";
+import { GeocodingService } from "./geocoding.service";
+import {
+  GeocodeAddressDto,
+  UpdatePageContentDto,
+  UpdateSiteSettingsDto,
+} from "./site-content.dto";
 import { SiteContentService } from "./site-content.service";
 
+/** Nominatim usage policy: keep admin geocode calls modest. */
+export const ADMIN_GEOCODE_LIMIT = 20;
+export const ADMIN_GEOCODE_WINDOW_MS = 10 * 60 * 1000;
+export const ADMIN_GEOCODE_RATE_LIMITED =
+  "Demasiados pedidos de geocodificação. Espera alguns minutos e tenta novamente.";
+
 @Controller()
-export class SiteContentController {
-  constructor(@Inject(SiteContentService) private readonly siteContent: SiteContentService) {}
+export class SiteContentController implements OnModuleInit {
+  private geocodeLimiter!: RedisRateLimiter;
+
+  constructor(
+    @Inject(SiteContentService) private readonly siteContent: SiteContentService,
+    @Inject(GeocodingService) private readonly geocoding: GeocodingService,
+    @Inject(RedisService) private readonly redis: RedisService,
+  ) {}
+
+  onModuleInit() {
+    this.geocodeLimiter = new RedisRateLimiter(
+      this.redis.client,
+      ADMIN_GEOCODE_LIMIT,
+      ADMIN_GEOCODE_WINDOW_MS,
+      "rl:admin-geocode",
+    );
+  }
 
   @Get("api/public/site-content")
   getPublic() {
@@ -26,6 +67,21 @@ export class SiteContentController {
   @RequirePermission("site.paginas")
   updateSettings(@Body() dto: UpdateSiteSettingsDto, @CurrentUser() user: SessionUser) {
     return this.siteContent.updateSettings(dto, user.role);
+  }
+
+  /**
+   * Admin-only geocode via Nominatim. Never called from public pages.
+   * Rate-limited per admin (project equivalent of @Throttle).
+   */
+  @Post("api/admin/geocode")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequirePermission("site.paginas")
+  async geocode(@Body() dto: GeocodeAddressDto, @CurrentUser() user: SessionUser) {
+    if (!(await this.geocodeLimiter.allow(user.id))) {
+      throw new HttpException(ADMIN_GEOCODE_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    return this.geocoding.geocodeAddress(dto.address);
   }
 
   @Get("api/admin/pages")

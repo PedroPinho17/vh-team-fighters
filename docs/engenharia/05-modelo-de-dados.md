@@ -261,7 +261,7 @@ Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroI
 
 ### SiteSettings (`SiteSettings`)
 
-`clubName`, `headerBrandLine1` / `headerBrandLine2` (nome em duas linhas junto ao emblema; só Super Administrador altera), SEO, `navigationLinks` jsonb (legado), campos associação/história.
+`clubName`, `headerBrandLine1` / `headerBrandLine2` (nome em duas linhas junto ao emblema; só Super Administrador altera), SEO, `navigationLinks` jsonb (legado), campos associação/história. `associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (WGS84) marcam o pin do mapa «Onde estamos» em `/associacao`; preenchem-se no painel, à mão ou pelo botão que consulta o Nominatim através de `POST /api/admin/geocode` (só administração, com limite de pedidos). Sem coordenadas, a página mostra só o cartão da morada; nunca usa as coordenadas do ginásio (`ContactSettings`).
 
 ### PageContent (`PageContent`)
 
@@ -513,6 +513,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768300000000-BillingRules.ts` | 1768300000000 | Colunas de regras em `BillingSettings` (`monthlyDueDay`, `monthlyGenerateDay`, `graceDaysBeforeOverdue`, `daysBeforeDueReminder`, `daysAfterOverdueReminder`, `paymentInstructions`) com CHECKs; o `down` remove as colunas |
 | `1768400000000-PaymentReceiptsModuleFlag.ts` | 1768400000000 | Flag `payment_receipts` em `ModuleFlag` (ligada por omissão) para comprovativos PDF não fiscais; o `down` remove só essa linha |
 | `1768500000000-HeaderBrandWordmark.ts` | 1768500000000 | `SiteSettings.headerBrandLine1` / `headerBrandLine2` (predefinições «VH TEAM» / «FIGHTERS») |
+| `1768600000000-AssociationCoordinates.ts` | 1768600000000 | `SiteSettings.associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (pin do mapa da associação); o `down` remove as duas colunas |
 
 ---
 

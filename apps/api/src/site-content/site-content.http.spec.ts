@@ -12,7 +12,12 @@ import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { SiteContentController } from "./site-content.controller";
-import { UpdatePageContentDto, UpdateSiteSettingsDto } from "./site-content.dto";
+import { GeocodingService } from "./geocoding.service";
+import {
+  GeocodeAddressDto,
+  UpdatePageContentDto,
+  UpdateSiteSettingsDto,
+} from "./site-content.dto";
 import { SiteContentService } from "./site-content.service";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -29,10 +34,13 @@ function asRole(role: string) {
 
 const settings = { find: vi.fn(), save: vi.fn(), create: vi.fn((x) => x) };
 const pages = { find: vi.fn(), findOneBy: vi.fn(), save: vi.fn(), create: vi.fn((x) => x) };
-const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
+const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn(), client: null };
+const geocoding = { geocodeAddress: vi.fn() };
 
 /** One app per body DTO: Vitest has no decorator metadata (see BodyValidationPipe). */
-async function createApp(dto: typeof UpdatePageContentDto | typeof UpdateSiteSettingsDto) {
+async function createApp(
+  dto: typeof UpdatePageContentDto | typeof UpdateSiteSettingsDto | typeof GeocodeAddressDto,
+) {
   const moduleRef = await Test.createTestingModule({
     controllers: [SiteContentController],
     providers: [
@@ -40,6 +48,7 @@ async function createApp(dto: typeof UpdatePageContentDto | typeof UpdateSiteSet
       AdminGuard,
       PermissionGuard,
       SiteContentService,
+      { provide: GeocodingService, useValue: geocoding },
       { provide: getRepositoryToken(SiteSettings), useValue: settings },
       { provide: getRepositoryToken(PageContent), useValue: pages },
       { provide: getRepositoryToken(Modality), useValue: { find: vi.fn() } },
@@ -164,6 +173,63 @@ describe("PUT /api/admin/site-settings", () => {
       headerBrandLine1: "VH TEAM",
       headerBrandLine2: "BOXE",
     });
+  });
+
+  it("accepts association latitude/longitude in range", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ associationLatitude: 40.9927, associationLongitude: -8.4879 });
+    expect(res.status).toBe(200);
+    expect(settings.save).toHaveBeenCalled();
+  });
+
+  it("rejects association latitude out of range with 400", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .put("/api/admin/site-settings")
+      .send({ associationLatitude: 91 });
+    expect(res.status).toBe(400);
+    expect(settings.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/admin/geocode", () => {
+  let app: INestApplication;
+  beforeAll(async () => {
+    app = await createApp(GeocodeAddressDto);
+  });
+  afterAll(async () => app.close());
+
+  it("returns coordinates for ADMIN", async () => {
+    asRole(UserRole.ADMIN);
+    geocoding.geocodeAddress.mockResolvedValue({ latitude: 41.1, longitude: -8.5 });
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/geocode")
+      .send({ address: "Rua São Roque 214, Várzea/Canedo" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ latitude: 41.1, longitude: -8.5 });
+    expect(geocoding.geocodeAddress).toHaveBeenCalledWith(
+      "Rua São Roque 214, Várzea/Canedo",
+    );
+  });
+
+  it("NONE → 403", async () => {
+    asRole(UserRole.NONE);
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/geocode")
+      .send({ address: "Rua São Roque 214" });
+    expect(res.status).toBe(403);
+    expect(geocoding.geocodeAddress).not.toHaveBeenCalled();
+  });
+
+  it("rejects a short address with 400", async () => {
+    asRole(UserRole.ADMIN);
+    const res = await request(app.getHttpServer())
+      .post("/api/admin/geocode")
+      .send({ address: "ab" });
+    expect(res.status).toBe(400);
+    expect(geocoding.geocodeAddress).not.toHaveBeenCalled();
   });
 });
 

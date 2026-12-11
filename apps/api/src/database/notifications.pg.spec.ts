@@ -134,7 +134,8 @@ describe("Notifications migration against Postgres", () => {
   it("down removes the tables and the settings column; up brings them back", async () => {
     if (!available) return;
     // Later migrations are undone first, until the Notifications one is reverted.
-    for (let i = 0; i < 20; i += 1) {
+    // Bounded by the registered migrations so new ones never cut the loop short.
+    for (let i = 0; i < ds.migrations.length; i += 1) {
       const reverted = await ds.query(
         `SELECT table_name FROM information_schema.tables WHERE table_name = 'Notification'`,
       );

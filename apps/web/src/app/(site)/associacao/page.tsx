@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MapPin, Clock, Share2 } from "lucide-react";
+import { Clock, Info, MessageCircle, Share2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { AssociationFeaturedEventCard } from "@/components/association-featured-event-card";
 import { BrandCover } from "@/components/brand-cover";
+import { ClubMap } from "@/components/club-map";
 import {
   associationCategoryPublicLabel,
   fillAssociationCopy,
@@ -15,10 +16,11 @@ import {
 import { t } from "@/lib/i18n";
 import type { PublicLocale } from "@/lib/locale";
 import { getRequestLocale } from "@/lib/locale-server";
-import { mapsSearchUrl } from "@/lib/maps";
+import { mapsDirectionsUrl, mapsSearchUrl } from "@/lib/maps";
 import { markdownToHtml } from "@/lib/markdown";
 import { getPublicModules } from "@/lib/modules";
 import { lisbonTodayYmd } from "@/lib/schedule-week";
+import { publicGet } from "@/lib/api";
 import {
   getPublicAssociacao,
   getSiteContent,
@@ -115,9 +117,10 @@ export default async function AssociacaoPage() {
   const messages = t(locale);
   const copy = messages.association;
 
-  const [payload, content] = await Promise.all([
+  const [payload, content, contact] = await Promise.all([
     getPublicAssociacao(),
     getSiteContent(),
+    publicGet<{ address?: string | null }>("/api/public/contact").catch(() => null),
   ]);
   const page = pageOf(content, "associacao");
   const association = payload?.association;
@@ -126,8 +129,10 @@ export default async function AssociacaoPage() {
   const nextEvent = getNextAssociationEvent(posts);
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
+  const brand = clubName?.trim() || "VH Team Fighters";
 
-  const instagram = association?.instagram?.trim() || null;
+  const instagram =
+    association?.instagram?.trim() || content.settings?.associationInstagram?.trim() || null;
   const instagramHref = instagram
     ? instagram.startsWith("http")
       ? instagram
@@ -136,11 +141,32 @@ export default async function AssociacaoPage() {
   const instagramLabel = instagram?.includes("instagram.com/")
     ? `@${instagram.split("/").filter(Boolean).pop()}`
     : instagram;
-  const address = association?.address?.trim() || null;
-  const hours = association?.hours?.trim() || null;
+  const address =
+    association?.address?.trim() || content.settings?.associationAddress?.trim() || null;
+  const hours =
+    association?.hours?.trim() || content.settings?.associationHours?.trim() || null;
   const waDigits =
     whatsappDigits(association?.whatsapp) ||
     whatsappDigits(content.settings?.associationWhatsapp);
+  const assocLat =
+    typeof content.settings?.associationLatitude === "number" &&
+    Number.isFinite(content.settings.associationLatitude)
+      ? content.settings.associationLatitude
+      : null;
+  const assocLng =
+    typeof content.settings?.associationLongitude === "number" &&
+    Number.isFinite(content.settings.associationLongitude)
+      ? content.settings.associationLongitude
+      : null;
+  const hasAssocCoords = assocLat != null && assocLng != null;
+  const gymAddress = contact?.address?.trim() || null;
+  const assocDirectionsUrl = hasAssocCoords
+    ? mapsDirectionsUrl(assocLat!, assocLng!)
+    : address
+      ? mapsSearchUrl(address)
+      : null;
+  const mapTitle = fillAssociationCopy(copy.associationMapTitle, { clubName: brand });
+  const showWhereWeAre = Boolean(address || hasAssocCoords || hours || instagramHref || waDigits);
 
   return (
     <div className="bg-ink text-cream">
@@ -183,7 +209,6 @@ export default async function AssociacaoPage() {
               eventTimeLabel={nextEvent.post.eventTimeLabel}
               state={nextEvent.state}
               daysLeft={nextEvent.daysLeft}
-              location={address}
               whatsappHref={
                 nextEvent.post.whatsappReservationEnabled && waDigits
                   ? `https://wa.me/${waDigits}?text=${encodeURIComponent(
@@ -215,67 +240,115 @@ export default async function AssociacaoPage() {
           )}
         </div>
 
-        <div className="mt-12 grid gap-6 border-y border-line py-8 md:grid-cols-3">
-          <div>
-            <p className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted">
-              <MapPin className="h-4 w-4 text-accent-bright" aria-hidden />
-              {copy.addressLabel}
-            </p>
-            <p className="mt-2 text-sm leading-relaxed text-cream/85">
-              {address ?? "—"}
-            </p>
-            {address ? (
-              <a
-                href={mapsSearchUrl(address)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
-              >
-                {messages.howToGet}
-                <span aria-hidden className="ml-1">
-                  →
-                </span>
-              </a>
-            ) : null}
-          </div>
-          <div>
-            <p className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted">
-              <Clock className="h-4 w-4 text-accent-bright" aria-hidden />
-              {copy.whenOpen}
-            </p>
-            <p className="mt-2 text-sm leading-relaxed text-cream/85">
-              {hours ?? copy.hoursFallback}
-            </p>
-          </div>
-          <div>
-            <p className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted">
-              <Share2 className="h-4 w-4 text-accent-bright" aria-hidden />
-              {copy.social}
-            </p>
-            <div className="mt-2 space-y-1 text-sm">
-              {instagramHref ? (
-                <a
-                  href={instagramHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center text-accent-bright hover:underline"
+        {showWhereWeAre ? (
+          <section className="mt-14" data-testid="association-where-we-are">
+            <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.whereWeAre}</h2>
+            <p className="mt-3 max-w-2xl text-cream/75">{copy.whereWeAreSubtitle}</p>
+
+            <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start">
+              <div className="order-1" data-testid="association-map-column">
+                {hasAssocCoords ? (
+                  <ClubMap
+                    lat={assocLat}
+                    lng={assocLng}
+                    address={address}
+                    title={mapTitle}
+                    directionsUrl={assocDirectionsUrl}
+                    logoUrl="/logo.png"
+                    heightClass="h-[400px]"
+                    copy={{
+                      loadLabel: messages.home.loadMap,
+                      privacyHint: messages.home.mapPrivacy,
+                      howToGet: messages.howToGet,
+                      zoomInLabel: messages.home.mapZoomIn,
+                      zoomOutLabel: messages.home.mapZoomOut,
+                    }}
+                  />
+                ) : address ? (
+                  <ClubMap
+                    address={address}
+                    title={mapTitle}
+                    directionsUrl={assocDirectionsUrl}
+                    logoUrl="/logo.png"
+                    copy={{
+                      loadLabel: messages.home.loadMap,
+                      privacyHint: messages.home.mapPrivacy,
+                      howToGet: messages.howToGet,
+                      zoomInLabel: messages.home.mapZoomIn,
+                      zoomOutLabel: messages.home.mapZoomOut,
+                    }}
+                  />
+                ) : null}
+              </div>
+
+              <div className="order-2 flex flex-col gap-4">
+                <div
+                  className="rounded-xl border border-line bg-panel p-5"
+                  data-testid="association-info-card"
                 >
-                  {instagramLabel}
-                </a>
-              ) : null}
-              {waDigits ? (
-                <a
-                  href={`https://wa.me/${waDigits}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block min-h-11 text-accent-bright hover:underline"
-                >
-                  {messages.home.whatsapp}
-                </a>
-              ) : null}
+                  <div>
+                    <p className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted">
+                      <Clock className="h-4 w-4 text-accent-bright" aria-hidden />
+                      {copy.whenOpen}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-cream/85">
+                      {hours ?? copy.hoursFallback}
+                    </p>
+                  </div>
+                  <div className="mt-5 border-t border-line pt-5">
+                    <p className="text-xs uppercase tracking-widest text-muted">
+                      {copy.newsAndReservations}
+                    </p>
+                    <div className="mt-3 space-y-2 text-sm">
+                      {instagramHref ? (
+                        <a
+                          href={instagramHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-11 items-center gap-2 text-accent-bright hover:underline"
+                        >
+                          <Share2 className="h-4 w-4" aria-hidden />
+                          {instagramLabel}
+                        </a>
+                      ) : null}
+                      {waDigits ? (
+                        <a
+                          href={`https://wa.me/${waDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-h-11 items-center gap-2 text-accent-bright hover:underline"
+                        >
+                          <MessageCircle className="h-4 w-4" aria-hidden />
+                          {messages.home.whatsapp}
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                {gymAddress ? (
+                  <div
+                    className="rounded-xl border border-dashed border-line-strong bg-panel/40 p-5"
+                    data-testid="association-gym-callout"
+                  >
+                    <p className="flex gap-3 text-sm leading-relaxed text-cream/85">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
+                      <span>
+                        {fillAssociationCopy(copy.lookingForGym, { address: gymAddress })}
+                      </span>
+                    </p>
+                    <Link
+                      href="/contactos"
+                      className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent-bright hover:text-cream"
+                    >
+                      {copy.seeGymMap}
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </div>
+          </section>
+        ) : null}
 
         {bodyHtml ? (
           <section className="mt-16">

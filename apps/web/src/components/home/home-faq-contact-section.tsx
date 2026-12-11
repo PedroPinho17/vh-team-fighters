@@ -4,6 +4,7 @@ import { HomeContactSection } from "@/components/home/home-contact-section";
 import type { HomeContact } from "@/components/home/types";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { resolveGymMapCoordinates } from "@/lib/maps";
 import type { FaqItem } from "@/lib/site-content";
 
 type Props = {
@@ -40,10 +41,13 @@ export function HomeFaqContactSection({
 
   const brand = clubName?.trim() || "VH Team Fighters";
   const crest = logoUrl?.trim() || "/logo.png";
-  const showMap = Boolean(
-    address ||
-      (typeof contact?.latitude === "number" && typeof contact?.longitude === "number"),
-  );
+  const gymCoords = resolveGymMapCoordinates({
+    latitude: contact?.latitude,
+    longitude: contact?.longitude,
+    mapEmbedUrl: contact?.mapEmbedUrl,
+    address,
+  });
+  const showMap = Boolean(gymCoords || address);
 
   return (
     <section className="border-b border-line bg-ink text-cream" data-testid="home-faq-contact">
@@ -60,10 +64,10 @@ export function HomeFaqContactSection({
           ) : null}
           {showMap ? (
             <ClubMap
-              latitude={contact?.latitude}
-              longitude={contact?.longitude}
+              lat={gymCoords?.lat}
+              lng={gymCoords?.lng}
               address={address}
-              clubName={brand}
+              title={brand}
               logoUrl={crest}
               copy={{
                 loadLabel: copy.home.loadMap,

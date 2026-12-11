@@ -3,7 +3,12 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Navigation } from "lucide-react";
-import { mapsDirectionsUrl, mapsSearchUrl } from "@/lib/maps";
+import {
+  mapsDirectionsUrl,
+  mapsSearchUrl,
+  safeExternalHttpUrl,
+  safePinLogoUrl,
+} from "@/lib/maps";
 
 const ClubMapLeaflet = dynamic(() => import("@/components/club-map-leaflet"), {
   ssr: false,
@@ -19,22 +24,34 @@ export type ClubMapCopy = {
 };
 
 type Props = {
+  /** WGS84 latitude (preferred). */
+  lat?: number | null;
+  /** WGS84 longitude (preferred). */
+  lng?: number | null;
+  /** @deprecated Prefer `lat`. */
   latitude?: number | null;
+  /** @deprecated Prefer `lng`. */
   longitude?: number | null;
+  title?: string;
+  /** @deprecated Prefer `title`. */
+  clubName?: string;
   address?: string | null;
-  clubName: string;
-  logoUrl: string;
+  /** Optional override; defaults to coords → address search. */
+  directionsUrl?: string | null;
+  logoUrl?: string | null;
+  /** Tailwind height class for the live/consent map shell. */
+  heightClass?: string;
   copy: ClubMapCopy;
 };
 
 function FloatingCard({
-  clubName,
+  title,
   address,
   directionsHref,
   howToGet,
   floating,
 }: {
-  clubName: string;
+  title: string;
   address?: string | null;
   directionsHref: string;
   howToGet: string;
@@ -50,7 +67,7 @@ function FloatingCard({
       data-testid="club-map-card"
     >
       <div className="min-w-0">
-        <p className="font-display text-lg tracking-wide text-cream">{clubName}</p>
+        <p className="font-display text-lg tracking-wide text-cream">{title}</p>
         {address ? <p className="mt-0.5 text-sm text-muted">{address}</p> : null}
       </div>
       <a
@@ -86,29 +103,40 @@ function StaticPin({ logoUrl }: { logoUrl: string }) {
 }
 
 /**
- * On-demand dark Leaflet map with club crest pin.
- * Tiles load only after "Carregar mapa". Without coordinates, shows the card only.
+ * Reusable on-demand dark Leaflet map (CARTO tiles + crest pin + consent overlay).
+ * Without coordinates, shows the floating card only when an address is present.
  */
 export function ClubMap({
+  lat,
+  lng,
   latitude,
   longitude,
-  address,
+  title,
   clubName,
+  address,
+  directionsUrl,
   logoUrl,
+  heightClass = "h-[360px]",
   copy,
 }: Props) {
   const [accepted, setAccepted] = useState(false);
+  const resolvedLat = lat ?? latitude ?? null;
+  const resolvedLng = lng ?? longitude ?? null;
+  const resolvedTitle = title || clubName || "";
+  const pinLogo = safePinLogoUrl(logoUrl);
   const hasCoords =
-    typeof latitude === "number" &&
-    Number.isFinite(latitude) &&
-    typeof longitude === "number" &&
-    Number.isFinite(longitude);
+    typeof resolvedLat === "number" &&
+    Number.isFinite(resolvedLat) &&
+    typeof resolvedLng === "number" &&
+    Number.isFinite(resolvedLng);
 
-  const directionsHref = hasCoords
-    ? mapsDirectionsUrl(latitude!, longitude!)
-    : address
-      ? mapsSearchUrl(address)
-      : "https://www.google.com/maps";
+  const directionsHref =
+    safeExternalHttpUrl(directionsUrl) ||
+    (hasCoords
+      ? mapsDirectionsUrl(resolvedLat!, resolvedLng!)
+      : address
+        ? mapsSearchUrl(address)
+        : "https://www.google.com/maps");
 
   if (!hasCoords) {
     if (!address) return null;
@@ -119,7 +147,7 @@ export function ClubMap({
         data-mode="card-only"
       >
         <FloatingCard
-          clubName={clubName}
+          title={resolvedTitle}
           address={address}
           directionsHref={directionsHref}
           howToGet={copy.howToGet}
@@ -130,24 +158,24 @@ export function ClubMap({
 
   return (
     <div
-      className="relative h-[360px] overflow-hidden rounded-[14px] border border-line bg-panel-2"
+      className={`relative overflow-hidden rounded-[14px] border border-line bg-panel-2 ${heightClass}`}
       data-testid="club-map"
       data-mode={accepted ? "live" : "consent"}
-      data-lat={String(latitude)}
-      data-lng={String(longitude)}
+      data-lat={String(resolvedLat)}
+      data-lng={String(resolvedLng)}
     >
       {accepted ? (
         <ClubMapLeaflet
-          latitude={latitude!}
-          longitude={longitude!}
-          logoUrl={logoUrl}
-          clubName={clubName}
+          latitude={resolvedLat!}
+          longitude={resolvedLng!}
+          logoUrl={pinLogo}
+          clubName={resolvedTitle}
           zoomInLabel={copy.zoomInLabel}
           zoomOutLabel={copy.zoomOutLabel}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-b from-panel to-ink">
-          <StaticPin logoUrl={logoUrl} />
+          <StaticPin logoUrl={pinLogo} />
           <div className="absolute inset-0 z-[600] flex flex-col items-center justify-center gap-3 px-6 pb-24 text-center">
             <p className="max-w-sm text-sm text-muted">{copy.privacyHint}</p>
             <button
@@ -162,7 +190,7 @@ export function ClubMap({
         </div>
       )}
       <FloatingCard
-        clubName={clubName}
+        title={resolvedTitle}
         address={address}
         directionsHref={directionsHref}
         howToGet={copy.howToGet}

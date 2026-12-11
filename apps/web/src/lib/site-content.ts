@@ -15,6 +15,8 @@ export type SiteSettings = {
   navigationLinks: NavLink[];
   associationHours?: string | null;
   associationAddress?: string | null;
+  associationLatitude?: number | null;
+  associationLongitude?: number | null;
   associationInstagram?: string | null;
   associationWhatsapp?: string | null;
   /** Club founding year (from SiteSettings; never translated). */

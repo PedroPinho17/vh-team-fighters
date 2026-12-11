@@ -33,6 +33,34 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   associationAddress!: string | null;
 
+  /** WGS84 latitude for the association map pin (nullable until set in admin). */
+  @Column({
+    type: "numeric",
+    precision: 10,
+    scale: 7,
+    nullable: true,
+    transformer: {
+      to: (value: number | null) => value,
+      from: (value: string | null) =>
+        value == null || value === "" ? null : Number(value),
+    },
+  })
+  associationLatitude!: number | null;
+
+  /** WGS84 longitude for the association map pin (nullable until set in admin). */
+  @Column({
+    type: "numeric",
+    precision: 10,
+    scale: 7,
+    nullable: true,
+    transformer: {
+      to: (value: number | null) => value,
+      from: (value: string | null) =>
+        value == null || value === "" ? null : Number(value),
+    },
+  })
+  associationLongitude!: number | null;
+
   @Column({ type: "text", nullable: true })
   associationInstagram!: string | null;
 

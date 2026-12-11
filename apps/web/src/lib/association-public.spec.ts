@@ -241,6 +241,18 @@ describe("association date formatting", () => {
     expect(label).toMatch(/27/);
   });
 
+  it("formats ISO timestamps without throwing", () => {
+    const label = formatAssociationEventDate("2026-11-27T20:30:00.000Z", "pt");
+    expect(label.toLowerCase()).toContain("2026");
+    expect(label).toMatch(/27/);
+  });
+
+  it("returns an empty string for invalid dates instead of throwing", () => {
+    expect(formatAssociationEventDate("not-a-date", "pt")).toBe("");
+    expect(formatAssociationEventDate("", "pt")).toBe("");
+    expect(formatAssociationEventDate(new Date("invalid"), "pt")).toBe("");
+  });
+
   it("fills copy templates", () => {
     expect(fillAssociationCopy("Faltam {n} dias", { n: 3 })).toBe("Faltam 3 dias");
     expect(
@@ -249,6 +261,14 @@ describe("association date formatting", () => {
         data: "27 nov",
       }),
     ).toBe("Olá! Queria reservar para Noite (27 nov)");
+    expect(
+      fillAssociationCopy("Associação {clubName}", { clubName: "VH Team Fighters" }),
+    ).toBe("Associação VH Team Fighters");
+    expect(
+      fillAssociationCopy("Procuras o ginásio? Fica em {address}", {
+        address: "R. Principal n.º 104, Lobão",
+      }),
+    ).toBe("Procuras o ginásio? Fica em R. Principal n.º 104, Lobão");
   });
 
   it("computes day gaps on ISO dates", () => {
