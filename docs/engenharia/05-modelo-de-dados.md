@@ -305,7 +305,7 @@ Morada, mapa, redes, `openingHours` jsonb.
 
 ### Person (`Person`)
 
-`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», no máximo 3 por função, pela `sortOrder`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer). Carreira (todos anuláveis): `cvPdfKey` (PDF em `cvs/…`, só via confirmCv), `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`.
+`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», sem limite: todos os marcados aparecem no carrossel da página inicial, pela `sortOrder`; sem nenhum marcado, mostra os primeiros publicados, tantos quantos `SiteSettings.homeFeaturedMax`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer). Carreira (todos anuláveis): `cvPdfKey` (PDF em `cvs/…`, só via confirmCv), `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`.
 
 ### PersonModality (`PersonModality`)
 
@@ -313,7 +313,7 @@ N:N Person–Modality (UK `personId`+`modalityId`); FK Person CASCADE; FK Modali
 
 ### PersonMilestone (`PersonMilestone`)
 
-Marcos de carreira do perfil (Person); `year`, `title`, `detail` opcional, `highlight` (default false), `sortOrder`; FK `personId` → Person CASCADE. Índices em `personId` e `sortOrder`.
+Marcos de carreira do perfil (Person); `year`, `title`, `detail` opcional, `highlight` (default false), `sortOrder`; FK `personId` → Person CASCADE. Índices em `personId` e `sortOrder`. A ordem manual (`sortOrder` ASC) manda no backoffice e no site público; ano (mais recente primeiro) e data de criação só desempatam. Um marco novo sem ordem entra pelo ano (acima do primeiro mais antigo) e empurra os seguintes uma posição.
 
 ### PersonCredential (`PersonCredential`)
 
@@ -546,6 +546,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769200000000-HistoryFounderPerson.ts` | 1769200000000 | `SiteSettings.historyFounderPersonId` TEXT NULL FK → `Person` SET NULL + índice; backfill a partir de `historyFounderName` (só se houver exatamente um COACH com nome equivalente); o `down` remove FK, índice e coluna |
 | `1769300000000-DynamicSiteLimits.ts` | 1769300000000 | Limites dinâmicos em `SiteSettings`: `associationBarDaysBefore` (0–60, def. 7), `enrollmentNotifyEmail` TEXT NULL (só Super Administrador), `scheduleNoticeDaysAhead` (1–60, def. 14), `homeNewsCount` / `homeEventsCount` / `homeFeaturedMax` (1–12, def. 3), `footerSponsorsMax` (0–24, def. 8), `appShortName` TEXT NULL (máx. 12); o `down` remove CHECKs e colunas |
 | `1769400000000-GalleryAlbums.ts` | 1769400000000 | Tabela `GalleryAlbum` (`slug` único, `sortOrder`) e `GalleryItem.albumId` TEXT NULL FK SET NULL + índice; backfill a partir do texto `GalleryItem.album` (variantes de maiúsculas/espaços juntas, nome mais usado, slug com -2/-3 em colisões, ordem A–Z) e remoção da coluna `album`; o `down` repõe `album` a partir do álbum e remove FK, índice, coluna, traduções e tabela |
+| `1769500000000-PersonMilestoneOrder.ts` | 1769500000000 | Renumera `PersonMilestone.sortOrder` de 0 a n-1 por pessoa, seguindo a ordem que já se via (ano mais recente primeiro, depois `sortOrder`, depois criação), para a ordem manual passar a mandar sem mexer no que aparece; o `down` não faz nada (a ordem anterior não é recuperável) |
 
 ---
 

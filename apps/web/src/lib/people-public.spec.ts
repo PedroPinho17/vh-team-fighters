@@ -227,13 +227,29 @@ describe("coach career helpers", () => {
         { id: "2", year: 2020, title: "B", sortOrder: 5 },
         { id: "3", year: 2020, title: "C", sortOrder: 1 },
       ]).map((m) => m.id),
-    ).toEqual(["3", "2", "1"]);
+    ).toEqual(["3", "1", "2"]);
     expect(
       sortCareerCredentials([
         { id: "b", title: "B", sortOrder: 2 },
         { id: "a", title: "A", sortOrder: 0 },
       ]).map((c) => c.id),
     ).toEqual(["a", "b"]);
+  });
+
+  it("milestones follow the manual order even against the year, with the year only as tie-break", () => {
+    const list = [
+      { id: "old", year: 2005, title: "Antigo", sortOrder: 0 },
+      { id: "new", year: 2024, title: "Recente", sortOrder: 1 },
+      { id: "mid-a", year: 2015, title: "A", sortOrder: 2 },
+      { id: "mid-b", year: 2018, title: "B", sortOrder: 2 },
+    ];
+    expect(sortCareerMilestones(list).map((m) => m.id)).toEqual(["old", "new", "mid-b", "mid-a"]);
+    // All the same sortOrder (legacy data): newest year first, as before.
+    const legacy = list.map((m) => ({ ...m, sortOrder: 0 }));
+    expect(sortCareerMilestones(legacy).map((m) => m.id)).toEqual(["new", "mid-b", "mid-a", "old"]);
+    // Missing sortOrder counts as 0 and the input is not mutated.
+    expect(sortCareerMilestones([{ id: "x", year: 1, title: "x" }]).map((m) => m.id)).toEqual(["x"]);
+    expect(list[0].id).toBe("old");
   });
 
   it("formats credential meta and CV urls", () => {

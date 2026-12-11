@@ -49,6 +49,7 @@ import { SmtpSettings1769100000000 } from "./migrations/1769100000000-SmtpSettin
 import { HistoryFounderPerson1769200000000 } from "./migrations/1769200000000-HistoryFounderPerson";
 import { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-DynamicSiteLimits";
 import { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAlbums";
+import { PersonMilestoneOrder1769500000000 } from "./migrations/1769500000000-PersonMilestoneOrder";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -131,6 +132,7 @@ export function createTypeOrmOptions(
       HistoryFounderPerson1769200000000,
       DynamicSiteLimits1769300000000,
       GalleryAlbums1769400000000,
+      PersonMilestoneOrder1769500000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

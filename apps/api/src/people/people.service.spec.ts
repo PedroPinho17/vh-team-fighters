@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
-import { homeFeaturedLimitMessage } from "@vh/shared";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import {
   PERSON_CONSENT_REQUIRED,
   PERSON_MODALITY_INVALID,
   PERSON_PRIMARY_NOT_IN_SELECTION,
   PERSON_PRIMARY_REQUIRED,
+  MILESTONE_ORDER,
   PeopleService,
   cvDownloadFilename,
 } from "./people.service";
@@ -78,7 +78,6 @@ describe("PeopleService", () => {
     createQueryBuilder: vi.fn(),
   };
   const modalities = { find: vi.fn() };
-  const siteSettings = { find: vi.fn().mockResolvedValue([]) };
   const dataSource = {
     transaction: vi.fn(async (cb: (manager: { withRepository: (r: unknown) => unknown }) => unknown) =>
       cb({ withRepository: (repo: unknown) => repo }),
@@ -128,7 +127,6 @@ describe("PeopleService", () => {
       redis as never,
       translations as never,
       media as never,
-      siteSettings as never,
     );
   });
 
@@ -636,14 +634,91 @@ describe("PeopleService", () => {
       expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
     });
 
-    it("listMilestones requires the person and returns year-desc order", async () => {
+    it("listMilestones requires the person and the manual order wins over the year", async () => {
       people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
       milestones.find.mockResolvedValue([{ id: "m1", year: 2024 }]);
       await expect(service.listMilestones("p1")).resolves.toEqual([{ id: "m1", year: 2024 }]);
       expect(milestones.find).toHaveBeenCalledWith({
         where: { personId: "p1" },
-        order: { year: "DESC", sortOrder: "ASC" },
+        order: { sortOrder: "ASC", year: "DESC", createdAt: "ASC" },
       });
+      expect(MILESTONE_ORDER).toEqual({ sortOrder: "ASC", year: "DESC", createdAt: "ASC" });
+      // sortOrder is the first key: the order of keys is the order of the ORDER BY.
+      expect(Object.keys(MILESTONE_ORDER)[0]).toBe("sortOrder");
+    });
+
+    it("reorderMilestones saves the new numbers and answers with the list in manual order", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
+      const m1 = { id: "m1", personId: "p1", year: 2024, sortOrder: 0 };
+      const m2 = { id: "m2", personId: "p1", year: 2010, sortOrder: 0 };
+      milestones.findBy.mockResolvedValue([m1, m2]);
+      milestones.save.mockResolvedValue([]);
+      const reordered = [
+        { ...m2, sortOrder: 0 },
+        { ...m1, sortOrder: 1 },
+      ];
+      milestones.find.mockResolvedValue(reordered);
+      const result = await service.reorderMilestones("p1", {
+        items: [
+          { id: "m2", sortOrder: 0 },
+          { id: "m1", sortOrder: 1 },
+        ],
+      });
+      expect(milestones.save).toHaveBeenCalledWith([
+        expect.objectContaining({ id: "m1", sortOrder: 1 }),
+        expect.objectContaining({ id: "m2", sortOrder: 0 }),
+      ]);
+      expect(milestones.find).toHaveBeenLastCalledWith({
+        where: { personId: "p1" },
+        order: MILESTONE_ORDER,
+      });
+      expect(result.map((m) => m.id)).toEqual(["m2", "m1"]);
+    });
+
+    it("createMilestone puts a new year above the first older one and shifts the rest", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
+      const rows = [
+        { id: "a", year: 2024, sortOrder: 0 },
+        { id: "b", year: 2018, sortOrder: 1 },
+        { id: "c", year: 2010, sortOrder: 2 },
+      ];
+      milestones.find.mockResolvedValue(rows);
+      milestones.save.mockImplementation(async (x) => (Array.isArray(x) ? x : { id: "new", ...x }));
+      await service.createMilestone("p1", { year: 2020, title: "Novo" } as never);
+      // The new marco takes position 1; «b» and «c» move down by one; «a» is untouched.
+      expect(milestones.save).toHaveBeenNthCalledWith(1, [
+        expect.objectContaining({ id: "b", sortOrder: 2 }),
+        expect.objectContaining({ id: "c", sortOrder: 3 }),
+      ]);
+      expect(milestones.create).toHaveBeenCalledWith(
+        expect.objectContaining({ personId: "p1", year: 2020, sortOrder: 1 }),
+      );
+    });
+
+    it("createMilestone appends after equal or newer years and keeps a manual order untouched", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
+      // Hand-ordered, not by year: the new 2005 marco is older than all, so it goes last.
+      milestones.find.mockResolvedValue([
+        { id: "a", year: 2010, sortOrder: 0 },
+        { id: "b", year: 2024, sortOrder: 1 },
+      ]);
+      milestones.save.mockImplementation(async (x) => ({ id: "new", ...x }));
+      await service.createMilestone("p1", { year: 2005, title: "Antigo" } as never);
+      expect(milestones.create).toHaveBeenCalledWith(expect.objectContaining({ sortOrder: 2 }));
+      // Nothing had to move, so there is no extra write for the others.
+      expect(milestones.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("createMilestone starts at 0 for a person without marcos and honours an explicit sortOrder", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH" });
+      milestones.find.mockResolvedValue([]);
+      milestones.save.mockImplementation(async (x) => ({ id: "new", ...x }));
+      await service.createMilestone("p1", { year: 2020, title: "Primeiro" } as never);
+      expect(milestones.create).toHaveBeenLastCalledWith(expect.objectContaining({ sortOrder: 0 }));
+      milestones.find.mockClear();
+      await service.createMilestone("p1", { year: 2021, title: "Fixo", sortOrder: 7 } as never);
+      expect(milestones.create).toHaveBeenLastCalledWith(expect.objectContaining({ sortOrder: 7 }));
+      expect(milestones.find).not.toHaveBeenCalled();
     });
 
     it("updateMilestone saves owned rows and refreshes translations", async () => {
@@ -880,71 +955,44 @@ describe("PeopleService", () => {
     expect(rows[0].modalities).toEqual([{ id: "m1", name: "Boxe", slug: "boxe" }]);
   });
 
-  describe("«Mostrar na página inicial» (max 3 per role)", () => {
-    it("create featuring a 4th coach → 409 and nothing is saved", async () => {
-      people.count.mockResolvedValue(3);
-      const err = await service
-        .create({
-          role: "COACH",
-          name: "Ana",
-          bio: "Bio",
-          published: true,
-          publicationConsent: true,
-          featuredOnHome: true,
-        } as never)
-        .catch((e) => e);
-      expect(err).toBeInstanceOf(ConflictException);
-      expect(err.message).toBe(homeFeaturedLimitMessage("COACH"));
-      expect(people.count).toHaveBeenCalledWith({
-        where: { role: "COACH", featuredOnHome: true },
-      });
-      expect(dataSource.transaction).not.toHaveBeenCalled();
-    });
+  describe("«Mostrar na página inicial» (no cap)", () => {
+    const base = {
+      name: "Ana",
+      bio: "Bio",
+      published: true,
+      publicationConsent: true,
+      featuredOnHome: true,
+    };
 
-    it("uses the stored homeFeaturedMax for the limit and the message", async () => {
-      siteSettings.find.mockResolvedValueOnce([{ homeFeaturedMax: 5 }]);
-      people.findOneBy.mockResolvedValue({ id: "p6", role: "COACH", featuredOnHome: false, modalityId: null });
-      people.count.mockResolvedValue(5);
-      await expect(service.setHomeFeatured("p6", { featuredOnHome: true })).rejects.toThrow(
-        homeFeaturedLimitMessage("COACH", 5),
-      );
-      expect(people.save).not.toHaveBeenCalled();
-    });
-
-    it("fighters and coaches are counted apart", async () => {
-      people.count.mockResolvedValue(0);
+    it("create can feature one more even when many of that role are already featured", async () => {
+      people.count.mockResolvedValue(12);
       people.save.mockImplementation(async (x) => ({ ...x, id: "p-new" }));
-      people.findOneBy.mockResolvedValue({ id: "p-new", modalityId: null });
-      await service.create({
-        role: "FIGHTER",
-        name: "Eva",
-        bio: "Bio",
-        published: true,
-        publicationConsent: true,
-        featuredOnHome: true,
-      } as never);
-      expect(people.count).toHaveBeenCalledWith({
-        where: { role: "FIGHTER", featuredOnHome: true },
-      });
+      people.findOneBy.mockResolvedValue({ id: "p-new", modalityId: null, featuredOnHome: true });
+      await expect(
+        service.create({ ...base, role: "COACH" } as never),
+      ).resolves.toMatchObject({ featuredOnHome: true });
+      expect(people.count).not.toHaveBeenCalled();
+      expect(dataSource.transaction).toHaveBeenCalled();
     });
 
-    it("setHomeFeatured refuses a 4th with the pt-PT message", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p4", role: "FIGHTER", featuredOnHome: false, modalityId: null });
-      people.count.mockResolvedValue(3);
-      await expect(service.setHomeFeatured("p4", { featuredOnHome: true })).rejects.toThrow(
-        homeFeaturedLimitMessage("FIGHTER"),
-      );
-      expect(people.save).not.toHaveBeenCalled();
-    });
-
-    it("setHomeFeatured turns the flag on and invalidates", async () => {
-      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: false, modalityId: null });
+    it("setHomeFeatured turns the flag on past the old limit of 3 and invalidates", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p9", role: "FIGHTER", featuredOnHome: false, modalityId: null });
+      people.count.mockResolvedValue(8);
       people.save.mockImplementation(async (x) => x);
-      await expect(service.setHomeFeatured("p1", { featuredOnHome: true })).resolves.toMatchObject({
+      await expect(service.setHomeFeatured("p9", { featuredOnHome: true })).resolves.toMatchObject({
         featuredOnHome: true,
         modalityIds: [],
       });
+      expect(people.count).not.toHaveBeenCalled();
       expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
+    });
+
+    it("setHomeFeatured can turn the flag off", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", role: "COACH", featuredOnHome: true, modalityId: null });
+      people.save.mockImplementation(async (x) => x);
+      await expect(service.setHomeFeatured("p1", { featuredOnHome: false })).resolves.toMatchObject({
+        featuredOnHome: false,
+      });
     });
 
     it("setHomeFeatured with no change does not write", async () => {
@@ -954,7 +1002,7 @@ describe("PeopleService", () => {
       expect(redis.del).not.toHaveBeenCalled();
     });
 
-    it("moving a featured person to the other role re-checks that role's limit", async () => {
+    it("moving a featured person to the other role is not limited either", async () => {
       people.findOneBy.mockResolvedValue({
         id: "p1",
         role: "COACH",
@@ -965,21 +1013,13 @@ describe("PeopleService", () => {
         bio: "Bio",
         modalityId: null,
       });
-      people.count.mockResolvedValue(3);
+      people.count.mockResolvedValue(9);
+      people.save.mockImplementation(async (x) => x);
       await expect(
-        service.update("p1", {
-          role: "FIGHTER",
-          name: "Ana",
-          bio: "Bio",
-          featuredOnHome: true,
-          published: true,
-          publicationConsent: true,
-        } as never),
-      ).rejects.toBeInstanceOf(ConflictException);
-      expect(people.count).toHaveBeenCalledWith({
-        where: expect.objectContaining({ role: "FIGHTER", featuredOnHome: true }),
-      });
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+        service.update("p1", { ...base, role: "FIGHTER" } as never),
+      ).resolves.toBeDefined();
+      expect(people.count).not.toHaveBeenCalled();
+      expect(dataSource.transaction).toHaveBeenCalled();
     });
   });
 });

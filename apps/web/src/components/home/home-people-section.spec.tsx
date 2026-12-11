@@ -159,6 +159,15 @@ describe("HomePeopleSection", () => {
     expect(dots[0].getAttribute("aria-label")).toBe("Página 1 de 2");
   });
 
+  it("12 featured people all render in the carousel, 3 pages of 4, none cut off", () => {
+    render(<HomePeopleSection locale="pt" coaches={many(5, "COACH")} fighters={many(7)} />);
+    expect(screen.getAllByTestId("home-person-card")).toHaveLength(12);
+    const dots = screen.getByTestId("home-people-dots").querySelectorAll("button");
+    expect(dots).toHaveLength(3);
+    expect(dots[2].getAttribute("aria-label")).toBe("Página 3 de 3");
+    expect(screen.getByRole("button", { name: "Seguinte" })).toBeTruthy();
+  });
+
   it("athletes show only the principal modality and their weight", () => {
     render(
       <HomePeopleSection

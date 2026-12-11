@@ -116,6 +116,7 @@ export function PersonMilestonesEditor({
     const payload = buildPayload(root);
     if (!payload) return;
     let saved: PersonMilestone | null = null;
+    let ordered: PersonMilestone[] | null = null;
     const ok = await run(
       async () => {
         saved = editingId
@@ -127,13 +128,24 @@ export function PersonMilestonesEditor({
               method: "POST",
               body: JSON.stringify(payload),
             });
+        if (!editingId) {
+          // A new marco is placed by year among the others and pushes the rest down: reload
+          // the list so the screen shows the same order the site will.
+          try {
+            ordered = await adminFetch<PersonMilestone[]>(
+              `/api/admin/people/${personId}/milestones`,
+            );
+          } catch {
+            ordered = null;
+          }
+        }
       },
       { tags: ADMIN_AREA_TAGS.people },
     );
     if (!ok || !saved) return;
     const next = editingId
       ? items.map((m) => (m.id === editingId ? saved! : m))
-      : [...items, saved];
+      : (ordered ?? [...items, saved]);
     onItemsChange(next);
     closeEditor();
   }

@@ -57,13 +57,17 @@ export function hasCoachCareer(person: PublicPerson): boolean {
   return false;
 }
 
-/** Newest year first; same year → sortOrder ascending. */
+/**
+ * The manual order set in the backoffice (sortOrder ascending) wins; rows with the same
+ * sortOrder fall back to the newest year first. The API already sends them in this order.
+ */
 export function sortCareerMilestones(
   milestones: PublicPersonMilestone[],
 ): PublicPersonMilestone[] {
   return [...milestones].sort((a, b) => {
-    if (b.year !== a.year) return b.year - a.year;
-    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    const order = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    if (order !== 0) return order;
+    return b.year - a.year;
   });
 }
 

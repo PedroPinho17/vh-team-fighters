@@ -33,6 +33,7 @@ export {
   homeFeaturedLimitMessage,
   moveHomeSection,
   pickHomeFeatured,
+  pickHomePeople,
   type HomeFeaturedKind,
   normalizeHomeSectionOrder,
   normalizeHomeSectionVisibility,

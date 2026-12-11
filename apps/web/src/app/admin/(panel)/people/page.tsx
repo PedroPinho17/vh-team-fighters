@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
-import { can, homeFeaturedLimitMessage } from "@vh/shared";
+import { can } from "@vh/shared";
 import { useSiteLimits } from "@/hooks/use-site-limits";
 import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
 import { useTranslationSummary } from "@/hooks/use-translation-summary";
@@ -151,7 +151,8 @@ function personFormFrom(p: Person) {
 
 export default function AdminPeoplePage() {
   const { data: session } = authClient.useSession();
-  // Página inicial › «Máximo em destaque por bloco» (default 3 until loaded).
+  // Página inicial › «Destaques por omissão»: how many people show when none is marked
+  // (default 3 until loaded). Marked people are not capped.
   const featuredMax = useSiteLimits(Boolean(session)).limits.homeFeaturedMax;
   const userId = session?.user?.id ?? null;
   const canTranslate = can(
@@ -215,9 +216,7 @@ export default function AdminPeoplePage() {
     if (form.published && !form.publicationConsent) {
       nextErrors.publicationConsent = CONSENT_REQUIRED;
     }
-    if (form.featuredOnHome && featuredCount(form.role, editingId) >= featuredMax) {
-      nextErrors.featuredOnHome = homeFeaturedLimitMessage(form.role, featuredMax);
-    }
+
     if (form.modalityIds.length > 1 && !form.primaryModalityId) {
       nextErrors.primaryModalityId = PRIMARY_REQUIRED;
     }
@@ -420,11 +419,9 @@ export default function AdminPeoplePage() {
     });
   }
 
-  /** Featured people of the same role, excluding `exceptId`. */
-  function featuredCount(role: PersonRole, exceptId: string | null) {
-    return people.filter(
-      (p) => p.role === role && p.featuredOnHome && p.id !== exceptId,
-    ).length;
+  /** Featured people of the same role. */
+  function featuredCount(role: PersonRole) {
+    return people.filter((p) => p.role === role && p.featuredOnHome).length;
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -456,10 +453,6 @@ export default function AdminPeoplePage() {
   }
 
   async function toggleHome(person: Person, next: boolean) {
-    if (next && featuredCount(person.role, person.id) >= featuredMax) {
-      showError(homeFeaturedLimitMessage(person.role, featuredMax));
-      return;
-    }
     const ok = await run(
       () =>
         adminFetch(`/api/admin/people/${person.id}/home`, {
@@ -491,8 +484,8 @@ export default function AdminPeoplePage() {
     }
   }
 
-  const featuredCoaches = featuredCount("COACH", null);
-  const featuredFighters = featuredCount("FIGHTER", null);
+  const featuredCoaches = featuredCount("COACH");
+  const featuredFighters = featuredCount("FIGHTER");
 
   return (
     <div className="space-y-8">
@@ -514,11 +507,11 @@ export default function AdminPeoplePage() {
         skeletonCols={3}
       >
         <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Na página inicial — treinadores: {featuredCoaches} de {featuredMax}
-          {featuredCoaches === 0 ? " (mostra os primeiros publicados)" : ""}
+          Na página inicial — treinadores em destaque: {featuredCoaches}
+          {featuredCoaches === 0 ? ` (sem nenhum marcado, mostra os ${featuredMax} primeiros publicados)` : ""}
           {" · "}
-          lutadores: {featuredFighters} de {featuredMax}
-          {featuredFighters === 0 ? " (mostra os primeiros publicados)" : ""}
+          lutadores em destaque: {featuredFighters}
+          {featuredFighters === 0 ? ` (sem nenhum marcado, mostra os ${featuredMax} primeiros publicados)` : ""}
         </p>
         <div className="space-y-3">
           {[...people]
@@ -847,9 +840,9 @@ export default function AdminPeoplePage() {
         </label>
         <FieldError id="people-home-err">{fieldErrors.featuredOnHome}</FieldError>
         <FieldHint id="people-home-hint">
-          Até {featuredMax} por função (treinadores e lutadores contam à parte), pela ordem
-          acima. Sem nenhuma escolha, a página inicial mostra os {featuredMax} primeiros
-          publicados.
+          Todos os que marcares aparecem no carrossel da página inicial, pela ordem acima
+          (treinadores primeiro, depois lutadores). Sem nenhuma escolha, a página inicial mostra
+          os {featuredMax} primeiros publicados de cada função.
         </FieldHint>
 
         <PeopleCareerGate role={form.role}>
