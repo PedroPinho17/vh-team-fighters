@@ -49,7 +49,7 @@ describe("UsersMailer", () => {
     );
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "ana@clube.pt",
+        to: { name: "Ana", address: "ana@clube.pt" },
         text: expect.stringContaining("ABCD-EFGH-JKMN-PQRS"),
       }),
     );

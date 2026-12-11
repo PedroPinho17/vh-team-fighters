@@ -1,19 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MembersWelcomeMailer } from "./members-welcome.mailer";
 
-const { renderAppEmail, emailAppBase, createMailTransport, mailFrom, isSmtpConfigured } = vi.hoisted(
-  () => ({
+const { renderAppEmail, emailAppBase, createMailTransport, mailFrom, isSmtpConfigured, mailRecipient } =
+  vi.hoisted(() => ({
     renderAppEmail: vi.fn(),
     emailAppBase: vi.fn(() => "https://example.pt"),
     createMailTransport: vi.fn(),
     mailFrom: vi.fn(async () => "clube@example.pt"),
     isSmtpConfigured: vi.fn(async () => Boolean(process.env.SMTP_HOST?.trim())),
-  }),
-);
+    mailRecipient: (address: string, name?: string | null) => {
+      const cleaned = (name ?? "").replace(/[\r\n<>"'`,]+/g, " ").replace(/\s+/g, " ").trim();
+      return cleaned ? { name: cleaned, address } : address;
+    },
+  }));
 
 vi.mock("../emails/email-registry", () => ({ renderAppEmail }));
 vi.mock("../emails/email-urls", () => ({ emailAppBase }));
-vi.mock("../reminders/mail", () => ({ createMailTransport, mailFrom, isSmtpConfigured }));
+vi.mock("../reminders/mail", () => ({
+  createMailTransport,
+  mailFrom,
+  isSmtpConfigured,
+  mailRecipient,
+}));
 
 describe("MembersWelcomeMailer", () => {
   const modalities = { find: vi.fn() };
@@ -94,7 +102,7 @@ describe("MembersWelcomeMailer", () => {
     );
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "ana@example.pt",
+        to: { name: "Ana Silva", address: "ana@example.pt" },
         subject: "Bem-vindo",
         text: "Olá",
         html: "<p>Olá</p>",

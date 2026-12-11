@@ -25,6 +25,7 @@ import {
   getEffectiveSmtpConfig,
   invalidateMailConfigCache,
   isDevLikeSmtp,
+  mailRecipient,
   registerMailConfigLoader,
   SMTP_DEV_LIKE_PRODUCTION,
   smtpSecureFlag,
@@ -353,7 +354,12 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sendTestEmail(
-    actor: { id: string; role: string | null | undefined; email?: string | null },
+    actor: {
+      id: string;
+      role: string | null | undefined;
+      email?: string | null;
+      name?: string | null;
+    },
     draft?: SmtpTestEmailDto,
   ): Promise<{ ok: true; message: string }> {
     this.assertSuperAdmin(actor.role);
@@ -374,7 +380,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       const transport = await createMailTransportFromConfig(config);
       await transport.sendMail({
         from: formatMailFrom(config.fromName, config.fromAddress),
-        to,
+        to: mailRecipient(to, actor.name),
         subject: "Email de teste — VH Team Fighters",
         text: "Este é um email de teste das definições de envio do backoffice da VH Team Fighters.",
         html: "<p>Este é um email de teste das definições de envio do backoffice da VH Team Fighters.</p>",

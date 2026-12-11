@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { renderRequiredEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
-import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom, mailRecipient } from "../reminders/mail";
 
 export type CredentialsMailKind = "created" | "reset";
 
@@ -39,7 +39,7 @@ export class UsersMailer {
       const transport = await createMailTransport();
       await transport.sendMail({
         from: await mailFrom(),
-        to: input.to,
+        to: mailRecipient(input.to, input.name),
         subject: email.subject,
         text: email.text,
         html: email.html,

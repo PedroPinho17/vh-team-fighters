@@ -21,6 +21,7 @@ describe("SmtpController", () => {
     id: "sa1",
     role: UserRole.SUPER_ADMIN,
     email: "sa@vh.pt",
+    name: "Super Admin",
   };
 
   beforeEach(() => {
@@ -45,7 +46,7 @@ describe("SmtpController", () => {
     const dto = { to: "test@vh.pt" };
     await controller.test(dto as never, superAdmin as never);
     expect(smtp.sendTestEmail).toHaveBeenCalledWith(
-      { id: "sa1", role: UserRole.SUPER_ADMIN, email: "sa@vh.pt" },
+      { id: "sa1", role: UserRole.SUPER_ADMIN, email: "sa@vh.pt", name: "Super Admin" },
       dto,
     );
   });

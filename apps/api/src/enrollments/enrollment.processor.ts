@@ -6,7 +6,7 @@ import { Enrollment, EnrollmentStatus } from "@vh/database";
 import { isSafeEmailLink } from "@vh/shared";
 import { renderRequiredEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
-import { createMailTransport, mailFrom } from "../reminders/mail";
+import { createMailTransport, mailFrom, mailRecipient } from "../reminders/mail";
 
 export const ENROLLMENT_QUEUE = "enrollment-email";
 
@@ -59,8 +59,10 @@ export class EnrollmentEmailProcessor extends WorkerHost {
       const transport = await createMailTransport();
       await transport.sendMail({
         from: await mailFrom(),
-        to: notifyTo,
-        ...(REPLY_TO_EMAIL.test(emailAddr) ? { replyTo: emailAddr } : {}),
+        to: mailRecipient(notifyTo),
+        ...(REPLY_TO_EMAIL.test(emailAddr)
+          ? { replyTo: mailRecipient(emailAddr, enrollment.name) }
+          : {}),
         subject: email.subject,
         text: email.text,
         html: email.html,

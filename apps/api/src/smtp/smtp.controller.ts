@@ -64,7 +64,7 @@ export class SmtpController implements OnModuleInit {
       throw new HttpException(SMTP_TEST_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
     }
     return this.smtp.sendTestEmail(
-      { id: user.id, role: user.role, email: user.email },
+      { id: user.id, role: user.role, email: user.email, name: user.name },
       dto,
     );
   }

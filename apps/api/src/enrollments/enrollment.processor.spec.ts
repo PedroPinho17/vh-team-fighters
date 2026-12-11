@@ -103,7 +103,7 @@ describe("EnrollmentEmailProcessor", () => {
       expect.objectContaining({
         to: "notify@cliente.pt",
         subject: "Nova inscrição: Ana",
-        replyTo: "a@example.com",
+        replyTo: { name: "Ana", address: "a@example.com" },
       }),
     );
     expect(statusWhenSending).toBe("NEW");

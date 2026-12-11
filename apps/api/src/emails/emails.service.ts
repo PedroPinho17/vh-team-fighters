@@ -48,7 +48,7 @@ import { renderTemplateWith, setEmailRenderer } from "./email-registry";
 export const TEST_SEND_RATE_LIMIT = { limit: 5, windowMs: 10 * 60 * 1000 } as const;
 export const TEST_SUBJECT_PREFIX = "[TESTE] ";
 
-export type EmailActor = { id: string; email: string };
+export type EmailActor = { id: string; email: string; name?: string | null };
 
 /** Layout row or the defaults in code (site logo, club colour, contacts from the site). */
 export type EmailLayoutView = EmailLayoutInput & {
@@ -403,6 +403,7 @@ export class EmailsService implements OnModuleInit {
     const out = await this.preview(key, body);
     const data: EmailTestJobData = {
       to: actor.email,
+      name: actor.name ?? null,
       subject: `${TEST_SUBJECT_PREFIX}${out.subject}`,
       html: out.html,
       text: out.text,

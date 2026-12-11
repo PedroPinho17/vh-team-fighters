@@ -4,7 +4,7 @@ import { RequirePermission } from "../auth/require-permission.decorator";
 import { PermissionGuard } from "../auth/permission.guard";
 import { EmailsService } from "./emails.service";
 
-const actorOf = (user: SessionUser) => ({ id: user.id, email: user.email });
+const actorOf = (user: SessionUser) => ({ id: user.id, email: user.email, name: user.name });
 
 /** Sample template used to preview / test the «Aparência» tab. */
 const LAYOUT_SAMPLE_KEY = "payment_before_due";
