@@ -1,11 +1,11 @@
 import { Logger } from "@nestjs/common";
 import { renderRequiredEmail } from "../emails/email-registry";
-import { createMailTransport, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
 
 const logger = new Logger("SendResetPasswordEmail");
 
 /**
- * Better Auth `sendResetPassword` handler. Uses the same SMTP_* vars as every other email
+ * Better Auth `sendResetPassword` handler. Uses the shared SMTP resolver
  * and the «Repor palavra-passe» template from «Emails» (original wording as a fallback).
  * Never throws to the auth caller (Better Auth already returned a generic message).
  */
@@ -14,9 +14,8 @@ export async function sendResetPasswordEmail(input: {
   name: string;
   url: string;
 }): Promise<void> {
-  const host = process.env.SMTP_HOST?.trim();
-  if (!host) {
-    logger.warn("SMTP_HOST em falta — email de reposição de palavra-passe não enviado.");
+  if (!(await isSmtpConfigured())) {
+    logger.warn("SMTP em falta — email de reposição de palavra-passe não enviado.");
     return;
   }
   try {
@@ -24,8 +23,9 @@ export async function sendResetPasswordEmail(input: {
       nome: input.name || "utilizador",
       link: input.url,
     });
-    await createMailTransport().sendMail({
-      from: mailFrom(),
+    const transport = await createMailTransport();
+    await transport.sendMail({
+      from: await mailFrom(),
       to: input.to,
       subject: email.subject,
       text: email.text,

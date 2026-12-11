@@ -47,8 +47,9 @@ export async function sendNotificationEmail(
       assunto: row.renderedSubject ?? "",
       mensagem: row.renderedBody,
     });
-    await createMailTransport().sendMail({
-      from: mailFrom(),
+    const transport = await createMailTransport();
+    await transport.sendMail({
+      from: await mailFrom(),
       to: row.destination,
       subject: email.subject,
       text: email.text,

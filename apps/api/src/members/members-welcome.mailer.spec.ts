@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MembersWelcomeMailer } from "./members-welcome.mailer";
 
-const { renderAppEmail, emailAppBase, createMailTransport, mailFrom } = vi.hoisted(() => ({
-  renderAppEmail: vi.fn(),
-  emailAppBase: vi.fn(() => "https://example.pt"),
-  createMailTransport: vi.fn(),
-  mailFrom: vi.fn(() => "clube@example.pt"),
-}));
+const { renderAppEmail, emailAppBase, createMailTransport, mailFrom, isSmtpConfigured } = vi.hoisted(
+  () => ({
+    renderAppEmail: vi.fn(),
+    emailAppBase: vi.fn(() => "https://example.pt"),
+    createMailTransport: vi.fn(),
+    mailFrom: vi.fn(async () => "clube@example.pt"),
+    isSmtpConfigured: vi.fn(async () => Boolean(process.env.SMTP_HOST?.trim())),
+  }),
+);
 
 vi.mock("../emails/email-registry", () => ({ renderAppEmail }));
 vi.mock("../emails/email-urls", () => ({ emailAppBase }));
-vi.mock("../reminders/mail", () => ({ createMailTransport, mailFrom }));
+vi.mock("../reminders/mail", () => ({ createMailTransport, mailFrom, isSmtpConfigured }));
 
 describe("MembersWelcomeMailer", () => {
   const modalities = { find: vi.fn() };
@@ -21,7 +24,8 @@ describe("MembersWelcomeMailer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.SMTP_HOST = "127.0.0.1";
-    createMailTransport.mockReturnValue({ sendMail });
+    isSmtpConfigured.mockImplementation(async () => Boolean(process.env.SMTP_HOST?.trim()));
+    createMailTransport.mockResolvedValue({ sendMail });
     renderAppEmail.mockResolvedValue({
       subject: "Bem-vindo",
       text: "Olá",
@@ -39,13 +43,13 @@ describe("MembersWelcomeMailer", () => {
     else process.env.SMTP_HOST = prevSmtp;
   });
 
-  it("enabled is true only when SMTP_HOST is set", () => {
+  it("isEnabled is true only when SMTP is configured", async () => {
     process.env.SMTP_HOST = "127.0.0.1";
-    expect(mailer.enabled).toBe(true);
+    await expect(mailer.isEnabled()).resolves.toBe(true);
     process.env.SMTP_HOST = "  ";
-    expect(mailer.enabled).toBe(false);
+    await expect(mailer.isEnabled()).resolves.toBe(false);
     delete process.env.SMTP_HOST;
-    expect(mailer.enabled).toBe(false);
+    await expect(mailer.isEnabled()).resolves.toBe(false);
   });
 
   it("skips when SMTP is off or the address is empty", async () => {

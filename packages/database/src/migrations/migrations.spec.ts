@@ -25,6 +25,7 @@ import { HomeClubPillars1768700000000 } from "./1768700000000-HomeClubPillars";
 import { PersonCareer1768800000000 } from "./1768800000000-PersonCareer";
 import { AssociationLogo1768900000000 } from "./1768900000000-AssociationLogo";
 import { FightersHeaderTitles1769000000000 } from "./1769000000000-FightersHeaderTitles";
+import { SmtpSettings1769100000000 } from "./1769100000000-SmtpSettings";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1170,6 +1171,39 @@ describe("AssociationLogo1768900000000", () => {
     const names = list.map((m) => m.name);
     expect(names.indexOf("AssociationLogo1768900000000")).toBe(
       names.indexOf("PersonCareer1768800000000") + 1,
+    );
+  });
+});
+
+describe("SmtpSettings1769100000000", () => {
+  const migration = new SmtpSettings1769100000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("SmtpSettings1769100000000");
+  });
+
+  it("up creates SmtpSettings with singleton and password-parts checks", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE "SmtpSettings"');
+    expect(joined).toContain(`CHECK ("id" = 'club')`);
+    expect(joined).toContain("passwordCiphertext");
+    expect(joined).toContain("passwordIv");
+    expect(joined).toContain("passwordAuthTag");
+    expect(joined).toContain('"port" <= 65535');
+  });
+
+  it("down drops SmtpSettings", async () => {
+    const sql = await run(migration, "down");
+    expect(sql.join("\n")).toContain('DROP TABLE IF EXISTS "SmtpSettings"');
+  });
+
+  it("is registered after FightersHeaderTitles", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("SmtpSettings1769100000000")).toBe(
+      names.indexOf("FightersHeaderTitles1769000000000") + 1,
     );
   });
 });

@@ -41,6 +41,7 @@ export { Notification } from "./notification.entity";
 export { NotificationRecipient } from "./notification-recipient.entity";
 export { SlugRedirect } from "./slug-redirect.entity";
 export { EmailLayout, EMAIL_LAYOUT_ID } from "./email-layout.entity";
+export { SmtpSettings, SMTP_SETTINGS_ID } from "./smtp-settings.entity";
 export { EmailTemplate } from "./email-template.entity";
 export { PushSubscription } from "./push-subscription.entity";
 export { CustomPage } from "./custom-page.entity";
@@ -92,6 +93,7 @@ import { Notification } from "./notification.entity";
 import { NotificationRecipient } from "./notification-recipient.entity";
 import { SlugRedirect } from "./slug-redirect.entity";
 import { EmailLayout } from "./email-layout.entity";
+import { SmtpSettings } from "./smtp-settings.entity";
 import { EmailTemplate } from "./email-template.entity";
 import { PushSubscription } from "./push-subscription.entity";
 import { CustomPage } from "./custom-page.entity";
@@ -144,6 +146,7 @@ export const entities = [
   NotificationRecipient,
   SlugRedirect,
   EmailLayout,
+  SmtpSettings,
   EmailTemplate,
   PushSubscription,
   CustomPage,

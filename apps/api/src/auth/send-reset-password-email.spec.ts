@@ -8,15 +8,17 @@ const { sendMail, createTransport } = vi.hoisted(() => {
 vi.mock("nodemailer", () => ({ createTransport }));
 
 import { sendResetPasswordEmail } from "./send-reset-password-email";
+import { invalidateMailConfigCache } from "../reminders/mail";
 
 describe("sendResetPasswordEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.SMTP_HOST;
+    invalidateMailConfigCache();
     sendMail.mockResolvedValue({});
   });
 
-  it("does nothing when SMTP_HOST is not set", async () => {
+  it("does nothing when SMTP is not configured", async () => {
     await sendResetPasswordEmail({
       to: "a@example.com",
       name: "Ana",
@@ -28,6 +30,7 @@ describe("sendResetPasswordEmail", () => {
   it("sends a pt-PT reset email when SMTP is configured", async () => {
     process.env.SMTP_HOST = "127.0.0.1";
     process.env.SMTP_PORT = "1025";
+    invalidateMailConfigCache();
     await sendResetPasswordEmail({
       to: "a@example.com",
       name: "Ana",
@@ -51,6 +54,7 @@ describe("sendResetPasswordEmail", () => {
 
   it("swallows transport errors", async () => {
     process.env.SMTP_HOST = "127.0.0.1";
+    invalidateMailConfigCache();
     sendMail.mockRejectedValue(new Error("smtp down"));
     await expect(
       sendResetPasswordEmail({ to: "a@example.com", name: "Ana", url: "http://x" }),

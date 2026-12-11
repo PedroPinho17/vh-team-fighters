@@ -8,6 +8,7 @@ const { sendMail, createTransport } = vi.hoisted(() => {
 vi.mock("nodemailer", () => ({ createTransport }));
 
 import { UsersMailer } from "./users.mailer";
+import { invalidateMailConfigCache } from "../reminders/mail";
 
 const INPUT = {
   to: "ana@clube.pt",
@@ -23,15 +24,17 @@ describe("UsersMailer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.SMTP_HOST;
+    invalidateMailConfigCache();
     sendMail.mockResolvedValue({});
   });
 
   afterEach(() => {
     process.env = { ...original };
+    invalidateMailConfigCache();
   });
 
-  it("does nothing and returns false when SMTP_HOST is not set", async () => {
-    expect(mailer.enabled).toBe(false);
+  it("does nothing and returns false when SMTP is not configured", async () => {
+    await expect(mailer.isEnabled()).resolves.toBe(false);
     await expect(mailer.sendTemporaryPassword(INPUT)).resolves.toBe(false);
     expect(createTransport).not.toHaveBeenCalled();
   });
@@ -39,6 +42,7 @@ describe("UsersMailer", () => {
   it("sends the e-mail when SMTP_HOST is set", async () => {
     process.env.SMTP_HOST = "smtp.example.test";
     process.env.SMTP_PORT = "465";
+    invalidateMailConfigCache();
     await expect(mailer.sendTemporaryPassword(INPUT)).resolves.toBe(true);
     expect(createTransport).toHaveBeenCalledWith(
       expect.objectContaining({ host: "smtp.example.test", port: 465, secure: true }),
@@ -50,7 +54,6 @@ describe("UsersMailer", () => {
       }),
     );
     const sent = sendMail.mock.calls[0][0] as { subject: string; html: string; text: string };
-    // pt-PT wording («palavra-passe», not «password»), login button, never localhost.
     expect(sent.text).toContain("Palavra-passe temporária: ABCD-EFGH-JKMN-PQRS");
     expect(sent.text).not.toMatch(/password/i);
     expect(sent.html).toMatch(/href="https?:\/\/[^"]+\/admin\/login"/);
@@ -59,8 +62,11 @@ describe("UsersMailer", () => {
 
   it("returns false (never throws) when SMTP fails, without logging the password", async () => {
     process.env.SMTP_HOST = "smtp.example.test";
+    invalidateMailConfigCache();
     sendMail.mockRejectedValue(new Error("boom ABCD-EFGH-JKMN-PQRS"));
-    const warn = vi.spyOn((mailer as unknown as { logger: { warn: () => void } }).logger, "warn").mockImplementation(() => undefined);
+    const warn = vi
+      .spyOn((mailer as unknown as { logger: { warn: () => void } }).logger, "warn")
+      .mockImplementation(() => undefined);
     await expect(mailer.sendTemporaryPassword({ ...INPUT, kind: "reset" })).resolves.toBe(false);
     expect(JSON.stringify(warn.mock.calls)).not.toContain("ABCD-EFGH-JKMN-PQRS");
   });

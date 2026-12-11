@@ -4,7 +4,7 @@ import { In, Repository } from "typeorm";
 import { Modality } from "@vh/database";
 import { renderAppEmail } from "../emails/email-registry";
 import { emailAppBase } from "../emails/email-urls";
-import { createMailTransport, mailFrom } from "../reminders/mail";
+import { createMailTransport, isSmtpConfigured, mailFrom } from "../reminders/mail";
 import type { RegistrationOption } from "../billing/billing-automation.service";
 
 export type AthleteWelcomeBilling = {
@@ -35,8 +35,8 @@ export class MembersWelcomeMailer {
 
   constructor(@InjectRepository(Modality) private readonly modalities: Repository<Modality>) {}
 
-  get enabled(): boolean {
-    return Boolean(process.env.SMTP_HOST?.trim());
+  async isEnabled(): Promise<boolean> {
+    return isSmtpConfigured();
   }
 
   /**
@@ -50,7 +50,7 @@ export class MembersWelcomeMailer {
     registration: RegistrationOption | null;
     billing: AthleteWelcomeBilling;
   }): Promise<void> {
-    if (!this.enabled) return;
+    if (!(await this.isEnabled())) return;
     const to = input.to.trim();
     if (!to) return;
     try {
@@ -73,8 +73,9 @@ export class MembersWelcomeMailer {
         link_site: emailAppBase(),
       });
       if (!email) return;
-      await createMailTransport().sendMail({
-        from: mailFrom(),
+      const transport = await createMailTransport();
+      await transport.sendMail({
+        from: await mailFrom(),
         to,
         subject: email.subject,
         text: email.text,

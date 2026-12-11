@@ -55,7 +55,8 @@ export class EmailRemindersProcessor extends WorkerHost {
     // «Enviar teste para mim» (Emails): rendered when queued, to the admin who asked.
     if (job.name === EMAIL_TEST_JOB) {
       const { to, subject, html, text } = job.data as EmailTestJobData;
-      await createMailTransport().sendMail({ from: mailFrom(), to, subject, html, text });
+      const transport = await createMailTransport();
+      await transport.sendMail({ from: await mailFrom(), to, subject, html, text });
       return;
     }
     // «Enviar notificação» shares this queue (same SMTP, same retry rules).
@@ -166,7 +167,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     const email = await renderAppEmail(template.key, template.vars);
     if (!email) return;
 
-    const transporter = createMailTransport();
+    const transporter = await createMailTransport();
 
     let attachments: Array<ReturnType<typeof receiptMailAttachment>> | undefined;
     if (type === ReminderType.RECEIPT && this.receipts) {
@@ -181,7 +182,7 @@ export class EmailRemindersProcessor extends WorkerHost {
     // 1. Send. Only a failed SEND is retried by BullMQ (FAILED row + rethrow).
     try {
       await transporter.sendMail({
-        from: mailFrom(),
+        from: await mailFrom(),
         to: recipient,
         subject: email.subject,
         text: email.text,
