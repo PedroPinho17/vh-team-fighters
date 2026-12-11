@@ -14,6 +14,10 @@ import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { HomeHeroImageFields } from "@/components/admin/home-hero-image-fields";
 import {
+  HomeClubPillarsFields,
+  homeClubPillarsDefaults,
+} from "@/components/admin/home-club-pillars-fields";
+import {
   EntityTranslationsPanel,
   UNSAVED_PT_REASON,
 } from "@/components/admin/entity-translations-panel";
@@ -31,6 +35,7 @@ import {
 import { buildHomeUpdatePayload } from "@/lib/home-admin-payload";
 import {
   can,
+  isClubPillarIcon,
   normalizeHeroImageMode,
   normalizeHeroImagePosition,
   type HeroImageMode,
@@ -55,6 +60,17 @@ type Home = {
   logoKey?: string | null;
   faviconKey?: string | null;
   clubIntro?: string | null;
+  clubHeading?: string | null;
+  clubLinkLabel?: string | null;
+  clubPillar1Icon?: string | null;
+  clubPillar1Title?: string | null;
+  clubPillar1Text?: string | null;
+  clubPillar2Icon?: string | null;
+  clubPillar2Title?: string | null;
+  clubPillar2Text?: string | null;
+  clubPillar3Icon?: string | null;
+  clubPillar3Title?: string | null;
+  clubPillar3Text?: string | null;
   quickInfoCtaLabel?: string | null;
   sectionOrder?: string[] | null;
   sectionVisibility?: Record<string, boolean> | null;
@@ -70,10 +86,22 @@ type FormFields = {
   ctaSecondaryLabel: string;
   ctaSecondaryHref: string;
   clubIntro: string;
+  clubHeading: string;
+  clubLinkLabel: string;
+  clubPillar1Icon: string;
+  clubPillar1Title: string;
+  clubPillar1Text: string;
+  clubPillar2Icon: string;
+  clubPillar2Title: string;
+  clubPillar2Text: string;
+  clubPillar3Icon: string;
+  clubPillar3Title: string;
+  clubPillar3Text: string;
   quickInfoCtaLabel: string;
 };
 
 function fieldsFromHome(data: Home): FormFields {
+  const defaults = homeClubPillarsDefaults();
   return {
     heroTitle: data.heroTitle ?? "",
     heroSubtitle: data.heroSubtitle ?? "",
@@ -83,6 +111,23 @@ function fieldsFromHome(data: Home): FormFields {
     ctaSecondaryLabel: data.ctaSecondaryLabel ?? "",
     ctaSecondaryHref: data.ctaSecondaryHref ?? "",
     clubIntro: data.clubIntro ?? data.bodyText ?? "",
+    clubHeading: data.clubHeading?.trim() || defaults.clubHeading,
+    clubLinkLabel: data.clubLinkLabel?.trim() || defaults.clubLinkLabel,
+    clubPillar1Icon: isClubPillarIcon(data.clubPillar1Icon)
+      ? data.clubPillar1Icon
+      : defaults.clubPillar1Icon,
+    clubPillar1Title: data.clubPillar1Title?.trim() || defaults.clubPillar1Title,
+    clubPillar1Text: data.clubPillar1Text?.trim() || defaults.clubPillar1Text,
+    clubPillar2Icon: isClubPillarIcon(data.clubPillar2Icon)
+      ? data.clubPillar2Icon
+      : defaults.clubPillar2Icon,
+    clubPillar2Title: data.clubPillar2Title?.trim() || defaults.clubPillar2Title,
+    clubPillar2Text: data.clubPillar2Text?.trim() || defaults.clubPillar2Text,
+    clubPillar3Icon: isClubPillarIcon(data.clubPillar3Icon)
+      ? data.clubPillar3Icon
+      : defaults.clubPillar3Icon,
+    clubPillar3Title: data.clubPillar3Title?.trim() || defaults.clubPillar3Title,
+    clubPillar3Text: data.clubPillar3Text?.trim() || defaults.clubPillar3Text,
     quickInfoCtaLabel: data.quickInfoCtaLabel ?? "",
   };
 }
@@ -182,6 +227,17 @@ export default function AdminHomeContentPage() {
       ctaSecondaryLabel: normalizeTextInput(fields.ctaSecondaryLabel),
       ctaSecondaryHref: normalizeTextInput(fields.ctaSecondaryHref),
       clubIntro: normalizeTextInput(fields.clubIntro),
+      clubHeading: normalizeTextInput(fields.clubHeading),
+      clubLinkLabel: normalizeTextInput(fields.clubLinkLabel),
+      clubPillar1Icon: normalizeTextInput(fields.clubPillar1Icon),
+      clubPillar1Title: normalizeTextInput(fields.clubPillar1Title),
+      clubPillar1Text: normalizeTextInput(fields.clubPillar1Text),
+      clubPillar2Icon: normalizeTextInput(fields.clubPillar2Icon),
+      clubPillar2Title: normalizeTextInput(fields.clubPillar2Title),
+      clubPillar2Text: normalizeTextInput(fields.clubPillar2Text),
+      clubPillar3Icon: normalizeTextInput(fields.clubPillar3Icon),
+      clubPillar3Title: normalizeTextInput(fields.clubPillar3Title),
+      clubPillar3Text: normalizeTextInput(fields.clubPillar3Text),
       quickInfoCtaLabel: normalizeTextInput(fields.quickInfoCtaLabel),
     };
     return buildHomeUpdatePayload({
@@ -243,7 +299,7 @@ export default function AdminHomeContentPage() {
 
   if (loading || !home || !fields) {
     return (
-      <div className="max-w-3xl space-y-6">
+      <div className="max-w-5xl space-y-6">
         <TableSkeleton rows={10} cols={1} />
       </div>
     );
@@ -253,9 +309,14 @@ export default function AdminHomeContentPage() {
     setFields((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
+  function resetClubPillarsToOriginals() {
+    const defaults = homeClubPillarsDefaults();
+    setFields((prev) => (prev ? { ...prev, ...defaults } : prev));
+  }
+
   return (
     <>
-      <form onSubmit={onSubmit} noValidate className="max-w-3xl space-y-6">
+      <form onSubmit={onSubmit} noValidate className="max-w-5xl space-y-6">
         <h1 className="font-display text-4xl sm:text-5xl text-cream">Página inicial</h1>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
@@ -376,9 +437,9 @@ export default function AdminHomeContentPage() {
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
-            <h2 className="font-display text-3xl tracking-wide">Faixa rápida e O clube</h2>
+            <h2 className="font-display text-3xl tracking-wide">Faixa rápida e introdução «O clube»</h2>
             <p className="mt-1 text-sm text-muted">
-              Botão da faixa sob o topo e texto curto da secção «O clube».
+              Botão da faixa sob o topo e texto curto da introdução «O clube».
             </p>
           </div>
           <div className="space-y-2">
@@ -402,6 +463,24 @@ export default function AdminHomeContentPage() {
             />
           </div>
         </section>
+
+        <HomeClubPillarsFields
+          values={{
+            clubHeading: fields.clubHeading,
+            clubLinkLabel: fields.clubLinkLabel,
+            clubPillar1Icon: fields.clubPillar1Icon,
+            clubPillar1Title: fields.clubPillar1Title,
+            clubPillar1Text: fields.clubPillar1Text,
+            clubPillar2Icon: fields.clubPillar2Icon,
+            clubPillar2Title: fields.clubPillar2Title,
+            clubPillar2Text: fields.clubPillar2Text,
+            clubPillar3Icon: fields.clubPillar3Icon,
+            clubPillar3Title: fields.clubPillar3Title,
+            clubPillar3Text: fields.clubPillar3Text,
+          }}
+          onChange={patchField}
+          onResetDefaults={resetClubPillarsToOriginals}
+        />
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
           <div>
@@ -468,7 +547,7 @@ export default function AdminHomeContentPage() {
           ) : null}
         </div>
       </form>
-      <div className="mt-6 max-w-3xl">
+      <div className="mt-6 max-w-5xl">
         <EntityTranslationsPanel
           entityType="site_home"
           entityId={home.id}
@@ -483,6 +562,46 @@ export default function AdminHomeContentPage() {
             { field: "quickInfoCtaLabel", label: "Botão da faixa rápida: texto", ptValue: fields.quickInfoCtaLabel },
             // The form pre-fills «O clube» from the legacy text; only the stored value is translatable.
             { field: "clubIntro", label: "Introdução «O clube»", ptValue: home.clubIntro ? fields.clubIntro : "" },
+            {
+              field: "clubHeading",
+              label: "Título «O clube»",
+              ptValue: home.clubHeading ? fields.clubHeading : "",
+            },
+            {
+              field: "clubLinkLabel",
+              label: "Atalho da história «O clube»",
+              ptValue: home.clubLinkLabel ? fields.clubLinkLabel : "",
+            },
+            {
+              field: "clubPillar1Title",
+              label: "Cartão 1: título",
+              ptValue: home.clubPillar1Title ? fields.clubPillar1Title : "",
+            },
+            {
+              field: "clubPillar1Text",
+              label: "Cartão 1: texto",
+              ptValue: home.clubPillar1Text ? fields.clubPillar1Text : "",
+            },
+            {
+              field: "clubPillar2Title",
+              label: "Cartão 2: título",
+              ptValue: home.clubPillar2Title ? fields.clubPillar2Title : "",
+            },
+            {
+              field: "clubPillar2Text",
+              label: "Cartão 2: texto",
+              ptValue: home.clubPillar2Text ? fields.clubPillar2Text : "",
+            },
+            {
+              field: "clubPillar3Title",
+              label: "Cartão 3: título",
+              ptValue: home.clubPillar3Title ? fields.clubPillar3Title : "",
+            },
+            {
+              field: "clubPillar3Text",
+              label: "Cartão 3: texto",
+              ptValue: home.clubPillar3Text ? fields.clubPillar3Text : "",
+            },
             { field: "bodyText", label: "Texto de apresentação", ptValue: fields.bodyText },
           ]}
         />

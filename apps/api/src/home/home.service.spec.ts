@@ -143,4 +143,76 @@ describe("HomeService", () => {
     await service.getAdmin();
     expect(homes.find).toHaveBeenCalled();
   });
+
+  it("update persists club pillars and heading", async () => {
+    homes.find.mockResolvedValue([{ id: "h1", clubPillar1Title: null }]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({
+      clubHeading: "O clube",
+      clubLinkLabel: "Conhece a nossa história",
+      clubPillar1Icon: "crosshair",
+      clubPillar1Title: "Técnica",
+      clubPillar1Text: "Fundamentos.",
+      clubPillar2Icon: "dumbbell",
+      clubPillar2Title: "Condição física",
+      clubPillar2Text: "Força.",
+      clubPillar3Icon: "shield",
+      clubPillar3Title: "Mentalidade",
+      clubPillar3Text: "Foco.",
+    } as never);
+    expect(result).toMatchObject({
+      id: "h1",
+      clubHeading: "O clube",
+      clubPillar1Title: "Técnica",
+      clubPillar2Icon: "dumbbell",
+      clubPillar3Text: "Foco.",
+    });
+    expect(redis.del).toHaveBeenCalledWith(PUBLIC_HOME_CACHE_KEY);
+  });
+
+  it("update with null club pillars clears CMS values (public falls back to UI_COPY)", async () => {
+    homes.find.mockResolvedValue([
+      {
+        id: "h1",
+        clubHeading: "O clube",
+        clubPillar1Title: "Técnica",
+        clubPillar1Icon: "crosshair",
+        clubPillar1Text: "Fundamentos.",
+      },
+    ]);
+    homes.save.mockImplementation(async (entity) => entity);
+    const result = await service.update({
+      clubHeading: null,
+      clubLinkLabel: null,
+      clubPillar1Icon: null,
+      clubPillar1Title: null,
+      clubPillar1Text: null,
+      clubPillar2Icon: null,
+      clubPillar2Title: null,
+      clubPillar2Text: null,
+      clubPillar3Icon: null,
+      clubPillar3Title: null,
+      clubPillar3Text: null,
+    } as never);
+    expect(result).toMatchObject({
+      id: "h1",
+      clubHeading: null,
+      clubPillar1Title: null,
+      clubPillar1Icon: null,
+    });
+  });
+
+  it("getPublic returns null club pillars when never edited", async () => {
+    redis.getJson.mockResolvedValue(null);
+    const home = {
+      id: "h1",
+      heroTitle: "VH",
+      clubHeading: null,
+      clubPillar1Title: null,
+      clubPillar2Title: null,
+      clubPillar3Title: null,
+    };
+    homes.find.mockResolvedValue([home]);
+    await expect(service.getPublic()).resolves.toEqual(home);
+  });
 });

@@ -39,6 +39,18 @@ export {
   type HomeSectionKey,
 } from "./home-sections";
 export {
+  CLUB_HEADING_MAX,
+  CLUB_LINK_LABEL_MAX,
+  CLUB_PILLAR_COUNT,
+  CLUB_PILLAR_ICONS,
+  CLUB_PILLAR_TEXT_MAX,
+  CLUB_PILLAR_TITLE_MAX,
+  DEFAULT_CLUB_PILLAR_ICONS,
+  isClubPillarIcon,
+  resolveClubPillarIcon,
+  type ClubPillarIcon,
+} from "./club-pillars";
+export {
   HERO_IMAGE_POSITION_KEYWORDS,
   isHeroImagePosition,
   isHeroImagePositionPercentToken,

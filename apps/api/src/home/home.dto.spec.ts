@@ -111,6 +111,85 @@ describe("UpdateHomeDto", () => {
     });
   });
 
+  describe("club pillars and heading", () => {
+    const validPillars = {
+      clubHeading: "O clube",
+      clubLinkLabel: "Conhece a nossa história",
+      clubPillar1Icon: "crosshair",
+      clubPillar1Title: "Técnica",
+      clubPillar1Text: "Fundamentos sólidos.",
+      clubPillar2Icon: "sparkles",
+      clubPillar2Title: "Condição física",
+      clubPillar2Text: "Força e resistência.",
+      clubPillar3Icon: "shield",
+      clubPillar3Title: "Mentalidade",
+      clubPillar3Text: "Disciplina e foco.",
+    };
+
+    it("accepts a full valid club pillars payload", async () => {
+      expect(await errorsFor(validPillars)).toHaveLength(0);
+    });
+
+    it("accepts null pillars and heading (UI_COPY fallback)", async () => {
+      expect(
+        await errorsFor({
+          clubHeading: null,
+          clubLinkLabel: null,
+          clubPillar1Icon: null,
+          clubPillar1Title: null,
+          clubPillar1Text: null,
+          clubPillar2Icon: null,
+          clubPillar2Title: null,
+          clubPillar2Text: null,
+          clubPillar3Icon: null,
+          clubPillar3Title: null,
+          clubPillar3Text: null,
+        }),
+      ).toHaveLength(0);
+    });
+
+    it("rejects titles and texts that are too long", async () => {
+      expect(await failingProps({ clubPillar1Title: "a".repeat(41) })).toContain(
+        "clubPillar1Title",
+      );
+      expect(await failingProps({ clubPillar1Text: "a".repeat(181) })).toContain(
+        "clubPillar1Text",
+      );
+      expect(await failingProps({ clubHeading: "a".repeat(41) })).toContain("clubHeading");
+      expect(await failingProps({ clubLinkLabel: "a".repeat(81) })).toContain("clubLinkLabel");
+    });
+
+    it("rejects blank or whitespace-only title and text", async () => {
+      expect(await failingProps({ clubPillar1Title: "   " })).toContain("clubPillar1Title");
+      expect(await failingProps({ clubPillar2Text: "" })).toContain("clubPillar2Text");
+      expect(await failingProps({ clubHeading: "  " })).toContain("clubHeading");
+      expect(await failingProps({ clubLinkLabel: "" })).toContain("clubLinkLabel");
+    });
+
+    it("rejects icons outside the allowlist", async () => {
+      expect(await failingProps({ clubPillar1Icon: "sword" })).toContain("clubPillar1Icon");
+      expect(await failingProps({ clubPillar2Icon: "<svg>" })).toContain("clubPillar2Icon");
+      expect(await failingProps({ clubPillar3Icon: "  " })).toContain("clubPillar3Icon");
+    });
+
+    it("trims title and text before accepting", async () => {
+      const errors = await errorsFor({
+        ...validPillars,
+        clubPillar1Title: "  Técnica  ",
+        clubPillar1Text: "  Fundamentos.  ",
+      });
+      expect(errors).toHaveLength(0);
+      const instance = plainToInstance(UpdateHomeDto, {
+        ...base,
+        ...validPillars,
+        clubPillar1Title: "  Técnica  ",
+        clubPillar1Text: "  Fundamentos.  ",
+      });
+      expect(instance.clubPillar1Title).toBe("Técnica");
+      expect(instance.clubPillar1Text).toBe("Fundamentos.");
+    });
+  });
+
   describe("heroImagePosition", () => {
     it("accepts keywords, corners, percent pairs, null and empty", async () => {
       for (const value of ["center", "top", "top left", "50% 20%", "0% 100%", null, ""]) {

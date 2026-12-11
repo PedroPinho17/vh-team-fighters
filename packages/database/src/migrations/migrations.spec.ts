@@ -21,6 +21,7 @@ import { PlansModuleFlag1766900000000 } from "./1766900000000-PlansModuleFlag";
 import { PaymentReceiptsModuleFlag1768400000000 } from "./1768400000000-PaymentReceiptsModuleFlag";
 import { HeaderBrandWordmark1768500000000 } from "./1768500000000-HeaderBrandWordmark";
 import { AssociationCoordinates1768600000000 } from "./1768600000000-AssociationCoordinates";
+import { HomeClubPillars1768700000000 } from "./1768700000000-HomeClubPillars";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1020,6 +1021,37 @@ describe("AssociationCoordinates1768600000000", () => {
     const sql = await run(migration, "down");
     expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "associationLatitude"');
     expect(sql.join("\n")).toContain('DROP COLUMN IF EXISTS "associationLongitude"');
+  });
+});
+
+describe("HomeClubPillars1768700000000", () => {
+  const migration = new HomeClubPillars1768700000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HomeClubPillars1768700000000");
+  });
+
+  it("up adds nullable club heading, link label and three pillar columns", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('ALTER TABLE "SiteHome"');
+    expect(joined).toContain('"clubHeading" TEXT NULL');
+    expect(joined).toContain('"clubLinkLabel" TEXT NULL');
+    expect(joined).toContain('"clubPillar1Icon" TEXT NULL');
+    expect(joined).toContain('"clubPillar1Title" TEXT NULL');
+    expect(joined).toContain('"clubPillar1Text" TEXT NULL');
+    expect(joined).toContain('"clubPillar2Icon" TEXT NULL');
+    expect(joined).toContain('"clubPillar3Text" TEXT NULL');
+    expect(sql.some((s) => /^(DELETE|UPDATE|INSERT)\b/.test(s))).toBe(false);
+  });
+
+  it("down drops the club pillar columns", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('DROP COLUMN IF EXISTS "clubHeading"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "clubLinkLabel"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "clubPillar1Icon"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "clubPillar3Text"');
   });
 });
 

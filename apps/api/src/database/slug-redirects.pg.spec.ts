@@ -104,7 +104,8 @@ describe("SlugRedirects migration against Postgres", () => {
   it("down drops the table; up recreates it", async () => {
     if (!available) return;
     // Later migrations are undone first, until the SlugRedirects one is reverted.
-    for (let i = 0; i < 20; i += 1) {
+    // Bounded by the registered migrations so new ones never cut the loop short.
+    for (let i = 0; i < ds.migrations.length; i += 1) {
       const present = await ds.query(`SELECT table_name FROM information_schema.tables WHERE table_name = 'SlugRedirect'`);
       if (!present.length) break;
       await ds.undoLastMigration({ transaction: "each" });

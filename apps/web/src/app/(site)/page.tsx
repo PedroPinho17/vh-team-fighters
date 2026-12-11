@@ -145,7 +145,31 @@ export default async function HomePage() {
 
   const sections: Record<HomeSectionKey, ReactNode> = {
     club: show("club", Boolean(clubIntro)) && (
-      <HomeClubSection key="club" locale={locale} intro={clubIntro} showHistoryLink={modules.history} />
+      <HomeClubSection
+        key="club"
+        locale={locale}
+        intro={clubIntro}
+        showHistoryLink={modules.history}
+        heading={home?.clubHeading}
+        linkLabel={home?.clubLinkLabel}
+        pillars={[
+          {
+            icon: home?.clubPillar1Icon,
+            title: home?.clubPillar1Title,
+            text: home?.clubPillar1Text,
+          },
+          {
+            icon: home?.clubPillar2Icon,
+            title: home?.clubPillar2Title,
+            text: home?.clubPillar2Text,
+          },
+          {
+            icon: home?.clubPillar3Icon,
+            title: home?.clubPillar3Title,
+            text: home?.clubPillar3Text,
+          },
+        ]}
+      />
     ),
     modalities: show("modalities", modalities.length > 0) && (
       <HomeModalitiesSection

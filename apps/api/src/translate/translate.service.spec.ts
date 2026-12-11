@@ -54,6 +54,22 @@ describe("parsePublicLocale", () => {
 describe("public ?lang= routes", () => {
   it("selects text fields for CMS endpoints and ignores contact data", () => {
     expect(publicTextFields("/api/public/home")).toContain("heroTitle");
+    const homeFields = publicTextFields("/api/public/home") ?? [];
+    for (const field of [
+      "clubHeading",
+      "clubLinkLabel",
+      "clubPillar1Title",
+      "clubPillar1Text",
+      "clubPillar2Title",
+      "clubPillar2Text",
+      "clubPillar3Title",
+      "clubPillar3Text",
+    ]) {
+      expect(homeFields).toContain(field);
+    }
+    expect(homeFields).not.toContain("clubPillar1Icon");
+    expect(homeFields).not.toContain("clubPillar2Icon");
+    expect(homeFields).not.toContain("clubPillar3Icon");
     expect(publicTextFields("/api/public/site-content")).toEqual(
       expect.arrayContaining(["title", "question", "modalities.name", "bodyMarkdown"]),
     );

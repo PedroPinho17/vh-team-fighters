@@ -257,7 +257,7 @@ WebAuthn; índice `userId`; FK User CASCADE.
 
 ### SiteHome (`SiteHome`)
 
-Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroImageMode`** (BACKGROUND|FEATURE), `clubIntro`, `sectionOrder` / `sectionVisibility` jsonb.
+Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroImageMode`** (BACKGROUND|FEATURE), `clubIntro`, `clubHeading` / `clubLinkLabel`, cartões «O clube» (`clubPillar1Icon`/`Title`/`Text` … `clubPillar3*`, ícones na allowlist partilhada; títulos/textos traduzíveis), `sectionOrder` / `sectionVisibility` jsonb.
 
 ### SiteSettings (`SiteSettings`)
 
@@ -514,6 +514,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768400000000-PaymentReceiptsModuleFlag.ts` | 1768400000000 | Flag `payment_receipts` em `ModuleFlag` (ligada por omissão) para comprovativos PDF não fiscais; o `down` remove só essa linha |
 | `1768500000000-HeaderBrandWordmark.ts` | 1768500000000 | `SiteSettings.headerBrandLine1` / `headerBrandLine2` (predefinições «VH TEAM» / «FIGHTERS») |
 | `1768600000000-AssociationCoordinates.ts` | 1768600000000 | `SiteSettings.associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (pin do mapa da associação); o `down` remove as duas colunas |
+| `1768700000000-HomeClubPillars.ts` | 1768700000000 | `SiteHome.clubHeading` / `clubLinkLabel` e `clubPillar{1,2,3}Icon|Title|Text` (TEXT NULL; NULL = UI_COPY); o `down` remove as colunas |
 
 ---
 

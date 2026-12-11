@@ -51,6 +51,42 @@ export class SiteHome extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   clubIntro!: string | null;
 
+  /** «O clube» section heading (falls back to UI_COPY). */
+  @Column({ type: "text", nullable: true })
+  clubHeading!: string | null;
+
+  /** History link label under the club intro (falls back to UI_COPY). */
+  @Column({ type: "text", nullable: true })
+  clubLinkLabel!: string | null;
+
+  /** Pillar 1 icon name from the shared allowlist (untranslated). */
+  @Column({ type: "text", nullable: true })
+  clubPillar1Icon!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar1Title!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar1Text!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar2Icon!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar2Title!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar2Text!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar3Icon!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar3Title!: string | null;
+
+  @Column({ type: "text", nullable: true })
+  clubPillar3Text!: string | null;
+
   /** Label for the quick-info strip CTA (e.g. aula experimental). */
   @Column({ type: "text", nullable: true })
   quickInfoCtaLabel!: string | null;

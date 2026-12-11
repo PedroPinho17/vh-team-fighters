@@ -31,6 +31,7 @@ export { PlansModuleFlag1766900000000 } from "./migrations/1766900000000-PlansMo
 export { PaymentReceiptsModuleFlag1768400000000 } from "./migrations/1768400000000-PaymentReceiptsModuleFlag";
 export { HeaderBrandWordmark1768500000000 } from "./migrations/1768500000000-HeaderBrandWordmark";
 export { AssociationCoordinates1768600000000 } from "./migrations/1768600000000-AssociationCoordinates";
+export { HomeClubPillars1768700000000 } from "./migrations/1768700000000-HomeClubPillars";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export { PushSubscription1767100000000 } from "./migrations/1767100000000-PushSubscription";
 export { DEFAULT_NAV_SEED, type NavSeedRow } from "./nav-seed";

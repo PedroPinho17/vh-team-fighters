@@ -13,6 +13,14 @@ export const HOME_TEXT_FIELDS = [
   "ctaPrimaryLabel",
   "ctaSecondaryLabel",
   "clubIntro",
+  "clubHeading",
+  "clubLinkLabel",
+  "clubPillar1Title",
+  "clubPillar1Text",
+  "clubPillar2Title",
+  "clubPillar2Text",
+  "clubPillar3Title",
+  "clubPillar3Text",
   "quickInfoCtaLabel",
 ] as const;
 

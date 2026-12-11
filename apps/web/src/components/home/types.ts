@@ -17,6 +17,17 @@ export type HomeData = {
   /** Full-bleed photo vs contained emblem; identical across locales. */
   heroImageMode?: HeroImageMode | null;
   clubIntro?: string | null;
+  clubHeading?: string | null;
+  clubLinkLabel?: string | null;
+  clubPillar1Icon?: string | null;
+  clubPillar1Title?: string | null;
+  clubPillar1Text?: string | null;
+  clubPillar2Icon?: string | null;
+  clubPillar2Title?: string | null;
+  clubPillar2Text?: string | null;
+  clubPillar3Icon?: string | null;
+  clubPillar3Title?: string | null;
+  clubPillar3Text?: string | null;
   quickInfoCtaLabel?: string | null;
   sectionOrder?: string[] | null;
   sectionVisibility?: Record<string, boolean> | null;
