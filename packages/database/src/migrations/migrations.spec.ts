@@ -22,6 +22,7 @@ import { PaymentReceiptsModuleFlag1768400000000 } from "./1768400000000-PaymentR
 import { HeaderBrandWordmark1768500000000 } from "./1768500000000-HeaderBrandWordmark";
 import { AssociationCoordinates1768600000000 } from "./1768600000000-AssociationCoordinates";
 import { HomeClubPillars1768700000000 } from "./1768700000000-HomeClubPillars";
+import { PersonCareer1768800000000 } from "./1768800000000-PersonCareer";
 import { EmailTemplates1767000000000 } from "./1767000000000-EmailTemplates";
 import { PushSubscription1767100000000 } from "./1767100000000-PushSubscription";
 import { HomeFeaturedModalities1767200000000 } from "./1767200000000-HomeFeaturedModalities";
@@ -1052,6 +1053,93 @@ describe("HomeClubPillars1768700000000", () => {
     expect(joined).toContain('DROP COLUMN IF EXISTS "clubLinkLabel"');
     expect(joined).toContain('DROP COLUMN IF EXISTS "clubPillar1Icon"');
     expect(joined).toContain('DROP COLUMN IF EXISTS "clubPillar3Text"');
+  });
+});
+
+describe("PersonCareer1768800000000", () => {
+  const migration = new PersonCareer1768800000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PersonCareer1768800000000");
+  });
+
+  it("up adds Person career columns and creates milestone/credential tables with CASCADE FKs", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+
+    expect(joined).toContain('ALTER TABLE "Person"');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "cvPdfKey" TEXT NULL');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "yearsExperience" INTEGER NULL');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "rank" TEXT NULL');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "foundedYear" INTEGER NULL');
+    expect(joined).toContain('ADD COLUMN IF NOT EXISTS "championsSinceYear" INTEGER NULL');
+
+    const milestone = sql.find((s) => s.startsWith('CREATE TABLE "PersonMilestone"'));
+    expect(milestone).toBeDefined();
+    for (const column of [
+      '"id" TEXT NOT NULL',
+      '"personId" TEXT NOT NULL',
+      '"year" INTEGER NOT NULL',
+      '"title" TEXT NOT NULL',
+      '"detail" TEXT NULL',
+      '"highlight" BOOLEAN NOT NULL DEFAULT false',
+      '"sortOrder" INTEGER NOT NULL DEFAULT 0',
+      'CONSTRAINT "PersonMilestone_pkey" PRIMARY KEY ("id")',
+    ]) {
+      expect(milestone).toContain(column);
+    }
+
+    const credential = sql.find((s) => s.startsWith('CREATE TABLE "PersonCredential"'));
+    expect(credential).toBeDefined();
+    for (const column of [
+      '"id" TEXT NOT NULL',
+      '"personId" TEXT NOT NULL',
+      '"title" TEXT NOT NULL',
+      '"issuer" TEXT NULL',
+      '"year" INTEGER NULL',
+      '"sortOrder" INTEGER NOT NULL DEFAULT 0',
+      'CONSTRAINT "PersonCredential_pkey" PRIMARY KEY ("id")',
+    ]) {
+      expect(credential).toContain(column);
+    }
+
+    expect(joined).toContain(
+      'CREATE INDEX "PersonMilestone_personId_idx" ON "PersonMilestone" ("personId")',
+    );
+    expect(joined).toContain(
+      'CREATE INDEX "PersonMilestone_sortOrder_idx" ON "PersonMilestone" ("sortOrder")',
+    );
+    expect(joined).toContain(
+      'CREATE INDEX "PersonCredential_personId_idx" ON "PersonCredential" ("personId")',
+    );
+    expect(joined).toContain(
+      'CREATE INDEX "PersonCredential_sortOrder_idx" ON "PersonCredential" ("sortOrder")',
+    );
+    expect(joined).toContain('CONSTRAINT "PersonMilestone_personId_fkey"');
+    expect(joined).toContain('CONSTRAINT "PersonCredential_personId_fkey"');
+    expect(joined).toContain('REFERENCES "Person"("id")');
+    expect(joined).toContain("ON DELETE CASCADE");
+  });
+
+  it("down drops child tables and Person career columns", async () => {
+    const sql = await run(migration, "down");
+    const joined = sql.join("\n");
+    expect(joined).toContain('DROP TABLE IF EXISTS "PersonCredential"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "PersonMilestone"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "cvPdfKey"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "yearsExperience"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "rank"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "foundedYear"');
+    expect(joined).toContain('DROP COLUMN IF EXISTS "championsSinceYear"');
+  });
+
+  it("is registered in the data source after HomeClubPillars", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PersonCareer1768800000000")).toBe(
+      names.indexOf("HomeClubPillars1768700000000") + 1,
+    );
   });
 });
 

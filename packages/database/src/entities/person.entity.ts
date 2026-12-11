@@ -11,6 +11,8 @@ import {
 import { PersonRole } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Modality } from "./modality.entity";
+import type { PersonCredential } from "./person-credential.entity";
+import type { PersonMilestone } from "./person-milestone.entity";
 import type { PersonModality } from "./person-modality.entity";
 
 @Entity({ name: "Person" })
@@ -57,12 +59,34 @@ export class Person extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   modalityId!: string | null;
 
+  /** Object storage key for the coach CV PDF (`cvs/…`). Set only via confirmCv. */
+  @Column({ type: "text", nullable: true })
+  cvPdfKey!: string | null;
+
+  @Column({ type: "int", nullable: true })
+  yearsExperience!: number | null;
+
+  @Column({ type: "text", nullable: true })
+  rank!: string | null;
+
+  @Column({ type: "int", nullable: true })
+  foundedYear!: number | null;
+
+  @Column({ type: "int", nullable: true })
+  championsSinceYear!: number | null;
+
   @ManyToOne(() => Modality, { onDelete: "SET NULL", onUpdate: "CASCADE", nullable: true })
   @JoinColumn({ name: "modalityId" })
   modality?: Modality | null;
 
   @OneToMany("PersonModality", "person")
   personModalities?: PersonModality[];
+
+  @OneToMany("PersonMilestone", "person")
+  milestones?: PersonMilestone[];
+
+  @OneToMany("PersonCredential", "person")
+  credentials?: PersonCredential[];
 
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;

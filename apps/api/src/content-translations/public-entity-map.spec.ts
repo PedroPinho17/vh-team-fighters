@@ -46,6 +46,26 @@ describe("collectContentSlots", () => {
     expect(refs("/api/public/site-content", { settings: { id: "s", clubName: "VH" } })).toEqual([]);
   });
 
+  it("collects person career milestones and credentials nested under people", () => {
+    expect(
+      refs("/api/public/people", [
+        {
+          id: "a",
+          bio: "Bio",
+          rank: "Mestre",
+          milestones: [{ id: "m1", title: "Início", detail: "Detalhe" }],
+          credentials: [{ id: "c1", title: "CINT" }],
+        },
+      ]),
+    ).toEqual([
+      "person:a:bio",
+      "person:a:rank",
+      "person_milestone:m1:title",
+      "person_milestone:m1:detail",
+      "person_credential:c1:title",
+    ]);
+  });
+
   it("joins a list field into one text and writes it back as a list", () => {
     const person = { id: "a", titles: ["Campeã", "Faixa preta"] };
     const { slots } = collectContentSlots("/api/public/people", [person]);

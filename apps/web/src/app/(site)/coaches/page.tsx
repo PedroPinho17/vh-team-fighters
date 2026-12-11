@@ -85,6 +85,18 @@ export default async function CoachesPage({ searchParams }: PageProps) {
               readMore: coachesCopy.readMore,
               readLess: coachesCopy.readLess,
             }}
+            careerCopy={{
+              careerTitle: coachesCopy.careerTitle,
+              careerSubtitle: coachesCopy.careerSubtitle,
+              downloadCv: coachesCopy.downloadCv,
+              yearsInMartialArts: coachesCopy.yearsInMartialArts,
+              foundedClub: coachesCopy.foundedClub,
+              championsSince: coachesCopy.championsSince,
+              championsSinceLabel: coachesCopy.championsSinceLabel,
+              timelineHeading: coachesCopy.timelineHeading,
+              credentialsHeading: coachesCopy.credentialsHeading,
+              rankLabel: coachesCopy.rankLabel,
+            }}
           />
         ) : (
           <p className="mt-12 rounded-xl border border-line bg-panel p-6 text-muted">

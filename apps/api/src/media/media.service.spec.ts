@@ -18,6 +18,12 @@ vi.mock("@aws-sdk/client-s3", () => ({
   HeadBucketCommand: vi.fn(function HeadBucketCommand(input: unknown) {
     return { type: "HeadBucket", input };
   }),
+  HeadObjectCommand: vi.fn(function HeadObjectCommand(input: unknown) {
+    return { type: "HeadObject", input };
+  }),
+  GetObjectCommand: vi.fn(function GetObjectCommand(input: unknown) {
+    return { type: "GetObject", input };
+  }),
   CreateBucketCommand: vi.fn(function CreateBucketCommand(input: unknown) {
     return { type: "CreateBucket", input };
   }),
@@ -48,7 +54,14 @@ vi.mock("crypto", async (importOriginal) => {
 });
 
 import { MediaService } from "./media.service";
-import { MEDIA_MAX_BYTES, isMediaKey } from "./media-folders";
+import {
+  CV_CONTENT_TYPE,
+  CV_MAGIC,
+  CV_MAX_BYTES,
+  MEDIA_MAX_BYTES,
+  isCvKey,
+  isMediaKey,
+} from "./media-folders";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 
 describe("MediaService", () => {
@@ -108,7 +121,7 @@ describe("MediaService", () => {
     },
   );
 
-  it("deleteObject removes avatars/ and members/ keys only", async () => {
+  it("deleteObject removes avatars/, members/ and cvs/ keys only", async () => {
     const service = new MediaService();
     await service.deleteObject("avatars/00000000-0000-4000-8000-000000000001.jpg");
     expect(send).toHaveBeenCalledWith(
@@ -120,8 +133,103 @@ describe("MediaService", () => {
       }),
     );
     await service.deleteObject("members/00000000-0000-4000-8000-000000000002.jpg");
-    await expect(service.deleteObject("people/x.jpg")).rejects.toThrow(/avatars\/ ou members\//i);
-    await expect(service.deleteObject("../avatars/x.jpg")).rejects.toThrow(/avatars\/ ou members\//i);
+    await service.deleteObject("cvs/00000000-0000-4000-8000-000000000003.pdf");
+    await expect(service.deleteObject("people/x.jpg")).rejects.toThrow(
+      /avatars\/, members\/ ou cvs\//i,
+    );
+    await expect(service.deleteObject("../avatars/x.jpg")).rejects.toThrow(
+      /avatars\/, members\/ ou cvs\//i,
+    );
+  });
+
+  it("presigns application/pdf only for folder cvs with a person-scoped key", async () => {
+    getSignedUrl.mockResolvedValue("https://signed/upload");
+    const service = new MediaService();
+    const { key } = await service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096, "person1");
+    expect(key).toBe("cvs/person1_00000000-0000-4000-8000-000000000001.pdf");
+    expect(isCvKey(key)).toBe(true);
+  });
+
+  it("rejects cvs PDF presign without ownerId", async () => {
+    const service = new MediaService();
+    await expect(service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096)).rejects.toThrow(
+      /identificador da pessoa/i,
+    );
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("rejects application/pdf outside cvs", async () => {
+    const service = new MediaService();
+    await expect(
+      service.createPresignedUpload(CV_CONTENT_TYPE, "gallery", 4096),
+    ).rejects.toThrow(/pasta cvs/i);
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("rejects images in folder cvs", async () => {
+    const service = new MediaService();
+    await expect(
+      service.createPresignedUpload("image/png", "cvs", 4096, "person1"),
+    ).rejects.toThrow(/só aceita ficheiros PDF/i);
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("assertCvObjectValid accepts a PDF with valid size and magic", async () => {
+    send
+      .mockResolvedValueOnce({ ContentLength: 128 })
+      .mockResolvedValueOnce({
+        Body: { transformToByteArray: async () => Uint8Array.from(CV_MAGIC) },
+      });
+    const service = new MediaService();
+    await expect(
+      service.assertCvObjectValid("cvs/00000000-0000-4000-8000-000000000001.pdf"),
+    ).resolves.toEqual({
+      key: "cvs/00000000-0000-4000-8000-000000000001.pdf",
+      size: 128,
+    });
+  });
+
+  it("assertCvObjectValid rejects bad magic and deletes the object", async () => {
+    send
+      .mockResolvedValueOnce({ ContentLength: 64 })
+      .mockResolvedValueOnce({
+        Body: { transformToByteArray: async () => Uint8Array.from([0, 1, 2, 3, 4]) },
+      })
+      .mockResolvedValueOnce({});
+    const service = new MediaService();
+    await expect(
+      service.assertCvObjectValid("cvs/00000000-0000-4000-8000-000000000001.pdf"),
+    ).rejects.toThrow(/PDF válido/i);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "DeleteObject",
+        input: expect.objectContaining({
+          Key: "cvs/00000000-0000-4000-8000-000000000001.pdf",
+        }),
+      }),
+    );
+  });
+
+  it("assertCvObjectValid rejects oversized objects and deletes them", async () => {
+    send.mockResolvedValueOnce({ ContentLength: CV_MAX_BYTES + 1 }).mockResolvedValueOnce({});
+    const service = new MediaService();
+    await expect(
+      service.assertCvObjectValid("cvs/00000000-0000-4000-8000-000000000001.pdf"),
+    ).rejects.toThrow(/10 MB/i);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "DeleteObject",
+        input: expect.objectContaining({
+          Key: "cvs/00000000-0000-4000-8000-000000000001.pdf",
+        }),
+      }),
+    );
+  });
+
+  it("tryDeleteCv ignores keys outside cvs/", async () => {
+    const service = new MediaService();
+    await service.tryDeleteCv("avatars/old.png");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it.each(["image/svg+xml", "text/html", "application/xhtml+xml", "image/gif", "text/javascript"])(

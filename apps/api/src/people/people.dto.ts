@@ -1,14 +1,51 @@
+import { Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
+  MinLength,
+  ValidateBy,
   ValidateIf,
+  ValidateNested,
+  type ValidationOptions,
 } from "class-validator";
 import { PersonRole } from "@vh/database";
+
+/** Inclusive upper bound for career years (current calendar year + 1). */
+export function maxCareerYear(now = new Date()): number {
+  return now.getFullYear() + 1;
+}
+
+/** Year between 1950 and current year + 1 (evaluated at validation time). */
+export function IsCareerYear(validationOptions?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: "isCareerYear",
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === "number" &&
+          Number.isInteger(value) &&
+          value >= 1950 &&
+          value <= maxCareerYear(),
+        defaultMessage: () => `O ano tem de estar entre 1950 e ${maxCareerYear()}.`,
+      },
+    },
+    validationOptions,
+  );
+}
+
+const trimString = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim() : value;
 
 export class UpsertPersonDto {
   @IsEnum(PersonRole)
@@ -75,10 +112,125 @@ export class UpsertPersonDto {
   @IsString()
   @MaxLength(64)
   modalityId?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(80)
+  yearsExperience?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(120)
+  rank?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsInt()
+  @IsCareerYear()
+  foundedYear?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsInt()
+  @IsCareerYear()
+  championsSinceYear?: number | null;
 }
 
 /** Quick toggle from the backoffice list. */
 export class SetPersonHomeFeaturedDto {
   @IsBoolean()
   featuredOnHome!: boolean;
+}
+
+export class UpsertPersonMilestoneDto {
+  @Type(() => Number)
+  @IsInt()
+  @IsCareerYear()
+  year!: number;
+
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  title!: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(2000)
+  detail?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  highlight?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class UpsertPersonCredentialDto {
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  title!: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(200)
+  issuer?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @Type(() => Number)
+  @IsInt()
+  @IsCareerYear()
+  year?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class ReorderPersonItemDto {
+  @IsString()
+  @MinLength(1)
+  id!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  sortOrder!: number;
+}
+
+export class ReorderPersonItemsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ArrayUnique((item: ReorderPersonItemDto) => item.id)
+  @ValidateNested({ each: true })
+  @Type(() => ReorderPersonItemDto)
+  items!: ReorderPersonItemDto[];
+}
+
+export class ConfirmPersonCvDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  key!: string;
 }

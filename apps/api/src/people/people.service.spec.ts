@@ -7,6 +7,7 @@ import {
   PERSON_PRIMARY_NOT_IN_SELECTION,
   PERSON_PRIMARY_REQUIRED,
   PeopleService,
+  cvDownloadFilename,
 } from "./people.service";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
 
@@ -40,7 +41,9 @@ function mockModalityQuery(raw: Array<{ personId: string; id: string; name: stri
 describe("PeopleService", () => {
   const people = {
     find: vi.fn(),
+    findOne: vi.fn(),
     findOneBy: vi.fn(),
+    existsBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
@@ -53,6 +56,24 @@ describe("PeopleService", () => {
     delete: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
+  };
+  const milestones = {
+    find: vi.fn(),
+    findBy: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
+  };
+  const credentials = {
+    find: vi.fn(),
+    findBy: vi.fn(),
+    findOneBy: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn((x) => x),
+    remove: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
   const modalities = { find: vi.fn() };
   const dataSource = {
@@ -67,6 +88,11 @@ describe("PeopleService", () => {
     client: { keys: vi.fn().mockResolvedValue(ALL_PEOPLE_KEYS) },
   };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
+  const media = {
+    assertCvObjectValid: vi.fn(),
+    tryDeleteCv: vi.fn(),
+    tryGetObjectBuffer: vi.fn(),
+  };
   let service: PeopleService;
 
   beforeEach(() => {
@@ -75,6 +101,14 @@ describe("PeopleService", () => {
     personModalities.createQueryBuilder.mockReturnValue(mockModalityQuery([]));
     personModalities.delete.mockResolvedValue({});
     personModalities.save.mockResolvedValue([]);
+    milestones.find.mockResolvedValue([]);
+    credentials.find.mockResolvedValue([]);
+    milestones.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
+    credentials.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnValue({ getRawOne: vi.fn().mockResolvedValue({ max: null }) }),
+    });
     people.createQueryBuilder.mockImplementation((alias?: string) => {
       if (alias === "p") return makeListPublicQb([]);
       return {
@@ -84,10 +118,13 @@ describe("PeopleService", () => {
     service = new PeopleService(
       people as never,
       personModalities as never,
+      milestones as never,
+      credentials as never,
       modalities as never,
       dataSource as never,
       redis as never,
       translations as never,
+      media as never,
     );
   });
 
@@ -364,11 +401,266 @@ describe("PeopleService", () => {
   });
 
   it("remove drops the person's translations after deleting it", async () => {
-    people.findOneBy.mockResolvedValue({ id: "p1" });
+    people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: "cvs/old.pdf" });
     people.remove.mockResolvedValue({});
+    milestones.find.mockResolvedValue([{ id: "m1" }]);
+    credentials.find.mockResolvedValue([{ id: "c1" }]);
     await service.remove("p1");
     expect(translations.deleteForEntity).toHaveBeenCalledWith("person", "p1");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("person_milestone", "m1");
+    expect(translations.deleteForEntity).toHaveBeenCalledWith("person_credential", "c1");
+    expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/old.pdf");
     expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+  });
+
+  describe("career milestones and credentials", () => {
+    it("updateMilestone returns 404 when the item belongs to another person", async () => {
+      milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "other" });
+      await expect(
+        service.updateMilestone("p1", "m1", { year: 2020, title: "X" } as never),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(milestones.save).not.toHaveBeenCalled();
+    });
+
+    it("updateCredential returns 404 when the item belongs to another person", async () => {
+      credentials.findOneBy.mockResolvedValue({ id: "c1", personId: "other" });
+      await expect(
+        service.updateCredential("p1", "c1", { title: "X" } as never),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("reorderMilestones updates sortOrder and invalidates cache", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      milestones.findBy.mockResolvedValue([
+        { id: "m1", personId: "p1", sortOrder: 0 },
+        { id: "m2", personId: "p1", sortOrder: 1 },
+      ]);
+      milestones.save.mockResolvedValue([]);
+      milestones.find.mockResolvedValue([]);
+      await service.reorderMilestones("p1", {
+        items: [
+          { id: "m1", sortOrder: 2 },
+          { id: "m2", sortOrder: 1 },
+        ],
+      });
+      expect(milestones.save).toHaveBeenCalled();
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+
+    it("createMilestone refreshes translations and invalidates cache", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      milestones.save.mockResolvedValue({ id: "m1", personId: "p1", title: "Marco" });
+      await service.createMilestone("p1", {
+        year: 2020,
+        title: "Marco",
+      } as never);
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith(
+        "person_milestone",
+        "m1",
+      );
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+
+    it("listMilestones requires the person and returns year-desc order", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      milestones.find.mockResolvedValue([{ id: "m1", year: 2024 }]);
+      await expect(service.listMilestones("p1")).resolves.toEqual([{ id: "m1", year: 2024 }]);
+      expect(milestones.find).toHaveBeenCalledWith({
+        where: { personId: "p1" },
+        order: { year: "DESC", sortOrder: "ASC" },
+      });
+    });
+
+    it("updateMilestone saves owned rows and refreshes translations", async () => {
+      milestones.findOneBy.mockResolvedValue({
+        id: "m1",
+        personId: "p1",
+        year: 2020,
+        title: "Antigo",
+      });
+      milestones.save.mockImplementation(async (x) => x);
+      await service.updateMilestone("p1", "m1", {
+        year: 2021,
+        title: "Novo",
+        detail: "Detalhe",
+        highlight: true,
+      } as never);
+      expect(milestones.save).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Novo", year: 2021, highlight: true }),
+      );
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith(
+        "person_milestone",
+        "m1",
+      );
+    });
+
+    it("removeMilestone deletes translations and invalidates", async () => {
+      milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "p1" });
+      milestones.remove.mockResolvedValue({});
+      await service.removeMilestone("p1", "m1");
+      expect(translations.deleteForEntity).toHaveBeenCalledWith("person_milestone", "m1");
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+
+    it("createCredential and updateCredential refresh translations", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      credentials.save.mockResolvedValue({ id: "c1", personId: "p1", title: "Dan" });
+      await service.createCredential("p1", { title: "Dan" } as never);
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith(
+        "person_credential",
+        "c1",
+      );
+
+      credentials.findOneBy.mockResolvedValue({ id: "c1", personId: "p1", title: "Dan" });
+      credentials.save.mockImplementation(async (x) => x);
+      await service.updateCredential("p1", "c1", {
+        title: "Dan II",
+        issuer: "FPK",
+        year: 2022,
+      } as never);
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith(
+        "person_credential",
+        "c1",
+      );
+    });
+
+    it("reorderCredentials updates sortOrder and invalidates cache", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      credentials.findBy.mockResolvedValue([
+        { id: "c1", personId: "p1", sortOrder: 0 },
+        { id: "c2", personId: "p1", sortOrder: 1 },
+      ]);
+      credentials.save.mockResolvedValue([]);
+      credentials.find.mockResolvedValue([]);
+      await service.reorderCredentials("p1", {
+        items: [
+          { id: "c1", sortOrder: 2 },
+          { id: "c2", sortOrder: 1 },
+        ],
+      });
+      expect(credentials.save).toHaveBeenCalled();
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+
+    it("reorderMilestones rejects duplicate ids", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1" });
+      await expect(
+        service.reorderMilestones("p1", {
+          items: [
+            { id: "m1", sortOrder: 0 },
+            { id: "m1", sortOrder: 1 },
+          ],
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(milestones.findBy).not.toHaveBeenCalled();
+    });
+
+    it("removeCredential deletes translations and invalidates", async () => {
+      credentials.findOneBy.mockResolvedValue({ id: "c1", personId: "p1" });
+      credentials.remove.mockResolvedValue({});
+      await service.removeCredential("p1", "c1");
+      expect(translations.deleteForEntity).toHaveBeenCalledWith("person_credential", "c1");
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+  });
+
+  describe("cvDownloadFilename / getPublicCv", () => {
+    it("builds an ASCII-safe attachment filename", () => {
+      expect(cvDownloadFilename("Vítor Hugo")).toBe("Vitor-Hugo-cv.pdf");
+      expect(cvDownloadFilename("!!!")).toBe("cv-cv.pdf");
+    });
+
+    it("getPublicCv streams the stored PDF for a published coach", async () => {
+      people.findOne.mockResolvedValue({
+        id: "p1",
+        name: "Ana",
+        cvPdfKey: "cvs/p1_a.pdf",
+      });
+      media.tryGetObjectBuffer.mockResolvedValue(Buffer.from("%PDF-1.4"));
+      await expect(service.getPublicCv("p1")).resolves.toEqual({
+        buffer: Buffer.from("%PDF-1.4"),
+        filename: "Ana-cv.pdf",
+      });
+      expect(people.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: "p1",
+            role: "COACH",
+            ...PUBLIC_PERSON_WHERE,
+          }),
+        }),
+      );
+    });
+
+    it("getPublicCv returns 404 when there is no CV or the object is missing", async () => {
+      people.findOne.mockResolvedValue({ id: "p1", name: "Ana", cvPdfKey: null });
+      await expect(service.getPublicCv("p1")).rejects.toBeInstanceOf(NotFoundException);
+
+      people.findOne.mockResolvedValue({ id: "p1", name: "Ana", cvPdfKey: "cvs/p1_a.pdf" });
+      media.tryGetObjectBuffer.mockResolvedValue(null);
+      await expect(service.getPublicCv("p1")).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("CV confirm / remove", () => {
+    it("confirmCv validates the object, saves the key and deletes the previous CV", async () => {
+      people.findOneBy
+        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
+        .mockResolvedValue({ id: "p1", cvPdfKey: "cvs/p1_new.pdf", modalityId: null });
+      people.existsBy.mockResolvedValue(false);
+      media.assertCvObjectValid.mockResolvedValue({ key: "cvs/p1_new.pdf", size: 10 });
+      people.save.mockImplementation(async (x) => x);
+      await service.confirmCv("p1", { key: "cvs/p1_new.pdf" });
+      expect(media.assertCvObjectValid).toHaveBeenCalledWith("cvs/p1_new.pdf");
+      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
+
+    it("confirmCv does not save when magic validation fails", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.existsBy.mockResolvedValue(false);
+      media.assertCvObjectValid.mockRejectedValue(new BadRequestException("bad"));
+      await expect(service.confirmCv("p1", { key: "cvs/p1_bad.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(people.save).not.toHaveBeenCalled();
+      expect(media.tryDeleteCv).not.toHaveBeenCalled();
+    });
+
+    it("confirmCv rejects keys not scoped to this person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      await expect(service.confirmCv("p1", { key: "cvs/other_x.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(media.assertCvObjectValid).not.toHaveBeenCalled();
+    });
+
+    it("confirmCv rejects non-cvs keys without calling assert", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      await expect(service.confirmCv("p1", { key: "people/x.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(media.assertCvObjectValid).not.toHaveBeenCalled();
+    });
+
+    it("confirmCv rejects a key already used by another person", async () => {
+      people.findOneBy.mockResolvedValue({ id: "p1", cvPdfKey: null });
+      people.existsBy.mockResolvedValue(true);
+      await expect(service.confirmCv("p1", { key: "cvs/p1_shared.pdf" })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(media.assertCvObjectValid).not.toHaveBeenCalled();
+    });
+
+    it("removeCv clears the key, deletes the object and invalidates", async () => {
+      people.findOneBy
+        .mockResolvedValueOnce({ id: "p1", cvPdfKey: "cvs/p1_old.pdf" })
+        .mockResolvedValue({ id: "p1", cvPdfKey: null, modalityId: null });
+      people.save.mockImplementation(async (x) => x);
+      await service.removeCv("p1");
+      expect(media.tryDeleteCv).toHaveBeenCalledWith("cvs/p1_old.pdf");
+      expect(redis.del).toHaveBeenCalledWith(...ALL_PEOPLE_KEYS);
+    });
   });
 
   it("update queues a refresh of the stale DeepL translations", async () => {

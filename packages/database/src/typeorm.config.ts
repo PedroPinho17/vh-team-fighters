@@ -42,6 +42,7 @@ import { PaymentReceiptsModuleFlag1768400000000 } from "./migrations/17684000000
 import { HeaderBrandWordmark1768500000000 } from "./migrations/1768500000000-HeaderBrandWordmark";
 import { AssociationCoordinates1768600000000 } from "./migrations/1768600000000-AssociationCoordinates";
 import { HomeClubPillars1768700000000 } from "./migrations/1768700000000-HomeClubPillars";
+import { PersonCareer1768800000000 } from "./migrations/1768800000000-PersonCareer";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -117,6 +118,7 @@ export function createTypeOrmOptions(
       HeaderBrandWordmark1768500000000,
       AssociationCoordinates1768600000000,
       HomeClubPillars1768700000000,
+      PersonCareer1768800000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

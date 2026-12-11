@@ -44,7 +44,14 @@ export const SITE_TEXT_FIELDS = [
 
 export const SCHEDULE_TEXT_FIELDS = ["modality", "level", "note"] as const;
 
-export const PEOPLE_TEXT_FIELDS = ["bio", "titles"] as const;
+export const PEOPLE_TEXT_FIELDS = [
+  "bio",
+  "titles",
+  "rank",
+  "milestones.title",
+  "milestones.detail",
+  "credentials.title",
+] as const;
 
 export const EVENT_TEXT_FIELDS = ["title", "location", "description", "result"] as const;
 

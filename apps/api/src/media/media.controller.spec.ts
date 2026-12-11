@@ -21,6 +21,23 @@ describe("MediaController", () => {
       "image/png",
       "gallery",
       2048,
+      undefined,
+    );
+  });
+
+  it("presign passes ownerId for person-scoped CV uploads", async () => {
+    mediaService.createPresignedUpload.mockResolvedValue({ key: "cvs/p1_x.pdf" });
+    await controller.presign({
+      contentType: "application/pdf",
+      folder: "cvs",
+      contentLength: 1024,
+      ownerId: "p1",
+    });
+    expect(mediaService.createPresignedUpload).toHaveBeenCalledWith(
+      "application/pdf",
+      "cvs",
+      1024,
+      "p1",
     );
   });
 

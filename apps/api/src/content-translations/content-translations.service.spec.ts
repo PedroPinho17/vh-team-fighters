@@ -158,7 +158,7 @@ describe("ContentTranslationsService", () => {
       const people = { findOneBy: vi.fn().mockResolvedValue({ id: "a", name: "Ana", bio: "B", titles: ["X", "Y"] }) };
       dataSource.getRepository.mockReturnValueOnce(people as never);
       const result = await service.listByEntity("person", "a");
-      expect(result.pt).toEqual({ bio: "B", titles: "X\nY" });
+      expect(result.pt).toEqual({ bio: "B", titles: "X\nY", rank: "" });
       expect(result.label).toBe("Ana");
     });
 

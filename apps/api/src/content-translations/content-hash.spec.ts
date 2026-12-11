@@ -32,6 +32,16 @@ function publicPayload(type: ContentEntityType, row: Record<string, unknown>) {
       return { path: "/api/public/site-content", payload: { faq: [row] } };
     case "person":
       return { path: "/api/public/people", payload: [row] };
+    case "person_milestone":
+      return {
+        path: "/api/public/people",
+        payload: [{ id: "person-host", bio: "x", milestones: [row] }],
+      };
+    case "person_credential":
+      return {
+        path: "/api/public/people",
+        payload: [{ id: "person-host", bio: "x", credentials: [row] }],
+      };
     case "event":
       return { path: "/api/public/events", payload: [row] };
     case "post":

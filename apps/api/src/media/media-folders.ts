@@ -17,6 +17,7 @@ export const MEDIA_FOLDERS = [
   "history",
   "avatars",
   "pages",
+  "cvs",
 ] as const;
 
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
@@ -50,3 +51,39 @@ export const MEDIA_CONTENT_TYPE_MESSAGE =
   "contentType inválido — use image/jpeg, image/png, image/webp ou image/avif.";
 
 export const MEDIA_SIZE_MESSAGE = "A imagem tem de ter entre 1 byte e 10 MB.";
+
+/** Coach / fighter CV PDF uploads (folder `cvs/` only). */
+export const CV_CONTENT_TYPE = "application/pdf";
+export const CV_EXT = "pdf";
+export const CV_MAX_BYTES = 10 * 1024 * 1024;
+export const CV_MAGIC = Buffer.from("%PDF-");
+
+export const PRESIGN_CONTENT_TYPES = [...MEDIA_CONTENT_TYPES, CV_CONTENT_TYPE] as const;
+
+export const PRESIGN_CONTENT_TYPE_MESSAGE =
+  "contentType inválido — use image/jpeg, image/png, image/webp, image/avif ou application/pdf.";
+
+export const CV_PDF_FOLDER_MESSAGE = "PDF só é permitido na pasta cvs.";
+export const CV_IMAGE_IN_CVS_MESSAGE = "A pasta cvs só aceita ficheiros PDF.";
+export const CV_SIZE_MESSAGE = "O CV em PDF tem de ter entre 1 byte e 10 MB.";
+export const CV_MAGIC_MESSAGE = "O ficheiro não é um PDF válido.";
+export const CV_KEY_INVALID_MESSAGE = "Chave de CV inválida — use uma chave cvs/….pdf.";
+
+/** True when `value` is a safe media key under `cvs/` ending in `.pdf`. */
+export function isCvKey(value: string): boolean {
+  return isMediaKey(value) && value.startsWith("cvs/") && value.endsWith(".pdf");
+}
+
+/**
+ * True when the CV key was issued for this person: `cvs/{personId}_{uuid}.pdf`.
+ * Prevents binding another person's (or an orphan) object at confirm time.
+ */
+export function isCvKeyForPerson(key: string, personId: string): boolean {
+  const id = personId.trim();
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) return false;
+  return isCvKey(key) && key.startsWith(`cvs/${id}_`);
+}
+
+export const CV_OWNER_REQUIRED_MESSAGE =
+  "Para carregar um CV, indica o identificador da pessoa (ownerId).";
+export const CV_OWNER_INVALID_MESSAGE = "Identificador da pessoa inválido para o CV.";

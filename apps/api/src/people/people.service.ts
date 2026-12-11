@@ -7,13 +7,29 @@ import {
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, EntityManager, In, Not, Repository } from "typeorm";
-import { Modality, Person, PersonModality, PersonRole } from "@vh/database";
+import {
+  Modality,
+  Person,
+  PersonCredential,
+  PersonMilestone,
+  PersonModality,
+  PersonRole,
+} from "@vh/database";
 import { HOME_FEATURED_MAX, homeFeaturedLimitMessage } from "@vh/shared";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
+import { MediaService } from "../media/media.service";
+import { isCvKeyForPerson } from "../media/media-folders";
 import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
-import { SetPersonHomeFeaturedDto, UpsertPersonDto } from "./people.dto";
+import {
+  ConfirmPersonCvDto,
+  ReorderPersonItemsDto,
+  SetPersonHomeFeaturedDto,
+  UpsertPersonCredentialDto,
+  UpsertPersonDto,
+  UpsertPersonMilestoneDto,
+} from "./people.dto";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 export const PERSON_CONSENT_REQUIRED =
@@ -26,15 +42,39 @@ export const PERSON_PRIMARY_REQUIRED = "Indica a modalidade principal.";
 export const PERSON_PRIMARY_NOT_IN_SELECTION =
   "A modalidade principal tem de estar entre as modalidades selecionadas.";
 
+export const PERSON_CV_KEY_INVALID =
+  "Chave de CV inválida — tem de ser um ficheiro cvs/{idPessoa}_….pdf desta pessoa.";
+
+export const PERSON_CV_KEY_IN_USE =
+  "Este CV já está associado a outro perfil. Carrega o ficheiro de novo.";
+
 type ModalitySummary = { id: string; name: string; slug: string };
 
-export type EnrichedPerson = Omit<Person, "personModalities" | "modality"> & {
+export type EnrichedPerson = Omit<
+  Person,
+  "personModalities" | "modality" | "milestones" | "credentials"
+> & {
   modalityIds: string[];
   primaryModalityId: string | null;
   modalities: ModalitySummary[];
+  milestones: PersonMilestone[];
+  credentials: PersonCredential[];
 };
 
 type ModalityMutation = { modalityIds: string[]; primaryModalityId: string | null };
+
+/** ASCII-safe download filename from the person's display name. */
+export function cvDownloadFilename(name: string): string {
+  const base =
+    name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80) || "cv";
+  return `${base}-cv.pdf`;
+}
 
 @Injectable()
 export class PeopleService {
@@ -43,12 +83,17 @@ export class PeopleService {
     private readonly people: Repository<Person>,
     @InjectRepository(PersonModality)
     private readonly personModalities: Repository<PersonModality>,
+    @InjectRepository(PersonMilestone)
+    private readonly milestones: Repository<PersonMilestone>,
+    @InjectRepository(PersonCredential)
+    private readonly credentials: Repository<PersonCredential>,
     @InjectRepository(Modality)
     private readonly modalities: Repository<Modality>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
 
   private cacheKey(role?: string, modalitySlug?: string) {
@@ -75,6 +120,11 @@ export class PeopleService {
         "p.sortOrder",
         "p.featuredOnHome",
         "p.modalityId",
+        "p.cvPdfKey",
+        "p.yearsExperience",
+        "p.rank",
+        "p.foundedYear",
+        "p.championsSinceYear",
       ])
       .where("p.published = :published", { published: PUBLIC_PERSON_WHERE.published })
       .andWhere("p.publicationConsent = :consent", {
@@ -94,8 +144,13 @@ export class PeopleService {
     qb.orderBy("p.sortOrder", "ASC").addOrderBy("p.name", "ASC");
     const rows = await qb.getMany();
     const enriched = await this.enrich(rows);
-    await this.redis.setJson(key, enriched, 120);
-    return enriched;
+    // Public payload: expose hasCv only — never the storage key.
+    const publicRows = enriched.map((person) => {
+      const { cvPdfKey, ...rest } = person;
+      return { ...rest, hasCv: Boolean(cvPdfKey) };
+    });
+    await this.redis.setJson(key, publicRows, 120);
+    return publicRows as unknown as EnrichedPerson[];
   }
 
   async listAdmin(): Promise<EnrichedPerson[]> {
@@ -182,10 +237,236 @@ export class PeopleService {
   async remove(id: string) {
     const existing = await this.people.findOneBy({ id });
     if (!existing) throw new NotFoundException();
+
+    const [milestoneIds, credentialIds] = await Promise.all([
+      this.milestones.find({ where: { personId: id }, select: ["id"] }),
+      this.credentials.find({ where: { personId: id }, select: ["id"] }),
+    ]);
+
     await this.people.remove(existing);
     await this.translations.deleteForEntity("person", id);
+    await Promise.all([
+      ...milestoneIds.map((m) => this.translations.deleteForEntity("person_milestone", m.id)),
+      ...credentialIds.map((c) => this.translations.deleteForEntity("person_credential", c.id)),
+    ]);
+    await this.media.tryDeleteCv(existing.cvPdfKey);
     await this.invalidate();
     return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- milestones
+
+  async listMilestones(personId: string) {
+    await this.requirePerson(personId);
+    return this.milestones.find({
+      where: { personId },
+      order: { year: "DESC", sortOrder: "ASC" },
+    });
+  }
+
+  async createMilestone(personId: string, dto: UpsertPersonMilestoneDto) {
+    await this.requirePerson(personId);
+    const sortOrder =
+      dto.sortOrder ?? (await nextSortOrder(this.milestones, "sortOrder"));
+    const saved = await this.milestones.save(
+      this.milestones.create({
+        personId,
+        year: dto.year,
+        title: dto.title,
+        detail: dto.detail ?? null,
+        highlight: dto.highlight ?? false,
+        sortOrder,
+      }),
+    );
+    await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("person_milestone", saved.id);
+    return saved;
+  }
+
+  async updateMilestone(personId: string, id: string, dto: UpsertPersonMilestoneDto) {
+    const existing = await this.requireOwnedMilestone(personId, id);
+    Object.assign(
+      existing,
+      stripUndefined({
+        year: dto.year,
+        title: dto.title,
+        detail: dto.detail,
+        highlight: dto.highlight,
+        sortOrder: dto.sortOrder,
+      }),
+    );
+    const saved = await this.milestones.save(existing);
+    await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("person_milestone", saved.id);
+    return saved;
+  }
+
+  async removeMilestone(personId: string, id: string) {
+    const existing = await this.requireOwnedMilestone(personId, id);
+    await this.milestones.remove(existing);
+    await this.translations.deleteForEntity("person_milestone", id);
+    await this.invalidate();
+    return { ok: true };
+  }
+
+  async reorderMilestones(personId: string, dto: ReorderPersonItemsDto) {
+    await this.requirePerson(personId);
+    const ids = dto.items.map((i) => i.id);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException("IDs duplicados");
+    }
+    const rows = await this.milestones.findBy({ id: In(ids), personId });
+    if (rows.length !== ids.length) {
+      throw new NotFoundException("Um ou mais marcos não foram encontrados");
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const item of dto.items) {
+      const row = byId.get(item.id);
+      if (!row) throw new NotFoundException("Um ou mais marcos não foram encontrados");
+      row.sortOrder = item.sortOrder;
+    }
+    await this.milestones.save([...byId.values()]);
+    await this.invalidate();
+    return this.milestones.find({
+      where: { personId },
+      order: { year: "DESC", sortOrder: "ASC" },
+    });
+  }
+
+  // ---------------------------------------------------------------- credentials
+
+  async createCredential(personId: string, dto: UpsertPersonCredentialDto) {
+    await this.requirePerson(personId);
+    const sortOrder =
+      dto.sortOrder ?? (await nextSortOrder(this.credentials, "sortOrder"));
+    const saved = await this.credentials.save(
+      this.credentials.create({
+        personId,
+        title: dto.title,
+        issuer: dto.issuer ?? null,
+        year: dto.year ?? null,
+        sortOrder,
+      }),
+    );
+    await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("person_credential", saved.id);
+    return saved;
+  }
+
+  async updateCredential(personId: string, id: string, dto: UpsertPersonCredentialDto) {
+    const existing = await this.requireOwnedCredential(personId, id);
+    Object.assign(
+      existing,
+      stripUndefined({
+        title: dto.title,
+        issuer: dto.issuer,
+        year: dto.year,
+        sortOrder: dto.sortOrder,
+      }),
+    );
+    const saved = await this.credentials.save(existing);
+    await this.invalidate();
+    await this.translations.enqueueStaleDeeplRefresh("person_credential", saved.id);
+    return saved;
+  }
+
+  async removeCredential(personId: string, id: string) {
+    const existing = await this.requireOwnedCredential(personId, id);
+    await this.credentials.remove(existing);
+    await this.translations.deleteForEntity("person_credential", id);
+    await this.invalidate();
+    return { ok: true };
+  }
+
+  async reorderCredentials(personId: string, dto: ReorderPersonItemsDto) {
+    await this.requirePerson(personId);
+    const ids = dto.items.map((i) => i.id);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException("IDs duplicados");
+    }
+    const rows = await this.credentials.findBy({ id: In(ids), personId });
+    if (rows.length !== ids.length) {
+      throw new NotFoundException("Uma ou mais credenciais não foram encontradas");
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const item of dto.items) {
+      const row = byId.get(item.id);
+      if (!row) throw new NotFoundException("Uma ou mais credenciais não foram encontradas");
+      row.sortOrder = item.sortOrder;
+    }
+    await this.credentials.save([...byId.values()]);
+    await this.invalidate();
+    return this.credentials.find({
+      where: { personId },
+      order: { sortOrder: "ASC" },
+    });
+  }
+
+  // ---------------------------------------------------------------- CV
+
+  async confirmCv(personId: string, dto: ConfirmPersonCvDto): Promise<EnrichedPerson> {
+    const person = await this.requirePerson(personId);
+    const key = dto.key.trim();
+    if (!isCvKeyForPerson(key, personId)) {
+      throw new BadRequestException(PERSON_CV_KEY_INVALID);
+    }
+    const taken = await this.people.existsBy({ cvPdfKey: key, id: Not(personId) });
+    if (taken) {
+      throw new BadRequestException(PERSON_CV_KEY_IN_USE);
+    }
+    await this.media.assertCvObjectValid(key);
+    const previous = person.cvPdfKey;
+    person.cvPdfKey = key;
+    await this.people.save(person);
+    if (previous && previous !== key) {
+      await this.media.tryDeleteCv(previous);
+    }
+    await this.invalidate();
+    return this.get(personId);
+  }
+
+  async removeCv(personId: string): Promise<EnrichedPerson> {
+    const person = await this.requirePerson(personId);
+    const previous = person.cvPdfKey;
+    person.cvPdfKey = null;
+    await this.people.save(person);
+    await this.media.tryDeleteCv(previous);
+    await this.invalidate();
+    return this.get(personId);
+  }
+
+  async getPublicCv(id: string): Promise<{ buffer: Buffer; filename: string }> {
+    const person = await this.people.findOne({
+      where: { id, role: PersonRole.COACH, ...PUBLIC_PERSON_WHERE },
+      select: { id: true, name: true, cvPdfKey: true },
+    });
+    if (!person?.cvPdfKey) throw new NotFoundException();
+    const buffer = await this.media.tryGetObjectBuffer(person.cvPdfKey);
+    if (!buffer) throw new NotFoundException();
+    return { buffer, filename: cvDownloadFilename(person.name) };
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private async requirePerson(id: string): Promise<Person> {
+    const person = await this.people.findOneBy({ id });
+    if (!person) throw new NotFoundException();
+    return person;
+  }
+
+  private async requireOwnedMilestone(personId: string, id: string): Promise<PersonMilestone> {
+    const existing = await this.milestones.findOneBy({ id });
+    if (!existing || existing.personId !== personId) throw new NotFoundException();
+    return existing;
+  }
+
+  private async requireOwnedCredential(
+    personId: string,
+    id: string,
+  ): Promise<PersonCredential> {
+    const existing = await this.credentials.findOneBy({ id });
+    if (!existing || existing.personId !== personId) throw new NotFoundException();
+    return existing;
   }
 
   private splitDto(dto: UpsertPersonDto) {
@@ -288,13 +569,22 @@ export class PeopleService {
 
   private async enrich(people: Person[]): Promise<EnrichedPerson[]> {
     if (!people.length) return [];
-    const map = await this.modalityMap(people.map((p) => p.id));
-    return people.map((person) => this.toEnriched(person, map));
+    const ids = people.map((p) => p.id);
+    const [map, milestonesByPerson, credentialsByPerson] = await Promise.all([
+      this.modalityMap(ids),
+      this.milestonesByPerson(ids),
+      this.credentialsByPerson(ids),
+    ]);
+    return people.map((person) =>
+      this.toEnriched(person, map, milestonesByPerson, credentialsByPerson),
+    );
   }
 
   private toEnriched(
     person: Person,
     map: Map<string, ModalitySummary[]>,
+    milestonesByPerson: Map<string, PersonMilestone[]>,
+    credentialsByPerson: Map<string, PersonCredential[]>,
   ): EnrichedPerson {
     const all = map.get(person.id) ?? [];
     const primaryId = person.modalityId;
@@ -306,12 +596,20 @@ export class PeopleService {
           ]
         : all;
 
-    const { personModalities: _pm, modality: _mod, ...rest } = person;
+    const {
+      personModalities: _pm,
+      modality: _mod,
+      milestones: _ms,
+      credentials: _cr,
+      ...rest
+    } = person;
     return {
       ...rest,
       modalityIds: modalities.map((m) => m.id),
       primaryModalityId: person.modalityId,
       modalities,
+      milestones: milestonesByPerson.get(person.id) ?? [],
+      credentials: credentialsByPerson.get(person.id) ?? [],
     };
   }
 
@@ -334,6 +632,36 @@ export class PeopleService {
     for (const row of raw) {
       const list = map.get(row.personId) ?? [];
       list.push({ id: row.id, name: row.name, slug: row.slug });
+      map.set(row.personId, list);
+    }
+    return map;
+  }
+
+  private async milestonesByPerson(personIds: string[]) {
+    const map = new Map<string, PersonMilestone[]>();
+    if (!personIds.length) return map;
+    const rows = await this.milestones.find({
+      where: { personId: In(personIds) },
+      order: { year: "DESC", sortOrder: "ASC" },
+    });
+    for (const row of rows) {
+      const list = map.get(row.personId) ?? [];
+      list.push(row);
+      map.set(row.personId, list);
+    }
+    return map;
+  }
+
+  private async credentialsByPerson(personIds: string[]) {
+    const map = new Map<string, PersonCredential[]>();
+    if (!personIds.length) return map;
+    const rows = await this.credentials.find({
+      where: { personId: In(personIds) },
+      order: { sortOrder: "ASC" },
+    });
+    for (const row of rows) {
+      const list = map.get(row.personId) ?? [];
+      list.push(row);
       map.set(row.personId, list);
     }
     return map;

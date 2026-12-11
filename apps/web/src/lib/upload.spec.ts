@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { UPLOAD_ACCEPT, UPLOAD_MAX_BYTES, imageUploadError } from "./upload";
+import {
+  CV_ACCEPT,
+  CV_MAX_BYTES,
+  UPLOAD_ACCEPT,
+  UPLOAD_MAX_BYTES,
+  imageUploadError,
+  pdfUploadError,
+} from "./upload";
 
 describe("imageUploadError", () => {
   it.each(["image/jpeg", "image/png", "image/webp", "image/avif"])("accepts %s", (type) => {
@@ -18,5 +25,25 @@ describe("imageUploadError", () => {
 
   it("file picker never offers SVG or GIF", () => {
     expect(UPLOAD_ACCEPT).not.toMatch(/svg|gif/);
+  });
+});
+
+describe("pdfUploadError", () => {
+  it("accepts application/pdf within the limit", () => {
+    expect(pdfUploadError({ type: "application/pdf", size: 1024 })).toBeNull();
+    expect(pdfUploadError({ type: "application/pdf", size: CV_MAX_BYTES })).toBeNull();
+  });
+
+  it.each(["image/png", "application/msword", "text/plain", ""])("rejects %j", (type) => {
+    expect(pdfUploadError({ type, size: 1024 })).toMatch(/PDF/);
+  });
+
+  it("rejects empty and oversized PDFs", () => {
+    expect(pdfUploadError({ type: "application/pdf", size: 0 })).toMatch(/vazio/);
+    expect(pdfUploadError({ type: "application/pdf", size: CV_MAX_BYTES + 1 })).toMatch(/10 MB/);
+  });
+
+  it("file picker accept is PDF only", () => {
+    expect(CV_ACCEPT).toBe("application/pdf");
   });
 });

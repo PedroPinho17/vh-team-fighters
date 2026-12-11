@@ -2,6 +2,23 @@ import type { PersonModalityRef } from "./people-form";
 
 export type PublicPersonModality = PersonModalityRef & { slug: string };
 
+export type PublicPersonMilestone = {
+  id: string;
+  year: number;
+  title: string;
+  detail?: string | null;
+  highlight?: boolean;
+  sortOrder?: number;
+};
+
+export type PublicPersonCredential = {
+  id: string;
+  title: string;
+  issuer?: string | null;
+  year?: number | null;
+  sortOrder?: number;
+};
+
 export type PublicPerson = {
   id: string;
   name: string;
@@ -17,7 +34,59 @@ export type PublicPerson = {
   modalities?: PublicPersonModality[];
   /** Legacy single name resolved on the home page before multi-modality API. */
   modalityName?: string | null;
+  yearsExperience?: number | null;
+  rank?: string | null;
+  foundedYear?: number | null;
+  championsSinceYear?: number | null;
+  /** Public list exposes presence only — never the storage key. */
+  hasCv?: boolean;
+  milestones?: PublicPersonMilestone[];
+  credentials?: PublicPersonCredential[];
 };
+
+/** True when the public coaches page should show a Percurso block under the profile card. */
+export function hasCoachCareer(person: PublicPerson): boolean {
+  if ((person.milestones?.length ?? 0) > 0) return true;
+  if ((person.credentials?.length ?? 0) > 0) return true;
+  if (person.yearsExperience != null) return true;
+  if (person.rank?.trim()) return true;
+  if (person.foundedYear != null) return true;
+  if (person.championsSinceYear != null) return true;
+  if (person.hasCv) return true;
+  return false;
+}
+
+/** Newest year first; same year → sortOrder ascending. */
+export function sortCareerMilestones(
+  milestones: PublicPersonMilestone[],
+): PublicPersonMilestone[] {
+  return [...milestones].sort((a, b) => {
+    if (b.year !== a.year) return b.year - a.year;
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  });
+}
+
+/** Credentials in admin display order (sortOrder ASC). */
+export function sortCareerCredentials(
+  credentials: PublicPersonCredential[],
+): PublicPersonCredential[] {
+  return [...credentials].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+}
+
+/** `Issuer · year`, omitting empty parts. */
+export function credentialMetaLine(credential: PublicPersonCredential): string {
+  const parts: string[] = [];
+  const issuer = credential.issuer?.trim();
+  if (issuer) parts.push(issuer);
+  if (credential.year != null) parts.push(String(credential.year));
+  return parts.join(" · ");
+}
+
+/** Public CV download URL (absolute when `apiBase` is set). */
+export function publicPersonCvUrl(personId: string, apiBase = ""): string {
+  const base = apiBase.replace(/\/$/, "");
+  return `${base}/api/public/people/${encodeURIComponent(personId)}/cv`;
+}
 
 /** Layout mode for public lutadores / coaches lists (and filter results). */
 export type PeopleLayoutMode = "featured" | "pair" | "grid";

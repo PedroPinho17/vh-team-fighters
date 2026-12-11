@@ -5,6 +5,7 @@ import {
   peopleRosterClass,
   type PublicPerson,
 } from "@/lib/people-public";
+import { CoachCareer, type CoachCareerCopy } from "@/components/coach-career";
 import { PersonBio } from "@/components/person-bio";
 import { PersonModalityTags } from "@/components/person-modality-tags";
 import { PersonPhoto } from "@/components/person-photo";
@@ -34,6 +35,8 @@ type Props = {
   variant?: "adaptive" | "profile";
   clubName?: string | null;
   founderName?: string | null;
+  /** Percurso section under each profile card (coaches page). */
+  careerCopy?: CoachCareerCopy;
 };
 
 /**
@@ -47,6 +50,7 @@ export function PersonRoster({
   variant = "adaptive",
   clubName,
   founderName,
+  careerCopy,
 }: Props) {
   if (!people.length) return null;
 
@@ -60,6 +64,7 @@ export function PersonRoster({
             copy={copy}
             clubName={clubName}
             founderName={founderName}
+            careerCopy={careerCopy}
           />
         ))}
       </div>
@@ -98,11 +103,13 @@ function ProfilePersonCard({
   copy,
   clubName,
   founderName,
+  careerCopy,
 }: {
   person: PublicPerson;
   copy: PersonRosterCopy;
   clubName?: string | null;
   founderName?: string | null;
+  careerCopy?: CoachCareerCopy;
 }) {
   const photo = mediaUrl(person.photoKey);
   const modalities = displayPersonModalities(person);
@@ -114,71 +121,74 @@ function ProfilePersonCard({
     : copy.roleBadge || "Coach";
 
   return (
-    <article
-      className="grid overflow-hidden rounded-2xl border border-line bg-panel md:grid-cols-[minmax(280px,0.9fr)_1.1fr] md:min-h-[520px]"
-      data-testid="person-card-profile"
-    >
-      <PersonPhoto
-        src={photo}
-        alt={person.name}
-        sizes="(max-width: 768px) 100vw, 40vw"
-        priority
-        clubName={clubName}
-        className="md:min-h-[520px] md:aspect-auto"
-      />
-      <div className="flex flex-col justify-center p-6 md:p-10">
-        <span className="inline-flex w-fit rounded-sm bg-accent px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-white">
-          {badge}
-        </span>
-        <h2 className="mt-4 font-display text-5xl tracking-wide text-cream md:text-6xl lg:text-[4.5rem]">
-          {person.name}
-        </h2>
-        {person.bio ? (
-          <PersonBio
-            text={person.bio}
-            full
-            readMore={copy.readMore}
-            readLess={copy.readLess}
-            className="mt-4 max-w-prose text-cream/85"
-          />
-        ) : null}
-        {modalities.length > 0 ? (
-          <div className="mt-6">
-            {copy.modalitiesHeading ? (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                {copy.modalitiesHeading}
-              </p>
-            ) : null}
-            <ul className="mt-2 flex flex-wrap gap-2" aria-label={copy.modalitiesLabel}>
-              {modalities.map((m) => (
-                <li
-                  key={m.id}
-                  className="rounded-full border border-line-strong px-3 py-1.5 text-xs uppercase tracking-wider text-cream/85"
-                >
-                  {m.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {!!person.titles?.length ? (
-          <div className="mt-6">
-            {copy.titlesHeading ? (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                {copy.titlesHeading}
-              </p>
-            ) : null}
-            <ul className="mt-2 space-y-1.5">
-              {person.titles.map((title) => (
-                <li key={title} className="text-sm text-cream/85">
-                  {title}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </article>
+    <div>
+      <article
+        className="grid overflow-hidden rounded-2xl border border-line bg-panel md:grid-cols-[minmax(280px,0.9fr)_1.1fr] md:min-h-[520px]"
+        data-testid="person-card-profile"
+      >
+        <PersonPhoto
+          src={photo}
+          alt={person.name}
+          sizes="(max-width: 768px) 100vw, 40vw"
+          priority
+          clubName={clubName}
+          className="md:min-h-[520px] md:aspect-auto"
+        />
+        <div className="flex flex-col justify-center p-6 md:p-10">
+          <span className="inline-flex w-fit rounded-sm bg-accent px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-white">
+            {badge}
+          </span>
+          <h2 className="mt-4 font-display text-5xl tracking-wide text-cream md:text-6xl lg:text-[4.5rem]">
+            {person.name}
+          </h2>
+          {person.bio ? (
+            <PersonBio
+              text={person.bio}
+              full
+              readMore={copy.readMore}
+              readLess={copy.readLess}
+              className="mt-4 max-w-prose text-cream/85"
+            />
+          ) : null}
+          {modalities.length > 0 ? (
+            <div className="mt-6">
+              {copy.modalitiesHeading ? (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                  {copy.modalitiesHeading}
+                </p>
+              ) : null}
+              <ul className="mt-2 flex flex-wrap gap-2" aria-label={copy.modalitiesLabel}>
+                {modalities.map((m) => (
+                  <li
+                    key={m.id}
+                    className="rounded-full border border-line-strong px-3 py-1.5 text-xs uppercase tracking-wider text-cream/85"
+                  >
+                    {m.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!!person.titles?.length ? (
+            <div className="mt-6">
+              {copy.titlesHeading ? (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                  {copy.titlesHeading}
+                </p>
+              ) : null}
+              <ul className="mt-2 space-y-1.5">
+                {person.titles.map((title) => (
+                  <li key={title} className="text-sm text-cream/85">
+                    {title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </article>
+      {careerCopy ? <CoachCareer person={person} copy={careerCopy} clubName={clubName} /> : null}
+    </div>
   );
 }
 

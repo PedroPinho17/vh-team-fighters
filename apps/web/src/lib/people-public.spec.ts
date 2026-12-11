@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   countPersonTitles,
+  credentialMetaLine,
   displayPersonModalities,
   firstBioSentence,
+  hasCoachCareer,
   homePersonSnippet,
   localizePersonModalities,
   modalitiesWithPeople,
@@ -10,6 +12,9 @@ import {
   peopleFilterHref,
   peopleLayoutMode,
   peopleRosterClass,
+  publicPersonCvUrl,
+  sortCareerCredentials,
+  sortCareerMilestones,
   stripMarkdownLite,
   withLocalizedModalities,
 } from "./people-public";
@@ -200,5 +205,50 @@ describe("localizePersonModalities", () => {
       catalog,
     );
     expect(out[0].modalities?.[0].name).toBe("Boxing");
+  });
+});
+
+describe("coach career helpers", () => {
+  it("detects when Percurso should render", () => {
+    expect(hasCoachCareer({ id: "1", name: "A", bio: "" })).toBe(false);
+    expect(hasCoachCareer({ id: "1", name: "A", bio: "", yearsExperience: 0 })).toBe(true);
+    expect(hasCoachCareer({ id: "1", name: "A", bio: "", hasCv: true })).toBe(true);
+    expect(
+      hasCoachCareer({
+        id: "1",
+        name: "A",
+        bio: "",
+        milestones: [{ id: "m", year: 2020, title: "X" }],
+      }),
+    ).toBe(true);
+  });
+
+  it("sorts milestones and credentials", () => {
+    expect(
+      sortCareerMilestones([
+        { id: "1", year: 2010, title: "A", sortOrder: 1 },
+        { id: "2", year: 2020, title: "B", sortOrder: 5 },
+        { id: "3", year: 2020, title: "C", sortOrder: 1 },
+      ]).map((m) => m.id),
+    ).toEqual(["3", "2", "1"]);
+    expect(
+      sortCareerCredentials([
+        { id: "b", title: "B", sortOrder: 2 },
+        { id: "a", title: "A", sortOrder: 0 },
+      ]).map((c) => c.id),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("formats credential meta and CV urls", () => {
+    expect(credentialMetaLine({ id: "1", title: "T" })).toBe("");
+    expect(credentialMetaLine({ id: "1", title: "T", issuer: "FPB" })).toBe("FPB");
+    expect(credentialMetaLine({ id: "1", title: "T", year: 2012 })).toBe("2012");
+    expect(credentialMetaLine({ id: "1", title: "T", issuer: "FPB", year: 2012 })).toBe(
+      "FPB · 2012",
+    );
+    expect(publicPersonCvUrl("abc")).toBe("/api/public/people/abc/cv");
+    expect(publicPersonCvUrl("abc", "http://api.test/")).toBe(
+      "http://api.test/api/public/people/abc/cv",
+    );
   });
 });

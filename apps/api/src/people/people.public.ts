@@ -23,4 +23,9 @@ export const PUBLIC_PERSON_SELECT = {
   sortOrder: true,
   featuredOnHome: true,
   modalityId: true,
+  cvPdfKey: true,
+  yearsExperience: true,
+  rank: true,
+  foundedYear: true,
+  championsSinceYear: true,
 } as const satisfies FindOptionsSelect<Person>;

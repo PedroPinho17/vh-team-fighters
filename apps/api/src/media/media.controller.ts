@@ -15,6 +15,11 @@ export class MediaController {
 
   @Post("presign")
   presign(@Body() dto: PresignDto) {
-    return this.mediaService.createPresignedUpload(dto.contentType, dto.folder, dto.contentLength);
+    return this.mediaService.createPresignedUpload(
+      dto.contentType,
+      dto.folder,
+      dto.contentLength,
+      dto.ownerId,
+    );
   }
 }

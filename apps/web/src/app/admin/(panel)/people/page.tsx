@@ -18,6 +18,9 @@ import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admi
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
 import { HomeFeaturedToggle } from "@/components/admin/home-featured-toggle";
+import { PersonMilestonesEditor } from "@/components/admin/person-milestones-editor";
+import { PersonCredentialsEditor } from "@/components/admin/person-credentials-editor";
+import { PersonCvEditor } from "@/components/admin/person-cv-editor";
 import { mediaUrl } from "@/lib/utils";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
@@ -40,10 +43,14 @@ import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import type { Modality } from "@/lib/site-content";
 import {
   formatPersonTitles,
+  maxCareerYear,
+  parseOptionalNumber,
   parsePersonTitles,
   personModalityChips,
   resolvePrimaryModalityId,
   togglePersonModalityId,
+  type PersonCredential,
+  type PersonMilestone,
 } from "@/lib/people-form";
 
 type PersonRole = "FIGHTER" | "COACH";
@@ -66,6 +73,13 @@ type Person = {
   modalityIds?: string[];
   modalities?: PersonModality[];
   sortOrder?: number;
+  yearsExperience?: number | null;
+  rank?: string | null;
+  foundedYear?: number | null;
+  championsSinceYear?: number | null;
+  cvPdfKey?: string | null;
+  milestones?: PersonMilestone[];
+  credentials?: PersonCredential[];
 };
 
 const CONSENT_REQUIRED =
@@ -86,6 +100,10 @@ function emptyForm(nextOrder = 1) {
     featuredOnHome: false,
     modalityIds: [] as string[],
     primaryModalityId: "",
+    yearsExperience: "",
+    rank: "",
+    foundedYear: "",
+    championsSinceYear: "",
   };
 }
 
@@ -121,6 +139,10 @@ function personFormFrom(p: Person) {
     featuredOnHome: p.featuredOnHome === true,
     modalityIds,
     primaryModalityId,
+    yearsExperience: p.yearsExperience != null ? String(p.yearsExperience) : "",
+    rank: p.rank ?? "",
+    foundedYear: p.foundedYear != null ? String(p.foundedYear) : "",
+    championsSinceYear: p.championsSinceYear != null ? String(p.championsSinceYear) : "",
   };
 }
 
@@ -139,6 +161,9 @@ export default function AdminPeoplePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(() => emptyForm());
   const [photoKey, setPhotoKey] = useState<string | null>(null);
+  const [cvPdfKey, setCvPdfKey] = useState<string | null>(null);
+  const [milestones, setMilestones] = useState<PersonMilestone[]>([]);
+  const [credentials, setCredentials] = useState<PersonCredential[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
   const [translating, setTranslating] = useState(false);
@@ -152,7 +177,7 @@ export default function AdminPeoplePage() {
     value: { form, photoKey },
     dirty,
     onRestore: (draft) => {
-      setForm(draft.form);
+      setForm({ ...emptyForm(), ...draft.form });
       setPhotoKey(draft.photoKey);
     },
   });
@@ -191,6 +216,30 @@ export default function AdminPeoplePage() {
     if (form.modalityIds.length > 1 && !form.primaryModalityId) {
       nextErrors.primaryModalityId = PRIMARY_REQUIRED;
     }
+    const yearsExperience = parseOptionalNumber(form.yearsExperience);
+    if (
+      yearsExperience != null &&
+      (!Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 80)
+    ) {
+      nextErrors.yearsExperience = "Indica um número inteiro entre 0 e 80.";
+    }
+    const maxYear = maxCareerYear();
+    const foundedYear = parseOptionalNumber(form.foundedYear);
+    if (
+      foundedYear != null &&
+      (!Number.isInteger(foundedYear) || foundedYear < 1950 || foundedYear > maxYear)
+    ) {
+      nextErrors.foundedYear = `Indica um ano entre 1950 e ${maxYear}.`;
+    }
+    const championsSinceYear = parseOptionalNumber(form.championsSinceYear);
+    if (
+      championsSinceYear != null &&
+      (!Number.isInteger(championsSinceYear) ||
+        championsSinceYear < 1950 ||
+        championsSinceYear > maxYear)
+    ) {
+      nextErrors.championsSinceYear = `Indica um ano entre 1950 e ${maxYear}.`;
+    }
     if (Object.keys(nextErrors).length) {
       setFieldErrors(nextErrors);
       if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
@@ -211,6 +260,10 @@ export default function AdminPeoplePage() {
       featuredOnHome: form.featuredOnHome,
       modalityIds: form.modalityIds,
       primaryModalityId: primary,
+      yearsExperience,
+      rank: normalizeTextInput(form.rank) || null,
+      foundedYear,
+      championsSinceYear,
     };
   }
 
@@ -285,6 +338,9 @@ export default function AdminPeoplePage() {
     setEditingId(null);
     setForm(next);
     setPhotoKey(null);
+    setCvPdfKey(null);
+    setMilestones([]);
+    setCredentials([]);
     setFieldErrors({});
     markClean({ form: next, photoKey: null });
   }
@@ -294,6 +350,9 @@ export default function AdminPeoplePage() {
     setEditingId(null);
     setForm(next);
     setPhotoKey(null);
+    setCvPdfKey(null);
+    setMilestones([]);
+    setCredentials([]);
     setFieldErrors({});
     markClean({ form: next, photoKey: null });
     setModalOpen(true);
@@ -304,6 +363,9 @@ export default function AdminPeoplePage() {
     clearAdminFormDraft("people", editingId ?? "new");
     setModalOpen(false);
     setEditingId(null);
+    setCvPdfKey(null);
+    setMilestones([]);
+    setCredentials([]);
     setFieldErrors({});
   }
 
@@ -319,9 +381,18 @@ export default function AdminPeoplePage() {
     setEditingId(p.id);
     setForm(next);
     setPhotoKey(p.photoKey ?? null);
+    setCvPdfKey(p.cvPdfKey ?? null);
+    setMilestones(p.milestones ?? []);
+    setCredentials(p.credentials ?? []);
     setFieldErrors({});
     markClean({ form: next, photoKey: p.photoKey ?? null });
     setModalOpen(true);
+  }
+
+  function syncCareerLists(personId: string, patch: Partial<Person>) {
+    setPeople((prev) =>
+      prev.map((person) => (person.id === personId ? { ...person, ...patch } : person)),
+    );
   }
 
   function toggleModality(id: string) {
@@ -767,6 +838,137 @@ export default function AdminPeoplePage() {
           acima. Sem nenhuma escolha, a página inicial mostra os {HOME_FEATURED_MAX} primeiros
           publicados.
         </FieldHint>
+
+        <section
+          className="mt-6 space-y-3 border-t border-line pt-6"
+          aria-labelledby="people-career-title"
+        >
+          <h3 id="people-career-title" className="font-semibold text-cream">
+            Dados de carreira
+          </h3>
+          <FieldLabel htmlFor="people-years">Anos de experiência</FieldLabel>
+          <Input
+            id="people-years"
+            type="number"
+            min={0}
+            max={80}
+            step={1}
+            inputMode="numeric"
+            value={form.yearsExperience}
+            onChange={(e) => {
+              setFieldErrors((prev) => {
+                const { yearsExperience: _y, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, yearsExperience: e.target.value }));
+            }}
+            aria-invalid={fieldErrors.yearsExperience ? true : undefined}
+            aria-describedby={
+              fieldErrors.yearsExperience ? "people-years-err" : undefined
+            }
+          />
+          <FieldError id="people-years-err">{fieldErrors.yearsExperience}</FieldError>
+          <FieldLabel htmlFor="people-rank">Grau</FieldLabel>
+          <Input
+            id="people-rank"
+            value={form.rank}
+            onChange={(e) => setForm((f) => ({ ...f, rank: e.target.value }))}
+            maxLength={120}
+            aria-describedby="people-rank-hint"
+            placeholder="ex.: cinto negro / dan"
+          />
+          <FieldHint id="people-rank-hint">Ex.: cinto negro / dan.</FieldHint>
+          <FieldLabel htmlFor="people-founded">Ano de fundação</FieldLabel>
+          <Input
+            id="people-founded"
+            type="number"
+            min={1950}
+            max={maxCareerYear()}
+            step={1}
+            inputMode="numeric"
+            value={form.foundedYear}
+            onChange={(e) => {
+              setFieldErrors((prev) => {
+                const { foundedYear: _f, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, foundedYear: e.target.value }));
+            }}
+            aria-invalid={fieldErrors.foundedYear ? true : undefined}
+            aria-describedby={
+              fieldErrors.foundedYear
+                ? "people-founded-err people-founded-hint"
+                : "people-founded-hint"
+            }
+          />
+          <FieldError id="people-founded-err">{fieldErrors.foundedYear}</FieldError>
+          <FieldHint id="people-founded-hint">
+            Só para o fundador; mostrado no site quando preenchido.
+          </FieldHint>
+          <FieldLabel htmlFor="people-champions">Atletas campeões desde</FieldLabel>
+          <Input
+            id="people-champions"
+            type="number"
+            min={1950}
+            max={maxCareerYear()}
+            step={1}
+            inputMode="numeric"
+            value={form.championsSinceYear}
+            onChange={(e) => {
+              setFieldErrors((prev) => {
+                const { championsSinceYear: _c, ...rest } = prev;
+                return rest;
+              });
+              setForm((f) => ({ ...f, championsSinceYear: e.target.value }));
+            }}
+            aria-invalid={fieldErrors.championsSinceYear ? true : undefined}
+            aria-describedby={
+              fieldErrors.championsSinceYear ? "people-champions-err" : undefined
+            }
+          />
+          <FieldError id="people-champions-err">{fieldErrors.championsSinceYear}</FieldError>
+        </section>
+
+        {editingId ? (
+          <>
+            <PersonMilestonesEditor
+              personId={editingId}
+              items={milestones}
+              onItemsChange={(next) => {
+                setMilestones(next);
+                syncCareerLists(editingId, { milestones: next });
+              }}
+              saving={saving}
+              run={run}
+            />
+            <PersonCredentialsEditor
+              personId={editingId}
+              items={credentials}
+              onItemsChange={(next) => {
+                setCredentials(next);
+                syncCareerLists(editingId, { credentials: next });
+              }}
+              saving={saving}
+              run={run}
+            />
+            <PersonCvEditor
+              personId={editingId}
+              cvPdfKey={cvPdfKey}
+              onCvKeyChange={(key) => {
+                setCvPdfKey(key);
+                syncCareerLists(editingId, { cvPdfKey: key });
+              }}
+              saving={saving}
+              run={run}
+              showError={showError}
+            />
+          </>
+        ) : (
+          <p className="mt-6 border-t border-line pt-6 text-sm text-muted">
+            Guarda o perfil primeiro para adicionar o percurso.
+          </p>
+        )}
+
             {editingId ? (
               <div className="mt-6">
                 <EntityTranslationsPanel

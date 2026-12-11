@@ -47,7 +47,7 @@ erDiagram
 
 ## 2. Diagrama ER — CMS e site
 
-Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
+Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **PersonMilestone**, **PersonCredential**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
 
 ```mermaid
 erDiagram
@@ -58,6 +58,8 @@ erDiagram
   Person }o--o| Modality : modalityId
   Person ||--o{ PersonModality : personId
   PersonModality }o--|| Modality : modalityId
+  Person ||--o{ PersonMilestone : personId
+  Person ||--o{ PersonCredential : personId
   NavItem }o--o| NavItem : parentId
   SiteHome {
     text id PK
@@ -297,11 +299,19 @@ Morada, mapa, redes, `openingHours` jsonb.
 
 ### Person (`Person`)
 
-`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», no máximo 3 por função, pela `sortOrder`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer).
+`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», no máximo 3 por função, pela `sortOrder`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer). Carreira (todos anuláveis): `cvPdfKey` (PDF em `cvs/…`, só via confirmCv), `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`.
 
 ### PersonModality (`PersonModality`)
 
 N:N Person–Modality (UK `personId`+`modalityId`); FK Person CASCADE; FK Modality RESTRICT. A principal em `Person.modalityId` tem de ser uma das linhas desta tabela quando existem modalidades.
+
+### PersonMilestone (`PersonMilestone`)
+
+Marcos de carreira do perfil (Person); `year`, `title`, `detail` opcional, `highlight` (default false), `sortOrder`; FK `personId` → Person CASCADE. Índices em `personId` e `sortOrder`.
+
+### PersonCredential (`PersonCredential`)
+
+Credenciais / certificações do perfil (Person); `title`, `issuer` opcional, `year` opcional, `sortOrder`; FK `personId` → Person CASCADE. Índices em `personId` e `sortOrder`.
 
 ### TrainingSlot (`TrainingSlot`)
 
@@ -515,6 +525,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1768500000000-HeaderBrandWordmark.ts` | 1768500000000 | `SiteSettings.headerBrandLine1` / `headerBrandLine2` (predefinições «VH TEAM» / «FIGHTERS») |
 | `1768600000000-AssociationCoordinates.ts` | 1768600000000 | `SiteSettings.associationLatitude` / `associationLongitude` NUMERIC(10,7) opcionais (pin do mapa da associação); o `down` remove as duas colunas |
 | `1768700000000-HomeClubPillars.ts` | 1768700000000 | `SiteHome.clubHeading` / `clubLinkLabel` e `clubPillar{1,2,3}Icon|Title|Text` (TEXT NULL; NULL = UI_COPY); o `down` remove as colunas |
+| `1768800000000-PersonCareer.ts` | 1768800000000 | Colunas de carreira em `Person` (`cvPdfKey`, `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`); tabelas `PersonMilestone` e `PersonCredential` (FK CASCADE); o `down` remove tabelas e colunas |
 
 ---
 
