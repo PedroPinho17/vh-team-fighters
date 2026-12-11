@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { Clock, Info, MessageCircle, Share2 } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -30,7 +29,7 @@ import {
   whatsappReserveUrl,
   type AssociationPost,
 } from "@/lib/site-content";
-import { isConfiguredMediaUrl, mediaUrl } from "@/lib/utils";
+import { mediaUrl } from "@/lib/utils";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
@@ -149,9 +148,7 @@ export default async function AssociacaoPage() {
   const brand = clubName?.trim() || "VH Team Fighters";
   const associationLogoKey =
     content.settings?.associationLogoKey?.trim() || association?.logoKey?.trim() || null;
-  const associationLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) : null;
-  const mapLogoUrl = associationLogoUrl || "/logo.png";
-  const logoAlt = fillAssociationCopy(copy.logoAlt, { name: brand });
+  const mapLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) || "/logo.png" : "/logo.png";
 
   const instagram =
     association?.instagram?.trim() || content.settings?.associationInstagram?.trim() || null;
@@ -195,21 +192,6 @@ export default async function AssociacaoPage() {
       <div className="mx-auto max-w-[1200px] px-6 pb-20 pt-10 md:pt-14">
         <div className="grid gap-10 md:grid-cols-2 md:items-center">
           <div>
-            {associationLogoUrl ? (
-              <div
-                className="relative mb-5 h-24 w-24 overflow-hidden rounded-full border border-line bg-panel"
-                data-testid="association-hero-logo"
-              >
-                <Image
-                  src={associationLogoUrl}
-                  alt={logoAlt}
-                  fill
-                  sizes="96px"
-                  className="object-contain p-1.5"
-                  unoptimized={!isConfiguredMediaUrl(associationLogoUrl)}
-                />
-              </div>
-            ) : null}
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent-bright">
               {copy.metaTitle}
             </p>
@@ -270,22 +252,6 @@ export default async function AssociacaoPage() {
                 addToCalendar: copy.addToCalendar,
               }}
             />
-          ) : associationLogoUrl ? (
-            <div
-              className="relative mx-auto flex aspect-[4/3] max-w-sm items-center justify-center"
-              data-testid="association-hero-logo-panel"
-            >
-              <div className="relative h-48 w-48 overflow-hidden rounded-full border border-line bg-panel md:h-56 md:w-56">
-                <Image
-                  src={associationLogoUrl}
-                  alt={logoAlt}
-                  fill
-                  sizes="224px"
-                  className="object-contain p-3"
-                  unoptimized={!isConfiguredMediaUrl(associationLogoUrl)}
-                />
-              </div>
-            </div>
           ) : (
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-panel">
               <BrandCover clubName={clubName} subtitle={copy.metaTitle} />

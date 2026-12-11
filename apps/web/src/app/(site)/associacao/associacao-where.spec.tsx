@@ -148,11 +148,12 @@ describe("/associacao Onde estamos", () => {
     render(ui);
 
     expect(screen.queryByTestId("association-hero-logo")).toBeNull();
+    expect(screen.queryByTestId("association-hero-logo-panel")).toBeNull();
     expect(screen.getByTestId("brand-cover")).toBeTruthy();
     expect(screen.getByTestId("club-map").getAttribute("data-logo-url")).toBe("/logo.png");
   });
 
-  it("with association logo shows round hero image and media URL on the map pin", async () => {
+  it("with association logo keeps BrandCover and uses media URL only on the map pin", async () => {
     getSiteContent.mockResolvedValue({
       settings: {
         id: "s1",
@@ -186,12 +187,9 @@ describe("/associacao Onde estamos", () => {
     const ui = await Page();
     render(ui);
 
-    const heroLogo = screen.getByTestId("association-hero-logo");
-    expect(heroLogo.className).toContain("rounded-full");
-    const img = heroLogo.querySelector("img");
-    expect(img?.getAttribute("src")).toContain("branding/assoc-logo.png");
-    expect(img?.getAttribute("alt")).toBe("Logótipo da VH Team Fighters");
-    expect(img?.className).toContain("object-contain");
+    expect(screen.queryByTestId("association-hero-logo")).toBeNull();
+    expect(screen.queryByTestId("association-hero-logo-panel")).toBeNull();
+    expect(screen.getByTestId("brand-cover")).toBeTruthy();
 
     const mapLogo = screen.getByTestId("club-map").getAttribute("data-logo-url") ?? "";
     expect(mapLogo).toContain("branding/assoc-logo.png");
