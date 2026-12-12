@@ -241,7 +241,12 @@ export class EnrollmentsService implements OnModuleInit {
     };
   }
 
-  async eraseGdpr(id: string) {
+  /**
+   * GDPR erase: personal fields are overwritten and the row stays as an empty shell.
+   * The audit entry proves the request was carried out; it holds only the id, never
+   * the erased data.
+   */
+  async eraseGdpr(id: string, actor: EnrollmentActor = {}) {
     const existing = await this.requireActive(id);
     existing.name = "Apagado (RGPD)";
     existing.email = `erased-${existing.id}@anon.vh.local`;
@@ -252,6 +257,13 @@ export class EnrollmentsService implements OnModuleInit {
     existing.status = EnrollmentStatus.HANDLED;
     existing.erasedAt = new Date();
     await this.enrollments.save(existing);
+    await this.safeAudit({
+      actorUserId: actor.id ?? null,
+      actorRole: actor.role ?? null,
+      action: "ENROLLMENT_GDPR_ERASE",
+      entityType: "Enrollment",
+      entityId: existing.id,
+    });
     return { ok: true };
   }
 

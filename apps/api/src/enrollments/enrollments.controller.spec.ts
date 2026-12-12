@@ -31,14 +31,16 @@ describe("EnrollmentsController", () => {
   });
 
   it("gdpr erase without confirm throws BadRequestException", () => {
-    expect(() => controller.erase("e1", {})).toThrow(BadRequestException);
+    const user = { id: "u1", role: "ADMIN" } as never;
+    expect(() => controller.erase("e1", {}, user)).toThrow(BadRequestException);
     expect(enrollmentsService.eraseGdpr).not.toHaveBeenCalled();
   });
 
-  it("gdpr erase with confirm delegates to service", async () => {
+  it("gdpr erase with confirm delegates to service with the acting user", async () => {
     enrollmentsService.eraseGdpr.mockResolvedValue({ ok: true });
-    await controller.erase("e1", { confirm: true });
-    expect(enrollmentsService.eraseGdpr).toHaveBeenCalledWith("e1");
+    const user = { id: "u1", role: "ADMIN" } as never;
+    await controller.erase("e1", { confirm: true }, user);
+    expect(enrollmentsService.eraseGdpr).toHaveBeenCalledWith("e1", { id: "u1", role: "ADMIN" });
   });
 
   it("delegates listAdmin, updateStatus and retry", async () => {

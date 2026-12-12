@@ -64,7 +64,7 @@ return count
 
 /** Run {@link INCR_WITH_TTL_LUA}; returns the post-increment count. */
 export async function redisIncrWithTtl(
-  redis: Redis,
+  redis: Pick<Redis, "eval">,
   key: string,
   ttlMs: number,
 ): Promise<number> {

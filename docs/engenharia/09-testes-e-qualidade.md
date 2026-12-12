@@ -20,7 +20,7 @@ pnpm test          # api + web + database
 pnpm test:cov      # api com cobertura (pisos); web+database sem piso
 pnpm lint
 pnpm typecheck
-pnpm audit --audit-level=high
+pnpm audit --prod --audit-level moderate   # o mesmo que a CI mostra (sem bloquear)
 # Windows local build web:
 # $env:NEXT_STANDALONE="false"; pnpm build
 ```
@@ -43,7 +43,7 @@ Não baixar os pisos da API sem decisão explícita.
 
 | Job | Função |
 | --- | --- |
-| `audit` | Trivy HIGH/CRITICAL em lockfile |
+| `audit` | Trivy HIGH/CRITICAL em lockfile (bloqueia); `pnpm audit --prod --audit-level moderate` (só mostra, `continue-on-error`) |
 | `test` | migrate, seed, typecheck, lint, `api test:cov`, `web test`, **`pnpm --filter @vh/database test`**, build, backup/restore PG |
 | `docker` | Build imagens API e web |
 | `compose-smoke` | Stack completa + smokes |

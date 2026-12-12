@@ -33,7 +33,7 @@
   "pnpm": {
     "overrides": {
       "next": "15.5.29",
-      "nodemailer": "10.0.9",
+      "nodemailer": "10.6.2",
       "sharp": "0.35.5",
       "proxy-addr": "2.0.8",
       "tinypool": "2.2.0",

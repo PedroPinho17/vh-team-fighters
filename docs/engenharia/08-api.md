@@ -151,7 +151,7 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | Início de sessão / registo | 20 / 15 min / IP | [`main.ts`](../../apps/api/src/main.ts) + `clientIp` |
 | Better Auth global | 100 / 60s | auth.ts |
 | Reposição de palavra-passe (IP) | request 5/300s; reset 5/60s → **429** | auth.config.ts + IP em `x-vh-client-ip` |
-| Reposição por email | 3 / 15 min (Redis) → corpo genérico | password-reset-throttle.ts |
+| Reposição por email | 3 / 15 min (Redis, contagem e TTL atómicos) → corpo genérico | password-reset-throttle.ts |
 | Enrollments públicos | 5 / 15 min / IP | enrollments.service.ts |
 | Admin translate | 20 / 10 min / user | translate.controller.ts |
 | Generate translations | 30 / 10 min / user | content-translations.controller.ts |
