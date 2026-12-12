@@ -69,6 +69,13 @@ services:
     environment:
       NODE_ENV: production
       INTERNAL_API_URL: http://api:3001
+      # Nonce CSP (middleware): report-only until CSP_ENFORCE=true. The browser PUTs uploads
+      # to S3_ENDPOINT (presigned URLs), so connect-src needs it.
+      CSP_ENFORCE: ${CSP_ENFORCE:-false}
+      CSP_IMG_SRC: ${CSP_IMG_SRC:-}
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
     expose:
       - "3000"
     depends_on:

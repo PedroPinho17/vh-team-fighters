@@ -17,10 +17,9 @@ export const PERMISSIONS_POLICY = [
 ].join(", ");
 
 /**
- * Only directives that cannot break Next's inline runtime: nobody may frame the site,
- * no plugins, and <base> cannot redirect relative URLs.
- * No img-src on purpose: OpenStreetMap tiles (https://tile.openstreetmap.org) and media from
- * S3/Garage (plain http in dev, where images are unoptimized) must all load as <img>.
+ * Always enforced, on every response: nobody may frame the site, no plugins, and <base>
+ * cannot redirect relative URLs. The full nonce policy (default-src, script-src, img-src…)
+ * is set per page by middleware.ts (see csp.ts), report-only until CSP_ENFORCE=true.
  */
 export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",

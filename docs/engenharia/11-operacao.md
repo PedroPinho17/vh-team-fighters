@@ -30,6 +30,8 @@ Backup: `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BA
 
 SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ENROLLMENT_NOTIFY_TO`
 
+CSP (web): `CSP_ENFORCE` (omissão `false`: só relatório), `CSP_IMG_SRC`, `CSP_CONNECT_SRC` (origens extra); ver [`10-seguranca.md`](10-seguranca.md) §2
+
 Observabilidade / LLM / DeepL: `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_ADMIN`, `LLM_MODEL_PUBLIC`, `LLM_TIMEOUT_MS`, `PUBLIC_CHAT_DAILY_LIMIT`, `DEEPL_API_KEY`
 
 ## 3. Migrações e seed

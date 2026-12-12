@@ -10,6 +10,30 @@ import {
   withLocaleCookie,
 } from "@/lib/locale";
 import { ADMIN_MANIFEST_PATH } from "@/lib/pwa/manifest";
+import {
+  buildContentSecurityPolicy,
+  createNonce,
+  CSP_NONCE_HEADER,
+  cspHeaderName,
+  type CspEnv,
+} from "@/lib/csp";
+
+/**
+ * Read per request (Node.js runtime), so CSP_ENFORCE and the origins change with a restart.
+ * NEXT_PUBLIC_* are spelled out so the build inlines them.
+ */
+function cspEnv(): CspEnv {
+  return {
+    NODE_ENV: process.env.NODE_ENV,
+    CSP_ENFORCE: process.env.CSP_ENFORCE,
+    CSP_IMG_SRC: process.env.CSP_IMG_SRC,
+    CSP_CONNECT_SRC: process.env.CSP_CONNECT_SRC,
+    NEXT_PUBLIC_S3_PUBLIC_URL: process.env.NEXT_PUBLIC_S3_PUBLIC_URL,
+    S3_PUBLIC_URL: process.env.S3_PUBLIC_URL,
+    S3_ENDPOINT: process.env.S3_ENDPOINT,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  };
+}
 
 const SESSION_COOKIE_CANDIDATES = [
   "better-auth.session_token",
@@ -27,10 +51,24 @@ function hasSessionCookie(request: NextRequest): boolean {
  * and hreflang alternates.
  * /admin/* (except login): session cookie presence check. Full role/session
  * validation still runs in the panel layout + API guards.
+ * Every page gets a fresh CSP nonce: on the request (Next.js reads it from there to tag its
+ * own scripts, and the layouts read `x-nonce`) and on the response.
  */
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const env = cspEnv();
+  const nonce = createNonce();
+  const policy = buildContentSecurityPolicy(nonce, env);
+  const headerName = cspHeaderName(env);
   const headers = new Headers(request.headers);
+  headers.set(CSP_NONCE_HEADER, nonce);
+  headers.set(headerName, policy);
+  const response = route(request, headers);
+  response.headers.set(headerName, policy);
+  return response;
+}
+
+function route(request: NextRequest, headers: Headers) {
+  const { pathname } = request.nextUrl;
   headers.set(PATHNAME_HEADER, pathname);
 
   if (isAdminPath(pathname)) {
@@ -67,4 +105,5 @@ export function middleware(request: NextRequest) {
 export const config = {
   // Pages only: no API proxy, Next internals or files with an extension.
   matcher: ["/((?!api/|_next/|.*\.[\w]+$).*)"],
+  runtime: "nodejs",
 };

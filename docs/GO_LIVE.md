@@ -109,6 +109,7 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC
 - [ ] Backup diário agendado + **um** restauro de teste feito
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
+- [ ] CSP: depois de uma a duas semanas sem linhas `[csp]` inesperadas nos registos da web, definir `CSP_ENFORCE=true` e reiniciar a web (10-seguranca.md §2)
 - [ ] Decisão registada sobre fotografias de atletas no bucket público (ver secção 3)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal
 

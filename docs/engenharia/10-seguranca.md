@@ -16,6 +16,7 @@
 | Proxy | IP spoofing | `TRUST_PROXY_HOPS`; Express + `clientIp`; ver §3 | Implementado (com ops) |
 | RGPD | Dados de menores / atletas | Consentimento; export/erase enrollments; ficha sensível só Admin | Implementado (âmbitos) |
 | CSRF / cookies | Roubo de sessão | httpOnly, SameSite=Lax, Secure em prod | Implementado |
+| XSS (web) | Script injetado corre na página | CSP com *nonce* por pedido e `'strict-dynamic'`; ver §2 | Só relatório (aplicar com `CSP_ENFORCE=true`) |
 | Base de dados | Uma falha na API dá controlo do servidor Postgres | Papel de login próprio (`APP_DB_USER`, sem superutilizador, sem `CREATEDB`/`CREATEROLE`), dono só dos objetos da aplicação; ver §2 | Implementado (exige passo de operação) |
 | Assistente (SQL) | Ler/alterar dados fora do perfil, fuga para a IA externa | Vistas + papéis Postgres só de leitura, validador com o *parser* do Postgres, transação READ ONLY com limites, acessos por perfil na BD; ver §6 | Implementado (interno e público) |
 
@@ -28,6 +29,13 @@
 - Duração das sessões: 12 horas sem uso (`session.expiresIn`), renovada no máximo uma vez por hora (`updateAge`). O Better Auth tem uma só configuração de sessão para todas as contas; como só a equipa do clube entra (os atletas não têm conta), a regra aplica-se a todas.
 - AuditLog em operações sensíveis de clube/faturação.
 - Módulos desligados → 404/403.
+- CSP das páginas web, em duas camadas:
+  - **Sempre aplicada** em todas as respostas (`security-headers.ts`): `frame-ancestors 'none'`, `frame-src https://www.google.com`, `object-src 'none'`, `base-uri 'self'`.
+  - **Com *nonce***: o `middleware.ts` gera um *nonce* novo por pedido (128 bits) e envia `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'`; `style-src 'self' 'unsafe-inline'` (atributos `style` do React, Leaflet e SweetAlert2); `img-src` com o S3 público, os mosaicos do OpenStreetMap, `data:` e `blob:`; `connect-src` com o `S3_ENDPOINT` (os carregamentos vão direto ao armazenamento com URL assinado), o S3 público e o Sentry; `frame-src` só para o Google Maps; `form-action 'self'`.
+  - O Next.js põe o *nonce* nos seus próprios *scripts*, e o *script* inline do backoffice usa `x-nonce`.
+  - **Por omissão só relatório**: `Content-Security-Policy-Report-Only`, com relatórios em `/csp-report`, registados em linhas curtas (diretiva, origem bloqueada e caminho da página, sem *query string*; máx. 60 por minuto). Com `CSP_ENFORCE=true` passa a `Content-Security-Policy` e é aplicada.
+  - Fora de produção junta `'unsafe-eval'` e `ws:` (React Refresh e HMR) e o Garage local. Origens extra: `CSP_IMG_SRC`, `CSP_CONNECT_SRC`.
+  - Verificação em dev (dezembro de 2026): as 20 páginas públicas e de entrada e as 38 do backoffice deram 0 violações, incluindo os mapas depois de aceites.
 - CI, job `audit`: o Trivy falha o *build* com avisos HIGH/CRITICAL que tenham correção; a seguir, `pnpm audit --prod --audit-level moderate` mostra também os moderados, sem bloquear (`continue-on-error`). Os moderados têm de ser revistos à mão no registo do job.
 - Limite de reposição por email: contagem e prazo (TTL) gravados numa única chamada atómica ao Redis (`INCR_WITH_TTL_LUA`), por isso uma chave nunca fica sem prazo e nunca bloqueia um email para sempre.
 - Papel da API no Postgres: com `APP_DB_USER`/`APP_DB_PASSWORD` definidos, o *entrypoint* liga a API (e as migrações) com esse papel, criado por [`docker/db-app-role.sh`](../../docker/db-app-role.sh): `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`, dono dos esquemas `public`, `assistant_admin` e `assistant_public` e do que lá está, membro dos quatro papéis do assistente. Assim, mesmo uma injeção de SQL na API não lê ficheiros do servidor, não corre programas (`COPY … PROGRAM`) e não chega a outras bases. Continua dono das tabelas da aplicação, por isso pode alterá-las ou apagá-las: os *backups* continuam necessários. Sem as variáveis, a API usa `POSTGRES_USER` (superutilizador na imagem oficial) e regista um aviso no arranque. A CI (*compose-smoke*) verifica que a ligação da API não é superutilizador. Passos em [`11-operacao.md`](11-operacao.md) §7.
