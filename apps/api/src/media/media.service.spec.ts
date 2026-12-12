@@ -63,7 +63,7 @@ import {
   isCvKey,
   isMediaKey,
 } from "./media-folders";
-import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
+import { CreateBucketCommand, HeadBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 
 function coachPeopleRepo(id = "person1") {
   return {
@@ -445,5 +445,110 @@ describe("MediaService assistant documents", () => {
     expect(isAssistantDocKey(KEY)).toBe(true);
     expect(isAssistantDocKey("assistant-docs/../cvs/a.pdf")).toBe(false);
     expect(isAssistantDocKey("assistant-docs/abc.pdf")).toBe(false);
+  });
+});
+
+describe("MediaService private bucket", () => {
+  const sent = () => send.mock.calls.map((c) => c[0] as { type: string; input: Record<string, unknown> });
+
+  beforeEach(() => {
+    send.mockReset();
+    send.mockResolvedValue({});
+    getSignedUrl.mockResolvedValue("https://signed/upload");
+    process.env.S3_BUCKET = "vh-media";
+    process.env.S3_PRIVATE_BUCKET = "vh-private";
+    process.env.S3_CORS_ORIGINS = "https://vh.pt";
+  });
+
+  it("picks the bucket from the key's folder", () => {
+    const service = new MediaService();
+    expect(service.bucketFor("members/a.png")).toBe("vh-private");
+    expect(service.bucketFor("cvs/p_x.pdf")).toBe("vh-private");
+    expect(service.bucketFor("assistant-docs/x.pdf")).toBe("vh-private");
+    expect(service.bucketFor("gallery/a.png")).toBe("vh-media");
+    expect(service.bucketFor("avatars/a.png")).toBe("vh-media");
+  });
+
+  it("falls back to vh-private when S3_PRIVATE_BUCKET is not set", () => {
+    delete process.env.S3_PRIVATE_BUCKET;
+    expect(new MediaService().bucketFor("members/a.png")).toBe("vh-private");
+  });
+
+  it("presigns athlete photos into the private bucket, with no public URL", async () => {
+    const service = new MediaService();
+    const res = await service.createPresignedUpload("image/png", "members", 100);
+    expect(res.publicUrl).toBeNull();
+    expect(PutObjectCommand).toHaveBeenLastCalledWith(expect.objectContaining({ Bucket: "vh-private" }));
+    const pub = await service.createPresignedUpload("image/png", "gallery", 100);
+    expect(pub.publicUrl).toContain("gallery/");
+    expect(PutObjectCommand).toHaveBeenLastCalledWith(expect.objectContaining({ Bucket: "vh-media" }));
+  });
+
+  it("presigns CVs into the private bucket and validates them there", async () => {
+    const service = new MediaService(coachPeopleRepo() as never);
+    const { key } = await service.createPresignedUpload(CV_CONTENT_TYPE, "cvs", 4096, "person1");
+    expect(PutObjectCommand).toHaveBeenLastCalledWith(expect.objectContaining({ Bucket: "vh-private" }));
+    send.mockReset();
+    send
+      .mockResolvedValueOnce({ ContentLength: 10 })
+      .mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array(CV_MAGIC) } });
+    await service.assertCvObjectValid(key);
+    expect(sent().map((c) => c.input.Bucket)).toEqual(["vh-private", "vh-private"]);
+  });
+
+  it("stores and reads assistant documents in the private bucket", async () => {
+    const service = new MediaService();
+    await service.putAssistantDocument(Buffer.from("%PDF-1.4"));
+    expect(sent()[0].input.Bucket).toBe("vh-private");
+  });
+
+  it("deletes athlete photos from the private bucket and avatars from the public one", async () => {
+    const service = new MediaService();
+    await service.deleteObject("members/a.png");
+    await service.deleteObject("avatars/a.png");
+    expect(sent().map((c) => c.input.Bucket)).toEqual(["vh-private", "vh-media"]);
+  });
+
+  it("getPrivateObject reads only private keys and returns the stored type", async () => {
+    const service = new MediaService();
+    send.mockResolvedValueOnce({
+      ContentType: "image/png",
+      Body: { transformToByteArray: async () => new Uint8Array([1, 2]) },
+    });
+    expect(await service.getPrivateObject("members/a.png")).toEqual({
+      body: Buffer.from([1, 2]),
+      contentType: "image/png",
+    });
+    expect(sent()[0].input).toEqual({ Bucket: "vh-private", Key: "members/a.png" });
+    expect(await service.getPrivateObject("gallery/a.png")).toBeNull();
+    expect(await service.getPrivateObject("members/../x")).toBeNull();
+    send.mockRejectedValueOnce(new Error("NoSuchKey"));
+    expect(await service.getPrivateObject("members/b.png")).toBeNull();
+  });
+
+  it("creates the private bucket with PUT-only CORS and no website", async () => {
+    const service = new MediaService();
+    await service.onModuleInit();
+    const calls = sent();
+    const privateCors = calls.find((c) => c.type === "PutBucketCors" && c.input.Bucket === "vh-private");
+    expect(privateCors).toBeDefined();
+    const rules = (privateCors!.input.CORSConfiguration as { CORSRules: Array<{ AllowedMethods: string[] }> })
+      .CORSRules;
+    expect(rules[0].AllowedMethods).toEqual(["PUT"]);
+    expect(calls.some((c) => c.type === "PutBucketWebsite" && c.input.Bucket === "vh-private")).toBe(false);
+    expect(calls.some((c) => c.type === "PutBucketWebsite" && c.input.Bucket === "vh-media")).toBe(true);
+  });
+
+  it("pingBucket checks both buckets", async () => {
+    const service = new MediaService();
+    expect(await service.pingBucket()).toBe(true);
+    expect(sent().map((c) => c.input.Bucket)).toEqual(["vh-media", "vh-private"]);
+    send.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("no private bucket"));
+    expect(await service.pingBucket()).toBe(false);
+  });
+
+  it("never converts a private image for email", async () => {
+    const service = new MediaService();
+    await expect(service.ensureEmailSafeImage("members/a.webp")).rejects.toThrow("Chave de imagem inválida.");
   });
 });

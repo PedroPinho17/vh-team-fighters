@@ -96,3 +96,35 @@ export const CV_OWNER_INVALID_MESSAGE = "Identificador da pessoa inválido para 
 export const PERSON_CAREER_COACH_ONLY =
   "O percurso, as graduações e o CV só estão disponíveis para treinadores.";
 export const CV_PERSON_NOT_FOUND_MESSAGE = "Pessoa não encontrada.";
+
+/**
+ * Folders kept in the PRIVATE bucket (S3_PRIVATE_BUCKET): no anonymous or website read.
+ * Athlete photos and coach CVs are served only through the API with a permission check;
+ * assistant documents only by their own admin route. The storage key stays the same, the
+ * bucket is chosen by the key's first segment.
+ */
+export const PRIVATE_FOLDERS = ["members", "cvs", "assistant-docs"] as const;
+
+export type PrivateFolder = (typeof PRIVATE_FOLDERS)[number];
+
+export function isPrivateKey(key: string): boolean {
+  const folder = key.trim().split("/", 1)[0];
+  return (PRIVATE_FOLDERS as readonly string[]).includes(folder);
+}
+
+/**
+ * Who may read (and upload to) a private folder through /api/admin/media. A role needs any
+ * one of the listed areas. assistant-docs is absent on purpose: it has its own route.
+ */
+export const PRIVATE_FOLDER_READ_AREAS = {
+  members: ["clube.atletas", "clube.socios", "clube.inscritos", "clube.pagamentos"],
+  cvs: ["site.people"],
+} as const;
+
+export type ReadablePrivateFolder = keyof typeof PRIVATE_FOLDER_READ_AREAS;
+
+export function readablePrivateFolder(folder: string): ReadablePrivateFolder | null {
+  return Object.prototype.hasOwnProperty.call(PRIVATE_FOLDER_READ_AREAS, folder)
+    ? (folder as ReadablePrivateFolder)
+    : null;
+}

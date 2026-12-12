@@ -35,6 +35,7 @@ describe("assertProductionEnv", () => {
     "S3_ACCESS_KEY",
     "S3_SECRET_KEY",
     "S3_BUCKET",
+    "S3_PRIVATE_BUCKET",
     "S3_CORS_ORIGINS",
     "ALLOW_INSECURE_S3",
     "GARAGE_RPC_SECRET",
@@ -64,10 +65,22 @@ describe("assertProductionEnv", () => {
     process.env.S3_ACCESS_KEY = "real-key";
     process.env.S3_SECRET_KEY = "real-secret";
     process.env.S3_BUCKET = "vh-media";
+    process.env.S3_PRIVATE_BUCKET = "vh-private";
     process.env.S3_CORS_ORIGINS = "https://vhteamfighters.pt";
     delete process.env.GARAGE_RPC_SECRET;
     delete process.env.ALLOW_INSECURE_S3;
   }
+
+  it("requires a private bucket different from the public one in production", () => {
+    snapshot();
+    fillValidProd();
+    delete process.env.S3_PRIVATE_BUCKET;
+    expect(() => assertProductionEnv()).toThrow(/S3_PRIVATE_BUCKET é obrigatório/);
+    process.env.S3_PRIVATE_BUCKET = "vh-media";
+    expect(() => assertProductionEnv()).toThrow(/diferente de S3_BUCKET/);
+    process.env.S3_PRIVATE_BUCKET = "vh-private";
+    expect(() => assertProductionEnv()).not.toThrow();
+  });
 
   it("rejects missing DATABASE_URL in production", () => {
     snapshot();

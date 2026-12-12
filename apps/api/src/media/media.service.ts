@@ -21,6 +21,7 @@ import {
   isBrandingKey,
   isCvKey,
   isMediaKey,
+  isPrivateKey,
   type MediaContentType,
 } from "./media-folders";
 import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
@@ -45,7 +46,6 @@ import sharp from "sharp";
 const ALLOWED_CONTENT_TYPES = new Set<string>(MEDIA_CONTENT_TYPES);
 
 const ALLOWED_FOLDERS = new Set<string>(MEDIA_FOLDERS);
-
 
 /** Example / placeholder credentials that must never ship to real production. */
 export const FORBIDDEN_S3_ACCESS_KEYS = new Set([
@@ -83,7 +83,7 @@ function requireS3Creds(): { accessKeyId: string; secretAccessKey: string } {
   return { accessKeyId, secretAccessKey };
 }
 
-function createS3Client(): S3Client {
+export function createS3Client(): S3Client {
   return new S3Client({
     region: process.env.S3_REGION ?? "us-east-1",
     endpoint: process.env.S3_ENDPOINT,
@@ -101,6 +101,8 @@ export class MediaService implements OnModuleInit {
   private readonly logger = new Logger(MediaService.name);
   private client: S3Client;
   private bucket: string;
+  /** athletes' photos, CVs and assistant documents: never readable anonymously. */
+  private privateBucket: string;
   private publicUrl: string;
   private includeBucketInPublicUrl: boolean;
   private readonly people: Repository<Person> | null;
@@ -110,33 +112,79 @@ export class MediaService implements OnModuleInit {
   ) {
     this.people = people;
     this.bucket = process.env.S3_BUCKET ?? "vh-media";
+    this.privateBucket = process.env.S3_PRIVATE_BUCKET?.trim() || DEFAULT_PRIVATE_BUCKET;
     this.publicUrl = process.env.S3_PUBLIC_URL ?? "http://vh-media.web.garage.localhost:3902";
     this.includeBucketInPublicUrl = process.env.S3_PUBLIC_INCLUDE_BUCKET === "true";
     this.client = createS3Client();
   }
 
   async onModuleInit() {
+    await this.ensureBucket(this.bucket);
+    await this.ensureBucketPublicAccess();
+    if (this.privateBucket !== this.bucket) {
+      await this.ensureBucket(this.privateBucket);
+      await this.ensurePrivateBucketCors();
+    }
+  }
+
+  private async ensureBucket(bucket: string) {
     try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await this.client.send(new HeadBucketCommand({ Bucket: bucket }));
     } catch {
       try {
-        await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
+        await this.client.send(new CreateBucketCommand({ Bucket: bucket }));
       } catch {
         // bucket may already exist or object storage not up yet in cold starts
       }
     }
-
-    await this.ensureBucketPublicAccess();
   }
 
-  /** CORS for browser PUT/GET; website endpoint for anonymous reads (Garage). */
-  private async ensureBucketPublicAccess() {
+  /** Bucket that holds this key: private folders go to S3_PRIVATE_BUCKET. */
+  bucketFor(key: string): string {
+    return isPrivateKey(key) ? this.privateBucket : this.bucket;
+  }
+
+  private corsOrigins(): string[] {
     const isProd = process.env.NODE_ENV === "production";
-    const origins = (process.env.S3_CORS_ORIGINS ?? (isProd ? "" : "http://localhost:3000"))
+    return (process.env.S3_CORS_ORIGINS ?? (isProd ? "" : "http://localhost:3000"))
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
       .filter((o) => o !== "*");
+  }
+
+  /**
+   * Private bucket: CORS for the browser's presigned PUT only (no GET), and no website
+   * configuration, so nothing in it is ever served without the API.
+   */
+  private async ensurePrivateBucketCors() {
+    const origins = this.corsOrigins();
+    if (origins.length === 0) return;
+    try {
+      await this.client.send(
+        new PutBucketCorsCommand({
+          Bucket: this.privateBucket,
+          CORSConfiguration: {
+            CORSRules: [
+              {
+                AllowedOrigins: origins,
+                AllowedMethods: ["PUT"],
+                AllowedHeaders: ["*"],
+                ExposeHeaders: ["ETag"],
+                MaxAgeSeconds: 3600,
+              },
+            ],
+          },
+        }),
+      );
+    } catch {
+      // R2/S3 may already have CORS via console; ignore transient failures
+    }
+  }
+
+  /** CORS for browser PUT/GET; website endpoint for anonymous reads (Garage). */
+  private async ensureBucketPublicAccess() {
+    const origins = this.corsOrigins();
 
     if (origins.length === 0) {
       // Produção: assertProductionEnv já exige S3_CORS_ORIGINS. Local sem env: skip CORS.
@@ -238,7 +286,7 @@ export class MediaService implements OnModuleInit {
       key = `${safeFolder}/${randomUUID()}.${ext}`;
     }
     const command = new PutObjectCommand({
-      Bucket: this.bucket,
+      Bucket: this.bucketFor(key),
       Key: key,
       ContentType: type,
       ContentLength: contentLength,
@@ -252,7 +300,8 @@ export class MediaService implements OnModuleInit {
     return {
       key,
       uploadUrl,
-      publicUrl: this.getPublicUrl(key),
+      // Private keys have no public URL: the backoffice reads them through the API.
+      publicUrl: isPrivateKey(key) ? null : this.getPublicUrl(key),
     };
   }
 
@@ -266,6 +315,7 @@ export class MediaService implements OnModuleInit {
     if (/\.(jpe?g|png)$/.test(lower)) return trimmed;
     if (!/\.(webp|avif)$/.test(lower)) return trimmed;
 
+    if (isPrivateKey(trimmed)) throw new BadRequestException("Chave de imagem inválida.");
     const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: trimmed }));
     const bytes = await out.Body?.transformToByteArray();
     if (!bytes?.length) throw new BadRequestException("Não foi possível ler a imagem.");
@@ -310,7 +360,7 @@ export class MediaService implements OnModuleInit {
     }
     await this.client.send(
       new DeleteObjectCommand({
-        Bucket: this.bucket,
+        Bucket: this.bucketFor(trimmed),
         Key: trimmed,
       }),
     );
@@ -333,7 +383,7 @@ export class MediaService implements OnModuleInit {
   async assertObjectExists(key: string): Promise<void> {
     const trimmed = key.trim();
     try {
-      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: trimmed }));
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucketFor(trimmed), Key: trimmed }));
     } catch {
       throw new BadRequestException(
         "A imagem indicada não existe no armazenamento. Carrega a imagem outra vez.",
@@ -410,7 +460,7 @@ export class MediaService implements OnModuleInit {
     let size = 0;
     try {
       const head = await this.client.send(
-        new HeadObjectCommand({ Bucket: this.bucket, Key: trimmed }),
+        new HeadObjectCommand({ Bucket: this.privateBucket, Key: trimmed }),
       );
       size = head.ContentLength ?? 0;
     } catch (error) {
@@ -427,7 +477,7 @@ export class MediaService implements OnModuleInit {
     try {
       const out = await this.client.send(
         new GetObjectCommand({
-          Bucket: this.bucket,
+          Bucket: this.privateBucket,
           Key: trimmed,
           Range: `bytes=0-${CV_MAGIC.length - 1}`,
         }),
@@ -460,7 +510,7 @@ export class MediaService implements OnModuleInit {
     if (!trimmed || !isMediaKey(trimmed)) return null;
     try {
       const out = await this.client.send(
-        new GetObjectCommand({ Bucket: this.bucket, Key: trimmed }),
+        new GetObjectCommand({ Bucket: this.bucketFor(trimmed), Key: trimmed }),
       );
       const bytes = await out.Body?.transformToByteArray();
       if (!bytes?.length) return null;
@@ -471,10 +521,34 @@ export class MediaService implements OnModuleInit {
     }
   }
 
-  /** Used by /api/ready */
+  /**
+   * Private object for the backoffice (athlete photo, CV). Null when the key is not a
+   * private key, is missing, or storage is down.
+   */
+  async getPrivateObject(
+    key: string,
+  ): Promise<{ body: Buffer; contentType: string | undefined } | null> {
+    const trimmed = key.trim();
+    if (!isMediaKey(trimmed) || !isPrivateKey(trimmed)) return null;
+    try {
+      const out = await this.client.send(
+        new GetObjectCommand({ Bucket: this.privateBucket, Key: trimmed }),
+      );
+      const bytes = await out.Body?.transformToByteArray();
+      if (!bytes?.length) return null;
+      return { body: Buffer.from(bytes), contentType: out.ContentType };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Used by /api/ready: both buckets must answer. */
   async pingBucket(): Promise<boolean> {
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      if (this.privateBucket !== this.bucket) {
+        await this.client.send(new HeadBucketCommand({ Bucket: this.privateBucket }));
+      }
       return true;
     } catch {
       return false;
@@ -490,7 +564,7 @@ export class MediaService implements OnModuleInit {
     const key = `${ASSISTANT_DOC_FOLDER}/${randomUUID()}.pdf`;
     await this.client.send(
       new PutObjectCommand({
-        Bucket: this.bucket,
+        Bucket: this.privateBucket,
         Key: key,
         Body: body,
         ContentType: CV_CONTENT_TYPE,
@@ -505,7 +579,7 @@ export class MediaService implements OnModuleInit {
   async getAssistantDocument(key: string): Promise<Buffer | null> {
     if (!isAssistantDocKey(key)) return null;
     try {
-      const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      const out = await this.client.send(new GetObjectCommand({ Bucket: this.privateBucket, Key: key }));
       const bytes = await out.Body?.transformToByteArray();
       return bytes?.length ? Buffer.from(bytes) : null;
     } catch (error) {
@@ -518,7 +592,7 @@ export class MediaService implements OnModuleInit {
   async tryDeleteAssistantDocument(key: string | null | undefined): Promise<void> {
     if (!key || !isAssistantDocKey(key)) return;
     try {
-      await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.privateBucket, Key: key }));
     } catch (error) {
       this.logger.warn(`Falha ao apagar documento ${key}: ${String(error)}`);
     }
@@ -526,6 +600,9 @@ export class MediaService implements OnModuleInit {
 }
 
 export const ASSISTANT_DOC_FOLDER = "assistant-docs";
+
+/** Private bucket when S3_PRIVATE_BUCKET is not set (development only; required in production). */
+export const DEFAULT_PRIVATE_BUCKET = "vh-private";
 
 /** `assistant-docs/<uuid>.pdf` only. */
 export function isAssistantDocKey(value: string): boolean {
