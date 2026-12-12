@@ -60,7 +60,7 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 | GET | `/api/public/associacao` | association | Associação |
 | GET | `/api/public/sponsors` | sponsors | Patrocinadores |
 | POST | `/api/public/enrollments` | enrollments | Pedido inscrição (rate limit IP) |
-| POST | `/api/public/chat` | public_chat | Chat IA (rate limit) |
+| POST | `/api/public/chat` | public_chat | Chat IA (rate limit); pode consultar as vistas `assistant_public` ligadas em «Acessos do assistente» (sem SQL na resposta) |
 
 ## 5. Admin CMS (resumo)
 

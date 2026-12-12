@@ -19,8 +19,8 @@ import {
   SQL_CALLS_PER_QUESTION,
   SQL_TOOL_NAME,
   type SqlAuditEntry,
-} from "./sql/assistant-sql.service";
-import { ungroundedNumbers } from "./sql/number-guard";
+} from "../assistant-sql/assistant-sql.service";
+import { ungroundedNumbers } from "../assistant-sql/number-guard";
 import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable } from "./assistant.types";
 
 export const ASSISTANT_RATE_LIMITED =

@@ -12,6 +12,17 @@ function pdfHaystack(buf: Buffer): string {
   return `${raw}\n${decoded}`;
 }
 
+/**
+ * Only the text strings (hex TJ arrays). Binary streams and the random file /ID in the
+ * trailer can hold any byte, such as 0xB7, so they are left out.
+ */
+function pdfStrings(buf: Buffer): string {
+  const raw = buf.toString("latin1").replace(/\/ID\s*\[[^\]]*\]/g, "");
+  return [...raw.matchAll(/<([0-9a-fA-F]+)>/g)]
+    .map((m) => Buffer.from(m[1]!, "hex").toString("latin1"))
+    .join("");
+}
+
 type Row = { name: string; joinedAt: string; owed: string };
 
 describe("renderBrandedTablePdf", () => {
@@ -69,7 +80,7 @@ describe("renderBrandedTablePdf", () => {
     const text = pdfHaystack(pdf);
     expect(text).toContain(toPdfText("João — teste"));
     expect(text).toContain(toPdfText("Cobranças — em falta"));
-    expect(text).not.toMatch(/[\u2013\u2014\u00B7]/);
+    expect(pdfStrings(pdf)).not.toMatch(/[\u2013\u2014\u00B7]/);
     expect(text).not.toContain("□");
   });
 

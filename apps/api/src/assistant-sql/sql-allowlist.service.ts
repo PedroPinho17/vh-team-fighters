@@ -2,7 +2,7 @@ import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AssistantSqlScopeView } from "@vh/database";
-import { AuditService } from "../../billing/audit.service";
+import { AuditService } from "../billing/audit.service";
 import { ADMIN_SQL_VIEWS, PUBLIC_SQL_VIEWS, adminSqlAccess, type SqlViewDef } from "./sql-catalog";
 import {
   CREDENTIAL_COLUMN_RE,

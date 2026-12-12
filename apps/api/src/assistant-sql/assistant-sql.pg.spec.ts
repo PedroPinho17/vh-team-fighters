@@ -10,15 +10,15 @@ import {
   AssistantSqlScopeView,
   createTypeOrmOptions,
 } from "@vh/database";
-import { KnownNames, NamePseudonymizer } from "../pseudonyms";
+import { KnownNames, NamePseudonymizer } from "../admin-assistant/pseudonyms";
 import { AssistantSqlService } from "./assistant-sql.service";
-import { ADMIN_SQL_VIEWS, PUBLIC_SQL_VIEWS, SQL_DB_ROLES, SQL_SCHEMAS } from "./sql-catalog";
+import { ADMIN_SQL_VIEWS, PUBLIC_SQL_VIEWS, adminSqlAccess, SQL_DB_ROLES, SQL_SCHEMAS } from "./sql-catalog";
 import { ceilingColumns } from "./sql-allowlist";
 import { AssistantSqlAllowlistService } from "./sql-allowlist.service";
 import { AssistantSqlExecutor, SqlRunError } from "./sql-executor";
 
 for (const path of [
-  resolve(process.cwd(), "../../.env"),
+  resolve(process.cwd(), "../.env"),
   resolve(process.cwd(), "../database/.env"),
   resolve(process.cwd(), ".env"),
 ]) {
@@ -197,6 +197,49 @@ describe("Assistant SQL against Postgres", () => {
     const offAll = current.map((v) => ({ ...v, enabled: false }));
     await allowlist.save("ADMIN", offAll, { id: "sa", role: "SUPER_ADMIN" }, false);
     expect(await service.accessForRole("ADMIN")).toBeNull();
+  });
+
+  it("public chat: only the public views as the public role, switched-off columns refused", async () => {
+    if (!available) return;
+    const audit = { record: vi.fn() };
+    const allowlist = new AssistantSqlAllowlistService(ds.getRepository(AssistantSqlScopeView), audit as never);
+    const modules = { listPublicEnabledMap: vi.fn().mockResolvedValue({ news: true }) };
+    const service = new AssistantSqlService(executor, modules as never, ds, allowlist);
+
+    let access = await service.publicAccess();
+    expect(access).toMatchObject({ scope: "public", schema: SQL_SCHEMAS.public, dbRole: SQL_DB_ROLES.public });
+    const ok = await service.executePublic({ sql: "SELECT titulo FROM noticias ORDER BY titulo" }, access);
+    expect(ok.forLlm).toMatchObject({ linhas: [{ titulo: "Aberto" }] });
+    expect(ok).not.toHaveProperty("table");
+
+    // The admin schema, the real tables and athletes do not exist for the public scope.
+    for (const sql of [
+      "SELECT nome FROM atletas",
+      "SELECT nome FROM assistant_admin.atletas",
+      `SELECT "fullName" FROM public."Member"`,
+    ]) {
+      const refused = await service.executePublic({ sql }, access);
+      expect(refused.audit.ok, sql).toBe(false);
+      expect(JSON.stringify(refused.forLlm)).not.toContain("Ana Silva");
+    }
+
+    // A column switched off in «Acessos do assistente» is refused by name.
+    const current = (await allowlist.rows("public")).map((r) => ({ name: r.viewName, enabled: r.enabled, columns: [...r.columns] }));
+    const next = current.map((v) => (v.name === "noticias" ? { ...v, columns: v.columns.filter((c) => c !== "titulo") } : v));
+    await allowlist.save("public", next, { id: "sa", role: "SUPER_ADMIN" }, false);
+    access = await service.publicAccess();
+    const hidden = await service.executePublic({ sql: "SELECT titulo FROM noticias" }, access);
+    expect(hidden.audit.ok).toBe(false);
+
+    // A whole view switched off disappears; an internal access is never run here.
+    await allowlist.save("public", next.map((v) => (v.name === "noticias" ? { ...v, enabled: false } : v)), { id: "sa", role: "SUPER_ADMIN" }, false);
+    access = await service.publicAccess();
+    expect(access.views.map((v) => v.name)).not.toContain("noticias");
+    const admin = adminSqlAccess("ADMIN", {})!;
+    const wrongScope = await service.executePublic({ sql: "SELECT nome FROM atletas" }, admin);
+    expect(wrongScope.forLlm).toEqual({ erro: "Consulta recusada." });
+
+    await allowlist.save("public", current, { id: "sa", role: "SUPER_ADMIN" }, false);
   });
 
   it("down removes the views and the table, and up brings them back", async () => {

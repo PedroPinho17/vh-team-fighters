@@ -83,6 +83,32 @@ describe("LlmService", () => {
     expect(auth.Authorization).toBe("Bearer test-key");
   });
 
+  it("sends history, model, sampling and timeout options through the tool loop", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ choices: [{ message: { role: "assistant", content: "Segunda." } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const llm = new LlmService({ baseUrl: "https://example.test/v1", apiKey: "k", model: "default", timeoutMs: 5000 });
+    const result = await llm.chatWithTools({
+      system: "sys",
+      user: "e amanhã?",
+      history: [
+        { role: "user", content: "treinos?" },
+        { role: "assistant", content: "Hoje há." },
+      ],
+      tools: [],
+      executeTool: vi.fn(),
+      model: "public-model",
+      temperature: 0.3,
+      reasoningEffort: "low",
+      timeoutMs: 1000,
+    });
+    expect(result.answer).toBe("Segunda.");
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body).toMatchObject({ model: "public-model", temperature: 0.3, reasoning_effort: "low" });
+    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+  });
+
   it("maps abort to gateway timeout without leaking secrets", async () => {
     vi.stubGlobal(
       "fetch",
