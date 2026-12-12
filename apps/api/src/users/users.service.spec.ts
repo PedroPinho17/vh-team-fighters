@@ -13,6 +13,7 @@ import {
   Passkey,
   Payment,
   Session,
+  TwoFactor,
   User,
   UserRole,
 } from "@vh/database";
@@ -70,6 +71,7 @@ describe("UsersService", () => {
   };
   const txSessions = { delete: vi.fn(async () => ({ affected: 1 })) };
   const txPasskeys = { delete: vi.fn(async () => ({ affected: 1 })) };
+  const txTwoFactor = { delete: vi.fn(async () => ({ affected: 1 })) };
   const counts = {
     audit: vi.fn(),
     translations: vi.fn(),
@@ -85,6 +87,8 @@ describe("UsersService", () => {
           return txAccounts;
         case Session:
           return txSessions;
+        case TwoFactor:
+          return txTwoFactor;
         case Passkey:
           return txPasskeys;
         case AuditLog:
@@ -458,6 +462,38 @@ describe("UsersService", () => {
     it("refuses an anonymised account", async () => {
       users.findOne.mockResolvedValue(userRow({ email: anonymisedEmail("u1") }));
       await expect(service.resetPassword("u1", ACTOR)).rejects.toThrow(USER_MESSAGES.removedAccount);
+    });
+  });
+
+  describe("resetTwoFactor", () => {
+    it("removes the TOTP, clears the flag, ends the sessions and audits", async () => {
+      users.findOne.mockResolvedValue(userRow({ twoFactorEnabled: true }));
+      const result = await service.resetTwoFactor("u1", ACTOR);
+      expect(txTwoFactor.delete).toHaveBeenCalledWith({ userId: "u1" });
+      expect(txUsers.save).toHaveBeenCalledWith(expect.objectContaining({ twoFactorEnabled: false }));
+      expect(txSessions.delete).toHaveBeenCalledWith({ userId: "u1" });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "USER_TWO_FACTOR_RESET", entityId: "u1", actorUserId: "root" }),
+        manager,
+      );
+      expect(result.twoFactorEnabled).toBe(false);
+    });
+
+    it("only a Super Admin, never on their own account", async () => {
+      await expect(service.resetTwoFactor("u1", { id: "a1", role: "ADMIN" })).rejects.toThrow(
+        USER_MESSAGES.twoFactorResetSuperAdminOnly,
+      );
+      await expect(service.resetTwoFactor("root", ACTOR)).rejects.toThrow(USER_MESSAGES.twoFactorResetSelf);
+      expect(txTwoFactor.delete).not.toHaveBeenCalled();
+    });
+
+    it("refuses an account without a second factor and an anonymised one", async () => {
+      users.findOne.mockResolvedValue(userRow({ twoFactorEnabled: false }));
+      txTwoFactor.delete.mockResolvedValueOnce({ affected: 0 });
+      await expect(service.resetTwoFactor("u1", ACTOR)).rejects.toBeInstanceOf(ConflictException);
+      expect(audit.record).not.toHaveBeenCalled();
+      users.findOne.mockResolvedValue(userRow({ email: anonymisedEmail("u1") }));
+      await expect(service.resetTwoFactor("u1", ACTOR)).rejects.toThrow(USER_MESSAGES.removedAccount);
     });
   });
 

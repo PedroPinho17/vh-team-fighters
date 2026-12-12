@@ -53,6 +53,11 @@ export class UsersController {
     return this.users.remove(id, { id: actor.id, role: actor.role });
   }
 
+  @Post(":id/two-factor/reset")
+  resetTwoFactor(@Param("id") id: string, @CurrentUser() actor: SessionUser) {
+    return this.users.resetTwoFactor(id, { id: actor.id, role: actor.role });
+  }
+
   @Post(":id/reset-password")
   resetPassword(@Param("id") id: string, @CurrentUser() actor: SessionUser) {
     return this.users.resetPassword(id, { id: actor.id, role: actor.role });

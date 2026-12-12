@@ -42,6 +42,10 @@ export class User extends BaseIdEntity {
   @Column({ type: "boolean", default: true })
   active!: boolean;
 
+  /** Set by Better Auth once a TOTP code was verified (`twoFactor` plugin). */
+  @Column({ type: "boolean", default: false })
+  twoFactorEnabled!: boolean;
+
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 

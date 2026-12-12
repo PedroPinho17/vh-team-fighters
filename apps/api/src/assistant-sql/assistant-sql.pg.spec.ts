@@ -387,9 +387,12 @@ describe("Assistant SQL against Postgres", () => {
         `SELECT "viewName", "columns" FROM "AssistantSqlScopeView" WHERE "scope" = 'PRESIDENT' AND "viewName" LIKE 'atletas%' ORDER BY "viewName"`,
       )) as Array<{ viewName: string; columns: string[] }>;
 
-    const [last] = (await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`)) as Array<{ name: string }>;
-    expect(last!.name).toBe("AssistantSqlPersonalDataViews1769800000000");
-    await ds.undoLastMigration({ transaction: "each" });
+    // Undo the later migrations too, down to (and including) the personal data one.
+    for (;;) {
+      const [last] = (await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`)) as Array<{ name: string }>;
+      await ds.undoLastMigration({ transaction: "each" });
+      if (!last || last.name === "AssistantSqlPersonalDataViews1769800000000") break;
+    }
     const down = await rowsOf();
     expect(down.map((r) => r.viewName)).toEqual(["atletas"]);
     expect([...down[0]!.columns].sort()).toEqual(["id", "nif", "nome"]);

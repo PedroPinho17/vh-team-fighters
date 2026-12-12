@@ -16,7 +16,7 @@ vi.mock("better-auth/node", () => ({ fromNodeHeaders: (headers: unknown) => head
 function asRole(role: string | undefined, extra: Record<string, unknown> = {}) {
   getSession.mockResolvedValue({
     user: { id: `${role ?? "anon"}-1`, role, mustChangePassword: false, ...extra },
-    session: {},
+    session: { authMethod: "passkey" },
   });
 }
 

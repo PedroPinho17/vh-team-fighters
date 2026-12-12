@@ -3,6 +3,7 @@ export { Session } from "./session.entity";
 export { Account } from "./account.entity";
 export { Verification } from "./verification.entity";
 export { Passkey } from "./passkey.entity";
+export { TwoFactor } from "./two-factor.entity";
 export { SiteHome } from "./site-home.entity";
 export { Person } from "./person.entity";
 export { PersonMilestone } from "./person-milestone.entity";
@@ -64,6 +65,7 @@ import { Session } from "./session.entity";
 import { Account } from "./account.entity";
 import { Verification } from "./verification.entity";
 import { Passkey } from "./passkey.entity";
+import { TwoFactor } from "./two-factor.entity";
 import { SiteHome } from "./site-home.entity";
 import { Person } from "./person.entity";
 import { PersonMilestone } from "./person-milestone.entity";
@@ -121,6 +123,7 @@ export const entities = [
   Account,
   Verification,
   Passkey,
+  TwoFactor,
   SiteHome,
   Person,
   PersonMilestone,

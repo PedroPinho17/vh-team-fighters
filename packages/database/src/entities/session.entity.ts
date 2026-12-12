@@ -31,6 +31,10 @@ export class Session extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   userAgent!: string | null;
 
+  /** How the session was opened: password, second-factor (TOTP / backup code) or passkey. */
+  @Column({ type: "text", nullable: true })
+  authMethod!: string | null;
+
   @Column({ type: "text" })
   userId!: string;
 

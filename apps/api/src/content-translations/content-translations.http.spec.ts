@@ -96,7 +96,7 @@ describe("content translations over HTTP", () => {
     vi.clearAllMocks();
     getSession.mockResolvedValue({
       user: { id: "sa-1", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     service.listByEntity.mockResolvedValue({ items: [] });
     service.listStaleMissing.mockResolvedValue({ items: [], counts: {}, total: 0, limit: 100, offset: 0 });
@@ -133,7 +133,7 @@ describe("content translations over HTTP", () => {
     it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
       getSession.mockResolvedValue({
         user: { id: "none-1", role: "NONE", mustChangePassword: false },
-        session: {},
+        session: { authMethod: "passkey" },
       });
       const res = await request(app.getHttpServer())[route.method](route.path);
       expect(res.status).toBe(403);
@@ -141,14 +141,14 @@ describe("content translations over HTTP", () => {
   }
 
   it.each(["EDITOR", "ADMIN", "PRESIDENT"])("%s gets 403 on translations", async (role) => {
-    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: {} });
+    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: { authMethod: "passkey" } });
     const server = app.getHttpServer();
     expect((await request(server).get("/api/admin/translations?entityType=post&entityId=p1")).status).toBe(403);
   });
 
   it("SUPER_ADMIN can read, write and generate", async () => {
     const role = "SUPER_ADMIN";
-    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: {} });
+    getSession.mockResolvedValue({ user: { id: "u", role, mustChangePassword: false }, session: { authMethod: "passkey" } });
     const server = app.getHttpServer();
     expect((await request(server).get("/api/admin/translations?entityType=post&entityId=p1")).status).toBe(200);
     expect((await request(server).get("/api/admin/translations/overview?area=posts&locale=en&status=stale")).status).toBe(200);
@@ -304,7 +304,7 @@ describe("content translations over HTTP", () => {
   it("rate limits DeepL generation per user (429)", async () => {
     getSession.mockResolvedValue({
       user: { id: "burst-user", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     let last = 0;
     for (let i = 0; i < 31; i += 1) {
@@ -363,7 +363,7 @@ describe("content translations over HTTP", () => {
   it("rate limits bulk generate-missing per user (429)", async () => {
     getSession.mockResolvedValue({
       user: { id: "bulk-burst", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     let last = 0;
     let lastBody: { message?: string } = {};

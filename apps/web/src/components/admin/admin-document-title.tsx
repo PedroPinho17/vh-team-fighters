@@ -10,6 +10,7 @@ const EXTRA_TITLES: Record<string, string> = {
   "/admin/definicoes/pagamentos": "Definições de pagamentos",
   "/admin/login": "Início de sessão",
   "/admin/change-password": "Alterar palavra-passe",
+  "/admin/segundo-fator": "Segundo fator",
   "/admin/forgot-password": "Repor palavra-passe",
   "/admin/reset-password": "Nova palavra-passe",
 };

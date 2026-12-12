@@ -23,6 +23,7 @@ export type AdminUser = {
   active: boolean;
   emailVerified?: boolean;
   mustChangePassword?: boolean;
+  twoFactorEnabled?: boolean;
   createdAt: string;
   updatedAt?: string;
 };
@@ -189,4 +190,27 @@ export function isSelf(user: Pick<AdminUser, "id">, currentUserId: string | unde
 /** Removed (anonymised) accounts are read-only. */
 export function isRemovedUser(user: Pick<AdminUser, "id" | "email">): boolean {
   return user.email === `deleted-${user.id}@invalid.local`;
+}
+
+export function buildResetTwoFactorConfirm(user: Pick<AdminUser, "name" | "email">): string {
+  return (
+    `Repor o segundo fator de «${user.name}» (${user.email})?\n\n` +
+    "A aplicação de autenticação e os códigos de recuperação deixam de funcionar e as sessões abertas são terminadas. " +
+    "No próximo acesso com palavra-passe, o utilizador volta a configurar o segundo fator. " +
+    "Confirma primeiro a identidade da pessoa (por exemplo, por telefone)."
+  );
+}
+
+/** Same rule as the API: only a Super Admin, never on their own account, and only when it is set. */
+export function canResetTwoFactor(
+  actorRole: unknown,
+  target: Pick<AdminUser, "id" | "email" | "twoFactorEnabled">,
+  currentUserId: string | undefined,
+): boolean {
+  return (
+    isSuperAdmin(actorRole) &&
+    target.twoFactorEnabled === true &&
+    !isSelf(target, currentUserId) &&
+    !isRemovedUser(target)
+  );
 }

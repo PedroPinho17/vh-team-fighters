@@ -19,7 +19,7 @@ Usar esta lista em novas features e em revisões. Estados: **OK** (cumprido) e *
 | Sessões noutros dispositivos: a API usa sempre `revokeOtherSessions: true` (perfil informa o utilizador) | OK |
 | «Esqueci-me da palavra-passe»: pedido + página de token + reset, rate limit, mensagem genérica | OK |
 
-Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/admin/change-password`, `/admin/perfil`. Repor password de utilizador (Super Admin) continua a gerar password temporária por email (fluxo administrativo, não o self-service).
+Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/admin/change-password`, `/admin/segundo-fator`, `/admin/perfil`. Repor password de utilizador (Super Admin) continua a gerar password temporária por email (fluxo administrativo, não o self-service).
 
 ---
 
@@ -49,6 +49,10 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Esqueci-me (`/admin/forgot-password`) | OK | Mensagem genérica |
 | Reset (`/admin/reset-password`) | OK | Token inválido/expirado |
 | Alterar password obrigatória | OK | Regras em direto + força |
+| Login — segundo fator | OK | Passo do código depois da palavra-passe: 6 dígitos (`inputMode="numeric"`, `autoComplete="one-time-code"`), alternar para código de recuperação, `FieldError` + `aria-invalid` + foco, «Voltar» |
+| Segundo fator (`/admin/segundo-fator`) | OK | Palavra-passe → código QR + chave manual em grupos de 4 → código de 6 dígitos → códigos de recuperação (copiar / descarregar, confirmação «Guardei» obrigatória); alternativa com passkey; caminho de recuperação escrito; `FieldError` + `aria-invalid` em todos os passos |
+| Perfil — segundo fator | OK | Estado; gerar novos códigos com palavra-passe (`FieldError` + `aria-invalid`) |
+| Utilizadores — repor segundo fator | OK | Só Super Admin, nunca a própria conta; `confirmDanger` com nome e email |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |
 | Utilizadores — criar / editar / repor / eliminar | Parcial | `AdminModal`; empty/skeleton; debounce; confirma com nome. Sem `aria-invalid` por campo |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |

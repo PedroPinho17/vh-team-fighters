@@ -8,24 +8,33 @@ Convenção Mermaid: `||--o{` um-para-muitos; `}o--||` muitos-para-um.
 
 ## 1. Diagrama ER — autenticação
 
-Entidades: **User**, **Session**, **Account**, **Verification**, **Passkey**.
+Entidades: **User**, **Session**, **Account**, **Verification**, **Passkey**, **TwoFactor**.
 
 ```mermaid
 erDiagram
   User ||--o{ Session : userId
   User ||--o{ Account : userId
   User ||--o{ Passkey : userId
+  User ||--o| TwoFactor : userId
   User {
     text id PK
     text email UK
     enum role
     boolean active
     boolean mustChangePassword
+    boolean twoFactorEnabled
   }
   Session {
     text id PK
     text token UK
     text userId FK
+    text authMethod
+  }
+  TwoFactor {
+    text id PK
+    text userId FK
+    text secret
+    text backupCodes
   }
   Account {
     text id PK
@@ -245,11 +254,12 @@ Resumo por classe exportada em [`entities/index.ts`](../../packages/database/src
 | role | UserRole | não | SUPER_ADMIN, ADMIN, PRESIDENT, EDITOR, NONE (máx. um PRESIDENT) |
 | mustChangePassword | boolean | não | |
 | active | boolean | não | default true (migração UserActive) |
+| twoFactorEnabled | boolean | não | default false; segundo fator (TOTP) confirmado (migração TwoFactor) |
 | createdAt, updatedAt | timestamp(3) | não | |
 
 ### Session (`session`)
 
-token único; FK `userId` → User CASCADE.
+token único; FK `userId` → User CASCADE. `authMethod` TEXT NULL, CHECK `password`\|`second-factor`\|`passkey`: como a sessão foi aberta (gravado pela API ao criar a sessão; uma sessão renovada herda o da anterior). Sessões antigas ficam NULL e contam como só palavra-passe.
 
 ### Account (`account`)
 
@@ -262,6 +272,10 @@ Tokens Better Auth (`identifier`, `value`, `expiresAt`).
 ### Passkey (`passkey`)
 
 WebAuthn; índice `userId`; FK User CASCADE.
+
+### TwoFactor (`twoFactor`)
+
+Plugin `twoFactor` do Better Auth (TOTP + códigos de recuperação). Uma linha por utilizador (índice único `userId`, FK User CASCADE). `secret` e `backupCodes` gravados cifrados pelo Better Auth (com `BETTER_AUTH_SECRET`); `verified` (false até o primeiro código ser aceite); `failedVerificationCount` / `lockedUntil` (bloqueio após tentativas falhadas). A entidade nunca seleciona `secret` nem `backupCodes`.
 
 ### SiteHome (`SiteHome`)
 
@@ -449,7 +463,7 @@ Não são tabelas: são vistas `security_barrier` sobre as tabelas acima, com no
 | `assistant_admin` (dados pessoais) | `atletas_identificacao`, `atletas_contactos`, `atletas_notas`, `cobrancas_notas`, `pagamentos_detalhes`, `inscricoes_contactos`, `graduacoes_atletas_notas`, `exames_graduacao_notas`, `patrocinios_contrapartidas`, `instrucoes_pagamento_texto`, `utilizadores_contactos` | Só as colunas sensíveis (NIF, cartão de cidadão, data de nascimento, contactos, morada, encarregado de educação, notas, referências de pagamento, contrapartidas, email das contas) e a chave para juntar à vista base (`id`; `atleta_id` + `modalidade_id`; `patrocinador_id`). Desligadas por omissão; só `vh_assistant_admin_pii` as lê. |
 | `assistant_public` | `modalidades`, `horarios`, `horario_modalidades`, `excecoes_horario`, `planos`, `precos`, `pessoas`, `pessoa_modalidades`, `percursos`, `eventos`, `noticias`, `galeria_albuns`, `galeria_fotos`, `faq`, `historia`, `associacao` | Só linhas publicadas (pessoas: publicadas e com consentimento), sem dados pessoais nem valores pagos. |
 
-Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), `push_subscription`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
+Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), segundo fator (`twoFactor`), `push_subscription`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
 
 ### AssistantDocument (`AssistantDocument`)
 
@@ -575,6 +589,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769600000000-AssistantSqlViews.ts` | 1769600000000 | Consultas do assistente em SQL: papéis NOLOGIN `vh_assistant_admin` / `vh_assistant_editor` / `vh_assistant_public` (idempotentes, partilhados no cluster), esquemas `assistant_admin` e `assistant_public` com vistas `security_barrier` (só leitura, `SELECT` só nas vistas, nada em `public`), tabela `AssistantSqlScopeView` semeada com todas as colunas não sensíveis por âmbito; o `down` remove a tabela, os esquemas e os papéis (mantém-nos se outra base do cluster ainda os usar) |
 | `1769700000000-AssistantDocuments.ts` | 1769700000000 | «Documentos do assistente»: tabela `AssistantDocument` (CHECKs de visibilidade, tamanho, páginas e nome; `storageKey` único; índice por visibilidade) e `AssistantDocumentPage` (FK CASCADE, único (`documentId`, `pageNumber`), coluna gerada `search tsvector` com `to_tsvector('portuguese', content)` e índice GIN); o `down` remove as duas tabelas (os PDFs no armazenamento ficam e podem ser apagados à mão em `assistant-docs/`) |
 | `1769800000000-AssistantSqlPersonalDataViews.ts` | 1769800000000 | Dados pessoais do assistente em vistas próprias: as vistas base de `assistant_admin` perdem as colunas sensíveis, que passam para 11 vistas de dados pessoais (com a chave para juntar); papel NOLOGIN `vh_assistant_admin_pii` (idempotente), o único com `SELECT` nelas; as colunas sensíveis já ligadas em `AssistantSqlScopeView` passam para as linhas das vistas novas (mesmo âmbito e estado). O `down` devolve as colunas ligadas às vistas base, repõe as vistas da `1769600000000`, retira as permissões do papel e remove-o (mantém-no se outra base do cluster ainda o usar) |
+| `1769900000000-TwoFactor.ts` | 1769900000000 | Segundo fator: `user.twoFactorEnabled` BOOLEAN NOT NULL DEFAULT false; `session.authMethod` TEXT NULL com CHECK (`password`, `second-factor`, `passkey`); tabela `twoFactor` (FK `userId` CASCADE, índice único `userId`). O `down` remove a tabela e as duas colunas |
 
 ---
 

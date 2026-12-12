@@ -10,6 +10,8 @@ const signInEmail = vi.fn();
 const signInPasskey = vi.fn();
 const getSession = vi.fn();
 const signOut = vi.fn();
+const verifyTotp = vi.fn();
+const verifyBackupCode = vi.fn();
 const useSession = vi.fn(() => ({ data: null, isPending: false }));
 
 vi.mock("next/navigation", () => ({
@@ -41,6 +43,10 @@ vi.mock("@/lib/auth-client", () => ({
       email: (...args: unknown[]) => signInEmail(...args),
       passkey: (...args: unknown[]) => signInPasskey(...args),
     },
+    twoFactor: {
+      verifyTotp: (...args: unknown[]) => verifyTotp(...args),
+      verifyBackupCode: (...args: unknown[]) => verifyBackupCode(...args),
+    },
   },
 }));
 
@@ -53,7 +59,11 @@ beforeEach(() => {
   useSession.mockReturnValue({ data: null, isPending: false });
   signInEmail.mockResolvedValue({ error: null });
   signInPasskey.mockResolvedValue({ error: null });
-  getSession.mockResolvedValue({ data: { user: { role: "ADMIN", active: true } } });
+  getSession.mockResolvedValue({
+    data: { user: { role: "ADMIN", active: true }, session: { authMethod: "second-factor" } },
+  });
+  verifyTotp.mockResolvedValue({ error: null });
+  verifyBackupCode.mockResolvedValue({ error: null });
 });
 
 describe("mapLoginError", () => {
@@ -166,5 +176,77 @@ describe("LoginForm", () => {
     expect(email.value).toBe("admin@vhteamfighters.pt");
     expect(email.placeholder).toBe("admin@vhteamfighters.pt");
     expect(email.value).not.toContain(".local");
+  });
+});
+
+describe("LoginForm — second factor", () => {
+  async function signInToCodeStep() {
+    signInEmail.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("login-submit"));
+    await waitFor(() => expect(screen.getByTestId("login-two-factor")).toBeTruthy());
+  }
+
+  it("asks for the 6-digit code after the password and opens the backoffice once it is accepted", async () => {
+    await signInToCodeStep();
+    expect(getSession).not.toHaveBeenCalled();
+    const field = screen.getByTestId("login-two-factor-code") as HTMLInputElement;
+    expect(field.getAttribute("inputmode")).toBe("numeric");
+    expect(field.getAttribute("autocomplete")).toBe("one-time-code");
+    fireEvent.change(field, { target: { value: "12 34 56" } });
+    expect(field.value).toBe("123456");
+    fireEvent.click(screen.getByTestId("login-two-factor-submit"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
+    expect(verifyTotp).toHaveBeenCalledWith({ code: "123456" });
+  });
+
+  it("flags the field when the code is incomplete or refused", async () => {
+    await signInToCodeStep();
+    const field = screen.getByTestId("login-two-factor-code");
+    fireEvent.change(field, { target: { value: "123" } });
+    fireEvent.click(screen.getByTestId("login-two-factor-submit"));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByRole("alert").textContent).toContain("6 dígitos");
+    expect(verifyTotp).not.toHaveBeenCalled();
+
+    verifyTotp.mockResolvedValue({ error: { status: 401, message: "Invalid code" } });
+    fireEvent.change(field, { target: { value: "654321" } });
+    fireEvent.click(screen.getByTestId("login-two-factor-submit"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Código inválido"));
+    expect(field.getAttribute("aria-describedby") ?? "").toContain("totpCode-err");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("accepts a backup code instead", async () => {
+    await signInToCodeStep();
+    fireEvent.click(screen.getByTestId("login-two-factor-toggle"));
+    expect(screen.getByLabelText(/Código de recuperação/)).toBeTruthy();
+    fireEvent.change(screen.getByTestId("login-two-factor-code"), {
+      target: { value: "AbC12-dEf34" },
+    });
+    fireEvent.click(screen.getByTestId("login-two-factor-submit"));
+    await waitFor(() => expect(verifyBackupCode).toHaveBeenCalledWith({ code: "AbC12-dEf34" }));
+    expect(verifyTotp).not.toHaveBeenCalled();
+  });
+
+  it("sends a management account without a second factor to the setup page", async () => {
+    getSession.mockResolvedValue({
+      data: { user: { role: "PRESIDENT", active: true }, session: { authMethod: "password" } },
+    });
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("login-submit"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/segundo-fator"));
+  });
+
+  it("lets an editor in with the password alone", async () => {
+    getSession.mockResolvedValue({
+      data: { user: { role: "EDITOR", active: true }, session: { authMethod: "password" } },
+    });
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("login-submit"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
   });
 });

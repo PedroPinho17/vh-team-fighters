@@ -21,7 +21,15 @@ vi.mock("better-auth/node", () => ({
   fromNodeHeaders: (headers: unknown) => headers,
 }));
 
-import { AdminGuard, AuthGuard } from "./auth.guard";
+import { Reflector } from "@nestjs/core";
+import {
+  AdminGuard,
+  AllowPendingSecondFactor,
+  AuthGuard,
+  TWO_FACTOR_REQUIRED_CODE,
+  TWO_FACTOR_SETUP_MESSAGE,
+  TWO_FACTOR_VERIFY_MESSAGE,
+} from "./auth.guard";
 
 function fakeContext(req: Record<string, unknown>): ExecutionContext {
   return {
@@ -101,7 +109,7 @@ describe("AdminGuard", () => {
 
   it("treats a missing active flag as active", async () => {
     const user = { id: "u1", role: "ADMIN", mustChangePassword: false };
-    getSession.mockResolvedValue({ user, session: {} });
+    getSession.mockResolvedValue({ user, session: { authMethod: "second-factor" } });
     await expect(guard.canActivate(fakeContext({ headers: {} }))).resolves.toBe(true);
   });
 
@@ -139,7 +147,7 @@ describe("AdminGuard", () => {
 
   it("allows ADMIN without mustChangePassword", async () => {
     const user = { id: "u1", role: "ADMIN", mustChangePassword: false };
-    getSession.mockResolvedValue({ user, session: { id: "s1" } });
+    getSession.mockResolvedValue({ user, session: { id: "s1", authMethod: "passkey" } });
     const req: Record<string, unknown> = { headers: {} };
     await expect(guard.canActivate(fakeContext(req))).resolves.toBe(true);
     expect(req.user).toEqual(user);
@@ -155,10 +163,82 @@ describe("AdminGuard", () => {
 
   it("allows SUPER_ADMIN without mustChangePassword", async () => {
     const user = { id: "u1", role: "SUPER_ADMIN", mustChangePassword: false };
-    getSession.mockResolvedValue({ user, session: {} });
+    getSession.mockResolvedValue({ user, session: { authMethod: "second-factor" } });
     const req: Record<string, unknown> = { headers: {} };
     await expect(guard.canActivate(fakeContext(req))).resolves.toBe(true);
     expect(req.user).toEqual(user);
   });
 });
 
+
+describe("AdminGuard — second factor for management roles", () => {
+  class Routes {
+    normal() {}
+    @AllowPendingSecondFactor()
+    setup() {}
+  }
+  const guard = new AdminGuard(new Reflector());
+  const ctx = (handler: keyof Routes, req: Record<string, unknown> = { headers: {} }) =>
+    ({
+      switchToHttp: () => ({ getRequest: () => req }),
+      getHandler: () => Routes.prototype[handler],
+      getClass: () => Routes,
+    }) as unknown as ExecutionContext;
+
+  async function forbidden(promise: Promise<unknown>) {
+    const error = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ForbiddenException);
+    return (error as ForbiddenException).getResponse() as Record<string, unknown>;
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each(["SUPER_ADMIN", "ADMIN", "PRESIDENT"])("%s with a password-only session must set up the second factor", async (role) => {
+    getSession.mockResolvedValue({ user: { id: "u1", role, twoFactorEnabled: false }, session: { authMethod: "password" } });
+    expect(await forbidden(guard.canActivate(ctx("normal")))).toMatchObject({
+      code: TWO_FACTOR_REQUIRED_CODE,
+      reason: "setup",
+      message: TWO_FACTOR_SETUP_MESSAGE,
+    });
+  });
+
+  it("a TOTP account whose session skipped it (older session) must sign in again", async () => {
+    getSession.mockResolvedValue({ user: { id: "u1", role: "ADMIN", twoFactorEnabled: true }, session: {} });
+    expect(await forbidden(guard.canActivate(ctx("normal")))).toMatchObject({
+      reason: "verify",
+      message: TWO_FACTOR_VERIFY_MESSAGE,
+    });
+  });
+
+  it("passes with a TOTP-verified or passkey session", async () => {
+    for (const authMethod of ["second-factor", "passkey"]) {
+      getSession.mockResolvedValue({ user: { id: "u1", role: "PRESIDENT" }, session: { authMethod } });
+      await expect(guard.canActivate(ctx("normal")), authMethod).resolves.toBe(true);
+    }
+  });
+
+  it("EDITOR is not required to use a second factor", async () => {
+    getSession.mockResolvedValue({ user: { id: "u1", role: "EDITOR" }, session: { authMethod: "password" } });
+    await expect(guard.canActivate(ctx("normal"))).resolves.toBe(true);
+  });
+
+  it("only routes marked for the setup are reachable while it is pending", async () => {
+    getSession.mockResolvedValue({ user: { id: "u1", role: "ADMIN" }, session: { authMethod: "password" } });
+    const req: Record<string, unknown> = { headers: {} };
+    await expect(guard.canActivate(ctx("setup", req))).resolves.toBe(true);
+    expect(req.user).toMatchObject({ id: "u1" });
+  });
+
+  it("without a Reflector it fails closed (no exception route)", async () => {
+    getSession.mockResolvedValue({ user: { id: "u1", role: "ADMIN" }, session: { authMethod: "password" } });
+    await expect(new AdminGuard().canActivate(ctx("setup"))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("mustChangePassword still wins over the second factor", async () => {
+    getSession.mockResolvedValue({ user: { id: "u1", role: "ADMIN", mustChangePassword: true }, session: {} });
+    expect(await forbidden(guard.canActivate(ctx("setup")))).toMatchObject({ code: "MUST_CHANGE_PASSWORD" });
+  });
+});

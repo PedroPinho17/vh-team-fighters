@@ -22,7 +22,7 @@ vi.mock("better-auth/node", () => ({ fromNodeHeaders: (headers: unknown) => head
 function asRole(role: string | undefined) {
   getSession.mockResolvedValue({
     user: { id: `${role ?? "anon"}-1`, role, mustChangePassword: false, active: true },
-    session: {},
+    session: { authMethod: "passkey" },
   });
 }
 

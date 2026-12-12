@@ -270,3 +270,32 @@ export function permissionSummary(role: unknown): { can: string[]; cannot: strin
   }
   return { can: canLabels, cannot: cannotLabels };
 }
+/**
+ * How a session was opened (Better Auth `session.authMethod`, stamped by the API).
+ * `second-factor` = password + TOTP or backup code; `passkey` = WebAuthn sign-in.
+ */
+export type SessionAuthMethod = "password" | "second-factor" | "passkey";
+
+/** Roles that must use a second factor (TOTP or passkey) before using the backoffice. */
+export function requiresSecondFactor(role: unknown): boolean {
+  return isAdminOrAbove(role);
+}
+
+/** True when the session already used a second factor (a passkey counts as one). */
+export function sessionHasSecondFactor(authMethod: unknown): boolean {
+  return authMethod === "second-factor" || authMethod === "passkey";
+}
+
+/**
+ * Why a backoffice session is not allowed yet, or null when it is:
+ * `setup` = the account has no TOTP (set it up or sign in with a passkey);
+ * `verify` = TOTP is set up but this session did not use it (sign in again).
+ */
+export function pendingSecondFactor(input: {
+  role: unknown;
+  twoFactorEnabled?: boolean | null;
+  authMethod?: unknown;
+}): "setup" | "verify" | null {
+  if (!requiresSecondFactor(input.role) || sessionHasSecondFactor(input.authMethod)) return null;
+  return input.twoFactorEnabled ? "verify" : "setup";
+}

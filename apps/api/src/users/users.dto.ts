@@ -52,6 +52,8 @@ export type PublicUser = {
   active: boolean;
   emailVerified: boolean;
   mustChangePassword: boolean;
+  /** TOTP set up (Better Auth twoFactor plugin). */
+  twoFactorEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -65,6 +67,7 @@ export function toPublicUser(user: User): PublicUser {
     active: user.active !== false,
     emailVerified: user.emailVerified,
     mustChangePassword: user.mustChangePassword,
+    twoFactorEnabled: user.twoFactorEnabled === true,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

@@ -12,11 +12,15 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { isBackofficeRole } from "@/lib/roles";
 import { safeAdminNext } from "@/lib/safe-next";
+import { SECOND_FACTOR_PATH, secondFactorPending } from "@/lib/second-factor";
+import { LoginTwoFactorStep } from "@/components/login-two-factor-step";
 import { cn } from "@/lib/utils";
 
 type SessionUserLike =
-  | { role?: string; mustChangePassword?: boolean; active?: boolean }
+  | { role?: string; mustChangePassword?: boolean; active?: boolean; twoFactorEnabled?: boolean }
   | undefined;
+
+type SessionInfoLike = { authMethod?: string | null } | undefined;
 
 type AuthErrorLike = {
   message?: string | null;
@@ -43,10 +47,11 @@ type Props = {
  * Returning null (instead of "/admin") is what prevents the /admin ↔ /admin/login loop
  * for users with role NONE.
  */
-function destinationFor(user: SessionUserLike): string | null {
+function destinationFor(user: SessionUserLike, session?: SessionInfoLike): string | null {
   if (user?.active === false) return null;
   if (user?.mustChangePassword) return "/admin/change-password";
   if (!isBackofficeRole(user?.role)) return null;
+  if (secondFactorPending({ user, session })) return SECOND_FACTOR_PATH;
   const next =
     typeof window === "undefined"
       ? null
@@ -147,10 +152,11 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
   const [email, setEmail] = useState("admin@vhteamfighters.pt");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
+  const [twoFactorStep, setTwoFactorStep] = useState(false);
   const { data: session, isPending } = authClient.useSession();
   const sessionUser = session?.user as SessionUserLike;
   const deactivatedSession = Boolean(session) && sessionUser?.active === false;
-  const destination = session && !deactivatedSession ? destinationFor(sessionUser) : null;
+  const destination = session && !deactivatedSession ? destinationFor(sessionUser, session?.session as SessionInfoLike) : null;
   const noAccess = Boolean(session) && !deactivatedSession && destination === null;
   const credentialsInvalid = Boolean(alert?.invalidCredentials);
 
@@ -183,7 +189,10 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
 
   async function goAdmin() {
     const { data } = await authClient.getSession();
-    const target = destinationFor(data?.user as SessionUserLike);
+    const target = destinationFor(
+      data?.user as SessionUserLike,
+      data?.session as SessionInfoLike,
+    );
     if (!target) return; // useSession updates and the no-access notice is shown
     router.replace(target);
     router.refresh();
@@ -205,7 +214,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
     setLoading(true);
     setAlert(null);
     const normalizedEmail = normalizeTextInput(email, "email");
-    const { error: err } = await authClient.signIn.email({
+    const { data, error: err } = await authClient.signIn.email({
       email: normalizedEmail,
       password,
       rememberMe,
@@ -218,6 +227,12 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
     }
     setHideSignal((n) => n + 1);
     setPassword("");
+    if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+      // No session yet: the code from the authenticator app (or a backup code) completes it.
+      setTwoFactorStep(true);
+      setLoading(false);
+      return;
+    }
     await goAdmin();
     setLoading(false);
   }
@@ -250,6 +265,18 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
           {signingOut ? "A terminar sessão..." : "Terminar sessão"}
         </Button>
       </div>
+    );
+  }
+
+  if (twoFactorStep && !session) {
+    return (
+      <LoginTwoFactorStep
+        onVerified={async () => {
+          setTwoFactorStep(false);
+          await goAdmin();
+        }}
+        onCancel={() => setTwoFactorStep(false)}
+      />
     );
   }
 

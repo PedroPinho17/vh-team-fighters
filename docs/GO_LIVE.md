@@ -105,6 +105,7 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] **`APP_DB_USER=vh_app` e `APP_DB_PASSWORD` definidos antes do primeiro arranque**; registos do `postgres` e da API sem «AVISO» sobre o papel da base (11-operacao.md §7)
 - [ ] Compose prod a correr; `/api/ready` OK
 - [ ] `db:deploy` + `db:seed` + `db:promote-super-admin`
+- [ ] Super Admin entra e configura o segundo fator (aplicação de autenticação ou passkey) em `/admin/segundo-fator`; códigos de recuperação guardados fora do servidor. Repetir para cada Admin / Presidente
 - [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC
 - [ ] Backup diário agendado + **um** restauro de teste feito
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)

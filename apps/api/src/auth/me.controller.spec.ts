@@ -286,13 +286,23 @@ describe("MeController", () => {
     expect(media.tryDeleteAvatar).not.toHaveBeenCalled();
   });
 
-  it("authMethods reports password and passkey count for the session user", async () => {
+  it("authMethods reports password, passkeys and the second factor state for the session user", async () => {
     accounts.findOne.mockResolvedValue({ id: "acc1" });
     passkeys.count.mockResolvedValue(2);
-    await expect(controller.authMethods(user)).resolves.toEqual({
+    users.findOne.mockResolvedValue({ id: "u1", role: "ADMIN", twoFactorEnabled: false });
+    await expect(controller.authMethods(user, { session: { authMethod: "password" } } as never)).resolves.toEqual({
       hasPassword: true,
       passkeyCount: 2,
+      twoFactorEnabled: false,
+      secondFactor: "setup",
     });
+    users.findOne.mockResolvedValue({ id: "u1", role: "ADMIN", twoFactorEnabled: true });
+    await expect(controller.authMethods(user, { session: { authMethod: "second-factor" } } as never)).resolves.toMatchObject({
+      twoFactorEnabled: true,
+      secondFactor: null,
+    });
+    users.findOne.mockResolvedValue({ id: "u1", role: "ADMIN", twoFactorEnabled: true });
+    await expect(controller.authMethods(user, {} as never)).resolves.toMatchObject({ secondFactor: "verify" });
     expect(accounts.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "u1", providerId: "credential" } }),
     );

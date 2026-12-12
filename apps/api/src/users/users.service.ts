@@ -18,6 +18,7 @@ import {
   Passkey,
   Payment,
   Session,
+  TwoFactor,
   User,
   UserRole,
   credentialAccountFields,
@@ -71,6 +72,9 @@ export const USER_MESSAGES = {
   lastSuperAdminDelete: "Não é possível eliminar o último Super Admin ativo.",
   lastSuperAdminDemote: "Não é possível despromover ou desativar o último Super Admin ativo.",
   removedAccount: "Esta conta foi removida e já não pode ser alterada.",
+  twoFactorResetSuperAdminOnly: "Só um Super Administrador pode repor o segundo fator de outra conta.",
+  twoFactorResetSelf: "Não podes repor o teu próprio segundo fator. Usa um código de recuperação ou pede a outro Super Administrador.",
+  twoFactorNotSet: "Esta conta não tem segundo fator configurado.",
   deactivatedReason:
     "O utilizador tem registos associados (auditoria, traduções, pagamentos ou módulos), por isso foi desativado e anonimizado em vez de eliminado.",
 } as const;
@@ -325,6 +329,41 @@ export class UsersService {
     });
 
     return this.credentialsResult(saved, temporaryPassword, "reset", actor);
+  }
+
+  /**
+   * Recovery when someone lost both the authenticator app and the backup codes: a Super
+   * Admin removes the TOTP of another account and ends its sessions. Management accounts
+   * then have to set it up again before using the backoffice.
+   */
+  async resetTwoFactor(id: string, actor: UserActor): Promise<PublicUser> {
+    if (!isSuperAdmin(actor.role)) throw new ForbiddenException(USER_MESSAGES.twoFactorResetSuperAdminOnly);
+    if (id === actor.id) throw new ForbiddenException(USER_MESSAGES.twoFactorResetSelf);
+    const user = await this.requireUser(id);
+    if (isAnonymised(user)) throw new ConflictException(USER_MESSAGES.removedAccount);
+
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const removed = await manager.getRepository(TwoFactor).delete({ userId: user.id });
+      if (!user.twoFactorEnabled && !removed.affected) {
+        throw new ConflictException(USER_MESSAGES.twoFactorNotSet);
+      }
+      user.twoFactorEnabled = false;
+      const result = await manager.getRepository(User).save(user);
+      await manager.getRepository(Session).delete({ userId: user.id });
+      await this.audit.record(
+        {
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: "USER_TWO_FACTOR_RESET",
+          entityType: "User",
+          entityId: user.id,
+          metadata: { email: user.email },
+        },
+        manager,
+      );
+      return result;
+    });
+    return toPublicUser(saved);
   }
 
   private assertActorMayAssignRole(actor: UserActor, role: UserRole): void {

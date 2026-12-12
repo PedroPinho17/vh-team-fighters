@@ -66,7 +66,7 @@ describe("schedule exceptions over HTTP", () => {
     vi.clearAllMocks();
     getSession.mockResolvedValue({
       user: { id: "sa-1", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     service.listPublic.mockResolvedValue([]);
     service.listAdmin.mockResolvedValue([]);
@@ -91,13 +91,13 @@ describe("schedule exceptions over HTTP", () => {
   it("admin list allows EDITOR (site.horarios) and rejects NONE", async () => {
     getSession.mockResolvedValue({
       user: { id: "ed-1", role: "EDITOR", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     await request(app.getHttpServer()).get("/api/admin/schedule-exceptions").expect(200);
 
     getSession.mockResolvedValue({
       user: { id: "n-1", role: "NONE", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     await request(app.getHttpServer()).get("/api/admin/schedule-exceptions").expect(403);
   });

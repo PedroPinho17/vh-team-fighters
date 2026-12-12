@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | Auth | Registo aberto / escalada | `disableSignUp`; roles; SUPER_ADMIN bypass só em RolesGuard | Implementado |
 | Sessões | Sessão após desativação | `user.active`; reject deactivated session | Implementado |
+| Contas de gestão | Palavra-passe roubada dá o backoffice | Segundo fator obrigatório para SUPER_ADMIN, ADMIN e PRESIDENT (TOTP ou passkey), verificado no AdminGuard; ver §2 | Implementado |
 | Reposição de palavra-passe | Enumeração / *flood* | 429 por IP; corpo genérico só no limite por email (Redis) | Implementado |
 | RBAC | Editor acede a faturação | Controllers charges/members só SA/ADMIN | Implementado |
 | Input | Injection / payloads grandes | class-validator, Helmet, body limits | Implementado |
@@ -23,6 +24,8 @@
 - Palavra-passe mínima 12 ([`auth.config.ts`](../../apps/api/src/auth/auth.config.ts)).
 - Chaves de acesso WebAuthn; `WEBAUTHN_RP_ID`.
 - `mustChangePassword` bloqueia AdminGuard até change-password.
+- Segundo fator (plugin `twoFactor` do Better Auth, TOTP de 6 dígitos a 30 s, 10 códigos de recuperação): obrigatório para SUPER_ADMIN, ADMIN e PRESIDENT. Cada sessão grava como foi aberta (`session.authMethod`: `password`, `second-factor` ou `passkey`, decidido pela rota do Better Auth que a criou). O AdminGuard recusa (403 `TWO_FACTOR_REQUIRED`) uma sessão de gestão aberta só com palavra-passe; só ficam abertas as rotas marcadas com `@AllowPendingSecondFactor()` (métodos de entrada, registo de passkey, confirmação do segundo fator). Sem configuração, o backoffice leva a `/admin/segundo-fator` (QR, chave manual, código, códigos de recuperação para copiar ou descarregar). Uma passkey conta como segundo fator. Com o segundo fator ativo, o início de sessão com palavra-passe não abre sessão até o código (ou um código de recuperação, de uso único) ser aceite. Segredo e códigos são gravados cifrados. Desativar o segundo fator é recusado a estes papéis. Recuperação: códigos de recuperação; um Super Admin repõe o de outra conta em Utilizadores (`USER_TWO_FACTOR_RESET`, termina as sessões); para o último Super Admin, ver [`11-operacao.md`](11-operacao.md) §8. EDITOR e restantes papéis não são obrigados.
+- Duração das sessões: 12 horas sem uso (`session.expiresIn`), renovada no máximo uma vez por hora (`updateAge`). O Better Auth tem uma só configuração de sessão para todas as contas; como só a equipa do clube entra (os atletas não têm conta), a regra aplica-se a todas.
 - AuditLog em operações sensíveis de clube/faturação.
 - Módulos desligados → 404/403.
 - CI, job `audit`: o Trivy falha o *build* com avisos HIGH/CRITICAL que tenham correção; a seguir, `pnpm audit --prod --audit-level moderate` mostra também os moderados, sem bloquear (`continue-on-error`). Os moderados têm de ser revistos à mão no registo do job.

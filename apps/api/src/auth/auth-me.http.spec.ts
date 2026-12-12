@@ -40,7 +40,7 @@ describe("GET /api/me (AuthGuard)", () => {
   it("returns 403 «Conta desativada.» for a deactivated user", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", email: "a@x.pt", role: "ADMIN", active: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     const res = await request(app.getHttpServer()).get("/api/me");
     expect(res.status).toBe(403);
@@ -49,7 +49,7 @@ describe("GET /api/me (AuthGuard)", () => {
 
   it("returns the user when active", async () => {
     const user = { id: "u1", email: "a@x.pt", role: "ADMIN", active: true };
-    getSession.mockResolvedValue({ user, session: {} });
+    getSession.mockResolvedValue({ user, session: { authMethod: "passkey" } });
     const res = await request(app.getHttpServer()).get("/api/me");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ user });
