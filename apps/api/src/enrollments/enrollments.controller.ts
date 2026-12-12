@@ -118,10 +118,14 @@ export class EnrollmentsController {
   @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
   @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
-  erase(@Param("id") id: string, @Body() body: { confirm?: boolean }) {
+  erase(
+    @Param("id") id: string,
+    @Body() body: { confirm?: boolean },
+    @CurrentUser() user: SessionUser,
+  ) {
     if (body?.confirm !== true) {
       throw new BadRequestException("confirm: true é obrigatório");
     }
-    return this.enrollmentsService.eraseGdpr(id);
+    return this.enrollmentsService.eraseGdpr(id, { id: user.id, role: user.role });
   }
 }

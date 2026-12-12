@@ -132,6 +132,41 @@ describe("EnrollmentsService", () => {
     );
   });
 
+  it("audits the GDPR erase with the id only, never the erased data", async () => {
+    enrollments.findOneBy.mockResolvedValue({
+      id: "e2",
+      erasedAt: null,
+      status: "NEW",
+      name: "Ana Silva",
+      email: "ana@example.com",
+      phone: "912345678",
+      message: "Olá",
+    });
+    enrollments.save.mockResolvedValue({});
+    await service.eraseGdpr("e2", { id: "u1", role: "ADMIN" });
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    const entry = audit.record.mock.calls[0]![0] as Record<string, unknown>;
+    expect(entry).toEqual({
+      actorUserId: "u1",
+      actorRole: "ADMIN",
+      action: "ENROLLMENT_GDPR_ERASE",
+      entityType: "Enrollment",
+      entityId: "e2",
+    });
+    const serialized = JSON.stringify(entry);
+    for (const value of ["Ana Silva", "ana@example.com", "912345678", "Olá"]) {
+      expect(serialized).not.toContain(value);
+    }
+  });
+
+  it("a failed audit write does not undo the GDPR erase", async () => {
+    enrollments.findOneBy.mockResolvedValue({ id: "e2", erasedAt: null, status: "NEW" });
+    enrollments.save.mockResolvedValue({});
+    audit.record.mockRejectedValue(new Error("db down"));
+    await expect(service.eraseGdpr("e2")).resolves.toEqual({ ok: true });
+    expect(enrollments.save).toHaveBeenCalled();
+  });
+
   it("exports GDPR JSON for an active enrollment", async () => {
     enrollments.findOneBy.mockResolvedValue({
       id: "e3",

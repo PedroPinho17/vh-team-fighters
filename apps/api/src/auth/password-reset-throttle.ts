@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import Redis from "ioredis";
+import { redisIncrWithTtl } from "../common/rate-limit";
 import { REDIS_CLIENT_OPTIONS } from "../redis/redis.service";
 import { authPasswordResetEmailThrottle } from "./auth.config";
 
@@ -15,12 +16,13 @@ export function passwordResetEmailKey(email: string): string {
   return `auth:pwd-reset:${email.trim().toLowerCase()}`;
 }
 
-type Counter = {
-  incr: (key: string) => Promise<number>;
-  expire: (key: string, seconds: number) => Promise<number>;
-};
+type Counter = Pick<Redis, "eval">;
 
-/** True when this email is still inside the window. The first hit starts the TTL. */
+/**
+ * True when this email is still inside the window. Count and TTL are set in one atomic
+ * Redis call (INCR_WITH_TTL_LUA), so a key can never be left without an expiry, even if
+ * the process stops between the two steps.
+ */
 export async function passwordResetEmailAllowed(
   redis: Counter,
   email: string,
@@ -29,8 +31,7 @@ export async function passwordResetEmailAllowed(
   const normalized = email.trim().toLowerCase();
   if (!normalized) return true;
   const key = passwordResetEmailKey(normalized);
-  const count = await redis.incr(key);
-  if (count === 1) await redis.expire(key, limit.windowSeconds);
+  const count = await redisIncrWithTtl(redis, key, limit.windowSeconds * 1000);
   return count <= limit.max;
 }
 

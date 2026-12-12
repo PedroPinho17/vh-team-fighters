@@ -24,7 +24,8 @@
 - `mustChangePassword` bloqueia AdminGuard até change-password.
 - AuditLog em operações sensíveis de clube/faturação.
 - Módulos desligados → 404/403.
-- CI Trivy + `pnpm audit --audit-level=high`.
+- CI, job `audit`: o Trivy falha o *build* com avisos HIGH/CRITICAL que tenham correção; a seguir, `pnpm audit --prod --audit-level moderate` mostra também os moderados, sem bloquear (`continue-on-error`). Os moderados têm de ser revistos à mão no registo do job.
+- Limite de reposição por email: contagem e prazo (TTL) gravados numa única chamada atómica ao Redis (`INCR_WITH_TTL_LUA`), por isso uma chave nunca fica sem prazo e nunca bloqueia um email para sempre.
 
 ## 3. IP do cliente, `X-Forwarded-For` e Traefik
 
@@ -50,7 +51,7 @@ Implementação:
 ## 4. RGPD
 
 - `Enrollment.privacyConsent` / `consentAt`.
-- `gdpr-export` / `gdpr-erase` admin.
+- `gdpr-export` / `gdpr-erase` admin (pedidos de inscrição). Cada apagamento fica no `AuditLog` (`ENROLLMENT_GDPR_ERASE`, com quem apagou e o id do pedido, nunca os dados apagados). Se a escrita no `AuditLog` falhar, o apagamento mantém-se e a falha fica no registo da API.
 - Página `/privacidade`.
 - Campos `address`, `citizenCardNumber`, NIF, encarregados — backoffice Admin; NEVER_TRANSLATE para PII.
 - Foto de membro: nota de privacidade em GO_LIVE.
