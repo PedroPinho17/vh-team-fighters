@@ -480,4 +480,54 @@ export class MediaService implements OnModuleInit {
       return false;
     }
   }
+
+  /**
+   * «Documentos do assistente»: stores a PDF the API already checked, under a random key in
+   * `assistant-docs/` (never offered by presign, never shown to anyone, served only by the
+   * API). Returns the key.
+   */
+  async putAssistantDocument(body: Buffer): Promise<string> {
+    const key = `${ASSISTANT_DOC_FOLDER}/${randomUUID()}.pdf`;
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: CV_CONTENT_TYPE,
+        ContentLength: body.length,
+        ContentDisposition: "inline",
+      }),
+    );
+    return key;
+  }
+
+  /** Reads an assistant document; null when the key is invalid, missing or storage is down. */
+  async getAssistantDocument(key: string): Promise<Buffer | null> {
+    if (!isAssistantDocKey(key)) return null;
+    try {
+      const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      const bytes = await out.Body?.transformToByteArray();
+      return bytes?.length ? Buffer.from(bytes) : null;
+    } catch (error) {
+      this.logger.warn(`Não foi possível ler o documento ${key}: ${String(error)}`);
+      return null;
+    }
+  }
+
+  /** Best-effort delete of an assistant document (logs and swallows storage failures). */
+  async tryDeleteAssistantDocument(key: string | null | undefined): Promise<void> {
+    if (!key || !isAssistantDocKey(key)) return;
+    try {
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar documento ${key}: ${String(error)}`);
+    }
+  }
+}
+
+export const ASSISTANT_DOC_FOLDER = "assistant-docs";
+
+/** `assistant-docs/<uuid>.pdf` only. */
+export function isAssistantDocKey(value: string): boolean {
+  return /^assistant-docs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(value);
 }

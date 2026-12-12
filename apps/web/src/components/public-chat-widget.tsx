@@ -11,6 +11,7 @@ import {
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { PublicChatMessage } from "./public-chat-message";
+import { AssistantSources } from "./assistant-sources";
 
 type Props = {
   enabled: boolean;
@@ -104,7 +105,10 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
         });
         return;
       }
-      setMessages((prev) => [...prev, { role: "assistant", content: result.reply }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: result.reply, ...(result.sources?.length ? { sources: result.sources } : {}) },
+      ]);
     } catch {
       setFailure({ question: message, kind: "generic", message: copy.errorGeneric, retryable: true });
     } finally {
@@ -184,7 +188,19 @@ function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
                     : "mr-6 break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-snug text-cream"
                 }
               >
-                {m.role === "assistant" ? <PublicChatMessage text={m.content} /> : m.content}
+                {m.role === "assistant" ? (
+                  <>
+                    <PublicChatMessage text={m.content} />
+                    <AssistantSources
+                      sources={m.sources ?? []}
+                      title={copy.sources}
+                      pageShort={copy.pageShort}
+                      opensNewWindow={copy.opensNewWindow}
+                    />
+                  </>
+                ) : (
+                  m.content
+                )}
               </div>
             ))}
             {loading ? <p className="text-xs text-muted">{copy.writing}</p> : null}

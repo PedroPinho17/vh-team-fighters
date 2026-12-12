@@ -28,6 +28,10 @@ export type PdfUploadProps = {
   hint?: string;
   className?: string;
   locale?: PublicLocale;
+  /** Address to open the current PDF; defaults to the media address of `value`. `null` hides the button. */
+  href?: string | null;
+  /** Field id (for the caller's error and focus helpers); generated when absent. */
+  id?: string;
 };
 
 /**
@@ -46,15 +50,18 @@ export function PdfUpload({
   hint,
   className,
   locale = "pt",
+  href,
+  id,
 }: PdfUploadProps) {
-  const inputId = useId();
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   const errorId = `${inputId}-err`;
   const hintId = `${inputId}-hint`;
   const copy = t(locale).fileUpload;
   const [clientError, setClientError] = useState("");
   const openingRef = useRef(false);
   const error = clientError || externalError || "";
-  const url = mediaUrl(value);
+  const url = href === undefined ? mediaUrl(value) : href;
 
   const onDrop = useCallback(
     (accepted: File[]) => {

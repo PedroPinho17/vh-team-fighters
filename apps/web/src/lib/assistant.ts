@@ -1,5 +1,6 @@
 import type { PublicModules } from "@/lib/modules";
 import { normalizeRole } from "@/lib/roles";
+import type { AssistantSource } from "@/lib/assistant-sources";
 
 export type AssistantTable = {
   title: string;
@@ -18,6 +19,8 @@ export type AssistantReply = {
   generatedAt: string;
   /** Numbers in the answer that do not appear in the data the assistant read. */
   numbersUnverified?: string[];
+  /** Document pages the answer cites. */
+  sources?: AssistantSource[];
 };
 
 export type ChatTurn =
@@ -32,6 +35,7 @@ export type ChatTurn =
       /** Error turn worth a «Tentar outra vez» button (transient failure). */
       retryable?: boolean;
       numbersUnverified?: string[];
+      sources?: AssistantSource[];
     };
 
 export const EDITOR_ASSISTANT_SUGGESTIONS = [

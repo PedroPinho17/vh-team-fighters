@@ -23,6 +23,7 @@ describe("PublicChatService", () => {
     chatCompletion: vi.fn(),
     chatWithTools: vi.fn(),
   };
+  const documents = { hasDocuments: vi.fn(), search: vi.fn() };
   const sql = {
     publicAccess: vi.fn(),
     toolDefinition: vi.fn().mockReturnValue({ type: "function", function: { name: "consultar_dados" } }),
@@ -57,11 +58,12 @@ describe("PublicChatService", () => {
     redisClient.eval.mockResolvedValue(1);
     // Default: no public views switched on, so the chat answers from the context only.
     sql.publicAccess.mockResolvedValue({ ...PUBLIC_ACCESS, views: [] });
+    documents.hasDocuments.mockResolvedValue(false);
     llm.isConfigured.mockReturnValue(true);
     llm.chatCompletion.mockResolvedValue({
       choices: [{ message: { content: "Temos Muay Thai e Boxe." } }],
     });
-    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never, documents as never);
     service.onModuleInit();
   });
 
@@ -131,7 +133,7 @@ describe("PublicChatService", () => {
 
   it("enforces global daily cap with 429 pt-PT message via atomic eval", async () => {
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "2";
-    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never, documents as never);
     service.onModuleInit();
 
     const day = new Date().toISOString().slice(0, 10);
@@ -218,7 +220,7 @@ describe("PublicChatService", () => {
     });
 
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "1";
-    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never, documents as never);
     service.onModuleInit();
     redisClient.eval.mockReset();
     redisClient.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
@@ -360,5 +362,53 @@ describe("withoutCode", () => {
   it("keeps the text when the whole reply was a code block", () => {
     expect(withoutCode("```Treinamos à segunda```")).toBe("Treinamos à segunda");
     expect(withoutCode("Sem código.")).toBe("Sem código.");
+  });
+});
+
+describe("PublicChatService documents", () => {
+  const HIT = { documentId: "d9", name: "Guia do Atleta", pageNumber: 2, content: "Traz luvas e protetor bucal.", excerpt: null };
+
+  function setup(answer: string, calls = 1) {
+    const llm = { isConfigured: vi.fn().mockReturnValue(true), chatCompletion: vi.fn(), chatWithTools: vi.fn() };
+    const redis = { client: { eval: vi.fn().mockResolvedValue(1) } };
+    const context = { getContext: vi.fn().mockResolvedValue({}) };
+    const sql = { publicAccess: vi.fn().mockResolvedValue({ views: [] }), toolDefinition: vi.fn(), executePublic: vi.fn() };
+    const documents = { hasDocuments: vi.fn().mockResolvedValue(true), search: vi.fn().mockResolvedValue([HIT]) };
+    const seen: unknown[] = [];
+    llm.chatWithTools.mockImplementation(
+      async (opts: { system: string; tools: Array<{ function: { name: string } }>; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        seen.push(opts.system, opts.tools.map((t) => t.function.name));
+        for (let i = 0; i < calls; i += 1) seen.push(await opts.executeTool("procurar_documentos", { pesquisa: "material" }));
+        seen.push(await opts.executeTool("consultar_dados", { sql: "SELECT 1" }));
+        return { answer, toolsUsed: [], rounds: 1 };
+      },
+    );
+    const service = new PublicChatService(llm as never, redis as never, context as never, sql as never, documents as never);
+    service.onModuleInit();
+    return { service, documents, sql, seen };
+  }
+
+  it("searches only public documents and returns the cited pages with the public address", async () => {
+    const { service, documents, sql, seen } = setup("Traz luvas e protetor (Guia do Atleta, pág. 2).");
+    const result = await service.chat({ message: "Que material levo?" }, "1.1.1.1");
+    expect(documents.hasDocuments).toHaveBeenCalledWith("public");
+    expect(documents.search).toHaveBeenCalledWith("material", "public");
+    expect(seen[1]).toEqual(["procurar_documentos"]);
+    expect(seen[0]).toMatch(/Nunca escrevas endereços/);
+    // No public views switched on: the SQL tool is neither offered nor run.
+    expect(seen.at(-1)).toEqual({ erro: "Ferramenta desconhecida." });
+    expect(sql.executePublic).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      reply: "Traz luvas e protetor (Guia do Atleta, pág. 2).",
+      sources: [{ documentId: "d9", title: "Guia do Atleta", page: 2, url: "/api/public/assistant-documents/d9/file#page=2" }],
+    });
+  });
+
+  it("caps the searches per question", async () => {
+    const { service, documents, seen } = setup("Não encontrei.", 4);
+    const result = await service.chat({ message: "Material?" }, "1.1.1.2");
+    expect(documents.search).toHaveBeenCalledTimes(3);
+    expect(seen[5]).toMatchObject({ erro: expect.stringMatching(/Limite de pesquisas/) });
+    expect(result).toEqual({ reply: "Não encontrei." });
   });
 });

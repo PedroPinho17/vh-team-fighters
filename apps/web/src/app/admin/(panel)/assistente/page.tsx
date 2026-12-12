@@ -19,6 +19,9 @@ import {
   type PublicModules,
 } from "@/lib/modules";
 import { AssistantTableCard } from "@/components/admin/assistant-table-card";
+import { AssistantSources } from "@/components/assistant-sources";
+import { safeSources } from "@/lib/assistant-sources";
+import { t } from "@/lib/i18n";
 import { PublicChatMessage } from "@/components/public-chat-message";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +38,7 @@ import {
 import { handleAssistantQuestionKeyDown } from "@/lib/assistant-question-keydown";
 
 const MAX_QUESTION = 500;
+const DOCS_COPY = t("pt").assistantDocuments;
 
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -147,6 +151,7 @@ export default function AdminAssistentePage() {
           toolsUsed: reply.toolsUsed,
           tables: reply.tables ?? [],
           ...(reply.numbersUnverified?.length ? { numbersUnverified: reply.numbersUnverified } : {}),
+          ...(safeSources(reply.sources).length ? { sources: safeSources(reply.sources) } : {}),
         },
       ]);
     } catch (err) {
@@ -230,6 +235,14 @@ export default function AdminAssistentePage() {
           >
             Que dados o assistente pode ler
           </Link>
+          {!editor ? (
+            <Link
+              href="/admin/assistente/documentos"
+              className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted underline-offset-2 hover:text-cream hover:underline"
+            >
+              {DOCS_COPY.openPage}
+            </Link>
+          ) : null}
           {turns.length > 0 && (
             <Button type="button" variant="secondary" size="sm" onClick={clearConversation}>
               Limpar conversa
@@ -317,6 +330,12 @@ export default function AdminAssistentePage() {
                           {numbersUnverifiedNotice(turn.numbersUnverified)}
                         </p>
                       ) : null}
+                      <AssistantSources
+                        sources={safeSources(turn.sources)}
+                        title={DOCS_COPY.sourcesTitle}
+                        pageShort={DOCS_COPY.pageShort}
+                        opensNewWindow={DOCS_COPY.opensNewWindow}
+                      />
                     </div>
                   )}
                   {turn.role === "assistant" &&

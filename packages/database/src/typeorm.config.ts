@@ -51,6 +51,7 @@ import { DynamicSiteLimits1769300000000 } from "./migrations/1769300000000-Dynam
 import { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAlbums";
 import { PersonMilestoneOrder1769500000000 } from "./migrations/1769500000000-PersonMilestoneOrder";
 import { AssistantSqlViews1769600000000 } from "./migrations/1769600000000-AssistantSqlViews";
+import { AssistantDocuments1769700000000 } from "./migrations/1769700000000-AssistantDocuments";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -135,6 +136,7 @@ export function createTypeOrmOptions(
       GalleryAlbums1769400000000,
       PersonMilestoneOrder1769500000000,
       AssistantSqlViews1769600000000,
+      AssistantDocuments1769700000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

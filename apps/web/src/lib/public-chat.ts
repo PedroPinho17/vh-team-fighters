@@ -1,15 +1,19 @@
 /** Pure helpers for the isolated public chat widget (testable without DOM). */
 
+import { safeSources, type AssistantSource } from "@/lib/assistant-sources";
+
 export type PublicChatTurn = {
   role: "user" | "assistant";
   content: string;
+  /** Document pages the reply cites (shown under it, never sent back as history). */
+  sources?: AssistantSource[];
 };
 
 /** What went wrong, so the widget can pick localised copy and decide on a retry button. */
 export type PublicChatErrorKind = "busy" | "daily" | "unavailable" | "invalid" | "generic";
 
 export type PublicChatApiResult =
-  | { ok: true; reply: string }
+  | { ok: true; reply: string; sources?: AssistantSource[] }
   | {
       ok: false;
       status: number;
@@ -54,11 +58,12 @@ export function shouldShowPublicChatWidget(
 /** Keep at most the last `max` turns for the API payload, each within the server limit. */
 export function trimChatHistory(history: PublicChatTurn[], max = 6): PublicChatTurn[] {
   const recent = history.length <= max ? history : history.slice(-max);
-  return recent.map((turn) =>
-    turn.content.length > PUBLIC_CHAT_HISTORY_CHARS
-      ? { ...turn, content: turn.content.slice(0, PUBLIC_CHAT_HISTORY_CHARS) }
-      : turn,
-  );
+  // Only role and content: the API refuses any other field.
+  return recent.map((turn) => ({
+    role: turn.role,
+    content:
+      turn.content.length > PUBLIC_CHAT_HISTORY_CHARS ? turn.content.slice(0, PUBLIC_CHAT_HISTORY_CHARS) : turn.content,
+  }));
 }
 
 /** Map an API failure (status + optional `code` from the body) to a kind. */
@@ -108,9 +113,9 @@ export async function postPublicChat(opts: {
     };
   }
 
-  let body: { reply?: string; message?: string | string[]; code?: string } | null = null;
+  let body: { reply?: string; sources?: unknown; message?: string | string[]; code?: string } | null = null;
   try {
-    body = (await res.json()) as { reply?: string; message?: string | string[]; code?: string };
+    body = (await res.json()) as { reply?: string; sources?: unknown; message?: string | string[]; code?: string };
   } catch {
     body = null;
   }
@@ -138,7 +143,8 @@ export async function postPublicChat(opts: {
       retryable: true,
     };
   }
-  return { ok: true, reply };
+  const sources = safeSources(body?.sources);
+  return sources.length ? { ok: true, reply, sources } : { ok: true, reply };
 }
 
 export type ChatSegment = { text: string; bold: boolean };

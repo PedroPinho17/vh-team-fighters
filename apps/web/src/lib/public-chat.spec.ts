@@ -220,6 +220,23 @@ describe("public chat error mapping", () => {
     expect(sent.history[0].content).toHaveLength(PUBLIC_CHAT_HISTORY_CHARS);
     expect(sent.locale).toBe("en");
   });
+
+  it("passes on only safe document sources and sends history without them", async () => {
+    const good = { documentId: "d1", title: "Regulamento", page: 2, url: "/api/public/assistant-documents/d1/file#page=2" };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ reply: "Ver regulamento.", sources: [good, { ...good, url: "https://mau.pt/x" }] }),
+    });
+    const result = await postPublicChat({
+      message: "e as regras?",
+      history: [{ role: "assistant", content: "Olá", sources: [good] }],
+      fetchImpl: fetchMock,
+    });
+    expect(result).toEqual({ ok: true, reply: "Ver regulamento.", sources: [good] });
+    const sent = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(sent.history).toEqual([{ role: "assistant", content: "Olá" }]);
+  });
 });
 
 describe("parseChatBlocks", () => {

@@ -53,7 +53,7 @@ vi.mock("crypto", async (importOriginal) => {
   };
 });
 
-import { MediaService } from "./media.service";
+import { MediaService, isAssistantDocKey } from "./media.service";
 import {
   CV_CONTENT_TYPE,
   CV_MAGIC,
@@ -397,5 +397,53 @@ describe("MediaService", () => {
     await expect(
       service.tryDeleteBrandingIfUnreferenced("branding/orphan.png", []),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("MediaService assistant documents", () => {
+  const KEY = "assistant-docs/00000000-0000-4000-8000-000000000001.pdf";
+
+  beforeEach(() => {
+    send.mockReset();
+  });
+
+  it("stores the PDF under a random assistant-docs key and never under a chosen name", async () => {
+    send.mockResolvedValue({});
+    const service = new MediaService();
+    const key = await service.putAssistantDocument(Buffer.from("%PDF-1.4 x"));
+    expect(key).toBe(KEY);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "PutObject",
+        input: expect.objectContaining({ Key: KEY, ContentType: "application/pdf", ContentLength: 10 }),
+      }),
+    );
+  });
+
+  it("reads only assistant-docs keys and returns null on failures", async () => {
+    const service = new MediaService();
+    send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array([37, 80]) } });
+    expect(await service.getAssistantDocument(KEY)).toEqual(Buffer.from([37, 80]));
+    expect(await service.getAssistantDocument("cvs/x.pdf")).toBeNull();
+    send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array([]) } });
+    expect(await service.getAssistantDocument(KEY)).toBeNull();
+    send.mockRejectedValueOnce(new Error("down"));
+    expect(await service.getAssistantDocument(KEY)).toBeNull();
+  });
+
+  it("deletes only assistant-docs keys and swallows storage errors", async () => {
+    const service = new MediaService();
+    await service.tryDeleteAssistantDocument("avatars/x.png");
+    await service.tryDeleteAssistantDocument(null);
+    expect(send).not.toHaveBeenCalled();
+    send.mockRejectedValueOnce(new Error("down"));
+    await expect(service.tryDeleteAssistantDocument(KEY)).resolves.toBeUndefined();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "DeleteObject" }));
+  });
+
+  it("recognises assistant document keys", () => {
+    expect(isAssistantDocKey(KEY)).toBe(true);
+    expect(isAssistantDocKey("assistant-docs/../cvs/a.pdf")).toBe(false);
+    expect(isAssistantDocKey("assistant-docs/abc.pdf")).toBe(false);
   });
 });

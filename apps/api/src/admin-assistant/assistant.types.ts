@@ -22,6 +22,8 @@ export type AssistantQueryResult = {
   generatedAt: string;
   /** Numbers in the answer not found in the SQL results (only when SQL was used). */
   numbersUnverified?: string[];
+  /** Document pages the answer cites, with the address of the PDF at that page. */
+  sources?: Array<{ documentId: string; title: string; page: number; url: string }>;
 };
 
 /** Keys that must never appear in LLM tool payloads. */

@@ -26,6 +26,7 @@ import { AssistantAccessController } from "./assistant-access.controller";
 import { AdminAssistantService } from "./admin-assistant.service";
 import { AssistantToolsService } from "./assistant-tools.service";
 import { AssistantSqlModule } from "../assistant-sql/assistant-sql.module";
+import { AssistantDocumentsModule } from "../assistant-documents/assistant-documents.module";
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { AssistantSqlModule } from "../assistant-sql/assistant-sql.module";
     LlmModule,
     RegistrationsModule,
     AssistantSqlModule,
+    AssistantDocumentsModule,
   ],
   controllers: [AdminAssistantController, AssistantAccessController],
   providers: [AdminAssistantService, AssistantToolsService],

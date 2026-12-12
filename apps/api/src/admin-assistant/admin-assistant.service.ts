@@ -21,6 +21,17 @@ import {
   type SqlAuditEntry,
 } from "../assistant-sql/assistant-sql.service";
 import { ungroundedNumbers } from "../assistant-sql/number-guard";
+import { AssistantDocumentsService } from "../assistant-documents/assistant-documents.service";
+import { ASSISTANT_DOC_SEARCHES_PER_QUESTION } from "../assistant-documents/assistant-documents.constants";
+import {
+  DOCS_PROMPT,
+  DOCS_TOOL_NAME,
+  citedSources,
+  documentsToolDefinition,
+  hitsForLlm,
+  searchQueryFrom,
+  type DocumentHit,
+} from "../assistant-documents/document-search";
 import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable } from "./assistant.types";
 
 export const ASSISTANT_RATE_LIMITED =
@@ -56,9 +67,11 @@ Não repitas a tabela nem o SQL na resposta; o ecrã já os mostra.`;
 
 export const SQL_LIMIT_REACHED = "Limite de consultas desta pergunta atingido. Responde com o que já tens.";
 
-export function systemPromptFor(role: string, withSql = false): string {
+export const DOCS_LIMIT_REACHED = "Limite de pesquisas nos documentos atingido. Responde com o que já tens.";
+
+export function systemPromptFor(role: string, withSql = false, withDocs = false): string {
   const base = baseSystemPromptFor(role);
-  return withSql ? `${base}\n${SQL_PROMPT}` : base;
+  return [base, withSql ? SQL_PROMPT : null, withDocs ? DOCS_PROMPT : null].filter(Boolean).join("\n");
 }
 
 function baseSystemPromptFor(role: string): string {
@@ -82,6 +95,7 @@ export class AdminAssistantService implements OnModuleInit {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(AssistantSqlService) private readonly sql: AssistantSqlService,
+    @Inject(AssistantDocumentsService) private readonly documents: AssistantDocumentsService,
   ) {}
 
   onModuleInit() {
@@ -107,9 +121,11 @@ export class AdminAssistantService implements OnModuleInit {
     this.llm.assertConfigured();
 
     const sqlAccess = await this.sql.accessForRole(actor.role);
+    const withDocs = await this.documents.hasDocuments("internal");
     const toolDefs = [
       ...(await this.tools.listToolDefinitions(actor.role)),
       ...(sqlAccess ? [this.sql.toolDefinition(sqlAccess)] : []),
+      ...(withDocs ? [documentsToolDefinition("internal")] : []),
     ];
     if (!toolDefs.length) {
       throw new HttpException(
@@ -124,9 +140,11 @@ export class AdminAssistantService implements OnModuleInit {
     // What the model received, to check the numbers of its answer against.
     const sources: unknown[] = [question];
     const sqlAudit: SqlAuditEntry[] = [];
+    const docHits: DocumentHit[] = [];
+    let docSearches = 0;
     let known: KnownNames | null = null;
     const { answer: rawAnswer, toolsUsed } = await this.llm.chatWithTools({
-      system: systemPromptFor(actor.role, Boolean(sqlAccess)),
+      system: systemPromptFor(actor.role, Boolean(sqlAccess), withDocs),
       user: question,
       tools: toolDefs,
       executeTool: async (name, args) => {
@@ -141,6 +159,18 @@ export class AdminAssistantService implements OnModuleInit {
           sources.push(outcome.forLlm);
           return outcome.forLlm;
         }
+        if (name === DOCS_TOOL_NAME) {
+          if (!withDocs) return { erro: "Ferramenta indisponível." };
+          if (docSearches >= ASSISTANT_DOC_SEARCHES_PER_QUESTION) return { erro: DOCS_LIMIT_REACHED };
+          docSearches += 1;
+          const hits = await this.documents.search(searchQueryFrom(args), "internal");
+          docHits.push(...hits);
+          // Documents may name people: the model gets pseudonyms, like everywhere else.
+          known ??= await this.sql.loadKnownNames();
+          const forLlm = names.pseudonymizeValues(hitsForLlm(hits), known);
+          sources.push(forLlm);
+          return forLlm;
+        }
         const result = await this.tools.execute(name, names.restoreArgs(args), actor.role);
         // UI tables keep the real names: they are built here and never sent to the model.
         if (result.table) tables.push(result.table);
@@ -152,6 +182,7 @@ export class AdminAssistantService implements OnModuleInit {
     const answer = names.restoreText(rawAnswer);
     const usedSql = sqlAudit.length > 0;
     const numbersUnverified = usedSql ? ungroundedNumbers(rawAnswer, sources) : [];
+    const docSources = citedSources(answer, docHits, "internal");
 
     const rowCount = tables.reduce((sum, t) => sum + t.rows.length, 0);
     try {
@@ -166,6 +197,7 @@ export class AdminAssistantService implements OnModuleInit {
           rowCount,
           ...(usedSql ? { sql: sqlAudit, sqlScope: sqlAccess?.dbRole } : {}),
           ...(numbersUnverified.length ? { numbersUnverified } : {}),
+          ...(docSearches ? { documentSearches: docSearches, documentsCited: docSources.length } : {}),
         },
       });
     } catch (error) {
@@ -180,6 +212,7 @@ export class AdminAssistantService implements OnModuleInit {
       tables,
       generatedAt: new Date().toISOString(),
       ...(numbersUnverified.length ? { numbersUnverified } : {}),
+      ...(docSources.length ? { sources: docSources } : {}),
     };
   }
 }
