@@ -6,7 +6,8 @@
 #
 # Requires: curl, node. Env: API_URL (default http://127.0.0.1:3001),
 # SMOKE_EMAIL / SMOKE_PASSWORD (a SUPER_ADMIN that does not need a password change),
-# SMOKE_TOTP_URI_FILE (optional: otpauth URI of that admin's second factor).
+# SMOKE_TOTP_URI_FILE (optional: otpauth URI of that admin's second factor) and
+# SMOKE_AUTH_ORIGIN (Origin sent to Better Auth with cookies; default http://localhost:3000).
 set -euo pipefail
 
 API_URL="${API_URL:-http://127.0.0.1:3001}"
@@ -57,7 +58,9 @@ expect_status "$code" 200 "sign-in"
 if [[ "$(json 'b.twoFactorRedirect === true')" == "true" ]]; then
   : "${SMOKE_TOTP_URI_FILE:?SMOKE_TOTP_URI_FILE is required when the account has a second factor}"
   totp_code=$(node "$(dirname "$0")/smoke-totp.mjs" "$SMOKE_TOTP_URI_FILE")
-  code=$(api POST /api/auth/two-factor/verify-totp "{\"code\":\"$totp_code\"}")
+  code=$(curl -sS -o "$WORK/body.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
+    -H 'content-type: application/json' -H "Origin: ${SMOKE_AUTH_ORIGIN:-http://localhost:3000}" \
+    -d "{\"code\":\"$totp_code\"}" "$API_URL/api/auth/two-factor/verify-totp")
   expect_status "$code" 200 "second factor"
 fi
 
