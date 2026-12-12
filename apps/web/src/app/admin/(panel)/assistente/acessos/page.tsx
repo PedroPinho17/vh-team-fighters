@@ -28,7 +28,7 @@ import {
   type DraftView,
 } from "@/lib/assistant-access";
 
-export const ASSISTANT_ACCESS_COPY = t("pt").assistantAccess;
+const ASSISTANT_ACCESS_COPY = t("pt").assistantAccess;
 
 const SCOPE_LABEL: Record<AccessScopeKey, string> = {
   public: ASSISTANT_ACCESS_COPY.scopePublic,
