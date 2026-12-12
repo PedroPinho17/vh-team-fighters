@@ -435,6 +435,21 @@ UK (entityType, entityId, field, locale); CHECK `locale` IN (`'en'`,`'es'`,`'fr'
 
 PK uuid; UK (`sourceHash`,`targetLang`); guarda `sourceText` + tradução.
 
+### AssistantSqlScopeView (`AssistantSqlScopeView`)
+
+O que cada assistente pode ler nas consultas em SQL (`consultar_dados`), por âmbito: PK (`scope`, `viewName`); CHECK `scope` IN (`'public'`,`'SUPER_ADMIN'`,`'ADMIN'`,`'PRESIDENT'`,`'EDITOR'`); `enabled` (vista ligada), `columns` `text[]` (colunas ligadas), `updatedByUserId` (sem FK, só referência para o histórico), `updatedAt`. O teto vem do código (vistas da migração `1769600000000-AssistantSqlViews.ts` + `sql-catalog.ts`): uma linha nunca abre mais do que isso. Linha em falta = vista desligada. Semeada com todas as vistas de cada âmbito e todas as colunas não sensíveis; as sensíveis começam desligadas. Só o Super Administrador altera (`PUT /api/admin/assistant/access/:scope`), cada alteração fica no `AuditLog` (`ASSISTANT_SQL_ACCESS_UPDATE`, antes/depois). Ver «Vistas do assistente» abaixo e [`10-seguranca.md`](10-seguranca.md) §6.
+
+#### Vistas do assistente (esquemas `assistant_admin` e `assistant_public`)
+
+Não são tabelas: são vistas `security_barrier` sobre as tabelas acima, com nomes de colunas em português e valores em euros (`*_euros`). Os papéis Postgres `vh_assistant_admin`, `vh_assistant_editor` e `vh_assistant_public` (NOLOGIN, sem palavra-passe) só têm `SELECT` nas vistas do seu esquema e nada no esquema `public`.
+
+| Esquema | Vistas | Notas |
+| --- | --- | --- |
+| `assistant_admin` | `atletas`, `atleta_modalidades`, `cobrancas`, `pagamentos`, `planos`, `grupos_preco`, `inscricoes`, `graduacoes`, `graduacoes_atletas`, `exames_graduacao`, `modalidades`, `horarios`, `horario_modalidades`, `excecoes_horario`, `pessoas`, `pessoa_modalidades`, `percursos`, `eventos`, `noticias`, `galeria_albuns`, `galeria_fotos`, `faq`, `patrocinadores`, `patrocinios_valores`, `instrucoes_pagamento`, `utilizadores`, `historia`, `associacao` | Inclui colunas sensíveis (NIF, cartão de cidadão, contactos, morada, encarregado de educação, notas, referências de pagamento, contrapartidas, email das contas), desligadas por omissão. `vh_assistant_editor` só lê as vistas de conteúdo do site. |
+| `assistant_public` | `modalidades`, `horarios`, `horario_modalidades`, `excecoes_horario`, `planos`, `precos`, `pessoas`, `pessoa_modalidades`, `percursos`, `eventos`, `noticias`, `galeria_albuns`, `galeria_fotos`, `faq`, `historia`, `associacao` | Só linhas publicadas (pessoas: publicadas e com consentimento), sem dados pessoais nem valores pagos. |
+
+Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), `push_subscription`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
+
 ---
 
 ## 6. Relacionamentos importantes
@@ -547,6 +562,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769300000000-DynamicSiteLimits.ts` | 1769300000000 | Limites dinâmicos em `SiteSettings`: `associationBarDaysBefore` (0–60, def. 7), `enrollmentNotifyEmail` TEXT NULL (só Super Administrador), `scheduleNoticeDaysAhead` (1–60, def. 14), `homeNewsCount` / `homeEventsCount` / `homeFeaturedMax` (1–12, def. 3), `footerSponsorsMax` (0–24, def. 8), `appShortName` TEXT NULL (máx. 12); o `down` remove CHECKs e colunas |
 | `1769400000000-GalleryAlbums.ts` | 1769400000000 | Tabela `GalleryAlbum` (`slug` único, `sortOrder`) e `GalleryItem.albumId` TEXT NULL FK SET NULL + índice; backfill a partir do texto `GalleryItem.album` (variantes de maiúsculas/espaços juntas, nome mais usado, slug com -2/-3 em colisões, ordem A–Z) e remoção da coluna `album`; o `down` repõe `album` a partir do álbum e remove FK, índice, coluna, traduções e tabela |
 | `1769500000000-PersonMilestoneOrder.ts` | 1769500000000 | Renumera `PersonMilestone.sortOrder` de 0 a n-1 por pessoa, seguindo a ordem que já se via (ano mais recente primeiro, depois `sortOrder`, depois criação), para a ordem manual passar a mandar sem mexer no que aparece; o `down` não faz nada (a ordem anterior não é recuperável) |
+| `1769600000000-AssistantSqlViews.ts` | 1769600000000 | Consultas do assistente em SQL: papéis NOLOGIN `vh_assistant_admin` / `vh_assistant_editor` / `vh_assistant_public` (idempotentes, partilhados no cluster), esquemas `assistant_admin` e `assistant_public` com vistas `security_barrier` (só leitura, `SELECT` só nas vistas, nada em `public`), tabela `AssistantSqlScopeView` semeada com todas as colunas não sensíveis por âmbito; o `down` remove a tabela, os esquemas e os papéis (mantém-nos se outra base do cluster ainda os usar) |
 
 ---
 

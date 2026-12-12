@@ -260,3 +260,45 @@ describe("ASSISTANT_SESSION_KEY", () => {
     expect(sessionStorage.getItem(ASSISTANT_SESSION_KEY)).toBe("[]");
   });
 });
+
+describe("deriveSqlChart", () => {
+  const base = { title: "T", sql: "SELECT 1" };
+
+  it("uses the first text column and the first numeric column", async () => {
+    const { deriveSqlChart } = await import("./admin-assistant-format");
+    const chart = deriveSqlChart({
+      ...base,
+      columns: ["mes", "recebido_euros", "n"],
+      rows: [
+        { mes: "2026-10", recebido_euros: 1234.5, n: 3 },
+        { mes: "2026-11", recebido_euros: 900, n: 2 },
+        { mes: null, recebido_euros: -1, n: 1 },
+      ],
+    })!;
+    expect(chart.unit).toBe("euro");
+    expect(chart.bars.map((b) => b.label)).toEqual(["2026-10", "2026-11"]);
+    const counts = deriveSqlChart({
+      ...base,
+      columns: ["nome_muito_comprido", "media"],
+      rows: [
+        { nome_muito_comprido: "Uma modalidade com nome comprido", media: 2.456 },
+        { nome_muito_comprido: "B", media: null },
+        { nome_muito_comprido: "C", media: 1 },
+      ],
+    })!;
+    expect(counts.unit).toBe("count");
+    expect(counts.bars[0]!.label.endsWith("…")).toBe(true);
+    expect(counts.bars[0]!.display).toBe("2,46");
+  });
+
+  it("stays off without SQL, without a label or number, or with too few or too many rows", async () => {
+    const { deriveSqlChart } = await import("./admin-assistant-format");
+    const rows = [{ a: "x", b: 1 }, { a: "y", b: 2 }];
+    expect(deriveSqlChart({ title: "T", columns: ["a", "b"], rows })).toBeNull();
+    expect(deriveSqlChart({ ...base, columns: ["a", "b"], rows: rows.slice(0, 1) })).toBeNull();
+    expect(deriveSqlChart({ ...base, columns: ["a", "b"], rows: Array.from({ length: 13 }, () => rows[0]!) })).toBeNull();
+    expect(deriveSqlChart({ ...base, columns: ["b"], rows })).toBeNull();
+    expect(deriveSqlChart({ ...base, columns: ["a"], rows })).toBeNull();
+    expect(deriveSqlChart({ ...base, columns: ["a", "b"], rows: [{ a: "x", b: -1 }, { a: "y", b: 2 }] })).toBeNull();
+  });
+});

@@ -8,6 +8,7 @@ describe("AdminAssistantService", () => {
   function buildService(overrides?: {
     auditRecord?: ReturnType<typeof vi.fn>;
     tools?: Record<string, unknown>;
+    sql?: Record<string, unknown>;
   }) {
     const llm = {
       assertConfigured: vi.fn(),
@@ -27,6 +28,7 @@ describe("AdminAssistantService", () => {
     };
     const audit = { record: overrides?.auditRecord ?? vi.fn() };
     const redis = { client: null };
+    const sql = overrides?.sql ?? { accessForRole: vi.fn().mockResolvedValue(null) };
 
     llm.chatWithTools.mockImplementation(
       async (opts: {
@@ -44,6 +46,7 @@ describe("AdminAssistantService", () => {
       tools as never,
       audit as never,
       redis as never,
+      sql as never,
     );
     service.onModuleInit();
     return { service, llm, tools, audit };
@@ -175,5 +178,77 @@ describe("AdminAssistantService", () => {
     expect(result.answer).toBe("Há 3 em atraso.");
     expect(result.tables).toHaveLength(1);
     expect(auditRecord).toHaveBeenCalled();
+  });
+
+  describe("consultar_dados", () => {
+    const ACCESS = { scope: "admin", schema: "assistant_admin", dbRole: "vh_assistant_admin", views: [] };
+
+    function sqlMock(execute = vi.fn()) {
+      return {
+        accessForRole: vi.fn().mockResolvedValue(ACCESS),
+        toolDefinition: vi.fn().mockReturnValue({ type: "function", function: { name: "consultar_dados" } }),
+        loadKnownNames: vi.fn().mockResolvedValue({ size: 1 }),
+        execute,
+      };
+    }
+
+    it("offers the tool, runs it, flags made-up numbers and audits the SQL", async () => {
+      const execute = vi.fn().mockResolvedValue({
+        forLlm: { colunas: ["total"], linhas: [{ total: 42 }] },
+        table: { title: "Total", columns: ["total"], rows: [{ total: 42 }], sql: "SELECT 42", truncated: false },
+        audit: { sql: "SELECT 42", ok: true, rows: 1, views: ["atletas"] },
+      });
+      const sql = sqlMock(execute);
+      const { service, llm, audit } = buildService({ sql });
+      llm.chatWithTools.mockImplementation(
+        async (opts: { system: string; tools: Array<{ function: { name: string } }>; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+          expect(opts.tools.map((t) => t.function.name)).toContain("consultar_dados");
+          expect(opts.system).toContain("consultar_dados");
+          await opts.executeTool("consultar_dados", { sql: "SELECT 42", titulo: "Total" });
+          return { answer: "São 42 atletas, mais 17 inscritos.", toolsUsed: ["consultar_dados"], rounds: 1 };
+        },
+      );
+      const result = await service.query("quantos atletas?", { id: "a1", role: UserRole.ADMIN });
+      expect(sql.accessForRole).toHaveBeenCalledWith(UserRole.ADMIN);
+      expect(result.tables[0]).toMatchObject({ sql: "SELECT 42" });
+      expect(result.numbersUnverified).toEqual(["17"]);
+      const meta = audit.record.mock.calls[0][0].metadata;
+      expect(meta.sql).toEqual([{ sql: "SELECT 42", ok: true, rows: 1, views: ["atletas"] }]);
+      expect(meta.sqlScope).toBe("vh_assistant_admin");
+      expect(meta.numbersUnverified).toEqual(["17"]);
+    });
+
+    it("stops after the per-question query limit", async () => {
+      const execute = vi.fn().mockResolvedValue({ forLlm: { erro: "x" }, audit: { sql: "x", ok: false, error: "x" } });
+      const sql = sqlMock(execute);
+      const { service, llm } = buildService({ sql });
+      const replies: unknown[] = [];
+      llm.chatWithTools.mockImplementation(async (opts: { executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        for (let i = 0; i < 6; i++) replies.push(await opts.executeTool("consultar_dados", { sql: "x" }));
+        return { answer: "Não consegui.", toolsUsed: ["consultar_dados"], rounds: 6 };
+      });
+      const result = await service.query("x?", { id: "a1", role: UserRole.ADMIN });
+      expect(execute).toHaveBeenCalledTimes(4);
+      expect(sql.loadKnownNames).toHaveBeenCalledTimes(1);
+      expect(replies.at(-1)).toEqual({ erro: expect.stringContaining("Limite") });
+      expect(result.numbersUnverified).toBeUndefined();
+    });
+
+    it("refuses the tool when the role has no SQL access, and does not offer it", async () => {
+      const { service, llm } = buildService();
+      llm.chatWithTools.mockImplementation(
+        async (opts: { system: string; tools: Array<{ function: { name: string } }>; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+          expect(opts.tools.map((t) => t.function.name)).not.toContain("consultar_dados");
+          expect(opts.system).not.toContain("consultar_dados");
+          return opts.executeTool("consultar_dados", { sql: "SELECT 1" });
+        },
+      );
+      await expect(service.query("x?", { id: "a1", role: UserRole.ADMIN })).rejects.toThrow();
+    });
+
+    it("systemPromptFor adds the SQL rules only when asked", () => {
+      expect(systemPromptFor(UserRole.ADMIN, true)).toContain("consultar_dados");
+      expect(systemPromptFor(UserRole.ADMIN)).not.toContain("consultar_dados");
+    });
   });
 });

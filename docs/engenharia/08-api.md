@@ -81,6 +81,8 @@ Papéis tipicamente SUPER_ADMIN, ADMIN, EDITOR (exceto onde indicado). DTOs `Ups
 | Translations | `/api/admin/translations` | `GET` (por entidade), `GET overview`, `GET deepl-status`, `PUT`, `DELETE`, `POST generate` — SA/ADMIN/EDITOR; resposta com `tags` |
 | Translate preview | `POST /api/admin/translate` | sem escrever cache |
 | Assistant | `POST /api/admin/assistant/query` | módulo admin_assistant |
+| Assistant | `GET /api/admin/assistant/access` | `clube.assistente` (leitura dos acessos por perfil) |
+| Assistant | `PUT /api/admin/assistant/access/:scope` | `clube.assistente` + só SUPER_ADMIN; `confirmSensitive` para ligar colunas sensíveis |
 
 ## 6. Inscrições, membros, planos
 

@@ -103,3 +103,15 @@ describe("assistant table rendering contract", () => {
     expect(typeof row["Em atraso"]).toBe("boolean");
   });
 });
+
+describe("numbersUnverifiedNotice", () => {
+  it("says which numbers to check, in the singular or plural", async () => {
+    const { numbersUnverifiedNotice } = await import("./assistant");
+    expect(numbersUnverifiedNotice(undefined)).toBeNull();
+    expect(numbersUnverifiedNotice([])).toBeNull();
+    expect(numbersUnverifiedNotice(["17"])).toBe("Confirma na tabela: o número 17 não aparece nos dados consultados.");
+    expect(numbersUnverifiedNotice(["1", "2", "3", "4", "5", "6"])).toBe(
+      "Confirma na tabela: os números 1, 2, 3, 4, 5 não aparecem nos dados consultados.",
+    );
+  });
+});

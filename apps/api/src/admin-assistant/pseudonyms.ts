@@ -78,6 +78,37 @@ export class NamePseudonymizer {
     return out;
   }
 
+  /**
+   * SQL written by the model with every alias put back as the real name, for use inside
+   * string literals: quotes in names are doubled so a name can never end the literal.
+   * Unknown aliases stay (the query then simply finds nothing).
+   */
+  restoreSql(sql: string): string {
+    return sql.replace(ALIAS_RE, (match) => {
+      const name = this.nameByAlias.get(match);
+      return name ? name.replace(/'/g, "''") : match;
+    });
+  }
+
+  /** Text with every occurrence of a known person name replaced by its alias. */
+  pseudonymizeText(text: string, names: KnownNames): string {
+    return names.replaceIn(text, (real) => this.aliasFor(real));
+  }
+
+  /** Deep copy of a value with every string passed through {@link pseudonymizeText}. */
+  pseudonymizeValues<T>(value: T, names: KnownNames): T {
+    if (typeof value === "string") return this.pseudonymizeText(value, names) as T;
+    if (Array.isArray(value)) return value.map((item) => this.pseudonymizeValues(item, names)) as T;
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        out[key] = this.pseudonymizeValues(child, names);
+      }
+      return out as T;
+    }
+    return value;
+  }
+
   /** Model text with every known alias replaced by the real name (unknown aliases stay). */
   restoreText(text: string): string {
     return text.replace(ALIAS_RE, (match) => this.nameByAlias.get(match) ?? match);
@@ -96,5 +127,40 @@ export class NamePseudonymizer {
       return out;
     }
     return value;
+  }
+}
+
+/**
+ * Every person name the database knows (athletes, members, fighters, coaches, enrollment
+ * requests). Free SQL can rename or concatenate columns, so SQL results are pseudonymized
+ * by value: any cell containing one of these names (in any letter case) gets the alias.
+ */
+export class KnownNames {
+  private readonly canonical = new Map<string, string>();
+  private readonly re: RegExp | null;
+
+  constructor(names: Iterable<string>) {
+    for (const raw of names) {
+      const name = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+      if (name.length < 3) continue;
+      const key = name.toLocaleLowerCase("pt-PT");
+      if (!this.canonical.has(key)) this.canonical.set(key, name);
+    }
+    const parts = [...this.canonical.values()]
+      .sort((a, b) => b.length - a.length)
+      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"));
+    this.re = parts.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.join("|")})(?![\\p{L}\\p{N}])`, "giu") : null;
+  }
+
+  get size(): number {
+    return this.canonical.size;
+  }
+
+  replaceIn(text: string, alias: (realName: string) => string): string {
+    if (!this.re || !text) return text;
+    return text.replace(this.re, (match) => {
+      const key = match.replace(/\s+/g, " ").toLocaleLowerCase("pt-PT");
+      return alias(this.canonical.get(key) ?? match);
+    });
   }
 }

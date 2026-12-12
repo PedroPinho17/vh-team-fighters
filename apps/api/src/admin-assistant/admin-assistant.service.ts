@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -12,7 +13,14 @@ import { LlmService } from "../llm/llm.service";
 import { RedisService } from "../redis/redis.service";
 import { AssistantToolsService } from "./assistant-tools.service";
 import { assistantRoleScope } from "./assistant-tool-defs";
-import { NamePseudonymizer, PSEUDONYM_PREFIX } from "./pseudonyms";
+import { type KnownNames, NamePseudonymizer, PSEUDONYM_PREFIX } from "./pseudonyms";
+import {
+  AssistantSqlService,
+  SQL_CALLS_PER_QUESTION,
+  SQL_TOOL_NAME,
+  type SqlAuditEntry,
+} from "./sql/assistant-sql.service";
+import { ungroundedNumbers } from "./sql/number-guard";
 import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable } from "./assistant.types";
 
 export const ASSISTANT_RATE_LIMITED =
@@ -40,7 +48,20 @@ Como responder:
 export const SYSTEM_PROMPT = `${SYSTEM_PROMPT_BASE}
 Podes consultar o estado operacional e financeiro do clube através das ferramentas, sem dados pessoais sensíveis.`;
 
-export function systemPromptFor(role: string): string {
+export const SQL_PROMPT = `Tens também a ferramenta ${SQL_TOOL_NAME} (consulta SQL só de leitura às vistas descritas nela).
+Prefere as outras ferramentas quando respondem à pergunta; usa ${SQL_TOOL_NAME} para o resto.
+Se a consulta devolver um erro, corrige-a e tenta outra vez (no máximo ${SQL_CALLS_PER_QUESTION} consultas por pergunta).
+Nos números da resposta usa só valores que aparecem nos resultados: faz as contas na própria consulta (COUNT, SUM, AVG), nunca de cabeça.
+Não repitas a tabela nem o SQL na resposta; o ecrã já os mostra.`;
+
+export const SQL_LIMIT_REACHED = "Limite de consultas desta pergunta atingido. Responde com o que já tens.";
+
+export function systemPromptFor(role: string, withSql = false): string {
+  const base = baseSystemPromptFor(role);
+  return withSql ? `${base}\n${SQL_PROMPT}` : base;
+}
+
+function baseSystemPromptFor(role: string): string {
   if (assistantRoleScope(role) === "editor") {
     return `${SYSTEM_PROMPT_BASE}
 És um editor de conteúdos. Não tens acesso a pagamentos, cobranças, inscrições, contratos ou fichas de atletas.
@@ -60,6 +81,7 @@ export class AdminAssistantService implements OnModuleInit {
     @Inject(AssistantToolsService) private readonly tools: AssistantToolsService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(AssistantSqlService) private readonly sql: AssistantSqlService,
   ) {}
 
   onModuleInit() {
@@ -84,7 +106,11 @@ export class AdminAssistantService implements OnModuleInit {
 
     this.llm.assertConfigured();
 
-    const toolDefs = await this.tools.listToolDefinitions(actor.role);
+    const sqlAccess = await this.sql.accessForRole(actor.role);
+    const toolDefs = [
+      ...(await this.tools.listToolDefinitions(actor.role)),
+      ...(sqlAccess ? [this.sql.toolDefinition(sqlAccess)] : []),
+    ];
     if (!toolDefs.length) {
       throw new HttpException(
         "Não há módulos de dados ativos para o assistente (pagamentos, quotas ou inscrições).",
@@ -95,18 +121,37 @@ export class AdminAssistantService implements OnModuleInit {
     const tables: AssistantTable[] = [];
     // One pseudonym map per request: the model never receives real person names.
     const names = new NamePseudonymizer();
+    // What the model received, to check the numbers of its answer against.
+    const sources: unknown[] = [question];
+    const sqlAudit: SqlAuditEntry[] = [];
+    let known: KnownNames | null = null;
     const { answer: rawAnswer, toolsUsed } = await this.llm.chatWithTools({
-      system: systemPromptFor(actor.role),
+      system: systemPromptFor(actor.role, Boolean(sqlAccess)),
       user: question,
       tools: toolDefs,
       executeTool: async (name, args) => {
+        if (name === SQL_TOOL_NAME) {
+          // Checked again here: the model may name a tool it was never offered.
+          if (!sqlAccess) throw new ForbiddenException(EDITOR_FINANCIAL_DENIAL);
+          if (sqlAudit.length >= SQL_CALLS_PER_QUESTION) return { erro: SQL_LIMIT_REACHED };
+          known ??= await this.sql.loadKnownNames();
+          const outcome = await this.sql.execute(args, sqlAccess, names, known);
+          sqlAudit.push(outcome.audit);
+          if (outcome.table) tables.push(outcome.table);
+          sources.push(outcome.forLlm);
+          return outcome.forLlm;
+        }
         const result = await this.tools.execute(name, names.restoreArgs(args), actor.role);
         // UI tables keep the real names: they are built here and never sent to the model.
         if (result.table) tables.push(result.table);
-        return names.pseudonymizeToolResult(name, result.forLlm, args);
+        const forLlm = names.pseudonymizeToolResult(name, result.forLlm, args);
+        sources.push(forLlm);
+        return forLlm;
       },
     });
     const answer = names.restoreText(rawAnswer);
+    const usedSql = sqlAudit.length > 0;
+    const numbersUnverified = usedSql ? ungroundedNumbers(rawAnswer, sources) : [];
 
     const rowCount = tables.reduce((sum, t) => sum + t.rows.length, 0);
     try {
@@ -119,6 +164,8 @@ export class AdminAssistantService implements OnModuleInit {
           questionLength: question.length,
           toolsUsed,
           rowCount,
+          ...(usedSql ? { sql: sqlAudit, sqlScope: sqlAccess?.dbRole } : {}),
+          ...(numbersUnverified.length ? { numbersUnverified } : {}),
         },
       });
     } catch (error) {
@@ -132,6 +179,7 @@ export class AdminAssistantService implements OnModuleInit {
       toolsUsed,
       tables,
       generatedAt: new Date().toISOString(),
+      ...(numbersUnverified.length ? { numbersUnverified } : {}),
     };
   }
 }

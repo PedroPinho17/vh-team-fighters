@@ -1,5 +1,5 @@
 import { csvSafeCell } from "@vh/shared";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import type { AssistantTable } from "@/lib/assistant";
 
 export type AssistantCellTone =
@@ -392,3 +392,31 @@ export function assistantFollowUps(input: {
 }
 
 export const ASSISTANT_SESSION_KEY = "vh-admin-assistente-v2";
+
+/**
+ * Chart for tables from free questions (SQL): one text column for the labels and the first
+ * numeric column for the bars, between 2 and 12 rows, no negative values.
+ */
+export function deriveSqlChart(table: AssistantTable): AssistantChart | null {
+  if (!table.sql || table.rows.length < 2 || table.rows.length > 12) return null;
+  const columns = table.columns;
+  const isNumeric = (col: string) => table.rows.every((r) => typeof r[col] === "number" || r[col] == null)
+    && table.rows.some((r) => typeof r[col] === "number");
+  const labelCol = columns.find((c) => !isNumeric(c) && table.rows.every((r) => typeof r[c] !== "boolean"));
+  const valueCol = columns.find((c) => c !== labelCol && isNumeric(c));
+  if (!labelCol || !valueCol) return null;
+  const unit: "euro" | "count" = /euros?/i.test(valueCol) ? "euro" : "count";
+  const bars: AssistantChartBar[] = [];
+  for (const row of table.rows) {
+    const value = row[valueCol];
+    if (typeof value !== "number" || value < 0) continue;
+    const label = row[labelCol] == null ? "—" : String(row[labelCol]);
+    bars.push({
+      label: label.length > 18 ? `${label.slice(0, 16)}…` : label,
+      value,
+      display: unit === "euro" ? formatEuroAmount(value) : formatNumber(value, { maximumFractionDigits: 2 }),
+    });
+  }
+  if (bars.length < 2) return null;
+  return { title: table.title, bars, unit };
+}

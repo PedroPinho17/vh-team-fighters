@@ -119,4 +119,14 @@ describe("Assistente interno", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Não há módulos de dados ativos"));
     expect(screen.queryByRole("button", { name: "Tentar outra vez" })).toBeNull();
   });
+
+  it("warns when the answer has numbers that are not in the data, and points to the access page", async () => {
+    adminFetch.mockResolvedValueOnce({ ...reply("São 42 atletas e 17 inscritos."), numbersUnverified: ["17"] });
+    render(<AdminAssistentePage />);
+    await ask("Quantos atletas?");
+    expect(await screen.findByText("Confirma na tabela: o número 17 não aparece nos dados consultados.")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Que dados o assistente pode ler" });
+    expect(link.getAttribute("href")).toBe("/admin/assistente/acessos");
+  });
 });
+

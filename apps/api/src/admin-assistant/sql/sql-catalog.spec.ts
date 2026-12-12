@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { parse } from "libpg-query";
+import {
+  ASSISTANT_ADMIN_VIEW_SQL,
+  ASSISTANT_EDITOR_VIEWS,
+  ASSISTANT_PUBLIC_VIEW_SQL,
+  ASSISTANT_SENSITIVE_COLUMNS,
+} from "@vh/database";
+import {
+  ADMIN_SQL_VIEWS,
+  PUBLIC_SQL_VIEWS,
+  SQL_DB_ROLES,
+  adminSqlAccess,
+  describeSqlViews,
+  publicSqlAccess,
+} from "./sql-catalog";
+
+const ALL_ON = { payments: true, membership: true, enrollments: true, events: true, news: true, gallery: true, faq: true, sponsors: true, history: true, association: true, plans: true };
+
+/** Output column names of a view body, read with Postgres' own parser. */
+async function outputColumns(body: string): Promise<string[]> {
+  const tree = (await parse(body)) as { stmts: Array<{ stmt: { SelectStmt: { targetList: Array<{ ResTarget: { name?: string } }> } } }> };
+  return tree.stmts[0]!.stmt.SelectStmt.targetList.map((t) => t.ResTarget.name ?? "");
+}
+
+describe("catalog ↔ migration", () => {
+  it("every admin view of the catalog has exactly the columns of the migration (normal + sensitive)", async () => {
+    expect(ADMIN_SQL_VIEWS.map((v) => v.name).sort()).toEqual(Object.keys(ASSISTANT_ADMIN_VIEW_SQL).sort());
+    for (const view of ADMIN_SQL_VIEWS) {
+      const columns = await outputColumns(ASSISTANT_ADMIN_VIEW_SQL[view.name]!);
+      expect([...Object.keys(view.columns), ...Object.keys(view.sensitive ?? {})].sort(), view.name).toEqual(
+        [...columns].sort(),
+      );
+      expect(Object.keys(view.sensitive ?? {}).sort(), view.name).toEqual(
+        [...(ASSISTANT_SENSITIVE_COLUMNS[view.name] ?? [])].sort(),
+      );
+    }
+  });
+
+  it("every public view of the catalog has exactly the columns of the migration and nothing sensitive", async () => {
+    expect(PUBLIC_SQL_VIEWS.map((v) => v.name).sort()).toEqual(Object.keys(ASSISTANT_PUBLIC_VIEW_SQL).sort());
+    for (const view of PUBLIC_SQL_VIEWS) {
+      expect(view.sensitive, view.name).toBeUndefined();
+      const columns = await outputColumns(ASSISTANT_PUBLIC_VIEW_SQL[view.name]!);
+      expect(Object.keys(view.columns).sort(), view.name).toEqual([...columns].sort());
+    }
+  });
+
+  it("public views never read contacts, NIF, notes or unpublished rows", () => {
+    const sql = Object.values(ASSISTANT_PUBLIC_VIEW_SQL).join("\n");
+    for (const column of ["nif", "email", "phone", "address", "notes", "guardianName", "citizenCardNumber", "birthDate", "message"]) {
+      expect(sql).not.toContain(`"${column}"`);
+    }
+    for (const table of ["Member", "Charge", "Payment", "Enrollment", "user", "BillingSettings", "Sponsor"]) {
+      expect(sql).not.toContain(`public."${table}"`);
+    }
+    expect(ASSISTANT_PUBLIC_VIEW_SQL.pessoas).toContain(`"published" AND pe."publicationConsent"`);
+    expect(ASSISTANT_PUBLIC_VIEW_SQL.eventos).toContain(`WHERE ev."published"`);
+  });
+
+  it("no view ever reads a credential", () => {
+    const sql = [...Object.values(ASSISTANT_ADMIN_VIEW_SQL), ...Object.values(ASSISTANT_PUBLIC_VIEW_SQL)].join("\n");
+    expect(sql).not.toMatch(/password|token|secret|Ciphertext|passwordIv|AuthTag|public\."account"|public\."session"/i);
+  });
+
+  it("the content-only role only gets site views", () => {
+    for (const name of ASSISTANT_EDITOR_VIEWS) {
+      expect(ADMIN_SQL_VIEWS.find((v) => v.name === name)?.area).toMatch(/^site\./);
+    }
+  });
+});
+
+describe("adminSqlAccess", () => {
+  it.each(["SUPER_ADMIN", "ADMIN", "PRESIDENT"])("%s gets every admin view as vh_assistant_admin", (role) => {
+    const access = adminSqlAccess(role, ALL_ON)!;
+    expect(access.dbRole).toBe(SQL_DB_ROLES.admin);
+    expect(access.views.map((v) => v.name)).toEqual(expect.arrayContaining(["cobrancas", "pagamentos", "atletas", "utilizadores"]));
+  });
+
+  it.each(["EDITOR", "NONE", "MEMBER", "", undefined, null])("%s has no access (no «Assistente» area)", (role) => {
+    expect(adminSqlAccess(role, ALL_ON)).toBeNull();
+  });
+
+  it("an EDITOR given the area would still get content views only, as the content-only role", () => {
+    const canFn = (role: unknown, area: string) => area === "clube.assistente" || area.startsWith("site.");
+    const access = adminSqlAccess("EDITOR", ALL_ON, canFn as never)!;
+    expect(access.dbRole).toBe(SQL_DB_ROLES.editor);
+    const names = access.views.map((v) => v.name);
+    expect(names).toContain("eventos");
+    for (const forbidden of ["cobrancas", "pagamentos", "atletas", "inscricoes", "patrocinios_valores", "utilizadores"]) {
+      expect(names).not.toContain(forbidden);
+    }
+  });
+
+  it("an EDITOR wrongly given money areas is still capped to site views", () => {
+    const access = adminSqlAccess("EDITOR", ALL_ON, () => true)!;
+    expect(access.dbRole).toBe(SQL_DB_ROLES.editor);
+    expect(access.views.every((v) => v.area?.startsWith("site."))).toBe(true);
+  });
+
+  it("returns null when the role passes but no view is left", () => {
+    expect(adminSqlAccess("ADMIN", ALL_ON, (_r, area) => area === "clube.assistente")).toBeNull();
+  });
+
+  it("follows the module flags", () => {
+    const names = adminSqlAccess("ADMIN", { enrollments: false, events: false })!.views.map((v) => v.name);
+    expect(names).not.toContain("cobrancas");
+    expect(names).not.toContain("inscricoes");
+    expect(names).not.toContain("eventos");
+    expect(names).toContain("planos");
+    expect(adminSqlAccess("ADMIN", { membership: true })!.views.map((v) => v.name)).toContain("cobrancas");
+  });
+});
+
+describe("publicSqlAccess", () => {
+  it("offers price groups or public plans depending on the plans module", () => {
+    expect(publicSqlAccess({}).views.map((v) => v.name)).toContain("precos");
+    expect(publicSqlAccess({}).views.map((v) => v.name)).not.toContain("planos");
+    const withPlans = publicSqlAccess({ plans: true }).views.map((v) => v.name);
+    expect(withPlans).toContain("planos");
+    expect(withPlans).not.toContain("precos");
+    expect(publicSqlAccess({}).dbRole).toBe(SQL_DB_ROLES.public);
+  });
+});
+
+describe("describeSqlViews", () => {
+  it("lists views with their switched-on columns only", () => {
+    const text = describeSqlViews([{ name: "x", description: "Vista X.", columns: { a: "coluna a" }, sensitive: { nif: "NIF" } }]);
+    expect(text).toBe("- x: Vista X. Colunas: a (coluna a).");
+  });
+});

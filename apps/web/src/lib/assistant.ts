@@ -5,6 +5,10 @@ export type AssistantTable = {
   title: string;
   columns: string[];
   rows: Array<Record<string, string | number | boolean | null>>;
+  /** The read-only query behind the table (free questions answered with SQL). */
+  sql?: string;
+  /** More rows existed than the ones shown. */
+  truncated?: boolean;
 };
 
 export type AssistantReply = {
@@ -12,6 +16,8 @@ export type AssistantReply = {
   toolsUsed: string[];
   tables: AssistantTable[];
   generatedAt: string;
+  /** Numbers in the answer that do not appear in the data the assistant read. */
+  numbersUnverified?: string[];
 };
 
 export type ChatTurn =
@@ -25,6 +31,7 @@ export type ChatTurn =
       error?: boolean;
       /** Error turn worth a «Tentar outra vez» button (transient failure). */
       retryable?: boolean;
+      numbersUnverified?: string[];
     };
 
 export const EDITOR_ASSISTANT_SUGGESTIONS = [
@@ -82,4 +89,13 @@ export function describeAssistantError(status: number, message?: string): Assist
 
 export function formatAssistantError(status: number, message: string): string {
   return describeAssistantError(status, message).text;
+}
+
+/** Shown under an answer whose numbers could not all be found in the data read. */
+export function numbersUnverifiedNotice(numbers: readonly string[] | undefined): string | null {
+  if (!numbers?.length) return null;
+  const list = numbers.slice(0, 5).join(", ");
+  return numbers.length === 1
+    ? `Confirma na tabela: o número ${list} não aparece nos dados consultados.`
+    : `Confirma na tabela: os números ${list} não aparecem nos dados consultados.`;
 }

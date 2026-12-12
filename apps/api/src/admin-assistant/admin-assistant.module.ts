@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import {
+  AssistantSqlScopeView,
   Charge,
   Enrollment,
   Event,
@@ -22,12 +23,17 @@ import { ModulesModule } from "../modules/modules.module";
 import { RedisModule } from "../redis/redis.module";
 import { RegistrationsModule } from "../registrations/registrations.module";
 import { AdminAssistantController } from "./admin-assistant.controller";
+import { AssistantAccessController } from "./assistant-access.controller";
 import { AdminAssistantService } from "./admin-assistant.service";
 import { AssistantToolsService } from "./assistant-tools.service";
+import { AssistantSqlService } from "./sql/assistant-sql.service";
+import { AssistantSqlAllowlistService } from "./sql/sql-allowlist.service";
+import { AssistantSqlExecutor } from "./sql/sql-executor";
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      AssistantSqlScopeView,
       Charge,
       Member,
       MemberModality,
@@ -49,7 +55,14 @@ import { AssistantToolsService } from "./assistant-tools.service";
     LlmModule,
     RegistrationsModule,
   ],
-  controllers: [AdminAssistantController],
-  providers: [AdminAssistantService, AssistantToolsService],
+  controllers: [AdminAssistantController, AssistantAccessController],
+  providers: [
+    AdminAssistantService,
+    AssistantToolsService,
+    AssistantSqlService,
+    AssistantSqlExecutor,
+    AssistantSqlAllowlistService,
+  ],
+  exports: [AssistantSqlService],
 })
 export class AdminAssistantModule {}
