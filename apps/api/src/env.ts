@@ -62,6 +62,7 @@ export function assertProductionEnv(): void {
     "S3_ACCESS_KEY",
     "S3_SECRET_KEY",
     "S3_BUCKET",
+    "S3_PRIVATE_BUCKET",
     "S3_CORS_ORIGINS",
   ] as const;
 
@@ -70,6 +71,13 @@ export function assertProductionEnv(): void {
     if (!value) {
       throw new Error(`${key} é obrigatório em produção.`);
     }
+  }
+
+  // Athlete photos, CVs and assistant documents live apart from the public media.
+  if (process.env.S3_PRIVATE_BUCKET!.trim() === process.env.S3_BUCKET!.trim()) {
+    throw new Error(
+      "S3_PRIVATE_BUCKET tem de ser um bucket diferente de S3_BUCKET (privado, sem leitura pública).",
+    );
   }
 
   const corsOrigins = process.env.S3_CORS_ORIGINS!.trim();

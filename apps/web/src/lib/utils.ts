@@ -39,8 +39,24 @@ export function isConfiguredMediaUrl(url: string | null | undefined): boolean {
   }
 }
 
+/**
+ * Folders in the private bucket (athlete photos, coach CVs): never a public URL, read through
+ * the API with the session cookie and a permission check.
+ */
+export const PRIVATE_MEDIA_FOLDERS = ["members", "cvs"] as const;
+export const PRIVATE_MEDIA_PATH = "/api/admin/media/private";
+
+export function isPrivateMediaKey(key: string): boolean {
+  const folder = key.split("/", 1)[0];
+  return (PRIVATE_MEDIA_FOLDERS as readonly string[]).includes(folder) && /^[\w-]+\/[\w.-]+$/.test(key);
+}
+
 export function mediaUrl(key?: string | null, version?: string | number | Date | null) {
   if (!key) return null;
+  if (isPrivateMediaKey(key)) {
+    const bust = mediaVersion(version);
+    return `${PRIVATE_MEDIA_PATH}/${key}${bust ? `?v=${encodeURIComponent(bust)}` : ""}`;
+  }
   let url = key;
   if (!key.startsWith("http")) {
     const base = mediaPublicBase();

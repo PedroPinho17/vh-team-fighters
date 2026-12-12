@@ -52,7 +52,8 @@ export async function uploadImage(file: File, folder = "uploads") {
   const { key, uploadUrl, publicUrl } = await adminFetch<{
     key: string;
     uploadUrl: string;
-    publicUrl: string;
+    /** null for private folders (members/, cvs/): read them with mediaUrl(key). */
+    publicUrl: string | null;
   }>("/api/admin/media/presign", {
     method: "POST",
     body: JSON.stringify({ contentType: file.type, folder, contentLength: file.size }),
@@ -77,7 +78,7 @@ export async function uploadPdf(file: File, ownerId: string, folder = "cvs") {
   const { key, uploadUrl, publicUrl } = await adminFetch<{
     key: string;
     uploadUrl: string;
-    publicUrl: string;
+    publicUrl: string | null;
   }>("/api/admin/media/presign", {
     method: "POST",
     body: JSON.stringify({

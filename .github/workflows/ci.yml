@@ -552,6 +552,35 @@ jobs:
           test -s /tmp/vh-get.png
           echo "Media upload smoke OK"
 
+          # Athlete photo: private bucket. Never on the public website endpoint; read via the API.
+          code=$(curl -sS -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /tmp/vh-presign-members.json -w '%{http_code}' \
+            -X POST http://127.0.0.1:3001/api/admin/media/presign \
+            -H 'content-type: application/json' \
+            -d "{\"contentType\":\"image/png\",\"folder\":\"members\",\"contentLength\":${PNG_BYTES}}")
+          echo "presign members HTTP=$code"
+          test "$code" = "201" -o "$code" = "200"
+          M_UPLOAD_URL=$(python3 -c 'import json; print(json.load(open("/tmp/vh-presign-members.json"))["uploadUrl"])')
+          M_KEY=$(python3 -c 'import json; print(json.load(open("/tmp/vh-presign-members.json"))["key"])')
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open("/tmp/vh-presign-members.json"))["publicUrl"] is None else 1)'
+          put_code=$(docker run --rm --network "$NETWORK" -v /tmp/vh-smoke.png:/smoke.png:ro curlimages/curl:8.12.1 \
+            -sS -o /dev/null -w '%{http_code}' \
+            -X PUT -H 'Content-Type: image/png' --data-binary @/smoke.png \
+            "$M_UPLOAD_URL" || echo 000)
+          echo "PUT members HTTP=$put_code"
+          test "$put_code" = "200"
+          for host in vh-media.web.garage.localhost vh-private.web.garage.localhost; do
+            anon=$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: $host" "http://127.0.0.1:3902/${M_KEY}")
+            echo "anonymous GET via $host HTTP=$anon"
+            test "$anon" != "200"
+          done
+          code=$(curl -sS -b "$COOKIE_JAR" -o /tmp/vh-member-photo.png -w '%{http_code}' \
+            "http://127.0.0.1:3001/api/admin/media/private/${M_KEY}")
+          echo "GET via API HTTP=$code"
+          test "$code" = "200"
+          cmp /tmp/vh-smoke.png /tmp/vh-member-photo.png
+          docker exec vh-api node dist/media/move-private-objects.cli.js --dry-run
+          echo "Private media smoke OK"
+
       # Phase 2A against real PostgreSQL: bulk generate (ON CONFLICT DO NOTHING RETURNING),
       # FOR UPDATE under concurrent payments, summary/overdue SQL, void, transactional audit.
       - name: Billing smoke (members, charges, payments)

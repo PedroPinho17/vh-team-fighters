@@ -467,7 +467,7 @@ Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verific
 
 ### AssistantDocument (`AssistantDocument`)
 
-PDFs que os assistentes podem consultar («Documentos do assistente», backoffice em `/admin/assistente/documentos`). `id` (cuid), `name` (1–120, o nome que aparece nas fontes), `visibility` (CHECK `'PUBLIC'`/`'INTERNAL'`, índice: Público serve os dois assistentes, Interno só o do backoffice), `storageKey` (único, `assistant-docs/<uuid>.pdf` no armazenamento S3/Garage, nunca exposto ao browser), `fileName` (nome original, só para mostrar), `sizeBytes` (1 B–10 MB), `pageCount` (1–300), `textPages` (páginas com texto lido; 0 = PDF digitalizado sem texto), `uploadedByUserId` (sem FK, referência para o histórico), `createdAt`, `updatedAt`. Máximo de 100 documentos (validado na API). Criar, alterar, trocar o ficheiro e apagar ficam no `AuditLog` (`ASSISTANT_DOCUMENT_*`).
+PDFs que os assistentes podem consultar («Documentos do assistente», backoffice em `/admin/assistente/documentos`). `id` (cuid), `name` (1–120, o nome que aparece nas fontes), `visibility` (CHECK `'PUBLIC'`/`'INTERNAL'`, índice: Público serve os dois assistentes, Interno só o do backoffice), `storageKey` (único, `assistant-docs/<uuid>.pdf` no *bucket* privado `S3_PRIVATE_BUCKET`, nunca exposto ao browser), `fileName` (nome original, só para mostrar), `sizeBytes` (1 B–10 MB), `pageCount` (1–300), `textPages` (páginas com texto lido; 0 = PDF digitalizado sem texto), `uploadedByUserId` (sem FK, referência para o histórico), `createdAt`, `updatedAt`. Máximo de 100 documentos (validado na API). Criar, alterar, trocar o ficheiro e apagar ficam no `AuditLog` (`ASSISTANT_DOCUMENT_*`).
 
 ### AssistantDocumentPage (`AssistantDocumentPage`)
 

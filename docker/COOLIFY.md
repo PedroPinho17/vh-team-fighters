@@ -32,7 +32,7 @@ This keeps Better Auth cookies on the same site.
 - `NEXT_PUBLIC_S3_BUCKET` (só se `NEXT_PUBLIC_S3_INCLUDE_BUCKET=true`)
 - `NEXT_PUBLIC_SENTRY_DSN` (optional)
 
-No bucket R2: activar acesso público e CORS (`GET`/`PUT`/`HEAD`) para a origem do site.
+No bucket R2 público (`S3_BUCKET`): activar acesso público e CORS (`GET`/`PUT`/`HEAD`) para a origem do site. No bucket R2 privado (`S3_PRIVATE_BUCKET`, na API): **sem** acesso público, CORS só `PUT` para a origem do site.
 
 ## Runtime env (api)
 

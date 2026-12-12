@@ -24,7 +24,7 @@ Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `APP_DB_USE
 
 Auth/app: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL`, `WEBAUTHN_RP_ID`, `TRUST_PROXY_HOPS` (0–3, omissão 1: saltos de proxy em que o Express confia para resolver `req.ip` / `X-Forwarded-For`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
 
-S3/Garage: `S3_ENDPOINT`, `S3_PUBLIC_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_INCLUDE_BUCKET`, `S3_CORS_ORIGINS`, `S3_ENABLE_WEBSITE`, `NEXT_PUBLIC_S3_PUBLIC_URL`, `NEXT_PUBLIC_S3_BUCKET`, `NEXT_PUBLIC_S3_INCLUDE_BUCKET`, `GARAGE_RPC_SECRET`
+S3/Garage: `S3_ENDPOINT`, `S3_PUBLIC_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PRIVATE_BUCKET` (ver §9), `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_INCLUDE_BUCKET`, `S3_CORS_ORIGINS`, `S3_ENABLE_WEBSITE`, `NEXT_PUBLIC_S3_PUBLIC_URL`, `NEXT_PUBLIC_S3_BUCKET`, `NEXT_PUBLIC_S3_INCLUDE_BUCKET`, `GARAGE_RPC_SECRET`
 
 Backup: `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT`
 
@@ -127,3 +127,28 @@ Super Admin, Admin e Presidente têm de ter segundo fator (aplicação de autent
    ```
 
    Correr no contentor `postgres` com `psql` (papel `vh_app` ou `POSTGRES_USER`). Depois, entrar com a palavra-passe e configurar o segundo fator de novo. Esta via não fica no `AuditLog`: anotar a data e o motivo no registo de operação do clube.
+
+## 9. Bucket privado: mover ficheiros antigos
+
+Fotografias de atletas (`members/`), CV (`cvs/`) e documentos do assistente (`assistant-docs/`) vivem em `S3_PRIVATE_BUCKET`. Numa base nova não há nada a fazer: a API cria o *bucket* em desenvolvimento e na CI (Garage) e grava lá os ficheiros novos. Em produção (R2), criar o *bucket* na consola, sem acesso público.
+
+Num servidor que já tinha ficheiros destas pastas no bucket público (`S3_BUCKET`), depois do *deploy*:
+
+1. Definir `S3_PRIVATE_BUCKET` e reiniciar a API.
+2. Simular, no contentor da API:
+
+   ```sh
+   docker compose exec api node dist/media/move-private-objects.cli.js --dry-run
+   ```
+
+   Lista o que seria movido e não altera nada.
+3. Mover:
+
+   ```sh
+   docker compose exec api node dist/media/move-private-objects.cli.js
+   ```
+
+   Para cada objeto: copia para o *bucket* privado, confirma o tamanho e só depois o apaga do público. Um objeto que já esteja no privado com o mesmo tamanho não é copiado de novo. Pode correr-se mais de uma vez (a segunda vez não encontra nada). Termina com código 1 se algum objeto falhar; esses ficam no público e o script pode ser repetido.
+4. Confirmar no backoffice que as fotografias dos atletas e os CV aparecem.
+
+As chaves guardadas na base (`Member.photoKey`, `Person.cvPdfKey`, `AssistantDocument.storageKey`) não mudam: a API escolhe o *bucket* pela pasta. Entre o *deploy* e o passo 3, as fotografias antigas não aparecem no backoffice (aparecem as iniciais); nada se perde.

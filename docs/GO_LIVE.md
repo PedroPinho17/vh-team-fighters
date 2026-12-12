@@ -62,15 +62,15 @@ pnpm db:promote-super-admin
 
 1. **Domínio do site:** registo A (e AAAA se IPv6) para o IP da VPS / Coolify. TLS via Coolify ou proxy reverso.
 2. **Cloudflare R2 — media pública:** domínio custom no bucket público (ou URL `pub-….r2.dev`). CORS com a origem HTTPS do site. `S3_PUBLIC_URL` / `NEXT_PUBLIC_S3_PUBLIC_URL` **sem** `/bucket` no path.
-3. **Cloudflare R2 — backups:** bucket **privado** separado; sem website público.
-4. **Resend:** verificar o domínio e publicar SPF, DKIM e DMARC no DNS. Confirmar envio de teste (inscrição ou lembrete) com `ENROLLMENT_NOTIFY_TO` real.
+3. **Cloudflare R2 — media privada:** bucket **privado** próprio (`S3_PRIVATE_BUCKET`, obrigatório em produção, diferente de `S3_BUCKET`): sem acesso público, sem domínio, CORS só `PUT` para a origem do site. O mesmo token R2 tem de poder ler e escrever nos dois *buckets*.
+4. **Cloudflare R2 — backups:** bucket **privado** separado; sem website público.
+5. **Resend:** verificar o domínio e publicar SPF, DKIM e DMARC no DNS. Confirmar envio de teste (inscrição ou lembrete) com `ENROLLMENT_NOTIFY_TO` real.
 
 ### Fotografias de atletas (`members/`) — privacidade
 
-As fotografias da ficha de atleta/sócio são carregadas para a pasta `members/` do **mesmo bucket de media público** (`S3_BUCKET`). Hoje a protecção é apenas a chave imprevisível (`members/<UUID>.<ext>`, 122 bits aleatórios): o URL não aparece em nenhuma página ou API pública (só `GET /api/admin/members/:id`, restrito a SUPER_ADMIN/ADMIN), mas **quem tiver o URL consegue abrir a imagem** sem autenticação.
+As fotografias da ficha de atleta/sócio (`members/`), os CV dos treinadores (`cvs/`) e os documentos do assistente (`assistant-docs/`) ficam no **bucket privado** (`S3_PRIVATE_BUCKET`), sem leitura anónima nem website. O backoffice lê-os pela API, com sessão e permissão: `GET /api/admin/media/private/members/…` para quem vê atletas, sócios, inscritos ou pagamentos; `…/cvs/…` para quem gere Lutadores / Treinadores. O CV público de um treinador publicado continua em `/api/public/people/:id/cv`. A restante media continua no bucket público.
 
-- Não partilhar URLs de fotografias de atletas fora do backoffice.
-- Se o clube precisar de media estritamente privada (por exemplo fotografias de menores), o passo seguinte é migrar `members/` para um bucket **privado** e servir as imagens com **GET pré-assinado de curta duração** (gerado pela API só para SUPER_ADMIN/ADMIN), mantendo o resto da media no bucket público.
+Se já houver ficheiros no bucket público (deploy anterior a esta alteração), movê-los com o script de [`engenharia/11-operacao.md`](engenharia/11-operacao.md) §9.
 
 ## 4. Backup diário da base e teste de restauro
 
@@ -110,7 +110,7 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] Backup diário agendado + **um** restauro de teste feito
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
 - [ ] CSP: depois de uma a duas semanas sem linhas `[csp]` inesperadas nos registos da web, definir `CSP_ENFORCE=true` e reiniciar a web (10-seguranca.md §2)
-- [ ] Decisão registada sobre fotografias de atletas no bucket público (ver secção 3)
+- [ ] Bucket privado criado (`S3_PRIVATE_BUCKET`), sem acesso público; numa base com ficheiros antigos, script de mudança corrido (11-operacao.md §9)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal
 
 Tipos de letra servidos pelo próprio site, sem pedidos ao Google (licenças OFL em `apps/web/src/fonts`); ver [`engenharia/11-operacao.md`](engenharia/11-operacao.md#5-deploy).

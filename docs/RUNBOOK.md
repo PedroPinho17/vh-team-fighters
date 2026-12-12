@@ -329,7 +329,7 @@ Usar `pg_restore` 16 (mesma regra de versão). Testar o restauro periodicamente 
 
 ### Bucket S3
 
-Usar a ferramenta do fornecedor (AWS CLI, rclone, consola R2) para sync periódico do bucket `S3_BUCKET`. Manter cópias fora do volume de produção.
+Usar a ferramenta do fornecedor (AWS CLI, rclone, consola R2) para sync periódico dos buckets `S3_BUCKET` e `S3_PRIVATE_BUCKET` (o privado tem fotografias de atletas e CV: a cópia também tem de ser privada). Manter cópias fora do volume de produção.
 
 ## RGPD (inscrições)
 

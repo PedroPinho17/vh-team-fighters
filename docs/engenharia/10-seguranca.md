@@ -11,6 +11,7 @@
 | RBAC | Editor acede a faturação | Controllers charges/members só SA/ADMIN | Implementado |
 | Input | Injection / payloads grandes | class-validator, Helmet, body limits | Implementado |
 | Carregamentos | Carregamento arbitrário | Presign + MIME/pastas | Implementado |
+| Ficheiros pessoais | Fotografia de atleta, CV ou documento interno aberto por quem tem o URL | *Bucket* privado (`S3_PRIVATE_BUCKET`) sem leitura anónima; lidos só pela API com permissão; ver §4 | Implementado (exige *bucket* em produção) |
 | Rate limit | Abuso público | Redis / in-memory conforme rota | Implementado |
 | Segredos | Fuga no repo | `.env` ignorado; só `.env.example` com nomes | Processo |
 | Proxy | IP spoofing | `TRUST_PROXY_HOPS`; Express + `clientIp`; ver §3 | Implementado (com ops) |
@@ -67,7 +68,7 @@ Implementação:
 - `gdpr-export` / `gdpr-erase` admin (pedidos de inscrição). Cada apagamento fica no `AuditLog` (`ENROLLMENT_GDPR_ERASE`, com quem apagou e o id do pedido, nunca os dados apagados). Se a escrita no `AuditLog` falhar, o apagamento mantém-se e a falha fica no registo da API.
 - Página `/privacidade`.
 - Campos `address`, `citizenCardNumber`, NIF, encarregados — backoffice Admin; NEVER_TRANSLATE para PII.
-- Foto de membro: nota de privacidade em GO_LIVE.
+- Ficheiros pessoais no *bucket* privado (`S3_PRIVATE_BUCKET`, obrigatório em produção e diferente de `S3_BUCKET`): `members/` (fotografias de atletas), `cvs/` (CV de treinadores) e `assistant-docs/`. O *bucket* não tem website e a CORS só permite `PUT` (carregamento com URL assinado). A chave guardada na base não muda; a API escolhe o *bucket* pela pasta. Leitura no backoffice por `GET /api/admin/media/private/:pasta/:nome`: `members` exige uma das áreas Atletas, Sócios, Inscritos ou Pagamentos, e `cvs` exige Lutadores / Treinadores. Responde só imagens (`members`) ou PDF (`cvs`), com `Cache-Control: private, max-age=300` e `nosniff`. Carregar para estas pastas exige as mesmas áreas. O CV de um treinador publicado continua público por `/api/public/people/:id/cv`. A CI confirma que uma fotografia carregada não abre pelo website do Garage e abre pela API.
 
 ## 5. Pendente / a reforçar
 
@@ -103,7 +104,7 @@ Página «Documentos do assistente» (`/admin/assistente/documentos`, API `/api/
 
 - **Quem gere**: só quem tem a área `clube.assistente` (Super Administrador, Administrador e Presidente, que tem as áreas do Administrador). O Editor não vê a página nem a API. Criar, alterar, trocar o ficheiro e apagar ficam no `AuditLog` (`ASSISTANT_DOCUMENT_CREATE/UPDATE/REPLACE/DELETE`, com nome, visibilidade e páginas; nunca o texto).
 - **Validação no servidor**: limite de 10 MB no próprio *upload* (413 acima disso), assinatura `%PDF-` obrigatória (o tipo e a extensão enviados pelo browser não contam), PDFs protegidos com palavra-passe recusados, máximo de 300 páginas e de 100 documentos, texto cortado a 20 000 caracteres por página e caracteres nulos retirados. A leitura usa `unpdf` (pdf.js), sem executar JavaScript do PDF. Se a leitura ou a gravação falhar, o ficheiro já guardado é apagado.
-- **Armazenamento**: no mesmo *bucket* S3/Garage das imagens, com chave aleatória `assistant-docs/<uuid>.pdf` que nunca chega ao browser; a pasta não está nas pastas de `presign` e só é servida pela API (`/file`, `Content-Disposition: inline`, `nosniff`). Risco residual: o site estático do Garage serve qualquer chave do *bucket*; a chave tem 122 bits aleatórios e não é publicada em lado nenhum.
+- **Armazenamento**: no *bucket* privado (`S3_PRIVATE_BUCKET`, sem leitura anónima nem website), com chave aleatória `assistant-docs/<uuid>.pdf` que nunca chega ao browser; a pasta não está nas pastas de `presign` e só é servida pela API (`/file`, `Content-Disposition: inline`, `nosniff`).
 - **Público e Interno**: o chat do site só procura e só entrega documentos **Públicos** (`visibility = 'PUBLIC'` na consulta e na rota `/api/public/assistant-documents/:id/file`, 404 para Internos). O assistente do backoffice vê os dois. Um documento que passe de Público a Interno pode ainda estar em cache no browser de um visitante até 5 min (`max-age=300`).
 - **Para o modelo**: só seguem até 5 excertos (1 800 caracteres cada) por pesquisa, no máximo 3 pesquisas por pergunta. No assistente interno os nomes conhecidos de pessoas nos excertos são trocados por pseudónimos, como nas consultas. As fontes mostradas ao utilizador são montadas pela API (nome do documento e página), nunca pelo modelo, e o site só aceita endereços das rotas `/file#page=N` da própria API.
 - **Dados pessoais**: a página avisa, em destaque, para não carregar documentos com dados pessoais de atletas (fichas, contactos, saúde, pagamentos): o texto segue para o fornecedor de IA externo e um documento Público pode ser lido por qualquer visitante.

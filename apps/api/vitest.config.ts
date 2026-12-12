@@ -17,6 +17,8 @@ export default defineConfig({
       exclude: [
         "src/**/*.spec.ts",
         "src/main.ts",
+        // Thin command-line entry points (logic lives in tested modules).
+        "src/**/*.cli.ts",
         "src/**/*.module.ts",
       ],
       thresholds: {
