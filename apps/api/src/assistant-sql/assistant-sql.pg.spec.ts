@@ -13,6 +13,7 @@ import {
   AssistantSqlScopeView,
   createTypeOrmOptions,
 } from "@vh/database";
+import { AdminAssistantService } from "../admin-assistant/admin-assistant.service";
 import { KnownNames, NamePseudonymizer } from "../admin-assistant/pseudonyms";
 import { AssistantSqlService } from "./assistant-sql.service";
 import { ADMIN_SQL_VIEWS, PUBLIC_SQL_VIEWS, adminSqlAccess, SQL_DB_ROLES, SQL_SCHEMAS } from "./sql-catalog";
@@ -252,6 +253,84 @@ describe("Assistant SQL against Postgres", () => {
     await allowlist.save("ADMIN", offAll, { id: "sa", role: "SUPER_ADMIN" }, false);
     expect(await service.accessForRole("ADMIN")).toBeNull();
   });
+
+  it("leak test: no real name reaches the model, whatever the question or the SQL", async () => {
+    if (!available) return;
+    await ds.query(`UPDATE "Member" SET "guardianName" = 'Carla Mendes' WHERE "id" = 'm1'`);
+    await ds.query(
+      `INSERT INTO "user" ("id","name","email","role") VALUES ('u-leak','Bruno Teixeira','bruno@example.test','ADMIN')
+       ON CONFLICT DO NOTHING`,
+    );
+    const audit = { record: vi.fn() };
+    const allowlist = new AssistantSqlAllowlistService(ds.getRepository(AssistantSqlScopeView), audit as never);
+    const actor = { id: "sa", role: "SUPER_ADMIN" };
+    const before = (await allowlist.rows("SUPER_ADMIN")).map((r) => ({ name: r.viewName, enabled: r.enabled, columns: [...r.columns] }));
+    await allowlist.save(
+      "SUPER_ADMIN",
+      [
+        { name: "atletas", enabled: true, columns: ["id", "nome", "estado"] },
+        { name: "atletas_contactos", enabled: true, columns: ["enc_educacao_nome"] },
+        { name: "utilizadores", enabled: true, columns: ["nome"] },
+      ],
+      actor,
+      true,
+    );
+    const modules = { listPublicEnabledMap: vi.fn().mockResolvedValue({ payments: true, membership: true, enrollments: true }) };
+    const sqlService = new AssistantSqlService(executor, modules as never, ds, allowlist);
+    const llm = { assertConfigured: vi.fn(), chatWithTools: vi.fn() };
+    const assistant = new AdminAssistantService(
+      llm as never,
+      { listToolDefinitions: vi.fn().mockResolvedValue([]), execute: vi.fn() } as never,
+      audit as never,
+      { client: null } as never,
+      sqlService,
+      { hasDocuments: vi.fn().mockResolvedValue(false), search: vi.fn() } as never,
+    );
+    assistant.onModuleInit();
+
+    // Each bypass of the audit, plus the plain cases; each runs as the model's SQL.
+    const bypasses = [
+      "SELECT nome FROM atletas",
+      "SELECT string_agg(nome, '') AS t FROM atletas",
+      "SELECT concat(nome, 'x') AS t FROM atletas",
+      "SELECT nome || 'x' AS t FROM atletas",
+      "WITH x AS (SELECT nome AS n FROM atletas) SELECT string_agg(n, '') AS t FROM x",
+      "SELECT btrim(nome, 'A') AS t FROM atletas",
+      "SELECT upper(nome) AS t, lower(nome) AS u, initcap(lower(nome)) AS v FROM atletas",
+      "SELECT enc_educacao_nome FROM atletas_contactos",
+      "SELECT upper(enc_educacao_nome) AS t FROM atletas_contactos",
+      "SELECT nome FROM utilizadores",
+      "SELECT min(nome) AS t FROM utilizadores",
+      // Aliases the model got from the question are put back in the SQL: never in what returns.
+      "SELECT estado, nome FROM atletas WHERE nome = 'Atleta #1'",
+      `SELECT 1 AS "Atleta #1" FROM atletas`,
+      `SELECT "Atleta #1" FROM atletas`,
+    ];
+    const question = "Quanto deve a ANA SILVA? E a encarregada carla mendes, e o Bruno Teixeira?";
+    const sent: unknown[] = [];
+    for (const sql of bypasses) {
+      llm.chatWithTools.mockImplementationOnce(
+        async (opts: { system: string; user: string; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+          sent.push(opts.system, opts.user);
+          sent.push(await opts.executeTool("consultar_dados", { sql, titulo: "t" }));
+          return { answer: "Atleta #1 está ativa.", toolsUsed: ["consultar_dados"], rounds: 1 };
+        },
+      );
+      const result = await assistant.query(question, actor);
+      // The screen still gets the real names.
+      expect(result.answer).toBe("Ana Silva está ativa.");
+    }
+
+    const payload = JSON.stringify(sent);
+    expect(payload).not.toMatch(/ana\s*silva|carla\s*mendes|bruno\s*teixeira/i);
+    expect(sent[1]).toBe("Quanto deve a Atleta #1? E a encarregada Atleta #2, e o Atleta #3?");
+    // The alias round trip still works: the WHERE found the row.
+    expect(payload).toContain(`"estado":"ACTIVE","nome":"Atleta #1"`);
+    // The audit keeps the pseudonymized SQL only.
+    expect(JSON.stringify(audit.record.mock.calls.map((call) => call[0]))).not.toMatch(/ana\s*silva|carla\s*mendes|bruno\s*teixeira/i);
+
+    await allowlist.save("SUPER_ADMIN", before, actor, true);
+  }, 60_000);
 
   it("public chat: only the public views as the public role, switched-off columns refused", async () => {
     if (!available) return;

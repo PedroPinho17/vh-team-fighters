@@ -107,6 +107,15 @@ export const ALLOWED_FUNCTIONS = new Set([
   "concat_ws",
 ]);
 
+/** Trim functions: only the one-argument form (spaces), never a set of letters to cut. */
+const TRIM_FUNCTIONS = new Set(["btrim", "ltrim", "rtrim"]);
+
+/** Functions that glue values into one text: never applied to a person's name. */
+const GLUE_FUNCTIONS = new Set(["string_agg", "concat", "concat_ws", "format"]);
+
+export const NAME_GLUE_REFUSED =
+  "Não é permitido juntar nomes de pessoas num só valor (string_agg, concat, ||). Pede um nome por linha.";
+
 /** Cast target types (pg_catalog names). No reg* types, no oids. */
 const ALLOWED_CASTS = new Set([
   "int2",
@@ -338,6 +347,10 @@ function checkNode(tag: string, body: Json, ctx: Ctx): void {
       const name = builtinName(strings(body.funcname), "Função").toLowerCase();
       if (!ALLOWED_FUNCTIONS.has(name)) reject(`A função ${name} não é permitida.`);
       if (body.func_variadic) reject("Funções variádicas não são permitidas.");
+      // A second argument would cut letters off a name (`btrim(nome, 'A')`).
+      if (TRIM_FUNCTIONS.has(name) && (Array.isArray(body.args) ? body.args.length : 0) !== 1) {
+        reject(`A função ${name} só aceita um argumento.`);
+      }
       return;
     }
     case "TypeCast":
@@ -399,6 +412,95 @@ function walk(node: unknown, ctx: Ctx, depth: number): void {
   }
 }
 
+/** True when the subtree reads one of these column / alias names. */
+function readsAny(node: unknown, names: ReadonlySet<string>): boolean {
+  if (!names.size || !node || typeof node !== "object") return false;
+  if (Array.isArray(node)) return node.some((child) => readsAny(child, names));
+  for (const [key, value] of Object.entries(node as Json)) {
+    if (key === "ColumnRef" && value && typeof value === "object") {
+      const parts = strings((value as Json).fields);
+      const last = parts[parts.length - 1];
+      if (last && names.has(last)) return true;
+    }
+    if (readsAny(value, names)) return true;
+  }
+  return false;
+}
+
+/** Names Postgres may give an output column without `AS` (its function, column or type). */
+const IMPLICIT_COLUMN_NAMES = ["?column?", "case", "coalesce", "greatest", "least", "nullif"];
+
+function implicitColumnNames(val: unknown): string[] {
+  const out = [...IMPLICIT_COLUMN_NAMES];
+  const node = (val ?? {}) as Json;
+  if (node.ColumnRef) out.push(strings((node.ColumnRef as Json).fields).pop() ?? "");
+  if (node.FuncCall) out.push((strings((node.FuncCall as Json).funcname).pop() ?? "").toLowerCase());
+  if (node.TypeCast) {
+    const cast = node.TypeCast as Json;
+    out.push(...implicitColumnNames(cast.arg), strings((cast.typeName as Json | undefined)?.names).pop() ?? "");
+  }
+  return out;
+}
+
+/**
+ * Names that carry a person's name in this query: the name columns of the views it uses,
+ * plus every output alias, CTE column or subquery column computed from one of them.
+ */
+function personNameRefs(stmt: Json, scope: SqlValidationScope, used: ReadonlySet<string>): Set<string> {
+  const tainted = new Set<string>();
+  for (const view of scope.views) {
+    if (used.has(view.name)) for (const column of view.personNames ?? []) tainted.add(column);
+  }
+  if (!tainted.size) return tainted;
+  const spread = (node: unknown): boolean => {
+    if (!node || typeof node !== "object") return false;
+    if (Array.isArray(node)) return node.map(spread).some(Boolean);
+    let changed = false;
+    const mark = (names: string[]) => {
+      for (const name of names) {
+        if (name && !tainted.has(name)) {
+          tainted.add(name);
+          changed = true;
+        }
+      }
+    };
+    for (const [key, value] of Object.entries(node as Json)) {
+      const body = (value ?? {}) as Json;
+      if (key === "ResTarget" && readsAny(body.val, tainted)) {
+        mark(typeof body.name === "string" ? [body.name] : implicitColumnNames(body.val));
+      }
+      if (key === "CommonTableExpr" && readsAny(body.ctequery, tainted)) mark(strings(body.aliascolnames));
+      if (key === "RangeSubselect" && readsAny(body.subquery, tainted)) {
+        mark(strings((body.alias as Json | undefined)?.colnames));
+      }
+      if (spread(value)) changed = true;
+    }
+    return changed;
+  };
+  for (let i = 0; i < 20 && spread(stmt); i += 1);
+  return tainted;
+}
+
+/** Refuses gluing person names into one value, where a name would no longer be a whole cell. */
+function checkNameGlue(node: unknown, tainted: ReadonlySet<string>): void {
+  if (!tainted.size || !node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const child of node) checkNameGlue(child, tainted);
+    return;
+  }
+  for (const [key, value] of Object.entries(node as Json)) {
+    const body = (value ?? {}) as Json;
+    if (key === "FuncCall") {
+      const name = strings(body.funcname).pop()?.toLowerCase() ?? "";
+      if (GLUE_FUNCTIONS.has(name) && readsAny(body.args, tainted)) reject(NAME_GLUE_REFUSED);
+    }
+    if (key === "A_Expr" && strings(body.name).includes("||")) {
+      if (readsAny(body.lexpr, tainted) || readsAny(body.rexpr, tainted)) reject(NAME_GLUE_REFUSED);
+    }
+    checkNameGlue(value, tainted);
+  }
+}
+
 export function clampLimit(limit: unknown): number {
   const n = typeof limit === "number" ? limit : typeof limit === "string" ? Number(limit) : NaN;
   if (!Number.isFinite(n) || n < 1) return SQL_DEFAULT_LIMIT;
@@ -449,6 +551,7 @@ export async function validateAssistantSql(
     walk(stmt, ctx, 0);
     ctx.columnsPass = true;
     walk(stmt, ctx, 0);
+    checkNameGlue(stmt, personNameRefs(stmt, scope, ctx.usedViews));
 
     const limit = clampLimit(requestedLimit);
     const wrapped = `SELECT * FROM (\n${sql}\n) AS resultado LIMIT ${limit + 1}`;

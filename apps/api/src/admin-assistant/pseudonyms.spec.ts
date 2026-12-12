@@ -97,14 +97,33 @@ describe("SQL helpers", () => {
     );
   });
 
-  it("KnownNames matches whole names in any case and spacing, longest first", () => {
+  it("KnownNames matches names in any case and spacing, longest first, even inside a word", () => {
     const known = new KnownNames(["Ana", "Ana Silva", "  Rui   Costa ", "Al", "", "ana silva", 7 as never]);
     expect(known.size).toBe(3);
     const names = new NamePseudonymizer();
-    expect(names.pseudonymizeText("ANA SILVA e rui costa, Anabela e Ana", known)).toBe(
-      "Atleta #1 e Atleta #2, Anabela e Atleta #3",
+    // Substrings count too: a name glued to other text is still a name.
+    expect(names.pseudonymizeText("ANA SILVA e rui  costa, Anabela e Ana", known)).toBe(
+      "Atleta #1 e Atleta #2, Atleta #3bela e Atleta #3",
     );
     expect(new KnownNames([]).replaceIn("Ana", () => "x")).toBe("Ana");
+  });
+
+  it("KnownNames ignores accents both ways and keeps the rest of the text intact", () => {
+    const known = new KnownNames(["João Gonçalves", "Ines Araujo"]);
+    const names = new NamePseudonymizer();
+    expect(names.pseudonymizeText("joao goncalves; INÊS ARAÚJO; João Gonçalves!", known)).toBe(
+      "Atleta #1; Atleta #2; Atleta #1!",
+    );
+    // The alias maps back to the stored spelling.
+    expect(names.restoreText("Atleta #2")).toBe("Ines Araujo");
+  });
+
+  it("KnownNames replaces names glued by string_agg / concat output", () => {
+    const known = new KnownNames(["Ana Silva", "Rui Costa", "Maria"]);
+    const names = new NamePseudonymizer();
+    const glued = names.pseudonymizeText("Ana SilvaRui Costa|xMariax|ana silva,rui costa", known);
+    expect(glued).not.toMatch(/ana|rui|maria/i);
+    expect(glued).toBe("Atleta #1Atleta #2|xAtleta #3x|Atleta #1,Atleta #2");
   });
 
   it("pseudonymizeValues walks nested values and keeps the rest", () => {

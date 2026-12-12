@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_SQL_VIEWS, PUBLIC_SQL_VIEWS, SQL_SCHEMAS } from "./sql-catalog";
 import {
   ALLOWED_FUNCTIONS,
+  NAME_GLUE_REFUSED,
   SQL_DEFAULT_LIMIT,
   SQL_MAX_LENGTH,
   SQL_MAX_LIMIT,
@@ -248,5 +249,64 @@ describe("function allowlist and limits", () => {
     expect(clampLimit("20")).toBe(20);
     expect(clampLimit(12.7)).toBe(12);
     expect(clampLimit(9999)).toBe(SQL_MAX_LIMIT);
+  });
+});
+
+describe("validateAssistantSql — person names stay whole cells", () => {
+  it.each([
+    "SELECT string_agg(nome, '') AS t FROM atletas",
+    "SELECT concat(nome, 'x') AS t FROM atletas",
+    "SELECT concat_ws('', 'x', nome) AS t FROM atletas",
+    "SELECT nome || 'x' AS t FROM atletas",
+    "SELECT 'x' || a.nome AS t FROM atletas a",
+    "SELECT string_agg(nome, ',') FROM utilizadores",
+    "SELECT string_agg(nome, ',') FROM inscricoes",
+    "SELECT string_agg(nome, ',') FROM pessoas",
+    // Renamed first, glued later: the alias still carries the name.
+    "WITH x AS (SELECT nome AS n FROM atletas) SELECT string_agg(n, '') FROM x",
+    "WITH x(n) AS (SELECT nome FROM atletas) SELECT concat(n, 'x') FROM x",
+    "SELECT string_agg(s.n, '') FROM (SELECT nome AS n FROM atletas) s",
+    "SELECT string_agg(s.k, '') FROM (SELECT nome FROM atletas) AS s(k)",
+    "WITH x AS (SELECT nome::text FROM atletas) SELECT string_agg(nome, '') FROM x",
+    "WITH a AS (SELECT nome AS n FROM atletas), b AS (SELECT lower(n) AS m FROM a) SELECT string_agg(m, '') FROM b",
+  ])("refuses gluing names: %s", async (sql) => {
+    expect(await reason(sql)).toBe(NAME_GLUE_REFUSED);
+  });
+
+  it("refuses gluing the guardian's name once it is switched on, and unnamed outputs of a name", async () => {
+    const withGuardian = {
+      ...admin,
+      views: ADMIN_SQL_VIEWS.map((v) =>
+        v.name === "atletas_contactos" ? { ...v, columns: { ...v.columns, ...v.sensitive } } : v,
+      ),
+    };
+    expect(await reason("SELECT string_agg(enc_educacao_nome, ',') FROM atletas_contactos", withGuardian)).toBe(
+      NAME_GLUE_REFUSED,
+    );
+    // Postgres would call the column «upper»: refused either way, never run.
+    expect((await validateAssistantSql("WITH x AS (SELECT upper(nome) FROM atletas) SELECT string_agg(upper, '') FROM x", admin)).ok).toBe(false);
+  });
+
+  it("allows gluing columns that are not person names", async () => {
+    for (const sql of [
+      "SELECT string_agg(nome, ', ') FROM modalidades",
+      "SELECT concat(estado, '-', numero_socio) FROM atletas",
+      "SELECT nome, concat(estado, 'x') AS e FROM atletas",
+    ]) {
+      expect((await validateAssistantSql(sql, admin)).ok, sql).toBe(true);
+    }
+  });
+
+  it("trim functions take one argument only", async () => {
+    expect((await validateAssistantSql("SELECT btrim(nome), ltrim(nome), rtrim(nome), trim(nome) FROM atletas", admin)).ok).toBe(true);
+    for (const sql of [
+      "SELECT btrim(nome, 'A') FROM atletas",
+      "SELECT ltrim(nome, 'Ana ') FROM atletas",
+      "SELECT rtrim(nome, 'a') FROM atletas",
+      "SELECT trim(both 'A' from nome) FROM atletas",
+      "SELECT trim(leading 'A' from nome) FROM atletas",
+    ]) {
+      expect(await reason(sql), sql).toMatch(/só aceita um argumento/);
+    }
   });
 });

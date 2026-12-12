@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { AuditService } from "../billing/audit.service";
 import { RedisRateLimiter } from "../common/rate-limit";
@@ -36,6 +37,10 @@ import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable
 
 export const ASSISTANT_RATE_LIMITED =
   "Demasiados pedidos ao assistente. Espera alguns minutos e tenta novamente.";
+
+/** Without the list of names the question could reach the model with real names: refuse. */
+export const ASSISTANT_NAMES_UNAVAILABLE =
+  "O assistente não está disponível agora. Tenta novamente daqui a pouco.";
 
 const SYSTEM_PROMPT_BASE = `És o assistente de dados do backoffice VH Team Fighters.
 Responde sempre em português europeu (pt-PT), de forma concisa e clara.
@@ -137,22 +142,28 @@ export class AdminAssistantService implements OnModuleInit {
     const tables: AssistantTable[] = [];
     // One pseudonym map per request: the model never receives real person names.
     const names = new NamePseudonymizer();
+    // The question itself may name people: it reaches the model with pseudonyms too.
+    let known: KnownNames;
+    try {
+      known = await this.sql.loadKnownNames();
+    } catch {
+      throw new ServiceUnavailableException(ASSISTANT_NAMES_UNAVAILABLE);
+    }
+    const questionForLlm = names.pseudonymizeText(question, known);
     // What the model received, to check the numbers of its answer against.
-    const sources: unknown[] = [question];
+    const sources: unknown[] = [questionForLlm];
     const sqlAudit: SqlAuditEntry[] = [];
     const docHits: DocumentHit[] = [];
     let docSearches = 0;
-    let known: KnownNames | null = null;
     const { answer: rawAnswer, toolsUsed } = await this.llm.chatWithTools({
       system: systemPromptFor(actor.role, Boolean(sqlAccess), withDocs),
-      user: question,
+      user: questionForLlm,
       tools: toolDefs,
       executeTool: async (name, args) => {
         if (name === SQL_TOOL_NAME) {
           // Checked again here: the model may name a tool it was never offered.
           if (!sqlAccess) throw new ForbiddenException(EDITOR_FINANCIAL_DENIAL);
           if (sqlAudit.length >= SQL_CALLS_PER_QUESTION) return { erro: SQL_LIMIT_REACHED };
-          known ??= await this.sql.loadKnownNames();
           const outcome = await this.sql.execute(args, sqlAccess, names, known);
           sqlAudit.push(outcome.audit);
           if (outcome.table) tables.push(outcome.table);
@@ -163,10 +174,9 @@ export class AdminAssistantService implements OnModuleInit {
           if (!withDocs) return { erro: "Ferramenta indisponível." };
           if (docSearches >= ASSISTANT_DOC_SEARCHES_PER_QUESTION) return { erro: DOCS_LIMIT_REACHED };
           docSearches += 1;
-          const hits = await this.documents.search(searchQueryFrom(args), "internal");
+          const hits = await this.documents.search(names.restoreText(searchQueryFrom(args)), "internal");
           docHits.push(...hits);
           // Documents may name people: the model gets pseudonyms, like everywhere else.
-          known ??= await this.sql.loadKnownNames();
           const forLlm = names.pseudonymizeValues(hitsForLlm(hits), known);
           sources.push(forLlm);
           return forLlm;
@@ -174,7 +184,8 @@ export class AdminAssistantService implements OnModuleInit {
         const result = await this.tools.execute(name, names.restoreArgs(args), actor.role);
         // UI tables keep the real names: they are built here and never sent to the model.
         if (result.table) tables.push(result.table);
-        const forLlm = names.pseudonymizeToolResult(name, result.forLlm, args);
+        // Name fields get aliases by key; any other text naming a known person, by value.
+        const forLlm = names.pseudonymizeValues(names.pseudonymizeToolResult(name, result.forLlm, args), known);
         sources.push(forLlm);
         return forLlm;
       },
