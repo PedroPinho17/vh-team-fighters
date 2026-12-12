@@ -324,8 +324,12 @@ export class AssistantSqlPersonalDataViews1769800000000 implements MigrationInte
           EXECUTE format('REVOKE ALL ON SCHEMA "${SCHEMA}" FROM %I', '${ASSISTANT_PII_ROLE}');
           BEGIN
             EXECUTE format('DROP ROLE %I', '${ASSISTANT_PII_ROLE}');
-          EXCEPTION WHEN dependent_objects_still_exist THEN
-            RAISE NOTICE 'Role % still used by another database; kept.', '${ASSISTANT_PII_ROLE}';
+          EXCEPTION
+            WHEN dependent_objects_still_exist THEN
+              RAISE NOTICE 'Role % still used by another database; kept.', '${ASSISTANT_PII_ROLE}';
+            -- The app role (no CREATEROLE) cannot drop roles: an operator removes it if wanted.
+            WHEN insufficient_privilege THEN
+              RAISE NOTICE 'Role % kept: no privilege to drop it.', '${ASSISTANT_PII_ROLE}';
           END;
         END IF;
       END $$`);

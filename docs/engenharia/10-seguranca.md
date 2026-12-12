@@ -15,6 +15,7 @@
 | Proxy | IP spoofing | `TRUST_PROXY_HOPS`; Express + `clientIp`; ver §3 | Implementado (com ops) |
 | RGPD | Dados de menores / atletas | Consentimento; export/erase enrollments; ficha sensível só Admin | Implementado (âmbitos) |
 | CSRF / cookies | Roubo de sessão | httpOnly, SameSite=Lax, Secure em prod | Implementado |
+| Base de dados | Uma falha na API dá controlo do servidor Postgres | Papel de login próprio (`APP_DB_USER`, sem superutilizador, sem `CREATEDB`/`CREATEROLE`), dono só dos objetos da aplicação; ver §2 | Implementado (exige passo de operação) |
 | Assistente (SQL) | Ler/alterar dados fora do perfil, fuga para a IA externa | Vistas + papéis Postgres só de leitura, validador com o *parser* do Postgres, transação READ ONLY com limites, acessos por perfil na BD; ver §6 | Implementado (interno e público) |
 
 ## 2. Detalhes implementados
@@ -26,6 +27,7 @@
 - Módulos desligados → 404/403.
 - CI, job `audit`: o Trivy falha o *build* com avisos HIGH/CRITICAL que tenham correção; a seguir, `pnpm audit --prod --audit-level moderate` mostra também os moderados, sem bloquear (`continue-on-error`). Os moderados têm de ser revistos à mão no registo do job.
 - Limite de reposição por email: contagem e prazo (TTL) gravados numa única chamada atómica ao Redis (`INCR_WITH_TTL_LUA`), por isso uma chave nunca fica sem prazo e nunca bloqueia um email para sempre.
+- Papel da API no Postgres: com `APP_DB_USER`/`APP_DB_PASSWORD` definidos, o *entrypoint* liga a API (e as migrações) com esse papel, criado por [`docker/db-app-role.sh`](../../docker/db-app-role.sh): `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`, dono dos esquemas `public`, `assistant_admin` e `assistant_public` e do que lá está, membro dos quatro papéis do assistente. Assim, mesmo uma injeção de SQL na API não lê ficheiros do servidor, não corre programas (`COPY … PROGRAM`) e não chega a outras bases. Continua dono das tabelas da aplicação, por isso pode alterá-las ou apagá-las: os *backups* continuam necessários. Sem as variáveis, a API usa `POSTGRES_USER` (superutilizador na imagem oficial) e regista um aviso no arranque. A CI (*compose-smoke*) verifica que a ligação da API não é superutilizador. Passos em [`11-operacao.md`](11-operacao.md) §7.
 
 ## 3. IP do cliente, `X-Forwarded-For` e Traefik
 

@@ -38,7 +38,8 @@ No bucket R2: activar acesso público e CORS (`GET`/`PUT`/`HEAD`) para a origem 
 
 See root `.env.example`. Minimum:
 
-- `DATABASE_URL`
+- `DATABASE_URL` (em compose é montado pelo *entrypoint* a partir de `POSTGRES_*`)
+- `APP_DB_USER` / `APP_DB_PASSWORD`: papel da API sem superutilizador; criar primeiro com `sh /opt/vh/db-app-role.sh` no contentor `postgres` (ver `docs/engenharia/11-operacao.md` §7). Sem eles a API usa `POSTGRES_USER` e regista um aviso.
 - `REDIS_URL`
 - `BETTER_AUTH_SECRET`
 - `BETTER_AUTH_URL`

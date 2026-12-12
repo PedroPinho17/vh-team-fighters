@@ -1,8 +1,19 @@
 # Overlay CI: publica API/Web/Garage-web no host e aponta S3 para o Garage do compose.
 # Não usar em produção real (R2/S3 externos).
+# A base nova arranca com o papel da API sem superutilizador (docker/db-app-role.sh como
+# script de arranque); a palavra-passe é só de CI.
 services:
+  postgres:
+    environment:
+      APP_DB_USER: vh_app
+      APP_DB_PASSWORD: ci-app-db-password-only-for-ci
+      APP_ROLE_SQL: /opt/vh/db-app-role.sql
+    volumes:
+      - ./docker/db-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
   api:
     environment:
+      APP_DB_USER: vh_app
+      APP_DB_PASSWORD: ci-app-db-password-only-for-ci
       S3_ENDPOINT: http://garage:3900
       S3_PUBLIC_URL: http://vh-media.web.garage.localhost:3902
       S3_FORCE_PATH_STYLE: "true"

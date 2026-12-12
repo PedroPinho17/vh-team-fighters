@@ -20,7 +20,7 @@ Pré-requisitos: Node 22, pnpm 9, Docker Desktop.
 
 Apenas **nomes** (nunca valores). Ficheiro: [`.env.example`](../../.env.example).
 
-Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `COMPOSE_PROFILES`, `DATABASE_URL`, `REDIS_URL`, `DATABASE_POOL_MAX`, `AUTH_DATABASE_POOL_MAX`
+Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `APP_DB_USER`, `APP_DB_PASSWORD` (papel da API, ver §7), `COMPOSE_PROFILES`, `DATABASE_URL`, `REDIS_URL`, `DATABASE_POOL_MAX`, `AUTH_DATABASE_POOL_MAX`
 
 Auth/app: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL`, `WEBAUTHN_RP_ID`, `TRUST_PROXY_HOPS` (0–3, omissão 1: saltos de proxy em que o Express confia para resolver `req.ip` / `X-Forwarded-For`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
 
@@ -56,3 +56,45 @@ Outline: Postgres + Redis + S3/R2 → API interna :3001 → Web :3000 → Traefi
 | Migração «already registered» / drift | Não editar migrações aplicadas; criar nova; alinhar com `migrations.spec.ts` |
 | Windows DB connection | Usar `127.0.0.1` na URL |
 | Mailpit | UI http://127.0.0.1:8025 com perfil local |
+
+## 7. Papel da API na base de dados
+
+A imagem oficial do Postgres cria `POSTGRES_USER` como superutilizador. Sem mais nada, a API e as migrações ligam-se com ele, e uma falha na API passa a dar controlo de todo o servidor Postgres. O papel próprio da API (`vh_app`) não é superutilizador e é dono só dos objetos da aplicação.
+
+**O que fica a funcionar:** as migrações (correm com o papel da API, que é dono dos esquemas e tem `CREATE` na base), o assistente (`SET LOCAL ROLE` para os quatro papéis do assistente) e o resto da API. `pg_dump` e restauros continuam a usar `POSTGRES_USER`.
+
+### Base existente (produção)
+
+Não correr nada em produção sem cópia de segurança recente ([`RUNBOOK.md`](../RUNBOOK.md)).
+
+1. Fazer *deploy* desta versão **sem** definir `APP_DB_USER`/`APP_DB_PASSWORD`. A API arranca como antes, com `POSTGRES_USER`, regista o aviso «… superutilizador» e o contentor `postgres` passa a ter o script em `/opt/vh/`.
+2. Gerar uma palavra-passe longa (pelo menos 16 caracteres; por exemplo `openssl rand -hex 24`) e guardá-la no gestor de segredos do Coolify.
+3. No terminal do contentor `postgres` (Coolify → Terminal), com o superutilizador da imagem:
+
+   ```sh
+   APP_DB_USER=vh_app APP_DB_PASSWORD="<a palavra-passe do passo 2>" sh /opt/vh/db-app-role.sh
+   ```
+
+   O script ([`docker/db-app-role.sh`](../../docker/db-app-role.sh) + [`docker/db-app-role.sql`](../../docker/db-app-role.sql)) é idempotente e pode correr mais de uma vez:
+   - cria ou atualiza `vh_app` com `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE` e a palavra-passe;
+   - cria os papéis do assistente que faltem e dá-os a `vh_app` (`WITH ADMIN OPTION`);
+   - dá-lhe `CONNECT`, `CREATE` e `TEMPORARY` na base;
+   - passa para ele a posse dos esquemas `public`, `assistant_admin` e `assistant_public` e de tudo o que lá está.
+
+   Não altera nem apaga dados. No fim mostra `superutilizador = f`.
+4. Definir no Coolify `APP_DB_USER=vh_app` e `APP_DB_PASSWORD=<a mesma palavra-passe>` (o `docker-compose.prod.yml` passa-os aos contentores `api` e `postgres`) e fazer novo *deploy* ou reiniciar a API.
+5. Confirmar:
+   - nos registos da API **não** aparece «AVISO: … superutilizador»;
+   - `/api/health` responde `ok`;
+   - o assistente responde a uma pergunta com dados.
+
+**Voltar atrás:** retirar `APP_DB_USER`/`APP_DB_PASSWORD` do serviço `api` e reiniciar. A API volta a ligar-se com `POSTGRES_USER`, que como superutilizador continua a ler e escrever tudo; o papel `vh_app` pode ficar.
+Se entretanto correrem migrações com `POSTGRES_USER`, os objetos novos ficam desse papel: voltar a correr o script antes de repor as variáveis.
+
+### Base nova
+
+Em `/docker-entrypoint-initdb.d` o mesmo script corre antes das migrações (é o que a CI faz em `docker-compose.ci-smoke.yml`). A CI verifica, no job *compose-smoke*, que a ligação da própria API tem `rolsuper = false`.
+
+### Sem compose (só `DATABASE_URL`)
+
+Correr o script como acima e pôr o utilizador `vh_app` no `DATABASE_URL`. Em produção, `migrate.js` regista um aviso se a ligação for superutilizador.
