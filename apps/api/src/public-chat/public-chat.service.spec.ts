@@ -7,12 +7,26 @@ import {
   PUBLIC_CHAT_RATE_LIMITED,
   PUBLIC_CHAT_UNAVAILABLE,
   PublicChatService,
+  withoutCode,
 } from "./public-chat.service";
+
+const PUBLIC_ACCESS = {
+  scope: "public",
+  schema: "assistant_public",
+  dbRole: "vh_assistant_public",
+  views: [{ name: "horarios", description: "Horários.", columns: { dia: "dia" } }],
+};
 
 describe("PublicChatService", () => {
   const llm = {
     isConfigured: vi.fn(),
     chatCompletion: vi.fn(),
+    chatWithTools: vi.fn(),
+  };
+  const sql = {
+    publicAccess: vi.fn(),
+    toolDefinition: vi.fn().mockReturnValue({ type: "function", function: { name: "consultar_dados" } }),
+    executePublic: vi.fn(),
   };
   const redisClient = {
     eval: vi.fn(),
@@ -41,11 +55,13 @@ describe("PublicChatService", () => {
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "300";
     delete process.env.LLM_MODEL_PUBLIC;
     redisClient.eval.mockResolvedValue(1);
+    // Default: no public views switched on, so the chat answers from the context only.
+    sql.publicAccess.mockResolvedValue({ ...PUBLIC_ACCESS, views: [] });
     llm.isConfigured.mockReturnValue(true);
     llm.chatCompletion.mockResolvedValue({
       choices: [{ message: { content: "Temos Muay Thai e Boxe." } }],
     });
-    service = new PublicChatService(llm as never, redis as never, context as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
     service.onModuleInit();
   });
 
@@ -115,7 +131,7 @@ describe("PublicChatService", () => {
 
   it("enforces global daily cap with 429 pt-PT message via atomic eval", async () => {
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "2";
-    service = new PublicChatService(llm as never, redis as never, context as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
     service.onModuleInit();
 
     const day = new Date().toISOString().slice(0, 10);
@@ -202,7 +218,7 @@ describe("PublicChatService", () => {
     });
 
     process.env.PUBLIC_CHAT_DAILY_LIMIT = "1";
-    service = new PublicChatService(llm as never, redis as never, context as never);
+    service = new PublicChatService(llm as never, redis as never, context as never, sql as never);
     service.onModuleInit();
     redisClient.eval.mockReset();
     redisClient.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
@@ -259,5 +275,90 @@ describe("PublicChatService", () => {
     await expect(service.chat({ message: "Teste" }, "3.3.3.3")).rejects.toMatchObject({
       status: HttpStatus.BAD_GATEWAY,
     });
+  });
+
+  describe("public data queries (consultar_dados)", () => {
+    beforeEach(() => {
+      sql.publicAccess.mockResolvedValue(PUBLIC_ACCESS);
+      llm.chatWithTools.mockResolvedValue({ answer: "Há treino à **segunda-feira**.", toolsUsed: [], rounds: 0 });
+    });
+
+    it("offers the tool for the public scope, with the context, history, model and timeout", async () => {
+      process.env.LLM_MODEL_PUBLIC = "openai/gpt-oss-20b";
+      const result = await service.chat(
+        { message: "Quando há treino?", history: [{ role: "user", content: "Olá" }] },
+        "1.2.3.4",
+      );
+      expect(result).toEqual({ reply: "Há treino à **segunda-feira**." });
+      expect(llm.chatCompletion).not.toHaveBeenCalled();
+      expect(sql.toolDefinition).toHaveBeenCalledWith(PUBLIC_ACCESS);
+      const opts = llm.chatWithTools.mock.calls[0][0];
+      expect(opts).toMatchObject({
+        user: "Quando há treino?",
+        history: [{ role: "user", content: "Olá" }],
+        model: "openai/gpt-oss-20b",
+        reasoningEffort: "low",
+        timeoutMs: 15_000,
+        temperature: 0.3,
+      });
+      expect(opts.system).toMatch(/Muay Thai/);
+      expect(opts.system).toMatch(/nunca mostres a consulta/);
+    });
+
+    it("runs queries only through the public executor and caps them per question", async () => {
+      sql.executePublic.mockResolvedValue({ forLlm: { linhas: [{ dia: "segunda" }] }, audit: { sql: "x", ok: true, rows: 1, views: ["horarios"] } });
+      let results: unknown[] = [];
+      llm.chatWithTools.mockImplementation(async (opts: { executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        results = [];
+        results.push(await opts.executeTool("outra", {}));
+        for (let i = 0; i < 5; i += 1) results.push(await opts.executeTool("consultar_dados", { sql: "SELECT dia FROM horarios" }));
+        return { answer: "Segunda.", toolsUsed: [], rounds: 1 };
+      });
+      await service.chat({ message: "Quando há treino?" }, "1.2.3.4");
+      expect(results[0]).toEqual({ erro: "Ferramenta desconhecida." });
+      expect(results[1]).toEqual({ linhas: [{ dia: "segunda" }] });
+      expect(results[5]).toMatchObject({ erro: expect.stringMatching(/Limite de consultas/) });
+      expect(sql.executePublic).toHaveBeenCalledTimes(4);
+      expect(sql.executePublic).toHaveBeenCalledWith({ sql: "SELECT dia FROM horarios" }, PUBLIC_ACCESS);
+    });
+
+    it("logs failed queries without breaking the answer", async () => {
+      sql.executePublic.mockResolvedValue({ forLlm: { erro: "Sem acesso." }, audit: { sql: "x", ok: false, error: "Sem acesso." } });
+      llm.chatWithTools.mockImplementation(async (opts: { executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        expect(await opts.executeTool("consultar_dados", { sql: "SELECT 1" })).toEqual({ erro: "Sem acesso." });
+        return { answer: "Não tenho essa informação.", toolsUsed: [], rounds: 1 };
+      });
+      await expect(service.chat({ message: "Teste?" }, "1.2.3.4")).resolves.toEqual({ reply: "Não tenho essa informação." });
+    });
+
+    it("never shows a query to the visitor", async () => {
+      llm.chatWithTools.mockResolvedValue({
+        answer: "Aqui está:\n```sql\nSELECT dia FROM horarios\n```\nTreinamos à segunda.",
+        toolsUsed: ["consultar_dados"],
+        rounds: 1,
+      });
+      const { reply } = await service.chat({ message: "Quando?" }, "1.2.3.4");
+      expect(reply).not.toMatch(/SELECT|```/);
+      expect(reply).toMatch(/Treinamos à segunda/);
+    });
+
+    it("falls back to the context when the access rows cannot be read", async () => {
+      sql.publicAccess.mockRejectedValue(new Error("db down"));
+      await expect(service.chat({ message: "Horários?" }, "1.2.3.4")).resolves.toEqual({ reply: "Temos Muay Thai e Boxe." });
+      expect(llm.chatWithTools).not.toHaveBeenCalled();
+    });
+
+    it("keeps the typed provider errors on the tool path", async () => {
+      llm.chatWithTools.mockRejectedValue(new TypeError("boom"));
+      const error = await service.chat({ message: "Teste" }, "1.2.3.4").catch((e) => e);
+      expect(error.getResponse()).toMatchObject({ code: "LLM_UPSTREAM" });
+    });
+  });
+});
+
+describe("withoutCode", () => {
+  it("keeps the text when the whole reply was a code block", () => {
+    expect(withoutCode("```Treinamos à segunda```")).toBe("Treinamos à segunda");
+    expect(withoutCode("Sem código.")).toBe("Sem código.");
   });
 });

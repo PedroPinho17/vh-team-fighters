@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { KnownNames, NamePseudonymizer } from "../pseudonyms";
+import { KnownNames, NamePseudonymizer } from "../admin-assistant/pseudonyms";
 import { SQL_LLM_ROW_CAP, SQL_TOOL_NAME, AssistantSqlService } from "./assistant-sql.service";
 import { SqlRunError } from "./sql-executor";
 
@@ -151,5 +151,62 @@ describe("AssistantSqlService.execute", () => {
       known,
     );
     expect(outcome.audit.ok).toBe(true);
+  });
+});
+
+describe("AssistantSqlService public chat", () => {
+  async function setup(run: ReturnType<typeof vi.fn>) {
+    const ctx = build({ rows: ADMIN_ROWS, run });
+    return { ...ctx, access: await ctx.service.publicAccess() };
+  }
+
+  it("describes the tool for visitors without pseudonyms and asks to never show the query", async () => {
+    const { service, access } = await setup(vi.fn());
+    const text = service.toolDefinition(access).function.description;
+    expect(text).toMatch(/Nunca mostres a consulta/);
+    expect(text).not.toMatch(/pseudónimos/);
+    expect(text).toContain("- eventos:");
+    const admin = service.toolDefinition((await service.accessForRole("ADMIN"))!).function.description;
+    expect(admin).toMatch(/pseudónimos/);
+  });
+
+  it("runs as the public role and sends only rows to the model, never a table", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ titulo: `Evento ${i}` }));
+    const run = vi.fn().mockResolvedValue({ columns: ["titulo"], rows, truncated: true });
+    const { service, access } = await setup(run);
+    const outcome = await service.executePublic({ sql: "SELECT titulo FROM eventos", limite: 60 }, access);
+    expect(run.mock.calls[0]![1]).toMatchObject({ schema: "assistant_public", dbRole: "vh_assistant_public" });
+    expect(outcome.table).toBeUndefined();
+    expect(outcome.forLlm).toMatchObject({ total_linhas: 60, linhas_enviadas: SQL_LLM_ROW_CAP });
+    expect(outcome.forLlm.aviso).toBeDefined();
+    expect(outcome.audit).toMatchObject({ ok: true, rows: 60, views: ["eventos"] });
+  });
+
+  it("refuses columns switched off, other scopes and admin views", async () => {
+    const run = vi.fn();
+    const { service, access } = await setup(run);
+    expect((await service.executePublic({ sql: "SELECT descricao FROM eventos" }, access)).audit.ok).toBe(false);
+    expect((await service.executePublic({ sql: "SELECT nome FROM atletas" }, access)).audit.ok).toBe(false);
+    expect((await service.executePublic({}, access)).audit.ok).toBe(false);
+    const admin = (await service.accessForRole("ADMIN"))!;
+    expect((await service.executePublic({ sql: "SELECT nome FROM atletas" }, admin)).forLlm).toEqual({ erro: "Consulta recusada." });
+    const forged = { ...access, dbRole: "vh_assistant_admin" as const };
+    expect((await service.executePublic({ sql: "SELECT titulo FROM eventos" }, forged)).audit.ok).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("never offers a sensitive column to the public, even if a row asks for it", async () => {
+    const { service } = build({
+      rows: { public: [{ viewName: "eventos", enabled: true, columns: ["titulo", "segredo_teste"] }] },
+    });
+    const access = await service.publicAccess();
+    expect(Object.keys(access.views[0]!.columns)).toEqual(["titulo"]);
+  });
+
+  it("turns database refusals into a message and rethrows anything else", async () => {
+    const { service, access } = await setup(vi.fn().mockRejectedValue(new SqlRunError("Sem acesso a esses dados.", "42501")));
+    expect((await service.executePublic({ sql: "SELECT titulo FROM eventos" }, access)).forLlm).toEqual({ erro: "Sem acesso a esses dados." });
+    const other = await setup(vi.fn().mockRejectedValue(new Error("bug")));
+    await expect(other.service.executePublic({ sql: "SELECT titulo FROM eventos" }, other.access)).rejects.toThrow("bug");
   });
 });

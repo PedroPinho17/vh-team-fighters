@@ -241,22 +241,35 @@ export class LlmService {
     user: string;
     tools: LlmToolDefinition[];
     executeTool: ToolExecutor;
+    /** Earlier turns of the conversation (between the system prompt and the new question). */
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    /** Model, sampling and per-attempt timeout (the public chat uses its own). */
+    model?: string;
+    temperature?: number;
+    reasoningEffort?: LlmChatRequest["reasoning_effort"];
+    timeoutMs?: number;
   }): Promise<ChatWithToolsResult> {
     const messages: LlmMessage[] = [
       { role: "system", content: opts.system },
+      ...(opts.history ?? []).map((turn) => ({ role: turn.role, content: turn.content })),
       { role: "user", content: opts.user },
     ];
+    const request = {
+      ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+      ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
+    };
+    const callOptions = opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : undefined;
     const toolsUsed: string[] = [];
     let rounds = 0;
     // A completion with no text and no tool call is asked again once, then fails clearly.
     let emptyRetries = 0;
 
     while (rounds < MAX_TOOL_ROUNDS) {
-      const response = await this.chatCompletion({
-        messages,
-        tools: opts.tools,
-        tool_choice: "auto",
-      });
+      const response = await this.chatCompletion(
+        { ...request, messages, tools: opts.tools, tool_choice: "auto" },
+        callOptions,
+      );
       const message = response.choices?.[0]?.message;
       const toolCalls = message?.tool_calls ?? [];
       if (!toolCalls.length) {
@@ -301,10 +314,7 @@ export class LlmService {
     }
 
     // Cap reached: one last completion without tools so the model must answer.
-    const final = await this.chatCompletion({
-      messages,
-      tool_choice: "none",
-    });
+    const final = await this.chatCompletion({ ...request, messages, tool_choice: "none" }, callOptions);
     const answer = (final.choices?.[0]?.message?.content ?? "").trim();
     return {
       answer: answer || "Atingi o limite de consultas. Reformula a pergunta de forma mais específica.",

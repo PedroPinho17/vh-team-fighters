@@ -7,9 +7,9 @@ import { AdminGuard, CurrentUser, type SessionUser } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { RequirePermission } from "../auth/require-permission.decorator";
 import { ModulesService } from "../modules/modules.service";
-import { buildAssistantAccessMap } from "./sql/access-map";
-import type { AllowlistRow, AllowlistScope } from "./sql/sql-allowlist";
-import { AssistantSqlAllowlistService } from "./sql/sql-allowlist.service";
+import { buildAssistantAccessMap } from "../assistant-sql/access-map";
+import type { AllowlistRow, AllowlistScope } from "../assistant-sql/sql-allowlist";
+import { AssistantSqlAllowlistService } from "../assistant-sql/sql-allowlist.service";
 
 export const ACCESS_EDIT_FORBIDDEN = "Só o Super administrador pode alterar os acessos do assistente.";
 

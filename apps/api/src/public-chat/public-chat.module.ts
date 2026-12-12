@@ -11,14 +11,16 @@ import {
   Sponsor,
   TrainingSlot,
 } from "@vh/database";
+import { AssistantSqlModule } from "../assistant-sql/assistant-sql.module";
 import { PublicChatController } from "./public-chat.controller";
 import { PublicChatContextService } from "./public-chat.context";
 import { PublicChatService } from "./public-chat.service";
 
 /**
  * Strictly isolated public chat. Imports ONLY public content entities + shared
- * Modules/Redis/LLM. NEVER imports Members, Charges, Payments, Enrollments,
- * AuditLog, or AdminAssistant modules.
+ * Modules/Redis/LLM, plus AssistantSqlModule, used here only with the public scope
+ * (views in `assistant_public`, role `vh_assistant_public`, no personal data).
+ * NEVER imports Members, Charges, Payments, Enrollments or the AdminAssistant module.
  */
 @Module({
   imports: [
@@ -33,6 +35,7 @@ import { PublicChatService } from "./public-chat.service";
       AssociationPost,
       Sponsor,
     ]),
+    AssistantSqlModule,
   ],
   controllers: [PublicChatController],
   providers: [PublicChatContextService, PublicChatService],

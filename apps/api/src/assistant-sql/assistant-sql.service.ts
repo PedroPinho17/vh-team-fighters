@@ -1,11 +1,18 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
-import type { LlmToolDefinition } from "../../llm/llm.types";
-import { ModulesService } from "../../modules/modules.service";
-import type { AssistantTable } from "../assistant.types";
-import { KnownNames, type NamePseudonymizer } from "../pseudonyms";
-import { adminSqlAccess, describeSqlViews, publicSqlAccess, type SqlAccess } from "./sql-catalog";
+import type { LlmToolDefinition } from "../llm/llm.types";
+import { ModulesService } from "../modules/modules.service";
+import type { AssistantTable } from "../admin-assistant/assistant.types";
+import { KnownNames, type NamePseudonymizer } from "../admin-assistant/pseudonyms";
+import {
+  SQL_DB_ROLES,
+  SQL_SCHEMAS,
+  adminSqlAccess,
+  describeSqlViews,
+  publicSqlAccess,
+  type SqlAccess,
+} from "./sql-catalog";
 import { allowlistScopeForRole, applyAllowlist } from "./sql-allowlist";
 import { AssistantSqlAllowlistService } from "./sql-allowlist.service";
 import { AssistantSqlExecutor, SqlRunError } from "./sql-executor";
@@ -60,19 +67,28 @@ export class AssistantSqlService {
     return access.views.length ? access : null;
   }
 
+  /** Public ceiling (no sensitive column, ever) ∩ the «público» rows of «Acessos do assistente». */
   async publicAccess(): Promise<SqlAccess> {
     const ceiling = publicSqlAccess(await this.modules.listPublicEnabledMap());
-    return applyAllowlist(ceiling, await this.allowlist.rows("public"));
+    const locked = { ...ceiling, views: ceiling.views.map(({ sensitive: _sensitive, ...view }) => view) };
+    return applyAllowlist(locked, await this.allowlist.rows("public"));
   }
 
+  /**
+   * The tool as the model sees it. The public chat gets a public wording: no pseudonyms (its
+   * views only hold what the public site shows) and a reminder to never show the query.
+   */
   toolDefinition(access: SqlAccess): LlmToolDefinition {
+    const isPublic = access.scope === "public";
     return {
       type: "function",
       function: {
         name: SQL_TOOL_NAME,
         description: [
           "Consulta só de leitura aos dados do clube, em SQL de PostgreSQL.",
-          "Usa-a quando nenhuma outra ferramenta responde (contagens, somas, médias, cruzamentos, listas filtradas).",
+          isPublic
+            ? "Usa-a quando o contexto público não chega (listas filtradas, contagens, próximas datas). Só tem o que o site público mostra. Nunca mostres a consulta ao visitante."
+            : "Usa-a quando nenhuma outra ferramenta responde (contagens, somas, médias, cruzamentos, listas filtradas).",
           "Regras: uma única instrução SELECT (pode começar por WITH), sem comentários nem ponto e vírgula;",
           "só as vistas e colunas abaixo, sem nome de esquema; junta vistas pelos campos *_id.",
           "Funções permitidas: count, sum, avg, min, max, string_agg, bool_and, bool_or, row_number, rank, lag, lead,",
@@ -80,7 +96,9 @@ export class AssistantSqlService {
           "nullif, greatest, least, lower, upper, initcap, length, btrim, concat, concat_ws; operadores LIKE/ILIKE, IN, BETWEEN.",
           "Valores *_euros já estão em euros. Faz as contas (SUM, COUNT, AVG) na própria consulta.",
           `Devolve até ${SQL_DEFAULT_LIMIT} linhas (máximo ${SQL_MAX_LIMIT} com «limite»).`,
-          "Os nomes de pessoas chegam como pseudónimos; para filtrar por uma pessoa usa o pseudónimo exatamente como o recebeste.",
+          ...(isPublic
+            ? []
+            : ["Os nomes de pessoas chegam como pseudónimos; para filtrar por uma pessoa usa o pseudónimo exatamente como o recebeste."]),
           "Vistas disponíveis:",
           describeSqlViews(access.views),
         ].join("\n"),
@@ -164,6 +182,41 @@ export class AssistantSqlService {
     } catch (error) {
       if (!(error instanceof SqlRunError)) throw error;
       return { forLlm: { erro: error.message }, audit: { sql: auditSql, ok: false, error: error.message } };
+    }
+  }
+
+  /**
+   * Public chat: same validator and executor, always as the public role over `assistant_public`.
+   * Refuses any access that is not the public scope. No table and no SQL go back to the
+   * visitor; only the rows go to the model. Names in these views are already public (people
+   * shown on the site), so nothing is pseudonymized.
+   */
+  async executePublic(args: Record<string, unknown>, access: SqlAccess): Promise<SqlToolOutcome> {
+    const sql = (typeof args.sql === "string" ? args.sql : "").slice(0, AUDIT_SQL_CHARS);
+    if (access.scope !== "public" || access.schema !== SQL_SCHEMAS.public || access.dbRole !== SQL_DB_ROLES.public) {
+      const reason = "Consulta recusada.";
+      return { forLlm: { erro: reason }, audit: { sql, ok: false, error: reason } };
+    }
+    const verdict = await validateAssistantSql(sql, access, args.limite);
+    if (!verdict.ok) {
+      return { forLlm: { erro: verdict.reason }, audit: { sql, ok: false, error: verdict.reason } };
+    }
+    try {
+      const result = await this.executor.run(verdict.wrapped, access, verdict.limit);
+      const sent = result.rows.slice(0, SQL_LLM_ROW_CAP);
+      return {
+        forLlm: {
+          colunas: result.columns,
+          linhas: sent,
+          total_linhas: result.rows.length,
+          linhas_enviadas: sent.length,
+          ...(result.truncated ? { aviso: `Há mais linhas além das ${result.rows.length} devolvidas.` } : {}),
+        },
+        audit: { sql: verdict.sql, ok: true, rows: result.rows.length, views: verdict.views },
+      };
+    } catch (error) {
+      if (!(error instanceof SqlRunError)) throw error;
+      return { forLlm: { erro: error.message }, audit: { sql, ok: false, error: error.message } };
     }
   }
 }
