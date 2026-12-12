@@ -102,7 +102,8 @@ export class NamePseudonymizer {
     if (value && typeof value === "object") {
       const out: Record<string, unknown> = {};
       for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        out[key] = this.pseudonymizeValues(child, names);
+        // Keys too: a column alias written by the model can hold a name.
+        out[this.pseudonymizeText(key, names)] = this.pseudonymizeValues(child, names);
       }
       return out as T;
     }
@@ -130,10 +131,53 @@ export class NamePseudonymizer {
   }
 }
 
+/** Text folded for name matching (lower case, no accents, runs of spaces as one), with
+ * where each folded character came from in the original text. */
+type Folded = { text: string; starts: number[]; ends: number[] };
+
+function foldChar(ch: string): string {
+  return ch.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function fold(text: string): Folded {
+  const out: Folded = { text: "", starts: [], ends: [] };
+  let i = 0;
+  for (const ch of text) {
+    const last = out.starts.length - 1;
+    if (/\s/u.test(ch)) {
+      if (last >= 0 && out.text.endsWith(" ")) out.ends[last] = i + ch.length;
+      else {
+        out.text += " ";
+        out.starts.push(i);
+        out.ends.push(i + ch.length);
+      }
+    } else {
+      const folded = foldChar(ch);
+      // A lone combining accent belongs to the letter before it.
+      if (!folded && last >= 0) out.ends[last] = i + ch.length;
+      for (const unit of folded) {
+        out.text += unit;
+        out.starts.push(i);
+        out.ends.push(i + ch.length);
+      }
+    }
+    i += ch.length;
+  }
+  return out;
+}
+
+/** Match key of a name: folded, trimmed. */
+function nameKey(name: string): string {
+  return fold(name.trim()).text.trim();
+}
+
 /**
- * Every person name the database knows (athletes, members, fighters, coaches, enrollment
- * requests). Free SQL can rename or concatenate columns, so SQL results are pseudonymized
- * by value: any cell containing one of these names (in any letter case) gets the alias.
+ * Every person name the database knows (athletes and their guardians, members, fighters,
+ * coaches, enrollment requests, backoffice users). Free SQL can rename or glue columns, so
+ * text is pseudonymized by value: any occurrence of one of these names, even inside a longer
+ * word (`string_agg(nome, '')`, `concat(nome, 'x')`), in any letter case and with or without
+ * accents, gets the alias. Longer names are replaced first, so «Ana Silva Costa» wins over
+ * «Ana Silva».
  */
 export class KnownNames {
   private readonly canonical = new Map<string, string>();
@@ -142,14 +186,14 @@ export class KnownNames {
   constructor(names: Iterable<string>) {
     for (const raw of names) {
       const name = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
-      if (name.length < 3) continue;
-      const key = name.toLocaleLowerCase("pt-PT");
+      const key = name ? nameKey(name) : "";
+      if (key.length < 3) continue;
       if (!this.canonical.has(key)) this.canonical.set(key, name);
     }
-    const parts = [...this.canonical.values()]
-      .sort((a, b) => b.length - a.length)
-      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"));
-    this.re = parts.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.join("|")})(?![\\p{L}\\p{N}])`, "giu") : null;
+    const parts = [...this.canonical.keys()]
+      .sort((a, b) => b.length - a.length || a.localeCompare(b))
+      .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    this.re = parts.length ? new RegExp(parts.join("|"), "gu") : null;
   }
 
   get size(): number {
@@ -158,9 +202,15 @@ export class KnownNames {
 
   replaceIn(text: string, alias: (realName: string) => string): string {
     if (!this.re || !text) return text;
-    return text.replace(this.re, (match) => {
-      const key = match.replace(/\s+/g, " ").toLocaleLowerCase("pt-PT");
-      return alias(this.canonical.get(key) ?? match);
-    });
+    const folded = fold(text);
+    let out = "";
+    let from = 0;
+    for (const match of folded.text.matchAll(this.re)) {
+      const start = folded.starts[match.index]!;
+      const end = folded.ends[match.index + match[0].length - 1]!;
+      out += text.slice(from, start) + alias(this.canonical.get(match[0]) ?? text.slice(start, end));
+      from = end;
+    }
+    return from ? out + text.slice(from) : text;
   }
 }

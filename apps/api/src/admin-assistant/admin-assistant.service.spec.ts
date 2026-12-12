@@ -4,6 +4,7 @@ import { LlmError } from "../llm/llm.service";
 import { KnownNames } from "./pseudonyms";
 import { UserRole } from "@vh/database";
 import {
+  ASSISTANT_NAMES_UNAVAILABLE,
   ASSISTANT_RATE_LIMITED,
   AdminAssistantService,
   DOCS_LIMIT_REACHED,
@@ -36,7 +37,11 @@ describe("AdminAssistantService", () => {
     };
     const audit = { record: overrides?.auditRecord ?? vi.fn() };
     const redis = { client: null };
-    const sql = overrides?.sql ?? { accessForRole: vi.fn().mockResolvedValue(null) };
+    const sql = {
+      accessForRole: vi.fn().mockResolvedValue(null),
+      loadKnownNames: vi.fn().mockResolvedValue(new KnownNames([])),
+      ...overrides?.sql,
+    };
     const documents = overrides?.documents ?? { hasDocuments: vi.fn().mockResolvedValue(false), search: vi.fn() };
 
     llm.chatWithTools.mockImplementation(
@@ -190,6 +195,37 @@ describe("AdminAssistantService", () => {
     expect(auditRecord).toHaveBeenCalled();
   });
 
+  it("sends the question with pseudonyms and maps tool text by value too", async () => {
+    const known = new KnownNames(["Ana Silva", "Carla Mendes"]);
+    const { service, llm, tools } = buildService({
+      sql: { loadKnownNames: vi.fn().mockResolvedValue(known) },
+      tools: {
+        execute: vi.fn().mockResolvedValue({ forLlm: { nota: "Encarregada: CARLA MENDES" } }),
+      },
+    });
+    const seen: unknown[] = [];
+    llm.chatWithTools.mockImplementation(
+      async (opts: { user: string; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        seen.push(opts.user, await opts.executeTool("listOverdueMembers", { name: "Atleta #1" }));
+        return { answer: "Atleta #1 e Atleta #2.", toolsUsed: ["listOverdueMembers"], rounds: 1 };
+      },
+    );
+    const result = await service.query("A ana silva paga?", { id: "a1", role: UserRole.ADMIN });
+    expect(seen).toEqual(["A Atleta #1 paga?", { nota: "Encarregada: Atleta #2" }]);
+    // Aliases given back by the model reach the tools as the real name.
+    expect(tools.execute).toHaveBeenCalledWith("listOverdueMembers", { name: "Ana Silva" }, UserRole.ADMIN);
+    expect(result.answer).toBe("Ana Silva e Carla Mendes.");
+  });
+
+  it("refuses the question when the names cannot be loaded (never sends it unprotected)", async () => {
+    const { service, llm } = buildService({ sql: { loadKnownNames: vi.fn().mockRejectedValue(new Error("db down")) } });
+    await expect(service.query("A Ana Silva paga?", { id: "a1", role: UserRole.ADMIN })).rejects.toMatchObject({
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      message: ASSISTANT_NAMES_UNAVAILABLE,
+    });
+    expect(llm.chatWithTools).not.toHaveBeenCalled();
+  });
+
   describe("consultar_dados", () => {
     const ACCESS = { scope: "admin", schema: "assistant_admin", dbRole: "vh_assistant_admin", views: [] };
 
@@ -197,7 +233,7 @@ describe("AdminAssistantService", () => {
       return {
         accessForRole: vi.fn().mockResolvedValue(ACCESS),
         toolDefinition: vi.fn().mockReturnValue({ type: "function", function: { name: "consultar_dados" } }),
-        loadKnownNames: vi.fn().mockResolvedValue({ size: 1 }),
+        loadKnownNames: vi.fn().mockResolvedValue(new KnownNames(["Zé Ninguém"])),
         execute,
       };
     }

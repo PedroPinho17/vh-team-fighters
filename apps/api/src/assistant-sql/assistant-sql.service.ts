@@ -130,8 +130,10 @@ export class AssistantSqlService {
       const rows = (await this.dataSource.query(
         `SELECT DISTINCT n FROM (
            SELECT "fullName" AS n FROM "Member"
+           UNION ALL SELECT "guardianName" FROM "Member"
            UNION ALL SELECT "name" FROM "Person"
            UNION ALL SELECT "name" FROM "Enrollment" WHERE "erasedAt" IS NULL
+           UNION ALL SELECT "name" FROM "user"
          ) s WHERE n IS NOT NULL`,
       )) as Array<{ n: string }>;
       return new KnownNames(rows.map((r) => r.n));
@@ -153,7 +155,9 @@ export class AssistantSqlService {
     const realSql = names.restoreSql(llmSql);
     const verdict = await validateAssistantSql(realSql, access, args.limite);
     if (!verdict.ok) {
-      return { forLlm: { erro: verdict.reason }, audit: { sql: auditSql, ok: false, error: verdict.reason } };
+      // The reason may quote the SQL, where aliases were put back as real names.
+      const reason = names.pseudonymizeText(verdict.reason, known);
+      return { forLlm: { erro: reason }, audit: { sql: auditSql, ok: false, error: reason } };
     }
     try {
       // Personal data views are readable only by their own Postgres role.
@@ -192,7 +196,8 @@ export class AssistantSqlService {
       };
     } catch (error) {
       if (!(error instanceof SqlRunError)) throw error;
-      return { forLlm: { erro: error.message }, audit: { sql: auditSql, ok: false, error: error.message } };
+      const message = names.pseudonymizeText(error.message, known);
+      return { forLlm: { erro: message }, audit: { sql: auditSql, ok: false, error: message } };
     }
   }
 

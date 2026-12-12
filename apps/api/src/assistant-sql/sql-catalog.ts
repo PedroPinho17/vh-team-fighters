@@ -32,6 +32,11 @@ export type SqlViewDef = {
    * least one sensitive column is on; `keys` (to join with the base view) are then always on.
    */
   personalData?: { keys: readonly string[] };
+  /**
+   * Columns holding a person's name. The validator refuses gluing them into one value
+   * (`string_agg`, `concat`, `concat_ws`, `format`, `||`), so each name stays a whole cell.
+   */
+  personNames?: readonly string[];
   /** Ceiling columns switched off for this scope (filled by the allowlist, never sent to the model). */
   hiddenColumns?: readonly string[];
   /** Backoffice area needed to read the view (admin scope only). */
@@ -64,6 +69,7 @@ const ID = "identificador interno";
 export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
   {
     name: "atletas",
+    personNames: ["nome"],
     area: "clube.atletas",
     description: "Atletas e sócios do clube (sem contactos nem dados pessoais sensíveis).",
     columns: {
@@ -94,6 +100,7 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
   },
   {
     name: "atletas_contactos",
+    personNames: ["enc_educacao_nome"],
     area: "clube.atletas",
     personalData: { keys: ["id"] },
     description: "Contactos de cada atleta e do encarregado de educação. Junta com atletas pelo id.",
@@ -212,6 +219,7 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
   },
   {
     name: "inscricoes",
+    personNames: ["nome"],
     area: "clube.pedidos_inscricao",
     modules: ["enrollments"],
     description: "Pedidos de inscrição recebidos pelo site (sem contactos nem mensagem).",
@@ -337,6 +345,7 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
   },
   {
     name: "pessoas",
+    personNames: ["nome"],
     area: "site.people",
     description: "Lutadores e treinadores mostrados no site.",
     columns: {
@@ -502,6 +511,7 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
   },
   {
     name: "utilizadores",
+    personNames: ["nome"],
     area: "sistema.utilizadores",
     description: "Contas do backoffice (sem palavras-passe).",
     columns: {
