@@ -20,6 +20,12 @@ export type { OpeningHourEntry } from "./contact-settings.entity";
 export { Enrollment } from "./enrollment.entity";
 export { ModuleFlag } from "./module-flag.entity";
 export { AssistantSqlScopeView } from "./assistant-sql-scope-view.entity";
+export {
+  AssistantDocument,
+  ASSISTANT_DOCUMENT_VISIBILITIES,
+  type AssistantDocumentVisibility,
+} from "./assistant-document.entity";
+export { AssistantDocumentPage } from "./assistant-document-page.entity";
 export { SiteSettings } from "./site-settings.entity";
 export { PageContent } from "./page-content.entity";
 export { Modality } from "./modality.entity";
@@ -74,6 +80,8 @@ import { ContactSettings } from "./contact-settings.entity";
 import { Enrollment } from "./enrollment.entity";
 import { ModuleFlag } from "./module-flag.entity";
 import { AssistantSqlScopeView } from "./assistant-sql-scope-view.entity";
+import { AssistantDocument } from "./assistant-document.entity";
+import { AssistantDocumentPage } from "./assistant-document-page.entity";
 import { SiteSettings } from "./site-settings.entity";
 import { PageContent } from "./page-content.entity";
 import { Modality } from "./modality.entity";
@@ -129,6 +137,8 @@ export const entities = [
   Enrollment,
   ModuleFlag,
   AssistantSqlScopeView,
+  AssistantDocument,
+  AssistantDocumentPage,
   SiteSettings,
   PageContent,
   Modality,

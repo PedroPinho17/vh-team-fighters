@@ -55,6 +55,7 @@ export {
   ASSISTANT_SCOPES,
   ASSISTANT_SENSITIVE_COLUMNS,
 } from "./migrations/1769600000000-AssistantSqlViews";
+export { AssistantDocuments1769700000000 } from "./migrations/1769700000000-AssistantDocuments";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

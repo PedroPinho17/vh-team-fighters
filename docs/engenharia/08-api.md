@@ -60,7 +60,8 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 | GET | `/api/public/associacao` | association | Associação |
 | GET | `/api/public/sponsors` | sponsors | Patrocinadores |
 | POST | `/api/public/enrollments` | enrollments | Pedido inscrição (rate limit IP) |
-| POST | `/api/public/chat` | public_chat | Chat IA (rate limit); pode consultar as vistas `assistant_public` ligadas em «Acessos do assistente» (sem SQL na resposta) |
+| POST | `/api/public/chat` | public_chat | Chat IA (rate limit); pode consultar as vistas `assistant_public` ligadas em «Acessos do assistente» (sem SQL na resposta); pode procurar nos documentos Públicos (`procurar_documentos`) e devolve `sources` (`documentId`, `title`, `page`, `url`) das páginas citadas |
+| GET | `/api/public/assistant-documents/:id/file` | public_chat | PDF de um documento **Público** (`inline`, `nosniff`, `Cache-Control: public, max-age=300`); Interno ou inexistente → 404. O chat liga para `…/file#page=N` |
 
 ## 5. Admin CMS (resumo)
 
@@ -80,9 +81,15 @@ Papéis tipicamente SUPER_ADMIN, ADMIN, EDITOR (exceto onde indicado). DTOs `Ups
 | Media | `POST /api/admin/media/presign` | PresignDto |
 | Translations | `/api/admin/translations` | `GET` (por entidade), `GET overview`, `GET deepl-status`, `PUT`, `DELETE`, `POST generate` — SA/ADMIN/EDITOR; resposta com `tags` |
 | Translate preview | `POST /api/admin/translate` | sem escrever cache |
-| Assistant | `POST /api/admin/assistant/query` | módulo admin_assistant |
+| Assistant | `POST /api/admin/assistant/query` | módulo admin_assistant; com documentos Interno/Público usa `procurar_documentos` e devolve `sources` das páginas citadas |
 | Assistant | `GET /api/admin/assistant/access` | `clube.assistente` (leitura dos acessos por perfil) |
 | Assistant | `PUT /api/admin/assistant/access/:scope` | `clube.assistente` + só SUPER_ADMIN; `confirmSensitive` para ligar colunas sensíveis |
+| Assistant | `GET /api/admin/assistant/documents` | `clube.assistente` (Super Administrador, Administrador, Presidente; Editor não) — lista dos documentos do assistente |
+| Assistant | `POST /api/admin/assistant/documents` | `clube.assistente`; `multipart/form-data` com `name`, `visibility` (`PUBLIC`/`INTERNAL`) e `file` (PDF até 10 MB e 300 páginas; a API confirma a assinatura `%PDF-`, recusa PDFs protegidos e lê o texto de cada página); 413 acima de 10 MB; máx. 100 documentos |
+| Assistant | `PATCH /api/admin/assistant/documents/:id` | `clube.assistente`; `name` e/ou `visibility` |
+| Assistant | `PUT /api/admin/assistant/documents/:id/file` | `clube.assistente`; troca o PDF (mesmas validações), apaga o ficheiro antigo e volta a ler as páginas |
+| Assistant | `DELETE /api/admin/assistant/documents/:id` | `clube.assistente`; apaga as páginas e o ficheiro |
+| Assistant | `GET /api/admin/assistant/documents/:id/file` | `clube.assistente`; PDF (`inline`, `Cache-Control: private, no-store`) de qualquer documento, Público ou Interno |
 
 ## 6. Inscrições, membros, planos
 

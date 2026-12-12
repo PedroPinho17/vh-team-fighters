@@ -450,6 +450,14 @@ Não são tabelas: são vistas `security_barrier` sobre as tabelas acima, com no
 
 Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), `push_subscription`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
 
+### AssistantDocument (`AssistantDocument`)
+
+PDFs que os assistentes podem consultar («Documentos do assistente», backoffice em `/admin/assistente/documentos`). `id` (cuid), `name` (1–120, o nome que aparece nas fontes), `visibility` (CHECK `'PUBLIC'`/`'INTERNAL'`, índice: Público serve os dois assistentes, Interno só o do backoffice), `storageKey` (único, `assistant-docs/<uuid>.pdf` no armazenamento S3/Garage, nunca exposto ao browser), `fileName` (nome original, só para mostrar), `sizeBytes` (1 B–10 MB), `pageCount` (1–300), `textPages` (páginas com texto lido; 0 = PDF digitalizado sem texto), `uploadedByUserId` (sem FK, referência para o histórico), `createdAt`, `updatedAt`. Máximo de 100 documentos (validado na API). Criar, alterar, trocar o ficheiro e apagar ficam no `AuditLog` (`ASSISTANT_DOCUMENT_*`).
+
+### AssistantDocumentPage (`AssistantDocumentPage`)
+
+Texto de uma página de um documento: `id`, `documentId` FK → `AssistantDocument` ON DELETE CASCADE, `pageNumber` (≥1, único com `documentId`), `content` (texto extraído, até 20 000 caracteres por página; páginas sem texto não têm linha) e `search` `tsvector` **gerado** (`to_tsvector('portuguese', content)` STORED, índice GIN `AssistantDocumentPage_search_idx`). A pesquisa usa a configuração `portuguese` do Postgres (radicais e palavras comuns), sem `pgvector` nem embeddings; não ignora acentos (sem `unaccent`). Trocar o ficheiro apaga e volta a criar as páginas do documento numa transação.
+
 ---
 
 ## 6. Relacionamentos importantes
@@ -462,6 +470,7 @@ Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verific
 | Member–Payment | 1:N | `Payment.memberId` | Consulta direta; **não** é M:N pagamento↔atletas — um pagamento não cobre vários membros |
 | Modality–PriceGroup | N:1 | `Modality.priceGroupId` | Preço partilhado por grupo |
 | Member–Plan | N:1 (×2) | trainingPlanId, membershipPlanId | Legado / quota associação |
+| AssistantDocument–AssistantDocumentPage | 1:N | `AssistantDocumentPage.documentId` (CASCADE) | Uma linha por página para pesquisar e citar a página certa |
 
 ---
 
@@ -563,6 +572,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769400000000-GalleryAlbums.ts` | 1769400000000 | Tabela `GalleryAlbum` (`slug` único, `sortOrder`) e `GalleryItem.albumId` TEXT NULL FK SET NULL + índice; backfill a partir do texto `GalleryItem.album` (variantes de maiúsculas/espaços juntas, nome mais usado, slug com -2/-3 em colisões, ordem A–Z) e remoção da coluna `album`; o `down` repõe `album` a partir do álbum e remove FK, índice, coluna, traduções e tabela |
 | `1769500000000-PersonMilestoneOrder.ts` | 1769500000000 | Renumera `PersonMilestone.sortOrder` de 0 a n-1 por pessoa, seguindo a ordem que já se via (ano mais recente primeiro, depois `sortOrder`, depois criação), para a ordem manual passar a mandar sem mexer no que aparece; o `down` não faz nada (a ordem anterior não é recuperável) |
 | `1769600000000-AssistantSqlViews.ts` | 1769600000000 | Consultas do assistente em SQL: papéis NOLOGIN `vh_assistant_admin` / `vh_assistant_editor` / `vh_assistant_public` (idempotentes, partilhados no cluster), esquemas `assistant_admin` e `assistant_public` com vistas `security_barrier` (só leitura, `SELECT` só nas vistas, nada em `public`), tabela `AssistantSqlScopeView` semeada com todas as colunas não sensíveis por âmbito; o `down` remove a tabela, os esquemas e os papéis (mantém-nos se outra base do cluster ainda os usar) |
+| `1769700000000-AssistantDocuments.ts` | 1769700000000 | «Documentos do assistente»: tabela `AssistantDocument` (CHECKs de visibilidade, tamanho, páginas e nome; `storageKey` único; índice por visibilidade) e `AssistantDocumentPage` (FK CASCADE, único (`documentId`, `pageNumber`), coluna gerada `search tsvector` com `to_tsvector('portuguese', content)` e índice GIN); o `down` remove as duas tabelas (os PDFs no armazenamento ficam e podem ser apagados à mão em `assistant-docs/`) |
 
 ---
 

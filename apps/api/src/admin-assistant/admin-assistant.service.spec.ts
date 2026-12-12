@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import { HttpException, HttpStatus } from "@nestjs/common";
 import { LlmError } from "../llm/llm.service";
+import { KnownNames } from "./pseudonyms";
 import { UserRole } from "@vh/database";
-import { ASSISTANT_RATE_LIMITED, AdminAssistantService, SYSTEM_PROMPT, systemPromptFor } from "./admin-assistant.service";
+import {
+  ASSISTANT_RATE_LIMITED,
+  AdminAssistantService,
+  DOCS_LIMIT_REACHED,
+  SYSTEM_PROMPT,
+  systemPromptFor,
+} from "./admin-assistant.service";
 
 describe("AdminAssistantService", () => {
   function buildService(overrides?: {
     auditRecord?: ReturnType<typeof vi.fn>;
     tools?: Record<string, unknown>;
     sql?: Record<string, unknown>;
+    documents?: Record<string, unknown>;
   }) {
     const llm = {
       assertConfigured: vi.fn(),
@@ -29,6 +37,7 @@ describe("AdminAssistantService", () => {
     const audit = { record: overrides?.auditRecord ?? vi.fn() };
     const redis = { client: null };
     const sql = overrides?.sql ?? { accessForRole: vi.fn().mockResolvedValue(null) };
+    const documents = overrides?.documents ?? { hasDocuments: vi.fn().mockResolvedValue(false), search: vi.fn() };
 
     llm.chatWithTools.mockImplementation(
       async (opts: {
@@ -47,6 +56,7 @@ describe("AdminAssistantService", () => {
       audit as never,
       redis as never,
       sql as never,
+      documents as never,
     );
     service.onModuleInit();
     return { service, llm, tools, audit };
@@ -249,6 +259,76 @@ describe("AdminAssistantService", () => {
     it("systemPromptFor adds the SQL rules only when asked", () => {
       expect(systemPromptFor(UserRole.ADMIN, true)).toContain("consultar_dados");
       expect(systemPromptFor(UserRole.ADMIN)).not.toContain("consultar_dados");
+    });
+  });
+
+  describe("documents (procurar_documentos)", () => {
+    const HIT = {
+      documentId: "d1",
+      name: "Regulamento Interno",
+      pageNumber: 3,
+      content: "As quotas pagam-se até dia 8. Ana Silva é a tesoureira.",
+      excerpt: null,
+    };
+
+    function withDocs(answer: string, calls = 1) {
+      const documents = { hasDocuments: vi.fn().mockResolvedValue(true), search: vi.fn().mockResolvedValue([HIT]) };
+      const sql = {
+        accessForRole: vi.fn().mockResolvedValue(null),
+        loadKnownNames: vi.fn().mockResolvedValue(new KnownNames(["Ana Silva"])),
+      };
+      const ctx = buildService({ documents, sql });
+      const seen: unknown[] = [];
+      ctx.llm.chatWithTools.mockImplementation(
+        async (opts: { system: string; tools: Array<{ function: { name: string } }>; executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+          seen.push(opts.system, opts.tools.map((t) => t.function.name));
+          for (let i = 0; i < calls; i += 1) seen.push(await opts.executeTool("procurar_documentos", { pesquisa: "quotas" }));
+          return { answer, toolsUsed: ["procurar_documentos"], rounds: 1 };
+        },
+      );
+      return { ...ctx, documents, sql, seen };
+    }
+
+    it("offers the tool, searches internal documents and returns the cited pages", async () => {
+      const { service, documents, seen, audit } = withDocs("Pagam-se até dia 8 (Regulamento Interno, p. 3).");
+      const result = await service.query("quando se pagam as quotas?", { id: "a1", role: UserRole.ADMIN });
+      expect(seen[0]).toMatch(/procurar_documentos/);
+      expect(seen[1]).toContain("procurar_documentos");
+      expect(documents.search).toHaveBeenCalledWith("quotas", "internal");
+      expect(JSON.stringify(seen[2])).not.toContain("Ana Silva");
+      expect(JSON.stringify(seen[2])).toContain("Regulamento Interno");
+      expect(result.sources).toEqual([
+        { documentId: "d1", title: "Regulamento Interno", page: 3, url: "/api/admin/assistant/documents/d1/file#page=3" },
+      ]);
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ documentSearches: 1, documentsCited: 1 }) }),
+      );
+    });
+
+    it("caps the searches per question and leaves sources out when nothing is cited", async () => {
+      const { service, documents, seen } = withDocs("Não encontrei essa informação.", 4);
+      const result = await service.query("x?", { id: "a1", role: UserRole.ADMIN });
+      expect(documents.search).toHaveBeenCalledTimes(3);
+      expect(seen.at(-1)).toEqual({ erro: DOCS_LIMIT_REACHED });
+      expect(result.sources).toBeUndefined();
+    });
+
+    it("never runs the search when there are no documents", async () => {
+      const { service } = buildService();
+      const documents = { hasDocuments: vi.fn().mockResolvedValue(false), search: vi.fn() };
+      const ctx = buildService({ documents });
+      ctx.llm.chatWithTools.mockImplementation(async (opts: { executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+        expect(await opts.executeTool("procurar_documentos", { pesquisa: "x" })).toEqual({ erro: "Ferramenta indisponível." });
+        return { answer: "ok", toolsUsed: [], rounds: 1 };
+      });
+      await ctx.service.query("x?", { id: "a1", role: UserRole.ADMIN });
+      expect(documents.search).not.toHaveBeenCalled();
+      expect(service).toBeDefined();
+    });
+
+    it("adds the documents rules to the prompt only when asked", () => {
+      expect(systemPromptFor("ADMIN", false, true)).toMatch(/procurar_documentos/);
+      expect(systemPromptFor("ADMIN", false, false)).not.toMatch(/procurar_documentos/);
     });
   });
 });

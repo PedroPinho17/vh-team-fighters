@@ -12,6 +12,7 @@ import {
   TrainingSlot,
 } from "@vh/database";
 import { AssistantSqlModule } from "../assistant-sql/assistant-sql.module";
+import { AssistantDocumentsModule } from "../assistant-documents/assistant-documents.module";
 import { PublicChatController } from "./public-chat.controller";
 import { PublicChatContextService } from "./public-chat.context";
 import { PublicChatService } from "./public-chat.service";
@@ -19,7 +20,8 @@ import { PublicChatService } from "./public-chat.service";
 /**
  * Strictly isolated public chat. Imports ONLY public content entities + shared
  * Modules/Redis/LLM, plus AssistantSqlModule, used here only with the public scope
- * (views in `assistant_public`, role `vh_assistant_public`, no personal data).
+ * (views in `assistant_public`, role `vh_assistant_public`, no personal data), and
+ * AssistantDocumentsModule, searched here only over `PUBLIC` documents.
  * NEVER imports Members, Charges, Payments, Enrollments or the AdminAssistant module.
  */
 @Module({
@@ -36,6 +38,7 @@ import { PublicChatService } from "./public-chat.service";
       Sponsor,
     ]),
     AssistantSqlModule,
+    AssistantDocumentsModule,
   ],
   controllers: [PublicChatController],
   providers: [PublicChatContextService, PublicChatService],

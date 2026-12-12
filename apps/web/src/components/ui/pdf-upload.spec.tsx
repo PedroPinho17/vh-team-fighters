@@ -101,6 +101,16 @@ describe("PdfUpload", () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the file at a given address, or hides the open button when there is none", () => {
+    setup({ value: "assistant-docs/x.pdf", fileName: "guia.pdf", href: "/api/admin/assistant/documents/d1/file", id: "doc-file" });
+    const link = screen.getByRole("link", { name: "Ver ficheiro" }) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/api/admin/assistant/documents/d1/file");
+    expect(document.getElementById("doc-file")).toBeTruthy();
+    cleanup();
+    setup({ value: "assistant-docs/x.pdf", fileName: "guia.pdf", href: null });
+    expect(screen.queryByRole("link", { name: "Ver ficheiro" })).toBeNull();
+  });
+
   it("while busy blocks replace and remove and announces the upload", () => {
     setup({ value: "cvs/p1/cv.pdf", busy: true });
     expect((screen.getByRole("button", { name: "Trocar" }) as HTMLButtonElement).disabled).toBe(true);

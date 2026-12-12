@@ -244,7 +244,12 @@ describe("Assistant SQL against Postgres", () => {
 
   it("down removes the views and the table, and up brings them back", async () => {
     if (!available) return;
-    await ds.undoLastMigration({ transaction: "each" });
+    // Undo the later migrations too, down to (and including) the views one.
+    for (;;) {
+      const [last] = (await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`)) as Array<{ name: string }>;
+      await ds.undoLastMigration({ transaction: "each" });
+      if (!last || last.name === "AssistantSqlViews1769600000000") break;
+    }
     const gone = (await ds.query(
       `SELECT count(*)::int AS n FROM information_schema.schemata WHERE schema_name LIKE 'assistant_%'`,
     )) as Array<{ n: number }>;
