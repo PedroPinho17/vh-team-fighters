@@ -484,6 +484,31 @@ jobs:
           cat /tmp/vh-signin2.json || true
           test "$code" = "200"
 
+          # Management roles need a second factor: without it the backoffice answers 403.
+          code=$(curl -sS -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /tmp/vh-presign-blocked.json -w '%{http_code}' \
+            -X POST http://127.0.0.1:3001/api/admin/media/presign \
+            -H 'content-type: application/json' \
+            -d '{"contentType":"image/png","folder":"gallery","contentLength":1}')
+          echo "presign without second factor HTTP=$code"
+          test "$code" = "403"
+          grep -q TWO_FACTOR_REQUIRED /tmp/vh-presign-blocked.json
+
+          # Set up TOTP (throwaway CI admin); the URI is reused by the billing smoke.
+          code=$(curl -sS -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /tmp/vh-2fa-enable.json -w '%{http_code}' \
+            -X POST http://127.0.0.1:3001/api/auth/two-factor/enable \
+            -H 'content-type: application/json' \
+            -d "{\"password\":\"${NEW_PW}\"}")
+          echo "two-factor enable HTTP=$code"
+          test "$code" = "200"
+          python3 -c 'import json; print(json.load(open("/tmp/vh-2fa-enable.json"))["totpURI"])' > /tmp/vh-totp-uri.txt
+          TOTP_CODE=$(node scripts/smoke-totp.mjs /tmp/vh-totp-uri.txt)
+          code=$(curl -sS -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /dev/null -w '%{http_code}' \
+            -X POST http://127.0.0.1:3001/api/auth/two-factor/verify-totp \
+            -H 'content-type: application/json' \
+            -d "{\"code\":\"${TOTP_CODE}\"}")
+          echo "two-factor verify HTTP=$code"
+          test "$code" = "200"
+
           # PNG 1x1 mínimo
           printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82' > /tmp/vh-smoke.png
           PNG_BYTES=$(wc -c < /tmp/vh-smoke.png | tr -d " ")
@@ -534,6 +559,8 @@ jobs:
           SMOKE_EMAIL: admin@vhteamfighters.pt
           # Password set by the media smoke step's change-password call.
           SMOKE_PASSWORD: CiComposeAdmin99!
+          # Second factor set up by the media smoke step.
+          SMOKE_TOTP_URI_FILE: /tmp/vh-totp-uri.txt
         run: bash scripts/smoke-billing.sh
 
       - name: Web smoke

@@ -5,7 +5,8 @@
 # summary / overdue SQL, transactional audit rows, voiding and member archiving.
 #
 # Requires: curl, node. Env: API_URL (default http://127.0.0.1:3001),
-# SMOKE_EMAIL / SMOKE_PASSWORD (a SUPER_ADMIN that does not need a password change).
+# SMOKE_EMAIL / SMOKE_PASSWORD (a SUPER_ADMIN that does not need a password change),
+# SMOKE_TOTP_URI_FILE (optional: otpauth URI of that admin's second factor).
 set -euo pipefail
 
 API_URL="${API_URL:-http://127.0.0.1:3001}"
@@ -51,6 +52,14 @@ expect_status() {
 # ── login ──────────────────────────────────────────────────────────────────────
 code=$(api POST /api/auth/sign-in/email "{\"email\":\"$SMOKE_EMAIL\",\"password\":\"$SMOKE_PASSWORD\"}")
 expect_status "$code" 200 "sign-in"
+
+# ── second factor (management roles): finish the sign-in with the TOTP code ────
+if [[ "$(json 'b.twoFactorRedirect === true')" == "true" ]]; then
+  : "${SMOKE_TOTP_URI_FILE:?SMOKE_TOTP_URI_FILE is required when the account has a second factor}"
+  totp_code=$(node "$(dirname "$0")/smoke-totp.mjs" "$SMOKE_TOTP_URI_FILE")
+  code=$(api POST /api/auth/two-factor/verify-totp "{\"code\":\"$totp_code\"}")
+  expect_status "$code" 200 "second factor"
+fi
 
 # ── enable the payments module (SUPER_ADMIN) ───────────────────────────────────
 code=$(api PATCH /api/admin/modules/payments '{"enabled":true}')
