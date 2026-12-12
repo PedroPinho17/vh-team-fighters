@@ -9,6 +9,7 @@ import {
   SQL_DB_ROLES,
   SQL_SCHEMAS,
   adminSqlAccess,
+  dbRoleForQuery,
   describeSqlViews,
   publicSqlAccess,
   type SqlAccess,
@@ -32,6 +33,8 @@ export type SqlAuditEntry = {
   rows?: number;
   views?: string[];
   error?: string;
+  /** The query read a personal data view (ran as `vh_assistant_admin_pii`). */
+  personalData?: boolean;
 };
 
 export type SqlToolOutcome = {
@@ -153,7 +156,9 @@ export class AssistantSqlService {
       return { forLlm: { erro: verdict.reason }, audit: { sql: auditSql, ok: false, error: verdict.reason } };
     }
     try {
-      const result = await this.executor.run(verdict.wrapped, access, verdict.limit);
+      // Personal data views are readable only by their own Postgres role.
+      const dbRole = dbRoleForQuery(access, verdict.views);
+      const result = await this.executor.run(verdict.wrapped, { schema: access.schema, dbRole }, verdict.limit);
       const table: AssistantTable = {
         title: titleFrom(args.titulo),
         columns: result.columns,
@@ -177,7 +182,13 @@ export class AssistantSqlService {
       return {
         forLlm,
         table,
-        audit: { sql: auditSql, ok: true, rows: result.rows.length, views: verdict.views },
+        audit: {
+          sql: auditSql,
+          ok: true,
+          rows: result.rows.length,
+          views: verdict.views,
+          ...(dbRole === SQL_DB_ROLES.adminPii ? { personalData: true } : {}),
+        },
       };
     } catch (error) {
       if (!(error instanceof SqlRunError)) throw error;

@@ -2,13 +2,16 @@ import { can, isAdminOrAbove, type PermissionArea } from "@vh/shared";
 import type { ModuleFlagKey } from "@vh/database";
 
 /**
- * What the text-to-SQL tool may read. Mirrors the views created by the migration
- * `AssistantSqlViews1769600000000` (a Postgres spec checks both stay in sync).
+ * What the text-to-SQL tool may read. Mirrors the views created by the migrations
+ * `AssistantSqlViews1769600000000` and `AssistantSqlPersonalDataViews1769800000000`
+ * (a Postgres spec checks both stay in sync).
  *
  * Access is decided three times, from the outside in:
  * 1. here, from the backoffice permissions (`can(role, area)`) and the module flags;
  * 2. by the SQL validator, which only accepts these views and columns;
  * 3. by Postgres itself: the query runs as a NOLOGIN role that can only read its views.
+ *    Personal data lives in separate views (`personalData`) that only
+ *    `vh_assistant_admin_pii` can read; the query runs as that role only when it uses one.
  */
 export type SqlScopeName = "admin" | "public";
 
@@ -20,9 +23,15 @@ export type SqlViewDef = {
   columns: Record<string, string>;
   /**
    * Personal / confidential columns (NIF, contacts, notes, IBAN…): part of the ceiling but
-   * off until a SUPER_ADMIN turns them on. Same list as `ASSISTANT_SENSITIVE_COLUMNS`.
+   * off until a SUPER_ADMIN turns them on. Only personal data views have them (same list
+   * as `ASSISTANT_SENSITIVE_COLUMNS_CURRENT`).
    */
   sensitive?: Record<string, string>;
+  /**
+   * A personal data view: only `vh_assistant_admin_pii` can read it. Offered only while at
+   * least one sensitive column is on; `keys` (to join with the base view) are then always on.
+   */
+  personalData?: { keys: readonly string[] };
   /** Ceiling columns switched off for this scope (filled by the allowlist, never sent to the model). */
   hiddenColumns?: readonly string[];
   /** Backoffice area needed to read the view (admin scope only). */
@@ -40,6 +49,8 @@ export const SQL_SCHEMAS: Record<SqlScopeName, string> = {
 
 export const SQL_DB_ROLES = {
   admin: "vh_assistant_admin",
+  /** Same views as `admin` plus the personal data views; used only for queries that read them. */
+  adminPii: "vh_assistant_admin_pii",
   editor: "vh_assistant_editor",
   public: "vh_assistant_public",
 } as const;
@@ -68,18 +79,41 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       plano_socio_id: "plano de quota (planos.id)",
       criado_em: "data de criação do registo",
     },
+  },
+  {
+    name: "atletas_identificacao",
+    area: "clube.atletas",
+    personalData: { keys: ["id"] },
+    description: "Identificação de cada atleta (dados pessoais). Junta com atletas pelo id.",
+    columns: { id: "atletas.id" },
     sensitive: {
       data_nascimento: "data de nascimento completa",
       nif: "NIF",
       cartao_cidadao: "número do cartão de cidadão",
+    },
+  },
+  {
+    name: "atletas_contactos",
+    area: "clube.atletas",
+    personalData: { keys: ["id"] },
+    description: "Contactos de cada atleta e do encarregado de educação. Junta com atletas pelo id.",
+    columns: { id: "atletas.id" },
+    sensitive: {
       email: "email",
       telefone: "telefone",
       morada: "morada",
       enc_educacao_nome: "nome do encarregado de educação",
       enc_educacao_telefone: "telefone do encarregado de educação",
       enc_educacao_email: "email do encarregado de educação",
-      notas: "notas internas",
     },
+  },
+  {
+    name: "atletas_notas",
+    area: "clube.atletas",
+    personalData: { keys: ["id"] },
+    description: "Notas internas de cada atleta. Junta com atletas pelo id.",
+    columns: { id: "atletas.id" },
+    sensitive: { notas: "notas internas" },
   },
   {
     name: "atleta_modalidades",
@@ -112,6 +146,14 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       motivo_isencao: "LEGACY ou OTHER quando isenta",
       criado_em: "data de criação",
     },
+  },
+  {
+    name: "cobrancas_notas",
+    area: "clube.pagamentos",
+    modules: BILLING_MODULES,
+    personalData: { keys: ["id"] },
+    description: "Motivos escritos à mão nas cobranças. Junta com cobrancas pelo id.",
+    columns: { id: "cobrancas.id" },
     sensitive: { motivo_ajuste: "motivo do valor alterado à mão", nota_isencao: "nota da isenção" },
   },
   {
@@ -128,6 +170,14 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       pago_em: "data e hora do pagamento",
       criado_em: "data de registo",
     },
+  },
+  {
+    name: "pagamentos_detalhes",
+    area: "clube.pagamentos",
+    modules: BILLING_MODULES,
+    personalData: { keys: ["id"] },
+    description: "Referência e notas de cada pagamento. Junta com pagamentos pelo id.",
+    columns: { id: "pagamentos.id" },
     sensitive: { referencia: "referência do pagamento", notas: "notas internas" },
   },
   {
@@ -173,6 +223,14 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       apagada: "true se os dados pessoais foram apagados",
       criado_em: "data do pedido",
     },
+  },
+  {
+    name: "inscricoes_contactos",
+    area: "clube.pedidos_inscricao",
+    modules: ["enrollments"],
+    personalData: { keys: ["id"] },
+    description: "Contactos e mensagem de cada pedido de inscrição (vazios se apagados). Junta com inscricoes pelo id.",
+    columns: { id: "inscricoes.id" },
     sensitive: { email: "email", telefone: "telefone", mensagem: "mensagem enviada no pedido" },
   },
   {
@@ -192,6 +250,13 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       promovido_em: "data da última promoção",
       mostrar_no_site: "true se aparece no site",
     },
+  },
+  {
+    name: "graduacoes_atletas_notas",
+    area: "clube.graduacoes",
+    personalData: { keys: ["atleta_id", "modalidade_id"] },
+    description: "Notas internas da graduação de cada atleta. Junta com graduacoes_atletas por atleta_id e modalidade_id.",
+    columns: { atleta_id: "atletas.id", modalidade_id: "modalidades.id" },
     sensitive: { notas: "notas internas" },
   },
   {
@@ -208,6 +273,13 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       preco_euros: "preço em euros",
       estado: "estado da sessão",
     },
+  },
+  {
+    name: "exames_graduacao_notas",
+    area: "clube.graduacoes",
+    personalData: { keys: ["id"] },
+    description: "Notas internas das sessões de exame. Junta com exames_graduacao pelo id.",
+    columns: { id: "exames_graduacao.id" },
     sensitive: { notas: "notas internas" },
   },
   {
@@ -402,6 +474,14 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       valor_euros: "valor em euros",
       ativo: "true se está ativo",
     },
+  },
+  {
+    name: "patrocinios_contrapartidas",
+    area: "clube.pagamentos",
+    modules: ["sponsors"],
+    personalData: { keys: ["patrocinador_id"] },
+    description: "Contrapartidas combinadas com cada patrocinador. Junta com patrocinios_valores por patrocinador_id.",
+    columns: { patrocinador_id: "patrocinadores.id" },
     sensitive: { contrapartidas: "contrapartidas combinadas" },
   },
   {
@@ -410,6 +490,14 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
     modules: BILLING_MODULES,
     description: "Definições de pagamento do clube.",
     columns: { grupo_whatsapp: "nome do grupo do WhatsApp do clube" },
+  },
+  {
+    name: "instrucoes_pagamento_texto",
+    area: "clube.pagamentos",
+    modules: BILLING_MODULES,
+    personalData: { keys: [] },
+    description: "Texto das instruções de pagamento do clube (pode ter o IBAN).",
+    columns: {},
     sensitive: { instrucoes: "instruções de pagamento (podem ter o IBAN)" },
   },
   {
@@ -423,6 +511,13 @@ export const ADMIN_SQL_VIEWS: readonly SqlViewDef[] = [
       ativo: "true se a conta está ativa",
       criado_em: "data de criação",
     },
+  },
+  {
+    name: "utilizadores_contactos",
+    area: "sistema.utilizadores",
+    personalData: { keys: ["id"] },
+    description: "Email de acesso de cada conta do backoffice. Junta com utilizadores pelo id.",
+    columns: { id: "utilizadores.id" },
     sensitive: { email: "email de acesso" },
   },
   {
@@ -608,6 +703,22 @@ export function adminSqlAccess(
     dbRole === SQL_DB_ROLES.editor ? views.filter((v) => v.area?.startsWith("site.")) : views;
   if (!allowed.length) return null;
   return { scope: "admin", schema: SQL_SCHEMAS.admin, dbRole, views: allowed };
+}
+
+/** Names of the views only `vh_assistant_admin_pii` can read. */
+export const PERSONAL_DATA_VIEW_NAMES: ReadonlySet<string> = new Set(
+  ADMIN_SQL_VIEWS.filter((v) => v.personalData).map((v) => v.name),
+);
+
+/**
+ * Postgres role for one validated query: the personal data role only when the admin scope
+ * runs a query that reads a personal data view (offered only when switched on); otherwise
+ * the scope's own role, which Postgres refuses on those views.
+ */
+export function dbRoleForQuery(access: Pick<SqlAccess, "dbRole" | "views">, usedViews: readonly string[]): SqlDbRole {
+  if (access.dbRole !== SQL_DB_ROLES.admin) return access.dbRole;
+  const offered = new Set(access.views.filter((v) => v.personalData).map((v) => v.name));
+  return usedViews.some((name) => offered.has(name)) ? SQL_DB_ROLES.adminPii : access.dbRole;
 }
 
 /** Text-to-SQL access for the public assistant: published content only. */

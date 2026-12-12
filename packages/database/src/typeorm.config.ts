@@ -52,6 +52,7 @@ import { GalleryAlbums1769400000000 } from "./migrations/1769400000000-GalleryAl
 import { PersonMilestoneOrder1769500000000 } from "./migrations/1769500000000-PersonMilestoneOrder";
 import { AssistantSqlViews1769600000000 } from "./migrations/1769600000000-AssistantSqlViews";
 import { AssistantDocuments1769700000000 } from "./migrations/1769700000000-AssistantDocuments";
+import { AssistantSqlPersonalDataViews1769800000000 } from "./migrations/1769800000000-AssistantSqlPersonalDataViews";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -137,6 +138,7 @@ export function createTypeOrmOptions(
       PersonMilestoneOrder1769500000000,
       AssistantSqlViews1769600000000,
       AssistantDocuments1769700000000,
+      AssistantSqlPersonalDataViews1769800000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

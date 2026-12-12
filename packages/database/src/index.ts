@@ -56,6 +56,14 @@ export {
   ASSISTANT_SENSITIVE_COLUMNS,
 } from "./migrations/1769600000000-AssistantSqlViews";
 export { AssistantDocuments1769700000000 } from "./migrations/1769700000000-AssistantDocuments";
+export {
+  AssistantSqlPersonalDataViews1769800000000,
+  ASSISTANT_ADMIN_VIEW_SQL_CURRENT,
+  ASSISTANT_PII_ROLE,
+  ASSISTANT_PII_VIEWS,
+  ASSISTANT_SENSITIVE_COLUMNS_CURRENT,
+  type AssistantPiiViewDef,
+} from "./migrations/1769800000000-AssistantSqlPersonalDataViews";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

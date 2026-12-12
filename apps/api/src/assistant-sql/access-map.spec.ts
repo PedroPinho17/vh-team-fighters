@@ -3,7 +3,10 @@ import { ASSISTANT_ALWAYS_BLOCKED, buildAssistantAccessMap } from "./access-map"
 
 const rows = {
   public: [{ viewName: "pessoas", enabled: true, columns: ["nome"] }],
-  SUPER_ADMIN: [{ viewName: "atletas", enabled: true, columns: ["id", "nome", "nif"] }],
+  SUPER_ADMIN: [
+    { viewName: "atletas", enabled: true, columns: ["id", "nome"] },
+    { viewName: "atletas_identificacao", enabled: true, columns: ["id", "nif"] },
+  ],
   ADMIN: [],
   PRESIDENT: [],
   EDITOR: [{ viewName: "eventos", enabled: true, columns: ["titulo"] }],
@@ -16,12 +19,15 @@ describe("buildAssistantAccessMap", () => {
     expect(map.scopes.map((s) => s.key)).toEqual(["public", "SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"]);
     const sa = map.scopes.find((s) => s.key === "SUPER_ADMIN")!;
     const atletas = sa.views.find((v) => v.name === "atletas")!;
+    expect(atletas.columns.some((c) => c.sensitive)).toBe(false);
+    const ident = sa.views.find((v) => v.name === "atletas_identificacao")!;
+    const contactos = sa.views.find((v) => v.name === "atletas_contactos")!;
     expect(atletas.enabled).toBe(true);
     expect(atletas.activeNow).toBe(true);
-    expect(atletas.columns.find((c) => c.name === "nif")).toEqual(
+    expect(ident.columns.find((c) => c.name === "nif")).toEqual(
       expect.objectContaining({ sensitive: true, enabled: true }),
     );
-    expect(atletas.columns.find((c) => c.name === "email")).toEqual(
+    expect(contactos.columns.find((c) => c.name === "email")).toEqual(
       expect.objectContaining({ sensitive: true, enabled: false }),
     );
     expect(sa.views.find((v) => v.name === "cobrancas")?.enabled).toBe(false);

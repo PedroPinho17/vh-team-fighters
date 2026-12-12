@@ -15,14 +15,33 @@ const access: SqlAccess = { scope: "admin", schema: SQL_SCHEMAS.admin, dbRole: S
 describe("applyAllowlist", () => {
   it("keeps only switched-on views and columns, and lists the rest as hidden", () => {
     const result = applyAllowlist(access, [
-      { viewName: "atletas", enabled: true, columns: ["id", "nome", "nif"] },
+      { viewName: "atletas", enabled: true, columns: ["id", "nome"] },
       { viewName: "planos", enabled: false, columns: ["nome"] },
     ]);
     expect(result.views.map((v) => v.name)).toEqual(["atletas"]);
-    expect(Object.keys(result.views[0]!.columns)).toEqual(["id", "nome", "nif"]);
+    expect(Object.keys(result.views[0]!.columns)).toEqual(["id", "nome"]);
     expect(result.views[0]!.hiddenColumns).toContain("estado");
-    expect(result.views[0]!.hiddenColumns).toContain("email");
-    expect(result.views[0]!.hiddenColumns).not.toContain("nif");
+    expect(result.views[0]!.hiddenColumns).not.toContain("nome");
+  });
+
+  it("offers a personal data view only with a sensitive column on, and always with its join keys", () => {
+    const identificacao = ADMIN_SQL_VIEWS.find((v) => v.name === "atletas_identificacao")!;
+    const withPii: SqlAccess = { ...access, views: [atletas, identificacao] };
+    const onlyKey = applyAllowlist(withPii, [
+      { viewName: "atletas", enabled: true, columns: ["id"] },
+      { viewName: "atletas_identificacao", enabled: true, columns: ["id"] },
+    ]);
+    expect(onlyKey.views.map((v) => v.name)).toEqual(["atletas"]);
+
+    const withNif = applyAllowlist(withPii, [
+      { viewName: "atletas_identificacao", enabled: true, columns: ["nif"] },
+    ]);
+    expect(withNif.views.map((v) => v.name)).toEqual(["atletas_identificacao"]);
+    expect(Object.keys(withNif.views[0]!.columns)).toEqual(["id", "nif"]);
+    expect(withNif.views[0]!.hiddenColumns).toEqual(["data_nascimento", "cartao_cidadao"]);
+
+    const off = applyAllowlist(withPii, [{ viewName: "atletas_identificacao", enabled: false, columns: ["nif"] }]);
+    expect(off.views).toEqual([]);
   });
 
   it("a view without a row, or with no column left, is off", () => {
