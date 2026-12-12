@@ -10,6 +10,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER obrigatorio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatorio}
       POSTGRES_DB: ${POSTGRES_DB:-vh_team}
+      # Papel da API sem superutilizador (docker/db-app-role.sh lê estas variáveis).
+      APP_DB_USER: ${APP_DB_USER:-}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+    volumes:
+      - ./docker/db-app-role.sh:/opt/vh/db-app-role.sh:ro
+      - ./docker/db-app-role.sql:/opt/vh/db-app-role.sql:ro
 
   redis:
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
@@ -28,6 +34,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER obrigatorio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatorio}
       POSTGRES_DB: ${POSTGRES_DB:-vh_team}
+      # Com os dois definidos, a API liga-se com eles em vez de POSTGRES_USER.
+      APP_DB_USER: ${APP_DB_USER:-}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:?Defina S3_PUBLIC_URL no .env}

@@ -342,6 +342,45 @@ jobs:
             logs api web postgres redis garage || true
           exit 1
 
+      - name: API database role is not a superuser
+        env:
+          COMPOSE_PROFILES: local
+        run: |
+          set -euo pipefail
+          # Same connection string as the running API (its PID 1 environment), never printed.
+          docker compose \
+            -f docker-compose.yml \
+            -f docker-compose.prod.yml \
+            -f docker-compose.ci-smoke.yml \
+            exec -T api sh -s <<'SH'
+          set -eu
+          cd /app/apps/api
+          DATABASE_URL="$(tr '\0' '\n' < /proc/1/environ | sed -n 's/^DATABASE_URL=//p')" node -e '
+            const { Client } = require("pg");
+            (async () => {
+              const client = new Client({ connectionString: process.env.DATABASE_URL });
+              await client.connect();
+              const { rows } = await client.query(
+                "SELECT current_user AS who, rolsuper FROM pg_roles WHERE rolname = current_user",
+              );
+              await client.end();
+              console.log(`API database role: ${rows[0].who}, superuser: ${rows[0].rolsuper}`);
+              if (rows[0].rolsuper !== false) process.exit(1);
+            })().catch((error) => {
+              console.error(error.message);
+              process.exit(1);
+            });
+          '
+          SH
+          if docker compose \
+            -f docker-compose.yml \
+            -f docker-compose.prod.yml \
+            -f docker-compose.ci-smoke.yml \
+            logs api 2>&1 | grep -q "superutilizador"; then
+            echo "The API logged the superuser warning"
+            exit 1
+          fi
+
       - name: Wait for Web
         env:
           COMPOSE_PROFILES: local

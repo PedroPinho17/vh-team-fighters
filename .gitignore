@@ -16,6 +16,8 @@ backups
 *.tsbuildinfo
 *.apk
 *.sql
+# Script de operação versionado (não é um dump): docs/engenharia/11-operacao.md §7.
+!docker/db-app-role.sql
 # Cópia offline das dependências (pnpm plugin:sync): só o README e o .gitkeep vão para o git
 plugin/*
 !plugin/README.md
