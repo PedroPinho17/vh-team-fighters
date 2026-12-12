@@ -104,21 +104,31 @@ describe("AssistantSqlAllowlistService.save", () => {
   it("switching on a sensitive column needs the explicit confirmation", async () => {
     const { service, audit } = build();
     await rejects(
-      service.save("ADMIN", [{ name: "atletas", enabled: true, columns: ["id", "nif"] }], ACTOR, false),
+      service.save("ADMIN", [{ name: "atletas_identificacao", enabled: true, columns: ["id", "nif"] }], ACTOR, false),
       new RegExp(SENSITIVE_CONFIRM_REQUIRED.slice(0, 20)),
     );
     expect(audit.record).not.toHaveBeenCalled();
-    await service.save("ADMIN", [{ name: "atletas", enabled: true, columns: ["id", "nif"] }], ACTOR, true);
-    expect(audit.record.mock.calls[0]![0].metadata.sensitiveTurnedOn).toEqual(["atletas.nif"]);
+    await service.save("ADMIN", [{ name: "atletas_identificacao", enabled: true, columns: ["id", "nif"] }], ACTOR, true);
+    expect(audit.record.mock.calls[0]![0].metadata.sensitiveTurnedOn).toEqual(["atletas_identificacao.nif"]);
+  });
+
+  it("the base views no longer accept the sensitive columns that moved out", async () => {
+    const { service } = build();
+    await rejects(
+      service.save("ADMIN", [{ name: "atletas", enabled: true, columns: ["id", "nif"] }], ACTOR, true),
+      /nif não pode ser usada em atletas/,
+    );
   });
 
   it("keeping an already-on sensitive column does not ask again; a switched-off view does not count", async () => {
-    const { service } = build([{ scope: "ADMIN", viewName: "atletas", enabled: true, columns: ["id", "nif"] }]);
+    const { service } = build([
+      { scope: "ADMIN", viewName: "atletas_identificacao", enabled: true, columns: ["id", "nif"] },
+    ]);
     await expect(
-      service.save("ADMIN", [{ name: "atletas", enabled: true, columns: ["id", "nif"] }], ACTOR, false),
+      service.save("ADMIN", [{ name: "atletas_identificacao", enabled: true, columns: ["id", "nif"] }], ACTOR, false),
     ).resolves.toHaveLength(1);
     await expect(
-      service.save("ADMIN", [{ name: "inscricoes", enabled: false, columns: ["email"] }], ACTOR, false),
+      service.save("ADMIN", [{ name: "inscricoes_contactos", enabled: false, columns: ["email"] }], ACTOR, false),
     ).resolves.toHaveLength(1);
   });
 

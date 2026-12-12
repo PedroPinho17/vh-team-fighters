@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "libpg-query";
 import {
-  ASSISTANT_ADMIN_VIEW_SQL,
+  ASSISTANT_ADMIN_VIEW_SQL_CURRENT as ASSISTANT_ADMIN_VIEW_SQL,
+  ASSISTANT_PII_VIEWS,
   ASSISTANT_EDITOR_VIEWS,
   ASSISTANT_PUBLIC_VIEW_SQL,
-  ASSISTANT_SENSITIVE_COLUMNS,
+  ASSISTANT_SENSITIVE_COLUMNS_CURRENT as ASSISTANT_SENSITIVE_COLUMNS,
 } from "@vh/database";
 import {
   ADMIN_SQL_VIEWS,
   PUBLIC_SQL_VIEWS,
   SQL_DB_ROLES,
+  PERSONAL_DATA_VIEW_NAMES,
   adminSqlAccess,
+  dbRoleForQuery,
   describeSqlViews,
   publicSqlAccess,
 } from "./sql-catalog";
@@ -56,6 +59,21 @@ describe("catalog ↔ migration", () => {
     }
     expect(ASSISTANT_PUBLIC_VIEW_SQL.pessoas).toContain(`"published" AND pe."publicationConsent"`);
     expect(ASSISTANT_PUBLIC_VIEW_SQL.eventos).toContain(`WHERE ev."published"`);
+  });
+
+  it("sensitive columns live only in the personal data views, which carry their join keys", () => {
+    const pii = ADMIN_SQL_VIEWS.filter((v) => v.personalData);
+    expect(pii.map((v) => v.name).sort()).toEqual(Object.keys(ASSISTANT_PII_VIEWS).sort());
+    expect([...PERSONAL_DATA_VIEW_NAMES].sort()).toEqual(Object.keys(ASSISTANT_PII_VIEWS).sort());
+    for (const view of ADMIN_SQL_VIEWS) {
+      if (!view.personalData) {
+        expect(Object.keys(view.sensitive ?? {}), view.name).toEqual([]);
+        continue;
+      }
+      expect([...view.personalData.keys], view.name).toEqual([...ASSISTANT_PII_VIEWS[view.name]!.keys]);
+      for (const key of view.personalData.keys) expect(view.columns, view.name).toHaveProperty(key);
+      expect(Object.keys(view.sensitive ?? {}).length, view.name).toBeGreaterThan(0);
+    }
   });
 
   it("no view ever reads a credential", () => {
@@ -127,5 +145,23 @@ describe("describeSqlViews", () => {
   it("lists views with their switched-on columns only", () => {
     const text = describeSqlViews([{ name: "x", description: "Vista X.", columns: { a: "coluna a" }, sensitive: { nif: "NIF" } }]);
     expect(text).toBe("- x: Vista X. Colunas: a (coluna a).");
+  });
+});
+
+describe("dbRoleForQuery", () => {
+  const admin = adminSqlAccess("SUPER_ADMIN", ALL_ON)!;
+
+  it("uses the personal data role only when the query reads an offered personal data view", () => {
+    expect(dbRoleForQuery(admin, ["atletas"])).toBe(SQL_DB_ROLES.admin);
+    expect(dbRoleForQuery(admin, ["atletas", "atletas_identificacao"])).toBe(SQL_DB_ROLES.adminPii);
+  });
+
+  it("never upgrades a view that was not offered, nor another role", () => {
+    const withoutPii = { ...admin, views: admin.views.filter((v) => !v.personalData) };
+    expect(dbRoleForQuery(withoutPii, ["atletas_identificacao"])).toBe(SQL_DB_ROLES.admin);
+    expect(dbRoleForQuery({ dbRole: SQL_DB_ROLES.editor, views: admin.views }, ["atletas_identificacao"])).toBe(
+      SQL_DB_ROLES.editor,
+    );
+    expect(dbRoleForQuery(publicSqlAccess(ALL_ON), ["atletas_identificacao"])).toBe(SQL_DB_ROLES.public);
   });
 });

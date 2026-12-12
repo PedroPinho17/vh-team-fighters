@@ -6,7 +6,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DataSource } from "typeorm";
 import {
   ASSISTANT_EDITOR_VIEWS,
+  ASSISTANT_PII_ROLE,
+  ASSISTANT_PII_VIEWS,
   ASSISTANT_SENSITIVE_COLUMNS,
+  ASSISTANT_SENSITIVE_COLUMNS_CURRENT,
   AssistantSqlScopeView,
   createTypeOrmOptions,
 } from "@vh/database";
@@ -46,6 +49,7 @@ async function canReachPostgres(): Promise<boolean> {
 }
 
 const ADMIN = { schema: SQL_SCHEMAS.admin, dbRole: SQL_DB_ROLES.admin };
+const ADMIN_PII = { schema: SQL_SCHEMAS.admin, dbRole: SQL_DB_ROLES.adminPii };
 const EDITOR = { schema: SQL_SCHEMAS.admin, dbRole: SQL_DB_ROLES.editor };
 const PUBLIC = { schema: SQL_SCHEMAS.public, dbRole: SQL_DB_ROLES.public };
 
@@ -115,12 +119,14 @@ describe("Assistant SQL against Postgres", () => {
     }>;
     for (const row of seeded) {
       expect(row.enabled).toBe(true);
-      for (const column of ASSISTANT_SENSITIVE_COLUMNS[row.viewName] ?? []) {
+      const sensitive = [...(ASSISTANT_SENSITIVE_COLUMNS[row.viewName] ?? []), ...(ASSISTANT_SENSITIVE_COLUMNS_CURRENT[row.viewName] ?? [])];
+      for (const column of sensitive) {
         expect(row.columns, `${row.scope}.${row.viewName}`).not.toContain(column);
       }
     }
     const views = (scope: string) => seeded.filter((r) => r.scope === scope).map((r) => r.viewName).sort();
-    expect(views("ADMIN")).toEqual(ADMIN_SQL_VIEWS.map((v) => v.name).sort());
+    // Personal data views start with no row: nothing sensitive was switched on in a fresh database.
+    expect(views("ADMIN")).toEqual(ADMIN_SQL_VIEWS.filter((v) => !v.personalData).map((v) => v.name).sort());
     expect(views("EDITOR")).toEqual([...ASSISTANT_EDITOR_VIEWS].sort());
     expect(views("public")).toEqual(PUBLIC_SQL_VIEWS.map((v) => v.name).sort());
     const atletas = seeded.find((r) => r.scope === "SUPER_ADMIN" && r.viewName === "atletas")!;
@@ -133,8 +139,42 @@ describe("Assistant SQL against Postgres", () => {
     await expect(executor.run(`SELECT count(*) FROM cobrancas`, EDITOR, 10)).rejects.toThrow("Sem acesso a esses dados.");
     await expect(executor.run(`SELECT count(*) FROM assistant_admin.atletas`, PUBLIC, 10)).rejects.toThrow(SqlRunError);
     await expect(executor.run(`SELECT titulo FROM eventos`, EDITOR, 10)).resolves.toMatchObject({ rows: [] });
-    const result = await executor.run(`SELECT nome, nif FROM atletas`, ADMIN, 10);
-    expect(result.rows).toEqual([{ nome: "Ana Silva", nif: "123456789" }]);
+    const result = await executor.run(`SELECT nome FROM atletas`, ADMIN, 10);
+    expect(result.rows).toEqual([{ nome: "Ana Silva" }]);
+  });
+
+  it("sensitive columns are not in the normal views and only the personal data role reads their views", async () => {
+    if (!available) return;
+    // The normal admin role: the column does not exist and the personal data view is denied.
+    await expect(executor.run(`SELECT nif FROM atletas`, ADMIN, 10)).rejects.toBeInstanceOf(SqlRunError);
+    await expect(executor.run(`SELECT nif FROM atletas_identificacao`, ADMIN, 10)).rejects.toThrow("Sem acesso a esses dados.");
+    await expect(executor.run(`SELECT nif FROM atletas_identificacao`, EDITOR, 10)).rejects.toThrow("Sem acesso a esses dados.");
+    await expect(executor.run(`SELECT nif FROM assistant_admin.atletas_identificacao`, PUBLIC, 10)).rejects.toThrow(SqlRunError);
+
+    // The personal data role joins them back by id, and still cannot read the real tables.
+    const joined = await executor.run(
+      `SELECT a.nome, i.nif FROM atletas a JOIN atletas_identificacao i ON i.id = a.id`,
+      ADMIN_PII,
+      10,
+    );
+    expect(joined.rows).toEqual([{ nome: "Ana Silva", nif: "123456789" }]);
+    await expect(executor.run(`SELECT "nif" FROM public."Member"`, ADMIN_PII, 10)).rejects.toThrow("Sem acesso a esses dados.");
+
+    // Privilege matrix: of the assistant roles, only the personal data role can read these views.
+    const roles = [SQL_DB_ROLES.admin, SQL_DB_ROLES.editor, SQL_DB_ROLES.public, ASSISTANT_PII_ROLE];
+    for (const view of Object.keys(ASSISTANT_PII_VIEWS)) {
+      for (const role of roles) {
+        const [{ ok }] = (await ds.query(`SELECT has_table_privilege($1, $2, 'SELECT') AS ok`, [
+          role,
+          `assistant_admin.${view}`,
+        ])) as Array<{ ok: boolean }>;
+        expect(ok, `${role} → ${view}`).toBe(role === ASSISTANT_PII_ROLE);
+      }
+    }
+    const [{ pub }] = (await ds.query(
+      `SELECT has_table_privilege('public', 'assistant_admin.atletas_identificacao', 'SELECT') AS pub`,
+    )) as Array<{ pub: boolean }>;
+    expect(pub).toBe(false);
   });
 
   it("public views only show what the public site shows", async () => {
@@ -181,18 +221,32 @@ describe("Assistant SQL against Postgres", () => {
     expect(ok.table?.rows).toEqual([{ nome: "Ana Silva", estado: "ACTIVE" }]);
     expect(JSON.stringify(ok.forLlm)).not.toContain("Ana Silva");
 
-    const refused = await service.execute({ sql: "SELECT nif FROM atletas" }, access, names, known);
-    expect(refused.audit.ok).toBe(false);
+    expect(ok.audit).not.toHaveProperty("personalData");
+
+    for (const sql of ["SELECT nif FROM atletas", "SELECT nif FROM atletas_identificacao"]) {
+      const refused = await service.execute({ sql }, access, names, known);
+      expect(refused.audit.ok, sql).toBe(false);
+    }
+    expect(access.views.map((v) => v.name)).not.toContain("atletas_identificacao");
 
     const current = (await allowlist.rows("ADMIN")).map((r) => ({ name: r.viewName, enabled: r.enabled, columns: [...r.columns] }));
-    const next = current.map((v) => (v.name === "atletas" ? { ...v, columns: [...v.columns, "nif"] } : v));
+    const next = [...current, { name: "atletas_identificacao", enabled: true, columns: ["nif"] }];
     await expect(allowlist.save("ADMIN", next, { id: "sa", role: "SUPER_ADMIN" }, false)).rejects.toThrow();
     await allowlist.save("ADMIN", next, { id: "sa", role: "SUPER_ADMIN" }, true);
     expect(audit.record).toHaveBeenCalledTimes(1);
 
     access = (await service.accessForRole("ADMIN"))!;
-    const allowed = await service.execute({ sql: "SELECT nif FROM atletas" }, access, names, known);
+    const allowed = await service.execute(
+      { sql: "SELECT i.nif FROM atletas a JOIN atletas_identificacao i ON i.id = a.id" },
+      access,
+      names,
+      known,
+    );
     expect(allowed.table?.rows).toEqual([{ nif: "123456789" }]);
+    expect(allowed.audit).toMatchObject({ ok: true, personalData: true });
+    // The other columns of that view stay off.
+    const stillOff = await service.execute({ sql: "SELECT cartao_cidadao FROM atletas_identificacao" }, access, names, known);
+    expect(stillOff.audit.ok).toBe(false);
 
     const offAll = current.map((v) => ({ ...v, enabled: false }));
     await allowlist.save("ADMIN", offAll, { id: "sa", role: "SUPER_ADMIN" }, false);
@@ -241,6 +295,39 @@ describe("Assistant SQL against Postgres", () => {
 
     await allowlist.save("public", current, { id: "sa", role: "SUPER_ADMIN" }, false);
   });
+
+  it("the personal data migration moves switched-on sensitive columns down and back up", async () => {
+    if (!available) return;
+    await ds.query(`DELETE FROM "AssistantSqlScopeView" WHERE "scope" = 'PRESIDENT' AND "viewName" IN ('atletas', 'atletas_identificacao')`);
+    await ds.query(
+      `INSERT INTO "AssistantSqlScopeView" ("scope","viewName","enabled","columns") VALUES
+       ('PRESIDENT','atletas',true,ARRAY['id','nome']), ('PRESIDENT','atletas_identificacao',true,ARRAY['id','nif'])`,
+    );
+    const rowsOf = async () =>
+      (await ds.query(
+        `SELECT "viewName", "columns" FROM "AssistantSqlScopeView" WHERE "scope" = 'PRESIDENT' AND "viewName" LIKE 'atletas%' ORDER BY "viewName"`,
+      )) as Array<{ viewName: string; columns: string[] }>;
+
+    const [last] = (await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`)) as Array<{ name: string }>;
+    expect(last!.name).toBe("AssistantSqlPersonalDataViews1769800000000");
+    await ds.undoLastMigration({ transaction: "each" });
+    const down = await rowsOf();
+    expect(down.map((r) => r.viewName)).toEqual(["atletas"]);
+    expect([...down[0]!.columns].sort()).toEqual(["id", "nif", "nome"]);
+    expect((await ds.query(`SELECT to_regclass('assistant_admin.atletas_identificacao') AS t`))[0].t).toBeNull();
+    // Roles are cluster-wide: another database may still use it, so only this database's grants must be gone.
+    const [{ n: grants }] = (await ds.query(
+      `SELECT count(*)::int AS n FROM information_schema.role_table_grants WHERE grantee = $1`,
+      [ASSISTANT_PII_ROLE],
+    )) as Array<{ n: number }>;
+    expect(grants).toBe(0);
+
+    await ds.runMigrations({ transaction: "each" });
+    const up = await rowsOf();
+    expect(up.map((r) => r.viewName)).toEqual(["atletas", "atletas_identificacao"]);
+    expect([...up[0]!.columns].sort()).toEqual(["id", "nome"]);
+    expect([...up[1]!.columns].sort()).toEqual(["id", "nif"]);
+  }, 60_000);
 
   it("down removes the views and the table, and up brings them back", async () => {
     if (!available) return;

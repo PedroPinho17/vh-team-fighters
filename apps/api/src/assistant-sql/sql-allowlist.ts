@@ -38,6 +38,11 @@ export function applyAllowlist(access: SqlAccess, rows: readonly AllowlistRow[])
     if (!row?.enabled) continue;
     const ceiling = ceilingColumns(view);
     const on = new Set(row.columns.filter((c) => c in ceiling && !CREDENTIAL_COLUMN_RE.test(c)));
+    if (view.personalData) {
+      // Only offered for its personal data; the join keys come with it.
+      if (![...on].some((c) => c in (view.sensitive ?? {}))) continue;
+      for (const key of view.personalData.keys) on.add(key);
+    }
     if (!on.size) continue;
     const columns: Record<string, string> = {};
     for (const [name, description] of Object.entries(ceiling)) if (on.has(name)) columns[name] = description;

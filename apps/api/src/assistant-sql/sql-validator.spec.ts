@@ -201,8 +201,17 @@ describe("validateAssistantSql — columns switched on per scope", () => {
   });
 
   it("sensitive columns are off by default, even in the ceiling", async () => {
-    expect(await reason("SELECT nif FROM atletas")).toMatch(/nif não está disponível em atletas/);
-    expect(await reason("SELECT email FROM inscricoes")).toMatch(/email não está disponível em inscricoes/);
+    expect(await reason("SELECT nif FROM atletas_identificacao")).toMatch(
+      /nif não está disponível em atletas_identificacao/,
+    );
+    expect(await reason("SELECT email FROM inscricoes_contactos")).toMatch(
+      /email não está disponível em inscricoes_contactos/,
+    );
+  });
+
+  it("the base views no longer have the sensitive columns at all", async () => {
+    expect(await reason("SELECT nif FROM atletas")).toMatch(/nif não existe/);
+    expect(await reason("SELECT email FROM inscricoes")).toMatch(/email não existe/);
   });
 
   it("allows a sensitive column once the scope switched it on", async () => {
