@@ -31,6 +31,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 No Coolify: apontar o stack ao mesmo ficheiro (`docker-compose.prod.yml`), injectar as env vars, e garantir que **só** a web fica exposta (API na rede interna em `:3001` via proxy `/api`).
 
+**Obrigatório antes do primeiro deploy: papel da base de dados da API (`vh_app`).** Definir no Coolify `APP_DB_USER=vh_app` e `APP_DB_PASSWORD` (gerada, pelo menos 16 caracteres) **antes** do primeiro arranque. Com o volume do Postgres vazio, o arranque cria `vh_app` sozinho e a API nunca se liga como superutilizador. Passos e verificação em [`engenharia/11-operacao.md`](engenharia/11-operacao.md#7-papel-da-api-na-base-de-dados) §7 («Primeiro deploy»). Sem as variáveis a API funciona na mesma, mas com o superutilizador da imagem e um aviso nos registos; não ir para produção assim.
+
 3. Aplicar schema, seed e promover o primeiro SUPER_ADMIN (a partir da máquina com `DATABASE_URL` apontando à base de prod, ou num one-off do contentor API):
 
 ```bash
@@ -100,6 +102,7 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 ## 5. Checklist rápido no dia D
 
 - [ ] `.env` de prod completo (Auth, R2 público + privado, SMTP, LLM)
+- [ ] **`APP_DB_USER=vh_app` e `APP_DB_PASSWORD` definidos antes do primeiro arranque**; registos do `postgres` e da API sem «AVISO» sobre o papel da base (11-operacao.md §7)
 - [ ] Compose prod a correr; `/api/ready` OK
 - [ ] `db:deploy` + `db:seed` + `db:promote-super-admin`
 - [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC

@@ -63,11 +63,24 @@ A imagem oficial do Postgres cria `POSTGRES_USER` como superutilizador. Sem mais
 
 **O que fica a funcionar:** as migrações (correm com o papel da API, que é dono dos esquemas e tem `CREATE` na base), o assistente (`SET LOCAL ROLE` para os quatro papéis do assistente) e o resto da API. `pg_dump` e restauros continuam a usar `POSTGRES_USER`.
 
-### Base existente (produção)
+### Primeiro deploy (base nova): obrigatório
+
+Produção arranca já com `vh_app`, nunca com o superutilizador:
+
+1. **Antes** do primeiro *deploy*, gerar uma palavra-passe longa (pelo menos 16 caracteres; por exemplo `openssl rand -hex 24`) e definir no Coolify `APP_DB_USER=vh_app` e `APP_DB_PASSWORD=<essa palavra-passe>`. O `docker-compose.prod.yml` passa-as aos contentores `postgres` e `api`.
+2. Fazer o primeiro *deploy*. Com o volume do Postgres ainda vazio, o script [`docker/db-app-role.sh`](../../docker/db-app-role.sh) corre como script de arranque (`/docker-entrypoint-initdb.d/10-app-role.sh`) e cria `vh_app` antes de a API arrancar. A API e as migrações ligam-se logo com ele.
+3. Confirmar:
+   - nos registos do `postgres` não aparece «AVISO: APP_DB_PASSWORD não definido»;
+   - nos registos da API não aparece «AVISO: … superutilizador»;
+   - `/api/health` responde `ok`.
+
+Se as variáveis faltarem no primeiro arranque, o Postgres arranca na mesma (o script só avisa) e a API usa `POSTGRES_USER`. Nesse caso, seguir «Base existente» abaixo. O script de arranque só corre com o volume vazio: num volume que já tenha dados, também é «Base existente». A CI faz este caminho no job *compose-smoke* e verifica que a ligação da própria API tem `rolsuper = false`.
+
+### Base existente (já com dados)
 
 Não correr nada em produção sem cópia de segurança recente ([`RUNBOOK.md`](../RUNBOOK.md)).
 
-1. Fazer *deploy* desta versão **sem** definir `APP_DB_USER`/`APP_DB_PASSWORD`. A API arranca como antes, com `POSTGRES_USER`, regista o aviso «… superutilizador» e o contentor `postgres` passa a ter o script em `/opt/vh/`.
+1. Com esta versão em produção (sem `APP_DB_USER`/`APP_DB_PASSWORD`), a API usa `POSTGRES_USER` e regista o aviso «… superutilizador». O contentor `postgres` já tem o script em `/opt/vh/`.
 2. Gerar uma palavra-passe longa (pelo menos 16 caracteres; por exemplo `openssl rand -hex 24`) e guardá-la no gestor de segredos do Coolify.
 3. No terminal do contentor `postgres` (Coolify → Terminal), com o superutilizador da imagem:
 
@@ -90,10 +103,6 @@ Não correr nada em produção sem cópia de segurança recente ([`RUNBOOK.md`](
 
 **Voltar atrás:** retirar `APP_DB_USER`/`APP_DB_PASSWORD` do serviço `api` e reiniciar. A API volta a ligar-se com `POSTGRES_USER`, que como superutilizador continua a ler e escrever tudo; o papel `vh_app` pode ficar.
 Se entretanto correrem migrações com `POSTGRES_USER`, os objetos novos ficam desse papel: voltar a correr o script antes de repor as variáveis.
-
-### Base nova
-
-Em `/docker-entrypoint-initdb.d` o mesmo script corre antes das migrações (é o que a CI faz em `docker-compose.ci-smoke.yml`). A CI verifica, no job *compose-smoke*, que a ligação da própria API tem `rolsuper = false`.
 
 ### Sem compose (só `DATABASE_URL`)
 

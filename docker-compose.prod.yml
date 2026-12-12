@@ -13,9 +13,12 @@ services:
       # Papel da API sem superutilizador (docker/db-app-role.sh lê estas variáveis).
       APP_DB_USER: ${APP_DB_USER:-}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+      APP_ROLE_SQL: /opt/vh/db-app-role.sql
     volumes:
       - ./docker/db-app-role.sh:/opt/vh/db-app-role.sh:ro
       - ./docker/db-app-role.sql:/opt/vh/db-app-role.sql:ro
+      # Base nova: cria o papel antes das migrações (só se APP_DB_PASSWORD estiver definido).
+      - ./docker/db-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
 
   redis:
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]

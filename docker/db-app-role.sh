@@ -7,6 +7,13 @@
 set -eu
 
 if [ -z "${APP_DB_PASSWORD:-}" ]; then
+  # Base nova sem as variáveis: não bloqueia o arranque do Postgres (a API usa POSTGRES_USER, com aviso).
+  case "$0" in
+    /docker-entrypoint-initdb.d/*)
+      echo "AVISO: APP_DB_PASSWORD não definido; o papel da API (vh_app) não foi criado. Ver docs/engenharia/11-operacao.md §7." >&2
+      exit 0
+      ;;
+  esac
   echo "ERRO: defina APP_DB_PASSWORD (pelo menos 16 caracteres)." >&2
   exit 2
 fi
