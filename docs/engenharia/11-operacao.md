@@ -107,3 +107,21 @@ Se entretanto correrem migrações com `POSTGRES_USER`, os objetos novos ficam d
 ### Sem compose (só `DATABASE_URL`)
 
 Correr o script como acima e pôr o utilizador `vh_app` no `DATABASE_URL`. Em produção, `migrate.js` regista um aviso se a ligação for superutilizador.
+
+## 8. Segundo fator: recuperar o acesso
+
+Super Admin, Admin e Presidente têm de ter segundo fator (aplicação de autenticação ou passkey) para usar o backoffice. Por ordem:
+
+1. **Código de recuperação.** No início de sessão, «Usar um código de recuperação». Cada código funciona uma vez; no Perfil, «Gerar novos códigos de recuperação» substitui todos.
+2. **Outro Super Admin.** Em Utilizadores, «Repor segundo fator» na conta da pessoa (confirmar a identidade antes, por exemplo por telefone). Apaga a aplicação e os códigos, termina as sessões e fica no histórico (`USER_TWO_FACTOR_RESET`). No acesso seguinte com palavra-passe, a pessoa volta a configurar o segundo fator. Ninguém repõe o da própria conta.
+3. **Último Super Admin, sem códigos.** Só no servidor, com acesso à base de dados (o mesmo nível de confiança de quem tem os *backups*). Trocar o email pelo da conta:
+
+   ```sql
+   BEGIN;
+   DELETE FROM "twoFactor" WHERE "userId" = (SELECT id FROM "user" WHERE email = 'conta@exemplo.pt');
+   UPDATE "user" SET "twoFactorEnabled" = false WHERE email = 'conta@exemplo.pt';
+   DELETE FROM "session" WHERE "userId" = (SELECT id FROM "user" WHERE email = 'conta@exemplo.pt');
+   COMMIT;
+   ```
+
+   Correr no contentor `postgres` com `psql` (papel `vh_app` ou `POSTGRES_USER`). Depois, entrar com a palavra-passe e configurar o segundo fator de novo. Esta via não fica no `AuditLog`: anotar a data e o motivo no registo de operação do clube.

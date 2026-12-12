@@ -75,7 +75,7 @@ describe("toPublicUser", () => {
       accounts: [{ password: "secret-hash" }],
     } as never);
     expect(Object.keys(out).sort()).toEqual(
-      ["active", "createdAt", "email", "emailVerified", "id", "mustChangePassword", "name", "role", "updatedAt"].sort(),
+      ["active", "createdAt", "email", "emailVerified", "id", "mustChangePassword", "name", "role", "twoFactorEnabled", "updatedAt"].sort(),
     );
     expect(out.active).toBe(true);
     expect(JSON.stringify(out)).not.toContain("secret-hash");

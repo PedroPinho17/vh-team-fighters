@@ -521,7 +521,7 @@ describe("admin routes HTTP guards", () => {
   it("POST /api/admin/me/change-password → 403 for a deactivated user (AuthGuard)", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", role: "ADMIN", mustChangePassword: true, active: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     const res = await request(app.getHttpServer())
       .post("/api/admin/me/change-password")
@@ -540,7 +540,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
         getSession.mockResolvedValue({
           user: { id: "none-1", role: "NONE", mustChangePassword: false, active: true },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path).send({});
         expect(res.status).toBe(403);
@@ -553,7 +553,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} → 403 when active is false`, async () => {
         getSession.mockResolvedValue({
           user: { id: "off-1", role: "ADMIN", mustChangePassword: false, active: false },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path).send({});
         expect(res.status).toBe(403);
@@ -566,7 +566,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} → 403 when mustChangePassword`, async () => {
         getSession.mockResolvedValue({
           user: { id: "mcp-1", role: "EDITOR", mustChangePassword: true, active: true },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path).send({});
         expect(res.status).toBe(403);
@@ -576,7 +576,7 @@ describe("admin routes HTTP guards", () => {
     it("POST /api/admin/me/change-password stays reachable with mustChangePassword", async () => {
       getSession.mockResolvedValue({
         user: { id: "mcp-1", role: "EDITOR", mustChangePassword: true, active: true },
-        session: {},
+        session: { authMethod: "passkey" },
       });
       const res = await request(app.getHttpServer())
         .post("/api/admin/me/change-password")
@@ -591,7 +591,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} is not 401/403 for EDITOR`, async () => {
         getSession.mockResolvedValue({
           user: { id: "ed-1", role: "EDITOR", mustChangePassword: false, active: true },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path).send({});
         expect(res.status).not.toBe(401);
@@ -609,7 +609,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
         getSession.mockResolvedValue({
           user: { id: "none-1", role: "NONE", mustChangePassword: false },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path);
         expect(res.status).toBe(403);
@@ -627,7 +627,7 @@ describe("admin routes HTTP guards", () => {
         it(`${route.method.toUpperCase()} ${route.path} → 403 for ${role}`, async () => {
           getSession.mockResolvedValue({
             user: { id: `${role}-1`, role, mustChangePassword: false },
-            session: {},
+            session: { authMethod: "passkey" },
           });
           const res = await request(app.getHttpServer())[route.method](route.path);
           expect(res.status).toBe(403);
@@ -642,7 +642,7 @@ describe("admin routes HTTP guards", () => {
         it(`${route.method.toUpperCase()} ${route.path} → 403 for ${role}`, async () => {
           getSession.mockResolvedValue({
             user: { id: `${role}-bill-1`, role, mustChangePassword: false, active: true },
-            session: {},
+            session: { authMethod: "passkey" },
           });
           const res = await request(app.getHttpServer())[route.method](route.path).send({});
           expect(res.status).toBe(403);
@@ -666,7 +666,7 @@ describe("admin routes HTTP guards", () => {
       it(`${route.method.toUpperCase()} ${route.path} → 403 for role NONE`, async () => {
         getSession.mockResolvedValue({
           user: { id: "none-1", role: "NONE", mustChangePassword: false },
-          session: {},
+          session: { authMethod: "passkey" },
         });
         const res = await request(app.getHttpServer())[route.method](route.path);
         expect(res.status).toBe(403);

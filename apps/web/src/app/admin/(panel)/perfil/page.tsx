@@ -14,6 +14,8 @@ import {
   validateProfilePasswordChange,
 } from "@/lib/admin-profile";
 import { roleLabel } from "@/lib/roles";
+import { requiresSecondFactor } from "@vh/shared";
+import { ProfileTwoFactor } from "@/components/admin/profile-two-factor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +40,11 @@ type Profile = {
   updatedAt?: string | null;
 };
 
-type AuthMethods = { hasPassword: boolean; passkeyCount: number };
+type AuthMethods = {
+  hasPassword: boolean;
+  passkeyCount: number;
+  twoFactorEnabled?: boolean;
+};
 
 type PasskeyItem = {
   id: string;
@@ -481,6 +487,14 @@ export default function AdminProfilePage() {
           </Button>
         </form>
       </section>
+
+      {methods && profile ? (
+        <ProfileTwoFactor
+          twoFactorEnabled={methods.twoFactorEnabled === true}
+          mandatory={requiresSecondFactor(profile.role)}
+          sectionClassName={SECTION}
+        />
+      ) : null}
 
       <section id="passkeys" className={`${SECTION} scroll-mt-24`} aria-labelledby="perfil-passkeys">
         <h2 id="perfil-passkeys" className="font-display text-2xl">

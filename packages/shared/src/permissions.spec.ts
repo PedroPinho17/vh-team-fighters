@@ -6,6 +6,9 @@ import {
   can,
   canModifyUser,
   roleLabel,
+  pendingSecondFactor,
+  requiresSecondFactor,
+  sessionHasSecondFactor,
 } from "./permissions";
 
 const ROLES = ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"] as const;
@@ -107,4 +110,26 @@ describe("canModifyUser (users admin hierarchy)", () => {
       expect(canModifyUser(actor, target)).toBe(allowed);
     });
   }
+});
+
+describe("second factor", () => {
+  it("is required for management roles only", () => {
+    expect(["SUPER_ADMIN", "ADMIN", "PRESIDENT"].map(requiresSecondFactor)).toEqual([true, true, true]);
+    expect(["EDITOR", "NONE", undefined, "x"].map(requiresSecondFactor)).toEqual([false, false, false, false]);
+  });
+
+  it("a passkey or a verified code counts; a password alone does not", () => {
+    expect(sessionHasSecondFactor("passkey")).toBe(true);
+    expect(sessionHasSecondFactor("second-factor")).toBe(true);
+    expect(sessionHasSecondFactor("password")).toBe(false);
+    expect(sessionHasSecondFactor(null)).toBe(false);
+  });
+
+  it("says what is missing: setup without TOTP, verify when this session skipped it", () => {
+    expect(pendingSecondFactor({ role: "ADMIN", authMethod: "password" })).toBe("setup");
+    expect(pendingSecondFactor({ role: "ADMIN", twoFactorEnabled: true, authMethod: "password" })).toBe("verify");
+    expect(pendingSecondFactor({ role: "ADMIN", twoFactorEnabled: true })).toBe("verify");
+    expect(pendingSecondFactor({ role: "PRESIDENT", authMethod: "passkey" })).toBeNull();
+    expect(pendingSecondFactor({ role: "EDITOR", authMethod: "password" })).toBeNull();
+  });
 });

@@ -15,12 +15,13 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 
 | Método | Rota | Guard / roles | DTO | Propósito |
 | --- | --- | --- | --- | --- |
-| * | `/api/auth/*` | Better Auth | — | Início de sessão, sessão, reposição, chaves de acesso |
+| * | `/api/auth/*` | Better Auth | — | Início de sessão, sessão, reposição, chaves de acesso, segundo fator (`/two-factor/enable`, `verify-totp`, `verify-backup-code`, `generate-backup-codes`; `disable` recusado a SA/ADMIN/PRESIDENT) |
 | GET | `/api/me` | AuthGuard | — | Utilizador da sessão |
 | GET | `/api/admin/me` | AdminGuard; SA/ADMIN/EDITOR | — | Perfil backoffice |
 | PATCH | `/api/admin/me` | idem | UpdateProfileDto | Nome / avatar |
-| GET | `/api/admin/me/auth-methods` | idem | — | Palavra-passe vs chaves de acesso |
-| POST | `/api/admin/me/passkeys/registered` | idem | PasskeyAddedDto | Após registo de chave de acesso |
+| GET | `/api/admin/me/auth-methods` | idem; também sem segundo fator | — | Palavra-passe, chaves de acesso, `twoFactorEnabled` e `secondFactor` (`setup` / `verify` / null) |
+| POST | `/api/admin/me/two-factor/enabled` | idem; também sem segundo fator | — | Regista no `AuditLog` a ativação do segundo fator (404 se não estiver ativo) |
+| POST | `/api/admin/me/passkeys/registered` | idem; também sem segundo fator | PasskeyAddedDto | Após registo de chave de acesso |
 | PATCH | `/api/admin/me/passkeys/:id` | idem | RenamePasskeyDto | Renomear |
 | DELETE | `/api/admin/me/passkeys/:id` | idem | — | Apagar passkey |
 | POST | `/api/admin/me/change-password` | AuthGuard + roles | ChangePasswordDto | Alterar palavra-passe |
@@ -35,6 +36,7 @@ Controller: [`health.controller.ts`](../../apps/api/src/health/health.controller
 | --- | --- | --- | --- |
 | CRUD | `/api/admin/users` | SUPER_ADMIN | Gestão de utilizadores |
 | POST | `/api/admin/users/:id/reset-password` | SUPER_ADMIN | Palavra-passe temporária |
+| POST | `/api/admin/users/:id/two-factor/reset` | SUPER_ADMIN (nunca a própria conta) | Apaga o segundo fator e termina as sessões; 409 se não estiver ativo; `AuditLog` `USER_TWO_FACTOR_RESET` |
 | GET | `/api/public/modules` | — | Mapa de flags |
 | GET | `/api/admin/modules` | SUPER_ADMIN | Listar módulos |
 | PATCH | `/api/admin/modules/:key` | SUPER_ADMIN | Ligar/desligar `ModuleFlag` |
@@ -150,6 +152,7 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | --- | --- | --- |
 | Início de sessão / registo | 20 / 15 min / IP | [`main.ts`](../../apps/api/src/main.ts) + `clientIp` |
 | Better Auth global | 100 / 60s | auth.ts |
+| Segundo fator (`verify-totp`, `verify-backup-code`, `enable`, `generate-backup-codes`, `disable`) | 5 / 60s | auth.ts |
 | Reposição de palavra-passe (IP) | request 5/300s; reset 5/60s → **429** | auth.config.ts + IP em `x-vh-client-ip` |
 | Reposição por email | 3 / 15 min (Redis, contagem e TTL atómicos) → corpo genérico | password-reset-throttle.ts |
 | Enrollments públicos | 5 / 15 min / IP | enrollments.service.ts |

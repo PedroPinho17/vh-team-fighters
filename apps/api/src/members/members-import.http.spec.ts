@@ -49,7 +49,7 @@ describe("members import over HTTP", () => {
     vi.clearAllMocks();
     getSession.mockResolvedValue({
       user: { id: "sa-1", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     service.buildTemplate.mockResolvedValue({
       buffer: Buffer.from("PK"),
@@ -71,7 +71,7 @@ describe("members import over HTTP", () => {
     expect((await request(app.getHttpServer()).get("/api/admin/members/import/template")).status).toBe(401);
     getSession.mockResolvedValue({
       user: { id: "e", role: "EDITOR", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     expect((await request(app.getHttpServer()).get("/api/admin/members/import/template")).status).toBe(403);
   });
@@ -85,7 +85,7 @@ describe("members import over HTTP", () => {
   it("rate limits commit per user (429)", async () => {
     getSession.mockResolvedValue({
       user: { id: "burst-import", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     let last = 0;
     let body: { message?: string } = {};
@@ -104,7 +104,7 @@ describe("members import over HTTP", () => {
   it("rate limits preview per user (429 after 30)", async () => {
     getSession.mockResolvedValue({
       user: { id: "burst-preview", role: "SUPER_ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     let last = 0;
     let body: { message?: string } = {};

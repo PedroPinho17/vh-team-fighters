@@ -59,7 +59,7 @@ describe("history module flag over HTTP", () => {
     history.getAdmin.mockResolvedValue({ milestones: [] });
     getSession.mockResolvedValue({
       user: { id: "admin-1", role: "ADMIN", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
   });
 
@@ -89,7 +89,7 @@ describe("history module flag over HTTP", () => {
   it.each(["EDITOR", "ADMIN", "SUPER_ADMIN"])("GET /api/admin/history returns 200 for %s", async (role) => {
     getSession.mockResolvedValue({
       user: { id: `${role}-1`, role, mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     const res = await request(app.getHttpServer()).get("/api/admin/history");
     expect(res.status).toBe(200);
@@ -99,7 +99,7 @@ describe("history module flag over HTTP", () => {
   it("GET /api/admin/history returns 403 for role NONE without reaching the service", async () => {
     getSession.mockResolvedValue({
       user: { id: "none-1", role: "NONE", mustChangePassword: false },
-      session: {},
+      session: { authMethod: "passkey" },
     });
     const res = await request(app.getHttpServer()).get("/api/admin/history");
     expect(res.status).toBe(403);

@@ -13,6 +13,8 @@ import {
   formatRolePermissionBlurb,
   presidentAssignBlocked,
   buildResetPasswordConfirm,
+  buildResetTwoFactorConfirm,
+  canResetTwoFactor,
   buildToggleActiveConfirm,
   buildUsersQuery,
   canManageUsers,
@@ -212,6 +214,16 @@ export default function AdminUtilizadoresPage() {
     });
   }
 
+  async function resetTwoFactor(user: AdminUser) {
+    if (!(await confirmDanger({ text: buildResetTwoFactorConfirm(user) }))) return;
+    void runRowAction(async () => {
+      await adminFetch(`/api/admin/users/${user.id}/two-factor/reset`, { method: "POST" });
+      toast.showSuccess("Segundo fator reposto. O utilizador volta a configurá-lo no próximo acesso.", {
+        link: false,
+      });
+    });
+  }
+
   async function remove(user: AdminUser) {
     if (!(await confirmDanger({ text: buildDeleteUserConfirm(user) }))) return;
     void runRowAction(async () => {
@@ -388,6 +400,16 @@ export default function AdminUtilizadoresPage() {
                 >
                   Repor palavra-passe
                 </Button>
+                {canResetTwoFactor(role, user, currentUserId) ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => resetTwoFactor(user)}
+                  >
+                    Repor segundo fator
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="destructive"

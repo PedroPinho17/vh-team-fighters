@@ -25,7 +25,7 @@ function asRole(role: string, email = "admin@vhteamfighters.pt") {
   userSeq += 1;
   getSession.mockResolvedValue({
     user: { id: `${role}-${userSeq}`, role, email, name: "Admin", mustChangePassword: false },
-    session: {},
+    session: { authMethod: "passkey" },
   });
 }
 

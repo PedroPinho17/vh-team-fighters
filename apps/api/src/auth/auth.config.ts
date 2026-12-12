@@ -48,3 +48,10 @@ export function authCookieAttributes(env: {
   const plainHttpSmoke = env.ALLOW_INSECURE_S3 === "true" && env.authUrl.startsWith("http://");
   return { httpOnly: true, sameSite: "lax", secure: isProd && !plainHttpSmoke, path: "/" };
 }
+
+/** Better Auth `twoFactor` plugin: 6-digit TOTP every 30 s and 10 single-use backup codes. */
+export const authTwoFactorOptions = {
+  issuer: "VH Team Fighters",
+  totpOptions: { digits: 6, period: 30 },
+  backupCodeOptions: { amount: 10, length: 10 },
+} as const;

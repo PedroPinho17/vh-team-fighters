@@ -256,6 +256,9 @@ export {
   isAdminOrAbove,
   isBackofficeRole,
   isSuperAdmin,
+  pendingSecondFactor,
+  requiresSecondFactor,
+  sessionHasSecondFactor,
   normalizeRole,
   permissionSummary,
   roleDescription,
@@ -264,6 +267,7 @@ export {
   type PermissionArea,
   type PermissionAreaMeta,
   type PermissionGroupKey,
+  type SessionAuthMethod,
 } from "./permissions";
 export {
   DEFAULT_BELT_PRESET,

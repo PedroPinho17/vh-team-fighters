@@ -24,10 +24,11 @@ import {
   Passkey,
   User,
 } from "@vh/database";
+import { pendingSecondFactor } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import { isMediaKey } from "../media/media-folders";
 import { MediaService } from "../media/media.service";
-import { AdminGuard, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
+import { AdminGuard, AllowPendingSecondFactor, AuthGuard, CurrentUser, type SessionUser } from "./auth.guard";
 import { RequireBackoffice } from "./require-permission.decorator";
 import { PermissionGuard } from "./permission.guard";
 import { forwardSetCookies } from "./forward-set-cookies";
@@ -155,8 +156,9 @@ export class MeController {
 
   @Get("auth-methods")
   @UseGuards(AdminGuard, PermissionGuard)
+  @AllowPendingSecondFactor()
   @RequireBackoffice()
-  async authMethods(@CurrentUser() session: SessionUser) {
+  async authMethods(@CurrentUser() session: SessionUser, @Req() req: Request) {
     const [credential, passkeyCount] = await Promise.all([
       this.accounts.findOne({
         where: { userId: session.id, providerId: CREDENTIAL_PROVIDER_ID },
@@ -164,14 +166,23 @@ export class MeController {
       }),
       this.passkeys.count({ where: { userId: session.id } }),
     ]);
+    const user = await this.requireUser(session.id);
     return {
       hasPassword: Boolean(credential),
       passkeyCount,
+      twoFactorEnabled: user.twoFactorEnabled === true,
+      /** setup / verify while a management account still lacks the second factor; null when done. */
+      secondFactor: pendingSecondFactor({
+        role: user.role,
+        twoFactorEnabled: user.twoFactorEnabled,
+        authMethod: (req as Request & { session?: { authMethod?: unknown } }).session?.authMethod,
+      }),
     };
   }
 
   @Post("passkeys/registered")
   @UseGuards(AdminGuard, PermissionGuard)
+  @AllowPendingSecondFactor()
   @RequireBackoffice()
   async passkeyRegistered(@CurrentUser() session: SessionUser, @Body() dto: PasskeyAddedDto) {
     const passkey = await this.passkeys.findOne({
@@ -187,6 +198,26 @@ export class MeController {
       entityType: "passkey",
       entityId: passkey.id,
       metadata: { name: dto.name ?? passkey.name },
+    });
+    return { ok: true };
+  }
+
+  /** Called by the web after Better Auth verified the first TOTP code: audit trail only. */
+  @Post("two-factor/enabled")
+  @UseGuards(AdminGuard, PermissionGuard)
+  @AllowPendingSecondFactor()
+  @RequireBackoffice()
+  async twoFactorEnabled(@CurrentUser() session: SessionUser) {
+    const user = await this.requireUser(session.id);
+    if (!user.twoFactorEnabled) {
+      throw new NotFoundException("O segundo fator ainda não está ativo nesta conta.");
+    }
+    await this.audit.record({
+      actorUserId: session.id,
+      actorRole: session.role ?? null,
+      action: "PROFILE_TWO_FACTOR_ENABLED",
+      entityType: "User",
+      entityId: session.id,
     });
     return { ok: true };
   }

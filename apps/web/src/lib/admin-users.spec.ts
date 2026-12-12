@@ -3,6 +3,8 @@ import {
   USER_ROLE_FILTER_OPTIONS,
   buildDeleteUserConfirm,
   buildResetPasswordConfirm,
+  buildResetTwoFactorConfirm,
+  canResetTwoFactor,
   buildToggleActiveConfirm,
   buildUserRoleOptions,
   buildUsersQuery,
@@ -173,5 +175,27 @@ describe("canModifyUserAccount", () => {
     expect(canModifyUserAccount("PRESIDENT", { role: "ADMIN" })).toBe(false);
     expect(canModifyUserAccount("ADMIN", { role: "EDITOR" })).toBe(true);
     expect(canModifyUserAccount("ADMIN", { role: "SUPER_ADMIN" })).toBe(false);
+  });
+});
+
+describe("second factor reset", () => {
+  const target = { id: "u2", email: "ana@vh.pt", name: "Ana", twoFactorEnabled: true };
+
+  it("is offered only to a Super Admin, on someone else's account with 2FA set", () => {
+    expect(canResetTwoFactor("SUPER_ADMIN", target, "u1")).toBe(true);
+    expect(canResetTwoFactor("ADMIN", target, "u1")).toBe(false);
+    expect(canResetTwoFactor("PRESIDENT", target, "u1")).toBe(false);
+    expect(canResetTwoFactor("SUPER_ADMIN", target, "u2")).toBe(false);
+    expect(canResetTwoFactor("SUPER_ADMIN", { ...target, twoFactorEnabled: false }, "u1")).toBe(false);
+    expect(
+      canResetTwoFactor("SUPER_ADMIN", { ...target, email: "deleted-u2@invalid.local" }, "u1"),
+    ).toBe(false);
+  });
+
+  it("names the account and asks to confirm the identity first", () => {
+    const text = buildResetTwoFactorConfirm(target);
+    expect(text).toContain("«Ana» (ana@vh.pt)");
+    expect(text).toContain("sessões abertas são terminadas");
+    expect(text).toContain("Confirma primeiro a identidade");
   });
 });

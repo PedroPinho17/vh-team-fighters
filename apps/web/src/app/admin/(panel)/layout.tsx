@@ -43,6 +43,7 @@ import { authClient } from "@/lib/auth-client";
 import { cn, mediaUrl } from "@/lib/utils";
 import { PROFILE_PATH } from "@/lib/admin-profile";
 import { isBackofficeRole, normalizeRole, roleLabel } from "@/lib/roles";
+import { SECOND_FACTOR_PATH, secondFactorPending } from "@/lib/second-factor";
 import { requestPwaInstall } from "@/lib/pwa/install-visibility";
 import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 import {
@@ -141,6 +142,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
   const role = normalizeRole(user?.role);
   const mustChangePassword = Boolean(user?.mustChangePassword);
   const deactivated = user?.active === false;
+  const secondFactor = secondFactorPending(session);
   const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, role, modules));
   const assistantShortcut = showAssistantShortcut({ role, modules, pathname });
 
@@ -192,6 +194,13 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     }
   }, [isPending, session, deactivated, mustChangePassword, role, router]);
 
+  // Management roles need a second factor before any backoffice page (the API refuses too).
+  useEffect(() => {
+    if (!isPending && session && !deactivated && !mustChangePassword && secondFactor) {
+      router.replace(SECOND_FACTOR_PATH);
+    }
+  }, [isPending, session, deactivated, mustChangePassword, secondFactor, router]);
+
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
@@ -201,6 +210,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
     !session ||
     deactivated ||
     mustChangePassword ||
+    secondFactor ||
     !isBackofficeRole(role)
   ) {
     return (

@@ -63,7 +63,7 @@ describe("GraduationsAdminController UUID params", () => {
         name: "A",
         mustChangePassword: false,
       },
-      session: {},
+      session: { authMethod: "passkey" },
     });
   });
 
