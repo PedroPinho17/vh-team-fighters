@@ -117,32 +117,49 @@ function HeroStats({
   const visible = items.filter(Boolean) as Array<{ key: string; value: string; label: string }>;
   if (!visible.length && !nextSlot) return null;
 
+  // The layout depends only on the width of the hero column (container query), never on
+  // the length of the labels: the card sits beside the stats when the column is wide enough
+  // and below them otherwise, in every language. Labels may wrap; values never do.
   return (
-    <div
-      className="mt-10 flex flex-wrap items-center gap-5 border-t border-line pt-6"
-      data-testid="home-hero-stats"
-      style={{ gap: "20px" }}
-    >
-      {visible.map((item, index) => (
-        <div
-          key={item.key}
-          className={cn(
-            "min-w-0 shrink-0 pr-5",
-            index < visible.length - 1 || nextSlot ? "border-r border-line" : "",
-          )}
-        >
-          <p className="font-display text-3xl tracking-wide text-cream sm:text-4xl">{item.value}</p>
-          <p className="mt-1 text-xs uppercase tracking-[0.12em] text-muted">{item.label}</p>
-        </div>
-      ))}
-      {nextSlot ? (
-        <NextTrainingCard
-          locale={locale}
-          today={today}
-          nextSlot={nextSlot}
-          className="w-full min-w-[220px] max-w-[300px] flex-[1_1_220px] lg:w-auto"
-        />
-      ) : null}
+    <div className="@container mt-10 border-t border-line pt-6" data-testid="home-hero-stats">
+      <div
+        className="flex flex-col gap-5 @[38rem]:flex-row @[38rem]:items-center"
+        data-testid="home-hero-stats-row"
+      >
+        {visible.length ? (
+          <div
+            className="flex flex-wrap items-start gap-x-4 gap-y-4 @[38rem]:flex-nowrap"
+            data-testid="home-hero-stat-list"
+          >
+            {visible.map((item, index) => {
+              const last = index === visible.length - 1;
+              return (
+                <div
+                  key={item.key}
+                  className={cn(
+                    "min-w-min",
+                    !last && "border-r border-line pr-4",
+                    last && nextSlot && "@[38rem]:border-r @[38rem]:border-line @[38rem]:pr-4",
+                  )}
+                >
+                  <p className="whitespace-nowrap font-display text-3xl tracking-wide text-cream sm:text-4xl">
+                    {item.value}
+                  </p>
+                  <p className="mt-1 text-xs uppercase tracking-[0.12em] text-muted">{item.label}</p>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+        {nextSlot ? (
+          <NextTrainingCard
+            locale={locale}
+            today={today}
+            nextSlot={nextSlot}
+            className="w-full max-w-[300px] @[38rem]:min-w-[200px] @[38rem]:flex-[1_1_220px]"
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

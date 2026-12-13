@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { HomeHero, buildHomeHeroStats } from "./home-hero";
@@ -100,6 +101,38 @@ describe("HomeHero", () => {
     expect(nextIdx).toBeGreaterThan(statsIdx);
     expect(html.slice(mediaIdx, mediaIdx + 800)).not.toContain("home-hero-next-training");
   });
+
+  it.each(["pt", "en", "es", "fr"] as const)(
+    "places the next-training card by column width, not by label length (%s)",
+    (locale) => {
+      const html = renderToStaticMarkup(
+        <HomeHero
+          locale={locale}
+          home={baseHome}
+          heroImage="https://cdn.example/hero.jpg"
+          clubName="VH Team Fighters"
+          stats={stats}
+          today="MONDAY"
+          nextSlot={nextSlot}
+        />,
+      );
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const statsBox = doc.querySelector('[data-testid="home-hero-stats"]')!;
+      const row = doc.querySelector('[data-testid="home-hero-stats-row"]')!;
+      const list = doc.querySelector('[data-testid="home-hero-stat-list"]')!;
+      const card = doc.querySelector('[data-testid="home-hero-next-training"]')!;
+      // Container query on the hero column: side by side from 38rem, stacked below it.
+      expect(statsBox.className).toContain("@container");
+      expect(row.className).toContain("@[38rem]:flex-row");
+      // In the side-by-side row the stats never wrap: long labels wrap inside their stat.
+      expect(list.className).toContain("@[38rem]:flex-nowrap");
+      expect(card.parentElement).toBe(row);
+      for (const stat of Array.from(list.children)) {
+        expect(stat.className).not.toContain("shrink-0");
+        expect(stat.querySelector("p")!.className).toContain("whitespace-nowrap");
+      }
+    },
+  );
 
   it("renders FEATURE crest freely without a bordered media card", () => {
     const html = renderToStaticMarkup(
