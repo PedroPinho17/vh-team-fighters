@@ -6,7 +6,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { AdminToast } from "@/components/admin/admin-toast";
@@ -31,6 +31,8 @@ import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
 import { ADMIN_AREA_TAGS, type SiteTag } from "@/lib/cache-tags";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { useFieldErrors } from "@/hooks/use-field-errors";
+import { pageContentErrors } from "@/lib/admin-form-errors";
 import type { PageContent } from "@/lib/site-content";
 import { can, plural } from "@vh/shared";
 import { TranslationStatusBadges } from "@/components/admin/translation-status-badges";
@@ -108,6 +110,14 @@ export default function AdminPaginasPage() {
   const { loading, runLoad } = useListLoading();
   const { dirty, markClean } = useDirtyState(form);
   const [translationDirty, setTranslationDirty] = useState(false);
+  const pageErrors = useFieldErrors("page");
+  const resetPageErrors = pageErrors.reset;
+
+  /** Change one field of the fixed page and drop its error. */
+  function setPageField(name: keyof PageForm, value: string) {
+    setForm((f) => ({ ...f, [name]: value }));
+    pageErrors.clear(name);
+  }
 
   const [customPages, setCustomPages] = useState<CustomPageListItem[]>([]);
   const [customLoading, setCustomLoading] = useState(false);
@@ -171,10 +181,7 @@ export default function AdminPaginasPage() {
   }, [loading, pages.length, selectedKey, topTab]);
 
   function buildPagePayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
-    if (formEl && !formEl.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return null;
-    }
+    if (pageErrors.show(pageContentErrors(form), formEl)) return null;
     return {
       title: normalizeTextInput(form.title) || selectedKey,
       intro: form.intro || null,
@@ -243,7 +250,8 @@ export default function AdminPaginasPage() {
     const next = pageToForm(pages.find((p) => p.key === selectedKey));
     setForm(next);
     markClean(next);
-  }, [selectedKey, pages, markClean]);
+    resetPageErrors();
+  }, [selectedKey, pages, markClean, resetPageErrors]);
 
   async function selectPage(key: string) {
     if (key === selectedKey) return;
@@ -327,6 +335,12 @@ export default function AdminPaginasPage() {
     setModalOpen(true);
   }
 
+  /** Show the custom page errors under their fields and focus the first one. */
+  function showCustomErrors(errors: Record<string, string>, formEl: HTMLFormElement | null) {
+    setFieldErrors(errors);
+    if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
+  }
+
   async function onCustomSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!customDirty || saving || translating) return;
@@ -335,7 +349,7 @@ export default function AdminPaginasPage() {
       slugTouched,
     });
     if (!built.ok) {
-      setFieldErrors(built.errors);
+      showCustomErrors(built.errors, e.currentTarget);
       return;
     }
     setFieldErrors({});
@@ -370,7 +384,7 @@ export default function AdminPaginasPage() {
       slugTouched,
     });
     if (!built.ok) {
-      setFieldErrors(built.errors);
+      showCustomErrors(built.errors, formEl);
       return;
     }
     setFieldErrors({});
@@ -511,16 +525,22 @@ export default function AdminPaginasPage() {
             <Input
               id="page-title"
               value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              onChange={(e) => setPageField("title", e.target.value)}
               required
+              maxLength={200}
+              {...pageErrors.field("title")}
             />
+            <FieldError id={pageErrors.errorId("title")}>{pageErrors.errors.title}</FieldError>
             <FieldLabel htmlFor="page-intro">Introdução</FieldLabel>
             <Textarea
               id="page-intro"
               value={form.intro}
-              onChange={(e) => setForm((f) => ({ ...f, intro: e.target.value }))}
+              onChange={(e) => setPageField("intro", e.target.value)}
               rows={2}
+              maxLength={2000}
+              {...pageErrors.field("intro")}
             />
+            <FieldError id={pageErrors.errorId("intro")}>{pageErrors.errors.intro}</FieldError>
             <MarkdownEditor
               label="Texto"
               value={form.bodyMarkdown}
@@ -530,15 +550,23 @@ export default function AdminPaginasPage() {
             <Input
               id="page-seo-title"
               value={form.seoTitle}
-              onChange={(e) => setForm((f) => ({ ...f, seoTitle: e.target.value }))}
+              onChange={(e) => setPageField("seoTitle", e.target.value)}
+              maxLength={200}
+              {...pageErrors.field("seoTitle")}
             />
+            <FieldError id={pageErrors.errorId("seoTitle")}>{pageErrors.errors.seoTitle}</FieldError>
             <FieldLabel htmlFor="page-seo-desc">Descrição para motores de pesquisa</FieldLabel>
             <Textarea
               id="page-seo-desc"
               value={form.seoDescription}
-              onChange={(e) => setForm((f) => ({ ...f, seoDescription: e.target.value }))}
+              onChange={(e) => setPageField("seoDescription", e.target.value)}
               rows={2}
+              maxLength={500}
+              {...pageErrors.field("seoDescription")}
             />
+            <FieldError id={pageErrors.errorId("seoDescription")}>
+              {pageErrors.errors.seoDescription}
+            </FieldError>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Button type="submit" disabled={button.disabled}>
                 {button.label}

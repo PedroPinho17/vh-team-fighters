@@ -54,6 +54,24 @@ const nextSlot = {
 };
 
 describe("HomeHero", () => {
+  it("never renders an unsafe button link (falls back to /contactos, hides the second button)", () => {
+    const html = renderToStaticMarkup(
+      <HomeHero
+        locale="pt"
+        home={{ ...baseHome, ctaPrimaryHref: "javascript:alert(1)", ctaSecondaryHref: "//evil.example" }}
+        heroImage="https://cdn.example/hero.jpg"
+        clubName="VH Team Fighters"
+        stats={stats}
+        today="MONDAY"
+        nextSlot={nextSlot}
+      />,
+    );
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("evil.example");
+    expect(html).toContain('href="/contactos"');
+    expect(html).not.toContain("Ver horários");
+  });
+
   it("puts next-training in the stats row, not over the media", () => {
     const html = renderToStaticMarkup(
       <HomeHero

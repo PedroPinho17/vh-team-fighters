@@ -18,12 +18,13 @@ import {
 import { PageBlocksRenderer } from "@/components/site/page-blocks-renderer";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FileUpload } from "@/components/ui/file-upload";
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
-import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { fieldA11y } from "@/hooks/use-field-errors";
+import { normalizeTextInput } from "@/lib/form-ux";
 import { cn } from "@/lib/utils";
 
 export type CustomPageForm = {
@@ -158,16 +159,19 @@ export type CustomPagePayload = {
   blocks: PageBlock[];
 };
 
+/** FieldError ids of the custom page form (aria-describedby on the title and address). */
+export const CUSTOM_PAGE_ERROR_IDS = {
+  title: "custom-page-title-err",
+  slug: "custom-page-address-err",
+  blocks: "custom-page-blocks-err",
+} as const;
+
 export function buildCustomPagePayload(
   form: CustomPageForm,
-  formEl: HTMLFormElement | null,
+  // Kept for callers; every check is below so each error has its own message (no native bubbles).
+  _formEl: HTMLFormElement | null,
   options: { creating: boolean; slugTouched: boolean },
 ): { ok: true; value: CustomPagePayload } | { ok: false; errors: Record<string, string> } {
-  if (formEl && !formEl.checkValidity()) {
-    requestAnimationFrame(() => focusFirstInvalidField(formEl));
-    return { ok: false, errors: {} };
-  }
-
   const errors: Record<string, string> = {};
   const title = normalizeTextInput(form.title);
   if (!title) errors.title = "Indica o título da página.";
@@ -439,11 +443,9 @@ export function CustomPageEditorModal({
             }}
             required
             maxLength={160}
-            aria-invalid={Boolean(fieldErrors.title) || undefined}
+            {...fieldA11y(fieldErrors, "title", CUSTOM_PAGE_ERROR_IDS.title)}
           />
-          {fieldErrors.title ? (
-            <p className="text-xs text-danger">{fieldErrors.title}</p>
-          ) : null}
+          <FieldError id={CUSTOM_PAGE_ERROR_IDS.title}>{fieldErrors.title}</FieldError>
 
           <FieldLabel htmlFor="custom-page-address" required>
             Endereço da página
@@ -457,10 +459,12 @@ export function CustomPageEditorModal({
             }}
             required
             maxLength={100}
-            aria-invalid={Boolean(fieldErrors.slug) || undefined}
+            {...fieldA11y(fieldErrors, "slug", CUSTOM_PAGE_ERROR_IDS.slug, "custom-page-address-preview")}
           />
-          <p className="-mt-2 text-xs text-muted">Pré-visualização: {addressPreview}</p>
-          {fieldErrors.slug ? <p className="text-xs text-danger">{fieldErrors.slug}</p> : null}
+          <p id="custom-page-address-preview" className="-mt-2 text-xs text-muted">
+            Pré-visualização: {addressPreview}
+          </p>
+          <FieldError id={CUSTOM_PAGE_ERROR_IDS.slug}>{fieldErrors.slug}</FieldError>
 
           <FieldLabel htmlFor="custom-page-status">Estado</FieldLabel>
           <select
@@ -505,7 +509,7 @@ export function CustomPageEditorModal({
             </div>
           </div>
 
-          {fieldErrors.blocks ? <p className="text-xs text-danger">{fieldErrors.blocks}</p> : null}
+          <FieldError id={CUSTOM_PAGE_ERROR_IDS.blocks}>{fieldErrors.blocks}</FieldError>
 
           {form.blocks.length === 0 ? (
             <p className="border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted">

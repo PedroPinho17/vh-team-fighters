@@ -22,6 +22,11 @@ type RunOptions = {
   kind?: "save" | "delete";
   /** Success copy when the site refresh went through. */
   message?: string;
+  /**
+   * Called when the mutation fails (e.g. to put API messages under their fields).
+   * A string it returns replaces the error toast text; undefined keeps the default.
+   */
+  onError?: (err: unknown) => string | undefined;
 };
 
 /**
@@ -44,7 +49,8 @@ export function useAdminSave() {
         try {
           await mutation();
         } catch (err) {
-          showError(err instanceof Error ? err.message : null);
+          const routed = options.onError?.(err);
+          showError(routed ?? (err instanceof Error ? err.message : null));
           return false;
         }
         const kind = options.kind ?? "save";

@@ -63,8 +63,8 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Inscritos (`/admin/inscritos`) | OK | Cartões de resumo como botões (`aria-pressed`); separadores `role="tab"`; filtros com `FieldLabel`; tabela em cartões em ecrãs pequenos; caixas de seleção com `aria-label` por atleta; ação em lote com confirmação e resultado (alterados / ignorados com motivo); exportação PDF / CSV com os filtros atuais |
 | Pagamentos / cobranças | OK | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton. Alteração de valor pede motivo. `FieldError` + `aria-invalid` + foco em todos os modais: nova cobrança (sócio, valor, vencimento), editar (valor, motivo, vencimento), registar pagamento (valor), editar pagamento (valor, data), isentar (motivo), gerar quotas (período) |
 | Definições de pagamentos | OK | `EuroInput`; FieldLabel; empty groups. `FieldError` + `aria-invalid` + foco: valor da inscrição, dias de vencimento e geração (1–28), dias de aviso, nome e valores do grupo de preços (`billing-settings-form.ts`) |
-| Planos | Parcial | `EuroInput` + FieldLabel; empty/skeleton. Sem `aria-invalid` por campo |
-| Pedidos de inscrição (`/admin/enrollments`) | Parcial | Sem «Nova inscrição»: «Converter em atleta» abre o formulário «Novo atleta» preenchido; `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
+| Planos | OK | `EuroInput` + FieldLabel; empty/skeleton. `FieldError` + `aria-invalid` em nome, descrição, preço, dia de vencimento e ordem (`planFormErrors`) |
+| Pedidos de inscrição (`/admin/enrollments`) | OK | Sem «Nova inscrição»: «Converter em atleta» abre o formulário «Novo atleta» preenchido; `AdminModal`; email normalize; empty/skeleton. «Editar contacto»: `FieldError` + `aria-invalid` em nome, email, telefone e mensagem (`enrollmentEditErrors`); erros da API sobre o email ou o telefone vão para o campo |
 | Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome. «Mostrar na página inicial» (máx. 3): `FieldError` + `aria-invalid` no formulário, alternador `HomeFeaturedToggle` (`aria-pressed`, 44 px) na lista e contador «Na página inicial: N de 3» |
 | Eventos | OK | Idem CMS list |
 | Notícias / posts | OK | Idem |
@@ -75,8 +75,8 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Patrocinadores | OK | `EuroInput` + FieldError no valor |
 | Associação | OK | Idem CMS |
 | História | OK | `buildDeleteConfirm` no marco |
-| Páginas | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
-| Home | Parcial | FieldLabel; unsaved; skeleton. Bloco «O clube»: contadores de caracteres, «Repor textos originais», pré-visualização, seletor de ícones (`radiogroup` com setas, Home e End, um só ponto de tabulação); campos em branco ou iguais ao texto original guardam-se vazios e o site mostra o texto original de cada idioma. Sem `aria-invalid` por campo |
+| Páginas | OK | FieldLabel; unsaved; skeleton. Páginas fixas: `FieldError` + `aria-invalid` em título, introdução e textos para motores de pesquisa (`pageContentErrors`). Páginas personalizadas: título e endereço com `FieldError` ligado por `aria-describedby`, erro dos blocos anunciado; foco no primeiro campo inválido |
+| Home | OK | FieldLabel; unsaved; skeleton. Bloco «O clube»: contadores de caracteres, «Repor textos originais», pré-visualização, seletor de ícones (`radiogroup` com setas, Home e End, um só ponto de tabulação); campos em branco ou iguais ao texto original guardam-se vazios e o site mostra o texto original de cada idioma. Links dos botões: `FieldError` + `aria-invalid` (caminho do site começado por / ou endereço http(s); texto do botão secundário sem link é erro; `homeFieldErrors`), e a API recusa outros links |
 | Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
 | Definições gerais | OK | FieldLabel; focus; trim / Instagram / WhatsApp. `FieldError` + `aria-invalid` em nome do clube, nome curto, email das inscrições, latitude / longitude, dias da barra da associação e número de títulos (`definicoesFieldErrors`) |
 | Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |

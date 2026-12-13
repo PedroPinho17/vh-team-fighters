@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
+import { isSafeHref, normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel, weekdayShortLabel } from "@/lib/i18n";
@@ -196,12 +196,12 @@ export function HomeHero({
           </p>
           <div className="animate-rise-delay mt-8 flex flex-wrap gap-3">
             <Link
-              href={home?.ctaPrimaryHref ?? "/contactos"}
+              href={isSafeHref(home?.ctaPrimaryHref) ? home.ctaPrimaryHref : "/contactos"}
               className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong"
             >
               {home?.ctaPrimaryLabel ?? copy.cta.enroll}
             </Link>
-            {home?.ctaSecondaryHref ? (
+            {isSafeHref(home?.ctaSecondaryHref) ? (
               <Link
                 href={home.ctaSecondaryHref}
                 className="inline-flex min-h-12 items-center rounded-md border border-line-strong px-6 font-semibold text-cream transition hover:border-accent hover:text-accent-bright"

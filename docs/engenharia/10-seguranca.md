@@ -30,6 +30,7 @@
 - Segundo fator (plugin `twoFactor` do Better Auth, TOTP de 6 dígitos a 30 s, 10 códigos de recuperação): obrigatório para SUPER_ADMIN, ADMIN e PRESIDENT. Cada sessão grava como foi aberta (`session.authMethod`: `password`, `second-factor` ou `passkey`, decidido pela rota do Better Auth que a criou). O AdminGuard recusa (403 `TWO_FACTOR_REQUIRED`) uma sessão de gestão aberta só com palavra-passe; só ficam abertas as rotas marcadas com `@AllowPendingSecondFactor()` (métodos de entrada, registo de passkey, confirmação do segundo fator). Sem configuração, o backoffice leva a `/admin/segundo-fator` (QR, chave manual, código, códigos de recuperação para copiar ou descarregar). Uma passkey conta como segundo fator. Com o segundo fator ativo, o início de sessão com palavra-passe não abre sessão até o código (ou um código de recuperação, de uso único) ser aceite. Segredo e códigos são gravados cifrados. Desativar o segundo fator é recusado a estes papéis. Recuperação: códigos de recuperação; um Super Admin repõe o de outra conta em Utilizadores (`USER_TWO_FACTOR_RESET`, termina as sessões); para o último Super Admin, ver [`11-operacao.md`](11-operacao.md) §8. EDITOR e restantes papéis não são obrigados.
 - Duração das sessões: 12 horas sem uso (`session.expiresIn`), renovada no máximo uma vez por hora (`updateAge`). O Better Auth tem uma só configuração de sessão para todas as contas; como só a equipa do clube entra (os atletas não têm conta), a regra aplica-se a todas.
 - AuditLog em operações sensíveis de clube/faturação.
+- Links guardados no backoffice (menu, modalidades, associação, imagem da história e botões da página inicial): a API só aceita um caminho do site começado por `/` (nunca `//`) ou um endereço http(s) (`IsSafeUrl`); recusa `javascript:`, `data:` e afins. Na página inicial, o site público ignora um link antigo que não cumpra a regra: o botão principal leva a `/contactos` e o secundário não aparece.
 - Módulos desligados → 404/403.
 - CSP das páginas web, em duas camadas:
   - **Sempre aplicada** em todas as respostas (`security-headers.ts`): `frame-ancestors 'none'`, `frame-src https://www.google.com`, `object-src 'none'`, `base-uri 'self'`.
@@ -86,7 +87,7 @@ Implementação:
 
 ## 5. Pendente / a reforçar
 
-- Completar `aria-invalid` em formulários Parcial ([`ux-checklist.md`](../ux-checklist.md)) — acessibilidade, não só segurança.
+- Completar `aria-invalid` nos formulários ainda Parcial, Menu e Assistente ([`ux-checklist.md`](../ux-checklist.md)) — acessibilidade, não só segurança.
 - Cron automático de lembretes (hoje manual) — risco operacional, não de intrusão.
 - Revisão contínua de dependências (Trivy ignore list; PR do Renovate revistos e integrados à mão).
 - Prazo de retenção do `AuditLog` (omissão 24 meses) e dos backups — **A confirmar com o clube**.

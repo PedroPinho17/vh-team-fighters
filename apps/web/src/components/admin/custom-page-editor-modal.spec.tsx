@@ -74,6 +74,20 @@ describe("custom page editor helpers", () => {
     }
   });
 
+  it("names the missing title even when the form element is invalid (no silent native check)", () => {
+    const formEl = document.createElement("form");
+    const input = document.createElement("input");
+    input.required = true;
+    formEl.appendChild(input);
+    expect(formEl.checkValidity()).toBe(false);
+    const built = buildCustomPagePayload({ ...EMPTY_CUSTOM_PAGE_FORM, title: "  " }, formEl, {
+      creating: true,
+      slugTouched: false,
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) expect(built.errors.title).toBe("Indica o título da página.");
+  });
+
   it("rejects reserved addresses", () => {
     const built = buildCustomPagePayload(
       { ...EMPTY_CUSTOM_PAGE_FORM, title: "Admin", slug: "admin" },

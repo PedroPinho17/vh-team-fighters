@@ -227,4 +227,33 @@ describe("UpdateHomeDto", () => {
       expect(await errorsFor({})).toHaveLength(0);
     });
   });
+
+  describe("button links", () => {
+    it("accepts site paths and http(s) URLs", async () => {
+      expect(
+        await errorsFor({ ctaPrimaryHref: "/contactos", ctaSecondaryHref: "https://clube.pt/horarios" }),
+      ).toHaveLength(0);
+    });
+
+    it("lets the secondary link be blank or null (button hidden)", async () => {
+      expect(await errorsFor({ ctaSecondaryHref: "" })).toHaveLength(0);
+      expect(await errorsFor({ ctaSecondaryHref: null })).toHaveLength(0);
+    });
+
+    it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example", "contactos", "", "/a b"])(
+      "rejects %j as the primary link with a pt-PT message",
+      async (href) => {
+        const errors = await errorsFor({ ctaPrimaryHref: href });
+        expect(errors.map((e) => e.property)).toContain("ctaPrimaryHref");
+        const messages = errors.flatMap((e) => Object.values(e.constraints ?? {}));
+        expect(messages.join(" ")).toMatch(/botão principal/);
+      },
+    );
+
+    it("rejects an unsafe secondary link", async () => {
+      const errors = await errorsFor({ ctaSecondaryHref: "javascript:alert(1)" });
+      expect(errors.map((e) => e.property)).toEqual(["ctaSecondaryHref"]);
+      expect(Object.values(errors[0]!.constraints ?? {}).join(" ")).toMatch(/botão secundário/);
+    });
+  });
 });

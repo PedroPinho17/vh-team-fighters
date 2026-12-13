@@ -19,12 +19,14 @@ import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAdminAutoRefresh } from "@/hooks/use-admin-auto-refresh";
 import { useListLoading } from "@/hooks/use-admin-list-load";
-import { INVALID_PHONE_MESSAGE, isValidPhone, normalizePhone } from "@vh/shared";
-import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { normalizePhone } from "@vh/shared";
+import { normalizeTextInput } from "@/lib/form-ux";
+import { routeApiErrors, useFieldErrors } from "@/hooks/use-field-errors";
+import { ENROLLMENT_API_FIELDS, enrollmentEditErrors } from "@/lib/admin-form-errors";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { formatDateTime } from "@/lib/format";
 
@@ -78,6 +80,14 @@ export default function AdminEnrollmentsPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editError, setEditError] = useState("");
   const [editForm, setEditForm] = useState({ name: "", email: "", phone: "", message: "" });
+  const editErrors = useFieldErrors("enr-edit");
+  const editFormRef = useRef<HTMLFormElement>(null);
+
+  /** Change one field of «Editar contacto» and drop its error. */
+  function setEditField(name: keyof typeof editForm, value: string) {
+    setEditForm((prev) => ({ ...prev, [name]: value }));
+    editErrors.clear(name);
+  }
 
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canConvert = isAdminOrAbove(role) && modules.payments;
@@ -206,22 +216,15 @@ export default function AdminEnrollmentsPage() {
       message: selected.message ?? "",
     });
     setEditError("");
+    editErrors.reset();
     setEditOpen(true);
   }
 
   async function submitEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    if (editForm.phone.trim() && !isValidPhone(editForm.phone)) {
-      setEditError(INVALID_PHONE_MESSAGE);
-      return;
-    }
+    setEditError("");
+    if (editErrors.show(enrollmentEditErrors(editForm), e.currentTarget)) return;
     setBusy(true);
     setMsg("");
     setEditError("");
@@ -240,7 +243,9 @@ export default function AdminEnrollmentsPage() {
       setSelected((s) => (s?.id === updated.id ? { ...s, ...updated } : s));
       setMsg("Pedido atualizado.");
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Erro ao guardar.");
+      const routed = routeApiErrors(err, ENROLLMENT_API_FIELDS, "Erro ao guardar.");
+      editErrors.show(routed.fields, editFormRef.current);
+      setEditError(routed.form);
     } finally {
       setBusy(false);
     }
@@ -464,19 +469,27 @@ export default function AdminEnrollmentsPage() {
 
       {editOpen && selected && (
         <AdminModal title="Editar contacto" error={editError} onClose={() => setEditOpen(false)} size="lg">
-            <form onSubmit={submitEdit} className="space-y-3 text-cream" {...ANTI_AUTOFILL_FORM}>
+            <form
+              ref={editFormRef}
+              onSubmit={submitEdit}
+              className="space-y-3 text-cream"
+              noValidate
+              {...ANTI_AUTOFILL_FORM}
+            >
               <FieldLabel htmlFor="enr-edit-name" required>
                 Nome
               </FieldLabel>
               <Input
                 id="enr-edit-name"
                 value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                onChange={(e) => setEditField("name", e.target.value)}
                 required
                 minLength={2}
                 maxLength={120}
                 {...ANTI_AUTOFILL_INPUT}
+                {...editErrors.field("name")}
               />
+              <FieldError id={editErrors.errorId("name")}>{editErrors.errors.name}</FieldError>
               <FieldLabel htmlFor="enr-edit-email" required>
                 Email
               </FieldLabel>
@@ -484,27 +497,34 @@ export default function AdminEnrollmentsPage() {
                 id="enr-edit-email"
                 type="email"
                 value={editForm.email}
-                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                onChange={(e) => setEditField("email", e.target.value)}
                 required
                 maxLength={254}
                 {...ANTI_AUTOFILL_INPUT}
+                {...editErrors.field("email")}
               />
+              <FieldError id={editErrors.errorId("email")}>{editErrors.errors.email}</FieldError>
               <FieldLabel htmlFor="enr-edit-phone">Telefone</FieldLabel>
               <Input
                 id="enr-edit-phone"
                 value={editForm.phone}
-                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                type="tel"
+                onChange={(e) => setEditField("phone", e.target.value)}
                 maxLength={40}
                 {...ANTI_AUTOFILL_INPUT}
+                {...editErrors.field("phone")}
               />
+              <FieldError id={editErrors.errorId("phone")}>{editErrors.errors.phone}</FieldError>
               <FieldLabel htmlFor="enr-edit-message">Mensagem / notas</FieldLabel>
               <Textarea
                 id="enr-edit-message"
                 value={editForm.message}
-                onChange={(e) => setEditForm({ ...editForm, message: e.target.value })}
+                onChange={(e) => setEditField("message", e.target.value)}
                 rows={4}
                 maxLength={2000}
+                {...editErrors.field("message")}
               />
+              <FieldError id={editErrors.errorId("message")}>{editErrors.errors.message}</FieldError>
               <ModalActions>
                 <Button type="submit" disabled={busy}>
                   {busy ? "A guardar..." : "Guardar"}
