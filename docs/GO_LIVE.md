@@ -10,7 +10,7 @@ Copiar de `.env.example` e preencher **no servidor** (nunca commitar `.env`).
 |------|-----------|
 | App | `NODE_ENV=production`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL` (em prod: same-origin / proxy `/api`) |
 | Postgres | `DATABASE_URL` **ou** `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST` |
-| Redis | `REDIS_URL` (ou host/porta alinhados com o compose) |
+| Redis | `REDIS_PASSWORD` (obrigatória no compose de produção; `openssl rand -hex 32`); `REDIS_URL` só fora do compose (no compose o *entrypoint* monta-o com a palavra-passe) |
 | Better Auth | `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL` (= URL pública do site), `WEBAUTHN_RP_ID` (= domínio) |
 | Media R2 (público) | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PUBLIC_URL`, `S3_CORS_ORIGINS` (origens HTTPS; sem `*`) |
 | Backup R2 (privado) | `BACKUP_S3_BUCKET` (≠ `S3_BUCKET`), `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, opcional `BACKUP_S3_REGION=auto`, `BACKUP_AGE_RECIPIENT` |
@@ -104,7 +104,9 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 
 - [ ] `.env` de prod completo (Auth, R2 público + privado, SMTP, LLM)
 - [ ] **`APP_DB_USER=vh_app` e `APP_DB_PASSWORD` definidos antes do primeiro arranque**; registos do `postgres` e da API sem «AVISO» sobre o papel da base (11-operacao.md §7)
-- [ ] Compose prod a correr; `/api/ready` OK
+- [ ] **`REDIS_PASSWORD` definido** (sem ele o compose de produção não arranca)
+- [ ] Compose prod a correr; `/api/ready` OK; `docker compose ps` mostra `redis`, `api` e `web` como `healthy`
+- [ ] Aplicação Renovate (gratuita) instalada no repositório no GitHub, para receber os PR de atualização das imagens e Actions fixas por digest/SHA (`renovate.json`)
 - [ ] `db:deploy` + `db:seed` + `db:promote-super-admin`
 - [ ] Super Admin entra e configura o segundo fator (aplicação de autenticação ou passkey) em `/admin/segundo-fator`; códigos de recuperação guardados fora do servidor. Repetir para cada Admin / Presidente
 - [ ] DNS A/AAAA + HTTPS; R2 media CORS; Resend SPF/DKIM/DMARC

@@ -3,7 +3,7 @@
 ## Services
 
 1. **PostgreSQL** — managed DB or Coolify Postgres
-2. **Redis** — managed Redis
+2. **Redis** — managed Redis, sempre com palavra-passe (`REDIS_PASSWORD` no compose de produção; com Redis gerido, a palavra-passe vai no `REDIS_URL`)
 3. **S3** — external S3-compatible storage (R2/Garage); não publicar MinIO com defaults
 4. **API** — Dockerfile `apps/api/Dockerfile`, port `3001` (só rede interna — não expor à Internet)
 5. **Web** — Dockerfile `apps/web/Dockerfile`, port `3000`
@@ -40,7 +40,7 @@ See root `.env.example`. Minimum:
 
 - `DATABASE_URL` (em compose é montado pelo *entrypoint* a partir de `POSTGRES_*`)
 - `APP_DB_USER` / `APP_DB_PASSWORD` (**obrigatórios antes do primeiro deploy**): papel da API sem superutilizador. Num volume vazio o Postgres cria-o no arranque; numa base com dados, correr `sh /opt/vh/db-app-role.sh` no contentor `postgres` (ver `docs/engenharia/11-operacao.md` §7). Sem eles a API usa `POSTGRES_USER` e regista um aviso.
-- `REDIS_URL`
+- `REDIS_PASSWORD` (compose de produção, obrigatória) ou `REDIS_URL` com palavra-passe (Redis gerido)
 - `BETTER_AUTH_SECRET`
 - `BETTER_AUTH_URL`
 - `S3_*` (incl. `S3_CORS_ORIGINS` = origem HTTPS do site; não `*`)

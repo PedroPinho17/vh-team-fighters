@@ -38,6 +38,9 @@
   - Fora de produção junta `'unsafe-eval'` e `ws:` (React Refresh e HMR) e o Garage local. Origens extra: `CSP_IMG_SRC`, `CSP_CONNECT_SRC`.
   - Verificação em dev (dezembro de 2026): as 20 páginas públicas e de entrada e as 38 do backoffice deram 0 violações, incluindo os mapas depois de aceites.
 - CI, job `audit`: o Trivy falha o *build* com avisos HIGH/CRITICAL que tenham correção; a seguir, `pnpm audit --prod --audit-level moderate` mostra também os moderados, sem bloquear (`continue-on-error`). Os moderados têm de ser revistos à mão no registo do job.
+- Cadeia de fornecimento: as imagens Docker (Dockerfiles, compose e serviços da CI) estão fixas por digest (`tag@sha256:…`) e as GitHub Actions por SHA do commit, com a tag em comentário. Uma tag movida no registo não muda o que se constrói. O Renovate ([`renovate.json`](../../renovate.json)) abre os PR de atualização à segunda-feira; versões principais do Postgres, do Redis e do Node ficam para decisão manual. Só funciona com a aplicação Renovate instalada no repositório ([`GO_LIVE.md`](../GO_LIVE.md) §5).
+- Redis em produção (`docker-compose.prod.yml`): palavra-passe obrigatória (`REDIS_PASSWORD`; o compose recusa arrancar sem ela). A porta do Redis só está publicada em 127.0.0.1 (herdada do `docker-compose.yml`); a API recebe a palavra-passe no `REDIS_URL` montado pelo [`api-entrypoint.sh`](../../docker/api-entrypoint.sh). O Redis local (`docker-compose.yml`, só em 127.0.0.1) não tem palavra-passe. A CI confirma que o Redis do *compose-smoke* recusa comandos sem ela.
+- *Healthchecks* no compose de produção: Redis (`PING` autenticado), API (`/api/ready`: Postgres, Redis e S3) e web (`/robots.txt`, só o servidor Next). A API só arranca com Postgres e Redis saudáveis.
 - Limite de reposição por email: contagem e prazo (TTL) gravados numa única chamada atómica ao Redis (`INCR_WITH_TTL_LUA`), por isso uma chave nunca fica sem prazo e nunca bloqueia um email para sempre.
 - Entrada com chave de acesso (passkey): `/api/auth/passkey/verify-authentication` tem o mesmo limite das outras entradas no Better Auth, 3 pedidos por 10 s por IP (429 acima disso). O pedido de opções (`generate-authenticate-options`) fica só no limite global (100 / 60 s).
 - Limitadores em memória da API ([`rate-limit.ts`](../../apps/api/src/common/rate-limit.ts)): as chaves cuja janela já passou são apagadas, no máximo uma vez por janela, por isso a memória não cresce com cada IP ou utilizador que já não volta. São por processo: com várias réplicas, cada uma conta à parte.
@@ -83,7 +86,7 @@ Implementação:
 
 - Completar `aria-invalid` em formulários Parcial ([`ux-checklist.md`](../ux-checklist.md)) — acessibilidade, não só segurança.
 - Cron automático de lembretes (hoje manual) — risco operacional, não de intrusão.
-- Revisão contínua de dependências (Trivy ignore list).
+- Revisão contínua de dependências (Trivy ignore list; PR do Renovate revistos e integrados à mão).
 - Prazo de retenção do `AuditLog` (omissão 24 meses) e dos backups — **A confirmar com o clube**.
 
 ## 6. Assistente: consultas em SQL (`consultar_dados`)

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Imagens Docker por digest e GitHub Actions por SHA (com a tag em comentário); o Renovate abre os PR de atualização.",
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "timezone": "Europe/Lisbon",
+  "schedule": ["before 7am on monday"],
+  "prConcurrentLimit": 5,
+  "packageRules": [
+    {
+      "description": "Imagens e Actions juntas num PR semanal (só minor, patch e digest).",
+      "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "imagens Docker e GitHub Actions"
+    },
+    {
+      "description": "Mudar de versão principal do Postgres ou do Redis exige migrar os dados: fica para uma decisão manual.",
+      "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+      "matchPackageNames": ["postgres", "redis"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "O Node segue o NODE_VERSION da CI e o engines do package.json: a versão principal muda à mão.",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}

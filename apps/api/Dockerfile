@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /app
 ENV HUSKY=0
@@ -21,7 +21,7 @@ RUN pnpm --filter @vh/shared build
 RUN pnpm --filter @vh/database build
 RUN pnpm --filter @vh/api build
 
-FROM node:22-alpine AS runner
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV TZ=UTC
