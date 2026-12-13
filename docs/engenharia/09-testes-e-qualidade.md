@@ -17,7 +17,7 @@ Pirâmide e práticas: também [`../testing.md`](../testing.md).
 
 ```bash
 pnpm test          # api + web + database
-pnpm test:cov      # api com cobertura (pisos); web+database sem piso
+pnpm test:cov      # api e web com cobertura (pisos); database sem piso
 pnpm lint
 pnpm typecheck
 pnpm audit --prod --audit-level moderate   # o mesmo que a CI mostra (sem bloquear)
@@ -25,7 +25,7 @@ pnpm audit --prod --audit-level moderate   # o mesmo que a CI mostra (sem bloque
 # $env:NEXT_STANDALONE="false"; pnpm build
 ```
 
-Por pacote: `pnpm --filter @vh/api test:cov`, `pnpm --filter web test`, `pnpm --filter @vh/database test`.
+Por pacote: `pnpm --filter @vh/api test:cov`, `pnpm --filter web test:cov`, `pnpm --filter @vh/database test`.
 
 ## 3. Contagens e cobertura
 
@@ -34,10 +34,10 @@ Contagens aproximadas no repositório (ficheiros `*.spec.ts` / `*.spec.tsx`):
 | Pacote | Specs | Piso de cobertura |
 | --- | --- | --- |
 | `@vh/api` | ~115 | lines **91%**, statements **89%**, functions **89%**, branches **75%** ([`vitest.config.ts`](../../apps/api/vitest.config.ts)) |
-| `web` | ~63 | sem thresholds |
+| `web` | ~200 | global: lines **48%**, statements **47%**, functions **42%**, branches **46%**; `src/lib/**`: lines **88%**, statements **87%**, functions **90%**, branches **82%** ([`vitest.config.ts`](../../apps/web/vitest.config.ts)) |
 | `@vh/database` | 3+ (`migrations`, `engenharia-doc-sync` + helpers) | sem thresholds |
 
-Não baixar os pisos da API sem decisão explícita.
+Não baixar os pisos da API nem do web sem decisão explícita; subir os do web quando a cobertura crescer. O piso global do web é baixo porque conta as páginas (`src/app`, cerca de 16 %), testadas sobretudo pela lógica que está em `src/lib` e `src/hooks`.
 
 ## 4. CI (`.github/workflows/ci.yml`)
 

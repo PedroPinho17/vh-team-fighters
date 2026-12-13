@@ -26,7 +26,6 @@ Itens que **não** devem ser inventados no código nem apresentados como decisã
 | `SiteSettings.navigationLinks` vs `NavItem` | Dois modelos de navegação |
 | IP do cliente atrás de proxy | Regra `TRUST_PROXY_HOPS` + `x-vh-client-ip` — [10-seguranca.md](10-seguranca.md), [GO_LIVE.md](../GO_LIVE.md) |
 | Portal do atleta / pagamento online | Fora de âmbito |
-| Cobertura web sem piso | Só API tem thresholds |
 
 ## 3. Funcionalidades futuras explícitas no código
 

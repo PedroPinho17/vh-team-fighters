@@ -112,8 +112,8 @@ jobs:
         run: pnpm --filter @vh/database lint
       - name: Test API (with coverage thresholds)
         run: pnpm --filter @vh/api test:cov
-      - name: Test Web
-        run: pnpm --filter web test
+      - name: Test Web (with coverage thresholds)
+        run: pnpm --filter web test:cov
       - name: Test database
         # engenharia-doc-sync + hero-image-mode-sync are disk-only (no Postgres).
         run: pnpm --filter @vh/database test
