@@ -6,6 +6,12 @@ export enum UserRole {
   NONE = "NONE",
 }
 
+/** Who gave a publication consent: the person themself or their guardian. */
+export enum PublicationConsentRole {
+  SELF = "SELF",
+  GUARDIAN = "GUARDIAN",
+}
+
 export enum PersonRole {
   FIGHTER = "FIGHTER",
   COACH = "COACH",

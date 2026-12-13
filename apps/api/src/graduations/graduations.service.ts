@@ -62,6 +62,8 @@ export const GRADUATION_MESSAGES = {
     "Este nível já está associado a atletas ou convocatórias e não pode ser apagado.",
   memberNotFound: "Atleta não encontrado.",
   memberNotEnrolled: "O atleta não está inscrito nesta modalidade.",
+  publicationConsentMissing:
+    "Falta registar a autorização de publicação deste atleta (ficha do atleta, separador «Privacidade»).",
   rankNotReverted:
     "A graduação actual do atleta não foi revertida porque já tem outro nível (promovido noutra convocatória).",
 } as const;
@@ -304,6 +306,7 @@ export class GraduationsService {
             : null,
           promotedAt: grad?.promotedAt ?? null,
           showOnPublicPage: grad?.showOnPublicPage ?? false,
+          publicationConsent: athlete.publicationConsentAt != null,
           notes: grad?.notes ?? null,
           passedSessionsCount: passedByMember.get(athlete.id) ?? 0,
         };
@@ -320,6 +323,10 @@ export class GraduationsService {
       endedAt: IsNull(),
     });
     if (!enrolled) throw new BadRequestException(GRADUATION_MESSAGES.memberNotEnrolled);
+    // Showing a graduation on the public site needs the recorded publication consent (RGPD).
+    if (dto.showOnPublicPage === true && !member.publicationConsentAt) {
+      throw new BadRequestException(GRADUATION_MESSAGES.publicationConsentMissing);
+    }
     if (dto.currentRankId) {
       const rank = await this.requireRank(dto.currentRankId);
       if (rank.modalityId !== dto.modalityId) {
@@ -800,6 +807,7 @@ export class GraduationsService {
          INNER JOIN "Modality" mod ON mod.id = mg."modalityId"
          INNER JOIN "GraduationRank" r ON r.id = mg."currentRankId"
         WHERE mg."showOnPublicPage" = true
+          AND m."publicationConsentAt" IS NOT NULL
           AND mg."currentRankId" IS NOT NULL
           AND m.status = 'ACTIVE'
           AND m."isAthlete" = true

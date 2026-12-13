@@ -319,7 +319,7 @@ Morada, mapa, redes, `openingHours` jsonb.
 
 ### Person (`Person`)
 
-`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público); `featuredOnHome` («Mostrar na página inicial», sem limite: todos os marcados aparecem no carrossel da página inicial, pela `sortOrder`; sem nenhum marcado, mostra os primeiros publicados, tantos quantos `SiteSettings.homeFeaturedMax`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer). Carreira (todos anuláveis): `cvPdfKey` (PDF em `cvs/…`, só via confirmCv), `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`.
+`PersonRole` FIGHTER|COACH; `titles` text[]; foto; publicado; `publicationConsent` («Autorização para publicação», RGPD — obrigatória para o perfil ser público), com `publicationConsentAt` (obrigatório quando há autorização, CHECK), `publicationConsentBy` e `publicationConsentRole` (`SELF` | `GUARDIAN`; nulos nos perfis anteriores à migração PublicationConsent); `featuredOnHome` («Mostrar na página inicial», sem limite: todos os marcados aparecem no carrossel da página inicial, pela `sortOrder`; sem nenhum marcado, mostra os primeiros publicados, tantos quantos `SiteSettings.homeFeaturedMax`); `modalityId` FK opcional → Modality = **modalidade principal** (SET NULL se a modalidade desaparecer). Carreira (todos anuláveis): `cvPdfKey` (PDF em `cvs/…`, só via confirmCv), `yearsExperience`, `rank`, `foundedYear`, `championsSinceYear`.
 
 ### PersonModality (`PersonModality`)
 
@@ -379,7 +379,7 @@ Pedido público; `EnrollmentStatus`; `privacyConsent`, `consentAt`, `erasedAt`.
 
 ### Member (`Member`)
 
-Ficha; `isAthlete`/`isMember` (check: pelo menos um); `memberNumber` UK; `MemberStatus`; FKs Plan, Enrollment, Person; campos ficha (photoKey, address, citizenCardNumber). `monthlyFeeCents` (nulo = mensalidade calculada pelas modalidades; preenchido quando a combinação não tem preço). `trainingPlanId` está **obsoleto**: a faturação já não o lê; a coluna é removida numa migração posterior.
+Ficha; `isAthlete`/`isMember` (check: pelo menos um); `memberNumber` UK; `MemberStatus`; FKs Plan, Enrollment, Person; campos ficha (photoKey, address, citizenCardNumber). Autorização de publicação (RGPD): `publicationConsentAt`, `publicationConsentBy`, `publicationConsentRole` (`SELF` | `GUARDIAN`), todos nulos ou todos preenchidos (CHECK); sem ela as graduações não são públicas. `anonymisedAt`: data da anonimização (RGPD art. 17.º). `monthlyFeeCents` (nulo = mensalidade calculada pelas modalidades; preenchido quando a combinação não tem preço). `trainingPlanId` está **obsoleto**: a faturação já não o lê; a coluna é removida numa migração posterior.
 
 ### MemberModality (`MemberModality`)
 
@@ -590,9 +590,10 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1769700000000-AssistantDocuments.ts` | 1769700000000 | «Documentos do assistente»: tabela `AssistantDocument` (CHECKs de visibilidade, tamanho, páginas e nome; `storageKey` único; índice por visibilidade) e `AssistantDocumentPage` (FK CASCADE, único (`documentId`, `pageNumber`), coluna gerada `search tsvector` com `to_tsvector('portuguese', content)` e índice GIN); o `down` remove as duas tabelas (os PDFs no armazenamento ficam e podem ser apagados à mão em `assistant-docs/`) |
 | `1769800000000-AssistantSqlPersonalDataViews.ts` | 1769800000000 | Dados pessoais do assistente em vistas próprias: as vistas base de `assistant_admin` perdem as colunas sensíveis, que passam para 11 vistas de dados pessoais (com a chave para juntar); papel NOLOGIN `vh_assistant_admin_pii` (idempotente), o único com `SELECT` nelas; as colunas sensíveis já ligadas em `AssistantSqlScopeView` passam para as linhas das vistas novas (mesmo âmbito e estado). O `down` devolve as colunas ligadas às vistas base, repõe as vistas da `1769600000000`, retira as permissões do papel e remove-o (mantém-no se outra base do cluster ainda o usar) |
 | `1769900000000-TwoFactor.ts` | 1769900000000 | Segundo fator: `user.twoFactorEnabled` BOOLEAN NOT NULL DEFAULT false; `session.authMethod` TEXT NULL com CHECK (`password`, `second-factor`, `passkey`); tabela `twoFactor` (FK `userId` CASCADE, índice único `userId`). O `down` remove a tabela e as duas colunas |
+| `1770000000000-PublicationConsent.ts` | 1770000000000 | Autorização de publicação com data e autor: `Member.publicationConsentAt` TIMESTAMP(3), `publicationConsentBy` VARCHAR(200), `publicationConsentRole` VARCHAR(20) (CHECK `SELF`/`GUARDIAN`; CHECK todos nulos ou todos preenchidos), `Member.anonymisedAt` TIMESTAMP(3); as mesmas três colunas em `Person`, com `publicationConsentAt` = `updatedAt` nos perfis que já tinham autorização e CHECK (sem autorização ⇒ tudo nulo; com autorização ⇒ data preenchida). Atletas existentes começam sem autorização. O `down` remove restrições e colunas |
 
 ---
 
 ## 10. Enums PostgreSQL / TypeScript
 
-UserRole, PersonRole, WeekDay, ScheduleExceptionKind, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus, EmailTemplateKey — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.
+UserRole, PersonRole, WeekDay, ScheduleExceptionKind, EnrollmentStatus, AssociationPostCategory, SponsorTier, HeroImageMode, PlanKind, ChargeKind, BillingCycle, MemberStatus, PublicationConsentRole, ChargeStatus, PaymentMethod, ReminderType, ReminderSendStatus, NotificationChannel, NotificationAudience, NotificationRecipientChannel, NotificationRecipientStatus, EmailTemplateKey — valores em [`enums.ts`](../../packages/database/src/enums.ts). Constante `REGISTRATION_PERIOD = "INSCRICAO"`.

@@ -13,6 +13,7 @@ import { AdminGuard } from "../auth/auth.guard";
 import { PermissionGuard } from "../auth/permission.guard";
 import { MembersController } from "./members.controller";
 import { MembersService } from "./members.service";
+import { MemberGdprService } from "./member-gdpr.service";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 
@@ -48,6 +49,7 @@ describe("DELETE /api/admin/members/:id/permanent", () => {
         AdminGuard,
         PermissionGuard,
         { provide: MembersService, useValue: members },
+        { provide: MemberGdprService, useValue: { export: vi.fn(), anonymise: vi.fn(), setPublicationConsent: vi.fn() } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

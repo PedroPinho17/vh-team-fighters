@@ -105,6 +105,9 @@ Papéis tipicamente SUPER_ADMIN, ADMIN, EDITOR (exceto onde indicado). DTOs `Ups
 | POST | `/api/admin/enrollments/:id/convert-to-athlete` | SA/ADMIN | Conversão |
 | CRUD | `/api/admin/members` | SA/ADMIN | Atletas/sócios + export |
 | GET | `/api/admin/members/:id/history` | SA/ADMIN | Histórico de auditoria do membro |
+| GET | `/api/admin/members/:id/gdpr-export?format=json\|csv` | Área Atletas | Exportação RGPD de tudo o que o clube guarda sobre o membro (auditada) |
+| POST | `/api/admin/members/:id/anonymise` | Área Atletas | Anonimização RGPD de um arquivado; `{ confirmName }`; mantém cobranças e pagamentos sem texto livre |
+| PUT | `/api/admin/members/:id/publication-consent` | Área Atletas | `{ granted, role?: SELF\|GUARDIAN, by? }`; menor só com `GUARDIAN`; necessária para graduações públicas |
 | CRUD | `/api/admin/plans` | SA/ADMIN (público GET TRAINING) | Planos |
 
 ## 7. Faturação

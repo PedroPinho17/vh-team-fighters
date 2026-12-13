@@ -54,6 +54,7 @@ import { AssistantSqlViews1769600000000 } from "./migrations/1769600000000-Assis
 import { AssistantDocuments1769700000000 } from "./migrations/1769700000000-AssistantDocuments";
 import { AssistantSqlPersonalDataViews1769800000000 } from "./migrations/1769800000000-AssistantSqlPersonalDataViews";
 import { TwoFactor1769900000000 } from "./migrations/1769900000000-TwoFactor";
+import { PublicationConsent1770000000000 } from "./migrations/1770000000000-PublicationConsent";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -141,6 +142,7 @@ export function createTypeOrmOptions(
       AssistantDocuments1769700000000,
       AssistantSqlPersonalDataViews1769800000000,
       TwoFactor1769900000000,
+      PublicationConsent1770000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

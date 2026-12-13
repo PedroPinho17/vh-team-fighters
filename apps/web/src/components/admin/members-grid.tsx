@@ -37,6 +37,8 @@ import {
   PermanentDeleteMemberDialog,
   type PermanentDeleteTarget,
 } from "@/components/admin/permanent-delete-member-dialog";
+import { AnonymiseMemberDialog, type AnonymiseTarget } from "@/components/admin/anonymise-member-dialog";
+import { MemberPrivacyPanel } from "@/components/admin/member-privacy-panel";
 import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
@@ -130,7 +132,7 @@ const DRAWER_CHARGES_LIMIT = 50;
 
 type AdminModality = Modality & { priceGroupId?: string | null };
 
-type DrawerTab = "summary" | "history";
+type DrawerTab = "summary" | "history" | "privacy";
 
 type MembersListResponse = {
   items: MemberListItem[];
@@ -162,6 +164,12 @@ type MemberDetail = MemberListItem & {
   address?: string | null;
   citizenCardNumber?: string | null;
   joinedAt?: string | null;
+  /** Publication consent (RGPD): date, who gave it and as what. */
+  publicationConsentAt?: string | null;
+  publicationConsentBy?: string | null;
+  publicationConsentRole?: "SELF" | "GUARDIAN" | null;
+  /** Set once the athlete was anonymised (no personal data left). */
+  anonymisedAt?: string | null;
   /** Monthly fee typed by hand; null = from the modalities. */
   monthlyFeeCents?: number | null;
   /** Module «plans» only (absent while the module is off). */
@@ -321,6 +329,7 @@ export function MembersGrid({
   const canPermanentDelete =
     mode === "athlete" && isSuperAdmin((session?.user as { role?: string } | undefined)?.role);
   const [permanentDelete, setPermanentDelete] = useState<PermanentDeleteTarget | null>(null);
+  const [anonymise, setAnonymise] = useState<AnonymiseTarget | null>(null);
   const [newAthleteOpen, setNewAthleteOpen] = useState(false);
   const [importAthletesOpen, setImportAthletesOpen] = useState(false);
   /** «Enviar notificação» (athletes only); a person when opened from the drawer. */
@@ -802,6 +811,13 @@ export function MembersGrid({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onAnonymised(fullName: string) {
+    setAnonymise(null);
+    setNotice(`«${fullName}» foi anonimizado.`);
+    if (detailId) await reloadDrawer(detailId);
+    await refreshList(page);
   }
 
   async function onPermanentDeleted(fullName: string) {
@@ -1632,7 +1648,7 @@ export function MembersGrid({
         <AdminDrawer
           title={detail.fullName}
           onClose={closeDetail}
-          active={!formOpen && !overrideCharge && !genOpen && !notify && !permanentDelete}
+          active={!formOpen && !overrideCharge && !genOpen && !notify && !permanentDelete && !anonymise}
           footer={
             <>
               {canNotify && (
@@ -1644,9 +1660,11 @@ export function MembersGrid({
                   Enviar notificação
                 </Button>
               )}
-              <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
-                Editar
-              </Button>
+              {!detail.anonymisedAt && (
+                <Button size="sm" variant="secondary" onClick={() => openEdit(detail)}>
+                  Editar
+                </Button>
+              )}
               {detail.status !== "LEFT" && (
                 <Button size="sm" variant="destructive" onClick={() => archiveMember(detail)}>
                   Arquivar
@@ -1681,6 +1699,7 @@ export function MembersGrid({
                   [
                     ["summary", "Resumo"],
                     ["history", "Histórico completo"],
+                    ["privacy", "Privacidade"],
                   ] as const
                 ).map(([tab, label]) => (
                   <button
@@ -1699,7 +1718,14 @@ export function MembersGrid({
                   </button>
                 ))}
               </div>
-              {drawerTab === "history" ? (
+              {drawerTab === "privacy" ? (
+                <MemberPrivacyPanel
+                  key={`${detail.id}:${detail.publicationConsentAt ?? ""}`}
+                  member={detail}
+                  onChanged={() => reloadDrawer(detail.id)}
+                  onAnonymise={() => setAnonymise({ id: detail.id, fullName: detail.fullName })}
+                />
+              ) : drawerTab === "history" ? (
                 <HistoryTimeline
                   entries={history}
                   loading={historyLoading}
@@ -1889,6 +1915,14 @@ export function MembersGrid({
         onClose={() => setImportAthletesOpen(false)}
         onCompleted={() => void refreshList(1)}
       />
+
+      {anonymise && (
+        <AnonymiseMemberDialog
+          target={anonymise}
+          onClose={() => setAnonymise(null)}
+          onAnonymised={(name) => void onAnonymised(name)}
+        />
+      )}
 
       {permanentDelete && (
         <PermanentDeleteMemberDialog

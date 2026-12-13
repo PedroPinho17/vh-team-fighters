@@ -29,6 +29,7 @@ import {
   UpsertPersonMilestoneDto,
 } from "./people.dto";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
+import { nextPersonConsent } from "./people-consent";
 
 export const PERSON_CONSENT_REQUIRED =
   "Para publicar este perfil, marca «Autorização para publicação»: só se publicam o nome, a fotografia e a biografia de quem o autorizou.";
@@ -188,6 +189,14 @@ export class PeopleService {
     this.assertConsent(dto.published ?? true, dto.publicationConsent ?? false);
     const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.people, "sortOrder"));
     const { personFields, modalityMutation } = this.splitDto(dto);
+    Object.assign(
+      personFields,
+      nextPersonConsent(null, {
+        publicationConsent: dto.publicationConsent ?? false,
+        by: dto.publicationConsentBy,
+        role: dto.publicationConsentRole,
+      }),
+    );
     this.nullCareerFieldsForFighter(personFields, dto.role);
 
     const person = await this.dataSource.transaction(async (manager) => {
@@ -214,7 +223,21 @@ export class PeopleService {
 
     const modalityMutation = this.resolveModalityMutation(dto);
     const { personFields } = this.splitDto(dto);
+    const previousConsent = {
+      publicationConsent: existing.publicationConsent,
+      publicationConsentAt: existing.publicationConsentAt,
+      publicationConsentBy: existing.publicationConsentBy,
+      publicationConsentRole: existing.publicationConsentRole,
+    };
     const next = Object.assign(existing, stripUndefined(personFields));
+    Object.assign(
+      next,
+      nextPersonConsent(previousConsent, {
+        publicationConsent: next.publicationConsent,
+        by: dto.publicationConsentBy,
+        role: dto.publicationConsentRole,
+      }),
+    );
     if (modalityMutation) {
       next.modalityId = modalityMutation.primaryModalityId;
     }
@@ -521,6 +544,8 @@ export class PeopleService {
       modalityIds: _modalityIds,
       primaryModalityId: _primaryModalityId,
       modalityId: _modalityId,
+      publicationConsentBy: _consentBy,
+      publicationConsentRole: _consentRole,
       ...personFields
     } = dto;
     const modalityMutation = this.resolveModalityMutation(dto);

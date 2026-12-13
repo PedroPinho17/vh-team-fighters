@@ -342,6 +342,10 @@ export class MembersService {
       // Detail-only fields (stripped from list rows by toListItem).
       address: member.address ?? null,
       citizenCardNumber: member.citizenCardNumber ?? null,
+      publicationConsentAt: member.publicationConsentAt ?? null,
+      publicationConsentBy: member.publicationConsentBy ?? null,
+      publicationConsentRole: member.publicationConsentRole ?? null,
+      anonymisedAt: member.anonymisedAt ?? null,
       openDebtCents,
       recentCharges,
       recentPayments,
@@ -637,6 +641,9 @@ export class MembersService {
     const flags = await assertBillingEnabled(this.modules);
     const existing = await this.requireMember(id);
     assertMemberVisible(existing, flags);
+    if (existing.anonymisedAt) {
+      throw new ConflictException("Este atleta foi anonimizado e já não pode ser editado.");
+    }
     const data = stripUndefined(this.normalize(dto)) as Partial<PatchMemberDto>;
     const modalityIds = data.modalityIds;
     delete data.modalityIds;

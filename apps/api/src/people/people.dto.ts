@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -84,6 +85,17 @@ export class UpsertPersonDto {
   @IsOptional()
   @IsBoolean()
   publicationConsent?: boolean;
+
+  /** Who gave the consent; required when it is granted (date is recorded by the server). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  publicationConsentBy?: string | null;
+
+  /** `SELF` (the person) or `GUARDIAN` (encarregado de educação, for a minor). */
+  @IsOptional()
+  @IsIn(["SELF", "GUARDIAN"])
+  publicationConsentRole?: "SELF" | "GUARDIAN" | null;
 
   /** «Mostrar na página inicial» — no cap: the homepage carousel shows every marked person. */
   @IsOptional()

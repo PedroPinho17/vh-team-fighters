@@ -17,6 +17,7 @@ Copiar de `.env.example` e preencher **no servidor** (nunca commitar `.env`).
 | Email (Resend SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ENROLLMENT_NOTIFY_TO` (email real do clube) |
 | Groq / LLM (€0 Free Tier) | `LLM_API_KEY`, `LLM_MODEL_ADMIN` (ex. `openai/gpt-oss-120b`), `LLM_MODEL_PUBLIC` (ex. `openai/gpt-oss-20b`), `PUBLIC_CHAT_DAILY_LIMIT` (omissão `300`) |
 | Seed admin | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (≥12), `ADMIN_NAME` |
+| Auditoria | `AUDIT_LOG_RETENTION_MONTHS` (omissão `24`; prazo a confirmar com o clube) |
 
 Opcional: `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`, `DEEPL_API_KEY` (tradução EN/ES/FR do site público; sem chave o site fica em português).
 
@@ -110,6 +111,8 @@ pg_restore -d "$RESTORE_URL" --clean --if-exists --no-owner --no-acl restore.dum
 - [ ] Backup diário agendado + **um** restauro de teste feito
 - [ ] Módulos públicos revistos em `/admin/modulos` (`payments`, `public_chat`, etc.)
 - [ ] CSP: depois de uma a duas semanas sem linhas `[csp]` inesperadas nos registos da web, definir `CSP_ENFORCE=true` e reiniciar a web (10-seguranca.md §2)
+- [ ] Graduações públicas: para cada atleta que aparece no site, registar a autorização de publicação (ficha do atleta, separador «Privacidade»; encarregado de educação para menores). Sem ela o atleta não aparece
+- [ ] Prazo de retenção do `AuditLog` confirmado com o clube (`AUDIT_LOG_RETENTION_MONTHS`, omissão 24 meses)
 - [ ] Bucket privado criado (`S3_PRIVATE_BUCKET`), sem acesso público; numa base com ficheiros antigos, script de mudança corrido (11-operacao.md §9)
 - [ ] Chat público: mensagem de teste + confirmar 429/tecto diário não esgotam o Free Tier em uso normal
 

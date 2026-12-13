@@ -24,6 +24,7 @@ import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { MembersController } from "../members/members.controller";
 import { MembersService } from "../members/members.service";
+import { MemberGdprService } from "../members/member-gdpr.service";
 import { ModuleFlagGuard } from "../modules/module-flag.guard";
 import { ModulesService } from "../modules/modules.service";
 import { PaymentsController } from "../payments/payments.controller";
@@ -129,6 +130,7 @@ describe("billing admin HTTP (roles + module gating)", () => {
           },
         },
         { provide: MembersService, useValue: stubService },
+        { provide: MemberGdprService, useValue: { export: vi.fn(), anonymise: vi.fn(), setPublicationConsent: vi.fn() } },
         { provide: PaymentsService, useValue: stubService },
         {
           provide: PaymentReceiptService,

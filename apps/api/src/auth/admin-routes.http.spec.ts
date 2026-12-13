@@ -41,6 +41,7 @@ import { PlansController } from "../plans/plans.controller";
 import { PlansService } from "../plans/plans.service";
 import { MembersController } from "../members/members.controller";
 import { MembersService } from "../members/members.service";
+import { MemberGdprService } from "../members/member-gdpr.service";
 import { ChargesController } from "../charges/charges.controller";
 import { ChargesService } from "../charges/charges.service";
 import { BillingSettingsController } from "../billing/billing-settings.controller";
@@ -183,6 +184,9 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "get", path: "/api/admin/members" },
     { method: "get", path: "/api/admin/members/x" },
     { method: "get", path: "/api/admin/members/x/history" },
+    { method: "get", path: "/api/admin/members/x/gdpr-export" },
+    { method: "post", path: "/api/admin/members/x/anonymise" },
+    { method: "put", path: "/api/admin/members/x/publication-consent" },
     { method: "post", path: "/api/admin/members" },
     { method: "patch", path: "/api/admin/members/x" },
     { method: "delete", path: "/api/admin/members/x" },
@@ -367,6 +371,7 @@ describe("admin routes HTTP guards", () => {
           provide: PlansService,
           useValue: { listPublic: stub, listAdmin: stub, getAdmin: stub, create: stub, patch: stub, remove: stub },
         },
+        { provide: MemberGdprService, useValue: { export: stub, anonymise: stub, setPublicationConsent: stub } },
         {
           provide: MembersService,
           useValue: {
