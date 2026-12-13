@@ -221,6 +221,7 @@ export default async function HomePage() {
           upcomingNotice: copy.schedule.upcomingNotice,
           dayPickerLabel: copy.schedule.dayPickerLabel,
           until: copy.home.until,
+          weekdays: copy.weekdays,
         }}
       />
     ),

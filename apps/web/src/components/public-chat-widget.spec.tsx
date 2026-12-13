@@ -15,6 +15,8 @@ vi.mock("@/lib/public-chat", async () => {
 });
 
 import { postPublicChat } from "@/lib/public-chat";
+import { t } from "@/lib/i18n";
+import { publicChatCopy } from "@/lib/public-ui-labels";
 import { PublicChatWidget } from "./public-chat-widget";
 
 afterEach(() => {
@@ -24,7 +26,7 @@ afterEach(() => {
 
 describe("PublicChatWidget", () => {
   it("shows starter suggestions only before the first message", async () => {
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
 
     const suggestion = screen.getByRole("button", { name: "Que modalidades existem?" });
@@ -41,7 +43,7 @@ describe("PublicChatWidget", () => {
   });
 
   it("resets the conversation and restores suggestions", async () => {
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
 
@@ -63,7 +65,7 @@ describe("PublicChatWidget", () => {
       kind: "generic",
       retryable: true,
     });
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "Quanto custa kickboxing?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
@@ -88,7 +90,7 @@ describe("PublicChatWidget", () => {
   it("uses the specific copy for too many requests, and no retry for the daily limit", async () => {
     const mocked = vi.mocked(postPublicChat);
     mocked.mockResolvedValueOnce({ ok: false, status: 429, message: "x", kind: "busy", retryable: true });
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
     expect((await screen.findByRole("alert")).textContent).toContain("demasiados pedidos");
@@ -96,7 +98,7 @@ describe("PublicChatWidget", () => {
 
     cleanup();
     mocked.mockResolvedValueOnce({ ok: false, status: 429, message: "x", kind: "daily", retryable: false });
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
     expect((await screen.findByRole("alert")).textContent).toContain("limite de hoje");
@@ -105,7 +107,7 @@ describe("PublicChatWidget", () => {
 
   it("localises the error copy and falls back to it when the request throws", async () => {
     vi.mocked(postPublicChat).mockRejectedValueOnce(new Error("boom"));
-    render(<PublicChatWidget enabled locale="en" />);
+    render(<PublicChatWidget enabled locale="en" copy={publicChatCopy(t("en"))} />);
     fireEvent.click(screen.getByRole("button", { name: /questions/i }));
     fireEvent.click(screen.getByRole("button", { name: "Where is the gym?" }));
     const alert = await screen.findByRole("alert");
@@ -117,7 +119,7 @@ describe("PublicChatWidget", () => {
     vi.mocked(postPublicChat)
       .mockResolvedValueOnce({ ok: true, reply: "- Na quarta-feira, o **Muay Thai** começa às 18:30." })
       .mockResolvedValueOnce({ ok: true, reply: "Temos:\n- Boxe\n- Kickboxing\n\n<b>x</b>" });
-    const { container } = render(<PublicChatWidget enabled locale="pt" />);
+    const { container } = render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Que modalidades existem?" }));
     await screen.findByText("Muay Thai");
@@ -133,7 +135,7 @@ describe("PublicChatWidget", () => {
   });
 
   it("exposes a labelled close control with ×", () => {
-    render(<PublicChatWidget enabled locale="pt" />);
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     const close = screen.getByRole("button", { name: /fechar chat/i });
     expect(close.textContent).toBe("×");

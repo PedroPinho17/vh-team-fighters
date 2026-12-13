@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { t } from "@/lib/i18n";
 import { HomeSchedulePreview } from "./home-schedule-preview";
 import type { ScheduleSlot, WeekDayColumn } from "@/lib/schedule-week";
 
@@ -40,6 +41,7 @@ const copy = {
   noClasses: "Sem aulas neste dia.",
   upcomingNotice: "Em breve: {title} ({date})",
   dayPickerLabel: "Dia da semana",
+  weekdays: t("pt").weekdays,
 };
 
 describe("HomeSchedulePreview", () => {

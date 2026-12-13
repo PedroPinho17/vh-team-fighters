@@ -87,6 +87,7 @@ export default async function HorariosPage() {
               upcomingNotice: scheduleCopy.upcomingNotice,
               dayPickerLabel: scheduleCopy.dayPickerLabel,
               until: copy.home.until,
+              weekdays: copy.weekdays,
             }}
             modalityBlocks={modalityBlocks}
             fitnessModalities={fitnessModalities}

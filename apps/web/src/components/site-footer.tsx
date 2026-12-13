@@ -320,7 +320,7 @@ export function SiteFooter({
                 {footer.sponsors}
               </Link>
             ) : null}
-            <LanguageSelect locale={locale} variant="compact" />
+            <LanguageSelect locale={locale} label={copy.language} variant="compact" />
             <BackToTop label={footer.backToTop} />
           </div>
         </div>

@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/i18n";
+import { headerLabels } from "@/lib/public-ui-labels";
 import { SiteHeader } from "./site-header";
 
 let pathname = "/";
@@ -8,9 +10,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
 }));
 
-function render(path: string, props: Parameters<typeof SiteHeader>[0] = {}) {
+function render(path: string, props: Partial<Parameters<typeof SiteHeader>[0]> = {}) {
   pathname = path;
-  return renderToStaticMarkup(<SiteHeader {...props} />);
+  return renderToStaticMarkup(<SiteHeader labels={headerLabels(t(props.locale ?? "pt"))} {...props} />);
 }
 
 describe("SiteHeader markup", () => {

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
 import type { PublicLocale } from "@/lib/locale";
-import { weekdayLabel } from "@/lib/i18n";
 import { getFormat } from "@/lib/format";
 import {
   exceptionForDate,
@@ -29,6 +28,11 @@ export type WeeklyScheduleCopy = {
   dayPickerLabel: string;
   /** «até» under the start time in the hours column. */
   until?: string;
+  /**
+   * Weekday names by code (MONDAY…), from t(locale).weekdays on the server: the client
+   * component never imports the four-language dictionary.
+   */
+  weekdays: Record<string, string>;
 };
 
 type Props = {
@@ -275,7 +279,7 @@ export function WeeklySchedule({
                 }`}
               >
                 <span className="font-display tracking-wide">
-                  {weekdayLabel(col.day, locale)}
+                  {copy.weekdays[col.day] ?? col.day}
                 </span>
                 {isToday ? (
                   <span className="ml-1.5 text-[10px] uppercase tracking-widest text-accent-bright">
@@ -324,7 +328,7 @@ export function WeeklySchedule({
                       isToday ? "bg-accent-soft text-accent-bright" : "text-cream"
                     }`}
                   >
-                    {weekdayLabel(col.day, locale)}
+                    {copy.weekdays[col.day] ?? col.day}
                     {isToday ? (
                       <span className="mt-0.5 block font-sans text-[10px] uppercase tracking-widest">
                         {copy.todayLabel}

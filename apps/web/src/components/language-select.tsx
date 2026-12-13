@@ -4,7 +4,6 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
 import { LanguageFlag } from "@/components/language-flags";
-import { t } from "@/lib/i18n";
 import { PUBLIC_LOCALES, type PublicLocale } from "@/lib/locale";
 import {
   changeLanguage,
@@ -98,14 +97,16 @@ export function LanguageListbox({
  */
 export function LanguageSelect({
   locale,
+  label,
   variant = "compact",
 }: {
   locale: PublicLocale;
+  /** «Idioma» in the page language (from the server: keeps the dictionary out of the browser). */
+  label: string;
   variant?: "compact" | "full";
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const copy = t(locale);
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -171,7 +172,7 @@ export function LanguageSelect({
         aria-haspopup="listbox"
         aria-expanded={menu.open}
         aria-controls={menu.open ? listboxId : undefined}
-        aria-label={`${copy.language}: ${LANGUAGE_NAMES[locale]}`}
+        aria-label={`${label}: ${LANGUAGE_NAMES[locale]}`}
         onClick={() =>
           setMenu((m) => ({ open: !m.open, activeIndex: localeIndex(locale) }))
         }
@@ -196,7 +197,7 @@ export function LanguageSelect({
           id={listboxId}
           locale={locale}
           activeIndex={menu.activeIndex}
-          label={copy.language}
+          label={label}
           variant={variant}
           onChoose={choose}
           onHover={(index) => setMenu((m) => ({ ...m, activeIndex: index }))}

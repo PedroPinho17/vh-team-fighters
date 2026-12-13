@@ -22,6 +22,7 @@ import {
 } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
+import { headerLabels, publicChatCopy } from "@/lib/public-ui-labels";
 import { mediaUrl } from "@/lib/utils";
 
 /** Avoid prerender/fetch against API during Docker/CI image builds. */
@@ -108,6 +109,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         hasContent={hasContent}
         navItems={navItems}
         locale={locale}
+        labels={headerLabels(copy)}
         phone={contact?.phone}
         email={contact?.email}
         enrollmentsOpen={modules.enrollments}
@@ -124,7 +126,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         sponsors={sponsors}
         locale={locale}
       />
-      <PublicChatWidget enabled={modules.public_chat} locale={locale} />
+      <PublicChatWidget enabled={modules.public_chat} locale={locale} copy={publicChatCopy(copy)} />
     </>
   );
 }

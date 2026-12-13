@@ -3,6 +3,8 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/i18n";
+import { headerLabels } from "@/lib/public-ui-labels";
 import { SiteHeader } from "./site-header";
 
 vi.mock("next/navigation", () => ({
@@ -29,7 +31,7 @@ async function openMenu() {
   const user = userEvent.setup();
   render(
     <>
-      <SiteHeader phone="912 345 678" email="geral@exemplo.pt" />
+      <SiteHeader labels={headerLabels(t("pt"))} phone="912 345 678" email="geral@exemplo.pt" />
       <main id="conteudo">
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- harness stub, not navigation */}
         <a href="/contactos">Conteúdo</a>

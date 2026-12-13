@@ -10,7 +10,7 @@ import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
 import { NavAnchor } from "@/components/nav-anchor";
 import { NavDropdown } from "@/components/nav-dropdown";
-import { t } from "@/lib/i18n";
+import type { HeaderLabels } from "@/lib/public-ui-labels";
 import { getFocusableElements, getNextFocus } from "@/lib/focus-trap";
 import {
   fromResolvedNav,
@@ -42,6 +42,8 @@ type Props = {
    */
   navItems?: ApiNavNode[] | null;
   locale?: PublicLocale;
+  /** Texts in the page language, from headerLabels(t(locale)) on the server. */
+  labels: HeaderLabels;
   phone?: string | null;
   email?: string | null;
   enrollmentsOpen?: boolean;
@@ -61,12 +63,13 @@ export function SiteHeader({
   hasContent,
   navItems,
   locale = "pt",
+  labels,
   phone,
   email,
   enrollmentsOpen = true,
   showSpacer,
 }: Props) {
-  const copy = t(locale);
+  const copy = labels;
   const brand = clubName?.trim() || "VH Team Fighters";
   const wordmark = resolveHeaderBrandLines({
     line1: headerBrandLine1,
@@ -232,14 +235,14 @@ export function SiteHeader({
 
           <div className="flex shrink-0 items-center gap-2">
             <div className="hidden min-[1200px]:block">
-              <LanguageSelect locale={locale} />
+              <LanguageSelect locale={locale} label={copy.language} />
             </div>
             {enrollmentsOpen && (
               <Link
                 href="/contactos"
                 className="hidden h-11 min-h-11 items-center rounded-md bg-accent px-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex min-[1280px]:px-5 min-[1280px]:text-xs min-[1280px]:tracking-[0.12em]"
               >
-                {copy.cta.enroll}
+                {copy.enroll}
               </Link>
             )}
             {/* Mobile drawer renders the same items as the desktop nav. */}
@@ -270,7 +273,7 @@ export function SiteHeader({
             aria-label={copy.mobileMenu}
           >
             <div className="border-b border-line pb-4 pt-1">
-              <LanguageSelect locale={locale} variant="full" />
+              <LanguageSelect locale={locale} label={copy.language} variant="full" />
             </div>
 
             {(phoneHref || mailHref) && (
@@ -354,7 +357,7 @@ export function SiteHeader({
                 onClick={() => setOpen(false)}
                 className="mt-6 inline-flex min-h-12 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold uppercase tracking-[0.14em] text-white hover:bg-accent-strong"
               >
-                {copy.cta.enroll}
+                {copy.enroll}
               </Link>
             )}
           </nav>

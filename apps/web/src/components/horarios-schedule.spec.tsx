@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/i18n";
 import { HorariosSchedule } from "./horarios-schedule";
 import type { ScheduleSlot, WeekDayColumn } from "@/lib/schedule-week";
 
@@ -60,6 +61,7 @@ const weeklyCopy = {
   upcomingNotice: "Em breve: {title} ({date})",
   dayPickerLabel: "Dia da semana",
   until: "até",
+  weekdays: t("pt").weekdays,
 };
 
 const baseProps = {
