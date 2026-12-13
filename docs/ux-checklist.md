@@ -79,10 +79,10 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Home | OK | FieldLabel; unsaved; skeleton. Bloco «O clube»: contadores de caracteres, «Repor textos originais», pré-visualização, seletor de ícones (`radiogroup` com setas, Home e End, um só ponto de tabulação); campos em branco ou iguais ao texto original guardam-se vazios e o site mostra o texto original de cada idioma. Links dos botões: `FieldError` + `aria-invalid` (caminho do site começado por / ou endereço http(s); texto do botão secundário sem link é erro; `homeFieldErrors`), e a API recusa outros links |
 | Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
 | Definições gerais | OK | FieldLabel; focus; trim / Instagram / WhatsApp. `FieldError` + `aria-invalid` em nome do clube, nome curto, email das inscrições, latitude / longitude, dias da barra da associação e número de títulos (`definicoesFieldErrors`) |
-| Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |
+| Menu | OK | FieldLabel; empty; focus. `FieldError` + `aria-invalid` em nome, chave e «Para onde leva» (`menuFieldErrors`); erros da API sobre a chave repetida, o link ou o nível vão para o campo; dica da chave ligada por `aria-describedby` |
 | Traduções | OK | filtros FieldLabel; skeleton; empty; `aria-invalid` nos campos; estado EN/ES/FR nas listas; Traduzir tudo em falta; Guardar e traduzir |
 | Módulos | OK | `TableSkeleton` no load; toggle com busy |
-| Assistente | Parcial | FieldLabel; disabled enquanto envia. Sem `aria-invalid` por campo |
+| Assistente | OK | FieldLabel; disabled enquanto envia. Pergunta com menos de 2 ou mais de 500 caracteres: `FieldError` por baixo da caixa, `aria-invalid` e foco, sem enviar (`assistantQuestionError`); contador e dica do Enter ligados por `aria-describedby`. Documentos: `FieldError` no nome e no ficheiro. Acessos: sem campos de texto |
 | Segurança | OK | Sem formulário — só ligação ao Perfil; skeleton no load de sessão |
 
 ---

@@ -36,8 +36,12 @@ import {
   type ChatTurn,
 } from "@/lib/assistant";
 import { handleAssistantQuestionKeyDown } from "@/lib/assistant-question-keydown";
+import { ASSISTANT_QUESTION_MAX, assistantQuestionError } from "@/lib/admin-form-errors";
+import { FieldError } from "@/components/ui/field";
+import { fieldA11y } from "@/hooks/use-field-errors";
 
-const MAX_QUESTION = 500;
+const MAX_QUESTION = ASSISTANT_QUESTION_MAX;
+const QUESTION_ERROR_ID = "assistant-question-err";
 const DOCS_COPY = t("pt").assistantDocuments;
 
 function newId() {
@@ -73,6 +77,8 @@ export default function AdminAssistentePage() {
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
   const [modulesReady, setModulesReady] = useState(false);
   const [question, setQuestion] = useState("");
+  /** Shown under the question box (aria-invalid) instead of sending a too short / long question. */
+  const [questionError, setQuestionError] = useState("");
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -130,7 +136,18 @@ export default function AdminAssistentePage() {
   /** `retry` resends a question whose bubble is already in the conversation. */
   async function submit(text: string, retry = false) {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (busy) return;
+    if (!retry) {
+      const problem = assistantQuestionError(text);
+      if (problem) {
+        setQuestionError(problem);
+        composerRef.current?.focus();
+        return;
+      }
+      setQuestionError("");
+    } else if (!trimmed) {
+      return;
+    }
     setBusy(true);
     if (!retry) {
       setQuestion("");
@@ -194,6 +211,7 @@ export default function AdminAssistentePage() {
   function clearConversation() {
     setTurns([]);
     setQuestion("");
+    setQuestionError("");
     try {
       sessionStorage.removeItem(ASSISTANT_SESSION_KEY);
     } catch {
@@ -377,6 +395,7 @@ export default function AdminAssistentePage() {
 
       <form
         onSubmit={onSubmit}
+        noValidate
         className="sticky bottom-3 z-10 rounded-xl border border-line bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur"
       >
         <div className="flex items-end gap-2">
@@ -385,7 +404,10 @@ export default function AdminAssistentePage() {
               ref={composerRef}
               id="assistant-question"
               value={question}
-              onChange={(e) => setQuestion(e.target.value)}
+              onChange={(e) => {
+                setQuestion(e.target.value);
+                setQuestionError("");
+              }}
               onKeyDown={(e) =>
                 handleAssistantQuestionKeyDown(e, {
                   busy,
@@ -397,18 +419,31 @@ export default function AdminAssistentePage() {
               maxLength={MAX_QUESTION}
               placeholder="Escreve a tua pergunta…"
               aria-label="Pergunta"
+              {...fieldA11y(
+                { question: questionError },
+                "question",
+                QUESTION_ERROR_ID,
+                "assistant-question-count",
+                "assistant-question-hint",
+              )}
               className="max-h-40 min-h-[44px] w-full resize-none overflow-y-auto rounded-md border border-line-strong bg-ink px-3 py-2.5 text-sm text-cream placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={busy}
             />
-            <p className="pointer-events-none absolute bottom-1.5 right-2 text-[10px] tabular-nums text-muted/70">
+            <p
+              id="assistant-question-count"
+              className="pointer-events-none absolute bottom-1.5 right-2 text-[10px] tabular-nums text-muted/70"
+            >
               {question.trim().length}/{MAX_QUESTION}
             </p>
           </div>
-          <Button type="submit" disabled={busy || question.trim().length < 2} className="shrink-0">
+          <Button type="submit" disabled={busy} className="shrink-0">
             {busy ? "A consultar…" : "Perguntar"}
           </Button>
         </div>
-        <p className="mt-1.5 text-[11px] text-muted/80">
+        <FieldError id={QUESTION_ERROR_ID} className="mt-1.5">
+          {questionError}
+        </FieldError>
+        <p id="assistant-question-hint" className="mt-1.5 text-[11px] text-muted/80">
           Enter para perguntar · Shift+Enter para nova linha
         </p>
       </form>

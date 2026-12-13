@@ -36,6 +36,7 @@ const FORMS: Array<[label: string, file: string, fields: string[]]> = [
   ["Pedidos de inscrição", "app/admin/(panel)/enrollments/page.tsx", ["name", "email", "phone", "message"]],
   ["Páginas", "app/admin/(panel)/paginas/page.tsx", ["title", "intro", "seoTitle", "seoDescription"]],
   ["Página inicial", "app/admin/(panel)/home/page.tsx", ["ctaPrimaryHref", "ctaSecondaryHref"]],
+  ["Menu", "app/admin/(panel)/menu/page.tsx", ["label", "key", "href", "parentId"]],
 ];
 
 describe("form accessibility wiring", () => {
@@ -68,6 +69,8 @@ describe("form accessibility wiring", () => {
       "app/admin/(panel)/paginas/page.tsx",
       "app/admin/(panel)/home/page.tsx",
       "components/admin/custom-page-editor-modal.tsx",
+      "app/admin/(panel)/menu/page.tsx",
+      "app/admin/(panel)/assistente/page.tsx",
     ]) {
       expect(count(file), file).toBeGreaterThanOrEqual(1);
     }

@@ -128,5 +128,20 @@ describe("Assistente interno", () => {
     const link = screen.getByRole("link", { name: "Que dados o assistente pode ler" });
     expect(link.getAttribute("href")).toBe("/admin/assistente/acessos");
   });
+
+  it("shows a too short question under the box (aria-invalid) without sending it", async () => {
+    render(<AdminAssistentePage />);
+    await ask("x");
+    const error = await screen.findByText("A pergunta deve ter pelo menos 2 caracteres.");
+    const box = screen.getByLabelText("Pergunta");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(box.getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
+    expect(document.activeElement).toBe(box);
+    expect(adminFetch).not.toHaveBeenCalled();
+
+    fireEvent.change(box, { target: { value: "xy" } });
+    expect(screen.queryByText("A pergunta deve ter pelo menos 2 caracteres.")).toBeNull();
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
 });
 

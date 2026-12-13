@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { AdminToast } from "@/components/admin/admin-toast";
 import {
   EntityTranslationsPanel,
@@ -10,8 +10,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminListBody } from "@/components/admin/admin-list-body";
-import { FieldLabel } from "@/components/ui/field";
-import { focusFirstInvalidField } from "@/lib/form-ux";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { routeApiErrors, useFieldErrors } from "@/hooks/use-field-errors";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { adminFetch } from "@/lib/admin-api";
@@ -19,6 +19,7 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { ADMIN_DISCARD_CONFIRM, saveButtonState } from "@/lib/admin-feedback";
 import {
   EMPTY_MENU_FORM,
+  MENU_API_FIELDS,
   MENU_KEY_MAX,
   MENU_LABEL_MAX,
   buildMenuDeleteConfirm,
@@ -26,11 +27,11 @@ import {
   flattenMenu,
   formFromNode,
   hiddenHint,
+  menuFieldErrors,
   menuItemSummary,
   moveWithinSiblings,
   parentOptions,
   suggestKey,
-  validateMenuForm,
   type AdminNavNode,
   type MenuForm,
 } from "@/lib/admin-menu";
@@ -66,6 +67,26 @@ export default function AdminMenuPage() {
     Array<{ slug: string; title: string; status: "DRAFT" | "PUBLISHED" }>
   >([]);
   const { toast, dismiss, showError, showSuccess, saving, run } = useAdminSave();
+  const menuErrors = useFieldErrors("menu");
+  const formRef = useRef<HTMLFormElement>(null);
+
+  /** Change one field and drop its error. */
+  function setField<K extends keyof MenuForm>(name: K, value: MenuForm[K]) {
+    setForm((f) => ({ ...f, [name]: value }));
+    menuErrors.clear(name);
+  }
+
+  /** FieldError under each field, focus on the first invalid one; true when the form is valid. */
+  function validateForm(): boolean {
+    return !menuErrors.show(menuFieldErrors(form), formRef.current);
+  }
+
+  /** API messages about one field go under it; the rest is the toast text. */
+  function showMenuApiErrors(err: unknown): string {
+    const routed = routeApiErrors(err, MENU_API_FIELDS, "Não foi possível guardar o item do menu.");
+    menuErrors.show(routed.fields, formRef.current);
+    return routed.form || "Corrige os campos assinalados.";
+  }
   const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -92,17 +113,7 @@ export default function AdminMenuPage() {
   async function onSaveAndTranslate() {
     if (!dirty || saving || translating) return;
     if (editing && !dirty) return;
-    const formEl = document.getElementById("menu-form") as HTMLFormElement | null;
-    if (formEl && !formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const problem = validateMenuForm(form);
-    if (problem) {
-      showError(problem);
-      return;
-    }
+    if (!validateForm()) return;
     const payload = buildMenuPayload(form);
     setTranslating(true);
     try {
@@ -128,7 +139,7 @@ export default function AdminMenuPage() {
       await load();
       void refreshTranslationSummary();
     } catch (err) {
-      showError(err instanceof Error ? err.message : null);
+      showError(showMenuApiErrors(err));
     } finally {
       setTranslating(false);
     }
@@ -159,6 +170,7 @@ export default function AdminMenuPage() {
     setKeyTouched(false);
     setForm(next);
     markClean(next);
+    menuErrors.reset();
   }
 
   async function confirmDiscard(): Promise<boolean> {
@@ -172,6 +184,7 @@ export default function AdminMenuPage() {
     setKeyTouched(true);
     setForm(next);
     markClean(next);
+    menuErrors.reset();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -183,29 +196,21 @@ export default function AdminMenuPage() {
 
   function setLabel(label: string) {
     setForm((f) => ({ ...f, label, key: editing || keyTouched ? f.key : suggestKey(label) }));
+    menuErrors.clear("label");
+    if (!editing && !keyTouched) menuErrors.clear("key");
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving || translating) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const problem = validateMenuForm(form);
-    if (problem) {
-      showError(problem);
-      return;
-    }
+    if (!validateForm()) return;
     const payload = buildMenuPayload(form);
     const ok = await run(
       () =>
         editing
           ? adminFetch(`/api/admin/nav/${editing.id}`, { method: "PATCH", body: JSON.stringify(payload) })
           : adminFetch("/api/admin/nav", { method: "POST", body: JSON.stringify(payload) }),
-      { tags: ADMIN_AREA_TAGS.menu },
+      { tags: ADMIN_AREA_TAGS.menu, onError: showMenuApiErrors },
     );
     if (ok) {
       void refreshTranslationSummary();
@@ -288,8 +293,10 @@ export default function AdminMenuPage() {
       )}
 
       <form
+        ref={formRef}
         id="menu-form"
         onSubmit={onSubmit}
+        noValidate
         className="grid max-w-xl gap-3 border border-line bg-panel p-4 sm:p-5 text-cream"
       >
         <p className="text-sm font-semibold text-muted">
@@ -304,7 +311,9 @@ export default function AdminMenuPage() {
           maxLength={MENU_LABEL_MAX}
           onChange={(e) => setLabel(e.target.value)}
           required
+          {...menuErrors.field("label")}
         />
+        <FieldError id={menuErrors.errorId("label")}>{menuErrors.errors.label}</FieldError>
         <FieldLabel htmlFor="menu-key" required>
           Chave
         </FieldLabel>
@@ -314,15 +323,17 @@ export default function AdminMenuPage() {
           maxLength={MENU_KEY_MAX}
           onChange={(e) => {
             setKeyTouched(true);
-            setForm((f) => ({ ...f, key: e.target.value }));
+            setField("key", e.target.value);
           }}
           placeholder="ex.: faq"
           required
+          {...menuErrors.field("key", "menu-key-hint")}
         />
-        <p className="-mt-2 text-xs text-muted">
+        <FieldError id={menuErrors.errorId("key")}>{menuErrors.errors.key}</FieldError>
+        <FieldHint id="menu-key-hint" className="-mt-2">
           Identificador estável (minúsculas, números, «-» e «_»). Chaves especiais reservadas:
           history, fighters, sponsors, news, events, gallery, association e a dos treinadores.
-        </p>
+        </FieldHint>
         <FieldLabel htmlFor="menu-page-picker">Escolher página personalizada</FieldLabel>
         <select
           id="menu-page-picker"
@@ -337,6 +348,8 @@ export default function AdminMenuPage() {
               href: `/${slug}`,
               label: f.label.trim() ? f.label : (page?.title ?? f.label),
             }));
+            menuErrors.clear("href");
+            menuErrors.clear("label");
             e.target.value = "";
           }}
         >
@@ -352,16 +365,19 @@ export default function AdminMenuPage() {
         <Input
           id="menu-href"
           value={form.href}
-          onChange={(e) => setForm((f) => ({ ...f, href: e.target.value }))}
+          onChange={(e) => setField("href", e.target.value)}
           placeholder="/faq ou https://exemplo.pt (vazio = só agrupa subitens)"
+          {...menuErrors.field("href")}
         />
+        <FieldError id={menuErrors.errorId("href")}>{menuErrors.errors.href}</FieldError>
         <FieldLabel htmlFor="menu-parent">Dentro de</FieldLabel>
         <select
           id="menu-parent"
           className={SELECT_CLASS}
           value={form.parentId}
           disabled={hasChildren}
-          onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
+          onChange={(e) => setField("parentId", e.target.value)}
+          {...menuErrors.field("parentId")}
         >
           <option value="">Nível principal</option>
           {parents.map((p) => (
@@ -370,6 +386,7 @@ export default function AdminMenuPage() {
             </option>
           ))}
         </select>
+        <FieldError id={menuErrors.errorId("parentId")}>{menuErrors.errors.parentId}</FieldError>
         {hasChildren && (
           <p className="-mt-2 text-xs text-muted">
             Este item tem subitens, por isso fica no nível principal.

@@ -94,7 +94,7 @@ Documento derivado do código atual. Prioridade **MoSCoW**; estado **Implementad
 | RNF-04 | Segurança | Carregamentos só por *presign*; MIME/pastas controlados | Implementado |
 | RNF-05 | Desempenho | Cache Redis de payloads públicos; *tags* Next.js; invalidação após gravações admin | Implementado |
 | RNF-06 | Disponibilidade | `GET /api/health` e `/api/ready`; filas BullMQ | Implementado |
-| RNF-07 | Acessibilidade | Formulários e UI admin orientados a WCAG AA (labels, foco, `aria-*`); checklist com itens Parcial | Parcial — ver [`ux-checklist.md`](../ux-checklist.md) |
+| RNF-07 | Acessibilidade | Formulários e UI admin orientados a WCAG AA (labels, foco, `aria-*`); erros por campo com `aria-invalid` | Implementado nos formulários da [`ux-checklist.md`](../ux-checklist.md) (todos OK); sem auditoria WCAG externa |
 | RNF-08 | i18n | Público pt/en/es/fr; PT como fonte | Implementado |
 | RNF-09 | Privacidade / RGPD | Consentimento inscrição; export/erase; campos sensíveis só Admin | Implementado |
 | RNF-10 | Auditoria | `AuditLog` em operações de faturação e clube | Implementado |
