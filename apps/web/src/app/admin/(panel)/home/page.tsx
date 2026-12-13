@@ -1,15 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { useListLoading } from "@/hooks/use-admin-list-load";
-import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { normalizeTextInput } from "@/lib/form-ux";
+import { routeApiErrors, useFieldErrors } from "@/hooks/use-field-errors";
+import { HOME_API_FIELDS, homeFieldErrors } from "@/lib/admin-form-errors";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { SITE_LIMITS_COPY, SiteLimitsCard } from "@/components/admin/site-limits-card";
@@ -142,6 +144,8 @@ export default function AdminHomeContentPage() {
   );
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
+  const homeErrors = useFieldErrors("home");
+  const formRef = useRef<HTMLFormElement>(null);
   const [translating, setTranslating] = useState(false);
   const [home, setHome] = useState<Home | null>(null);
   const [fields, setFields] = useState<FormFields | null>(null);
@@ -214,11 +218,7 @@ export default function AdminHomeContentPage() {
 
   function buildHomePayload(formEl?: HTMLFormElement | null): ReturnType<typeof buildHomeUpdatePayload> | null {
     if (!fields) return null;
-    const el = formEl ?? null;
-    if (el && !el.checkValidity()) {
-      requestAnimationFrame(() => focusFirstInvalidField(el));
-      return null;
-    }
+    if (homeErrors.show(homeFieldErrors(fields), formEl ?? null)) return null;
     const normalizedFields: FormFields = {
       heroTitle: normalizeTextInput(fields.heroTitle),
       heroSubtitle: normalizeTextInput(fields.heroSubtitle),
@@ -256,8 +256,7 @@ export default function AdminHomeContentPage() {
   async function onSaveAndTranslate() {
     if (!fields || saving || translating) return;
     if (!dirty) return;
-    const formEl = document.querySelector("form") as HTMLFormElement | null;
-    const payload = buildHomePayload(formEl);
+    const payload = buildHomePayload(formRef.current);
     if (!payload) return;
     setTranslating(true);
     try {
@@ -274,10 +273,17 @@ export default function AdminHomeContentPage() {
       });
       showSuccess(outcome.message);
     } catch (err) {
-      showError(err instanceof Error ? err.message : null);
+      showError(showHomeApiErrors(err));
     } finally {
       setTranslating(false);
     }
+  }
+
+  /** API messages about the buttons' links go under those fields; the rest is the toast text. */
+  function showHomeApiErrors(err: unknown): string {
+    const routed = routeApiErrors(err, HOME_API_FIELDS, "Não foi possível guardar a página inicial.");
+    homeErrors.show(routed.fields, formRef.current);
+    return routed.form || "Corrige os campos assinalados.";
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -294,7 +300,7 @@ export default function AdminHomeContentPage() {
         });
         applyHome(updated);
       },
-      { tags: ADMIN_AREA_TAGS.home },
+      { tags: ADMIN_AREA_TAGS.home, onError: showHomeApiErrors },
     );
   }
 
@@ -308,6 +314,7 @@ export default function AdminHomeContentPage() {
 
   function patchField<K extends keyof FormFields>(key: K, value: FormFields[K]) {
     setFields((prev) => (prev ? { ...prev, [key]: value } : prev));
+    homeErrors.clear(key);
   }
 
   function resetClubPillarsToOriginals() {
@@ -317,7 +324,7 @@ export default function AdminHomeContentPage() {
 
   return (
     <>
-      <form onSubmit={onSubmit} noValidate className="max-w-5xl space-y-6">
+      <form ref={formRef} onSubmit={onSubmit} noValidate className="max-w-5xl space-y-6">
         <h1 className="font-display text-4xl sm:text-5xl text-cream">Página inicial</h1>
 
         <section className="space-y-5 rounded-md border border-line bg-panel p-5 text-cream md:p-6">
@@ -382,14 +389,21 @@ export default function AdminHomeContentPage() {
             />
           </div>
           <div className="space-y-2">
-            <FieldLabel htmlFor="ctaPrimaryHref">Botão principal: para onde leva</FieldLabel>
+            <FieldLabel htmlFor="ctaPrimaryHref" required>
+              Botão principal: para onde leva
+            </FieldLabel>
             <Input
               id="ctaPrimaryHref"
               name="ctaPrimaryHref"
               value={fields.ctaPrimaryHref}
               onChange={(e) => patchField("ctaPrimaryHref", e.target.value)}
-              aria-describedby="ctaPrimaryHref-hint"
+              required
+              maxLength={2048}
+              {...homeErrors.field("ctaPrimaryHref", "ctaPrimaryHref-hint")}
             />
+            <FieldError id={homeErrors.errorId("ctaPrimaryHref")}>
+              {homeErrors.errors.ctaPrimaryHref}
+            </FieldError>
             <FieldHint id="ctaPrimaryHref-hint">Ex.: /contactos</FieldHint>
           </div>
           <div className="space-y-2">
@@ -408,8 +422,12 @@ export default function AdminHomeContentPage() {
               name="ctaSecondaryHref"
               value={fields.ctaSecondaryHref}
               onChange={(e) => patchField("ctaSecondaryHref", e.target.value)}
-              aria-describedby="ctaSecondaryHref-hint"
+              maxLength={2048}
+              {...homeErrors.field("ctaSecondaryHref", "ctaSecondaryHref-hint")}
             />
+            <FieldError id={homeErrors.errorId("ctaSecondaryHref")}>
+              {homeErrors.errors.ctaSecondaryHref}
+            </FieldError>
             <FieldHint id="ctaSecondaryHref-hint">Ex.: /contactos</FieldHint>
           </div>
           <div className="space-y-2">

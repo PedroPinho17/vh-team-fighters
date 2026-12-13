@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS_REDIRECT_PATH, trainingPlansOn } from "@/lib/modules";
 import { can, formatCentsAsEuros } from "@vh/shared";
@@ -31,10 +31,11 @@ import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-d
 import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { useListLoading } from "@/hooks/use-admin-list-load";
-import { focusFirstInvalidField } from "@/lib/form-ux";
+import { useFieldErrors } from "@/hooks/use-field-errors";
+import { planFormErrors } from "@/lib/admin-form-errors";
 import {
   BillingAccessGate,
   useBillingAccess,
@@ -110,6 +111,19 @@ export default function AdminPlanosPage() {
     emptyForm(trainingOn ? "TRAINING" : "MEMBERSHIP"),
   );
   const { toast, dismiss, showError, showSuccess, saving, run } = useAdminSave();
+  const planErrors = useFieldErrors("plan");
+  const formRef = useRef<HTMLFormElement>(null);
+
+  /** Change one field and drop its error. */
+  function setField<K extends keyof PlanForm>(name: K, value: PlanForm[K]) {
+    setForm((f) => ({ ...f, [name]: value }));
+    planErrors.clear(name);
+  }
+
+  /** FieldError under each field, focus on the first invalid one; true when the form is valid. */
+  function validateForm(): boolean {
+    return !planErrors.show(planFormErrors(form), formRef.current);
+  }
   const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState(form);
   // Unsaved text in a translation tab counts as unsaved work too.
@@ -143,12 +157,7 @@ export default function AdminPlanosPage() {
   async function onSaveAndTranslate() {
     if (saving || translating) return;
     if (editingId && !dirty) return;
-    const formEl = document.getElementById("plan-form") as HTMLFormElement | null;
-    if (formEl && !formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    if (!validateForm()) return;
     const built = buildPayload();
     if ("error" in built) {
       showError(built.error);
@@ -231,6 +240,7 @@ export default function AdminPlanosPage() {
       nextListOrder(source.map((p) => p.sortOrder)),
     );
     clearAdminFormDraft("planos", editingId ?? "new");
+    planErrors.reset();
     setModalOpen(false);
     setEditingId(null);
     setForm(next);
@@ -245,12 +255,14 @@ export default function AdminPlanosPage() {
     setEditingId(null);
     setForm(next);
     markClean(next);
+    planErrors.reset();
     setModalOpen(true);
   }
 
   async function closeModal() {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
     clearAdminFormDraft("planos", editingId ?? "new");
+    planErrors.reset();
     setModalOpen(false);
     setEditingId(null);
   }
@@ -267,6 +279,7 @@ export default function AdminPlanosPage() {
     setEditingId(plan.id);
     setForm(next);
     markClean(next);
+    planErrors.reset();
     setModalOpen(true);
   }
 
@@ -312,12 +325,7 @@ export default function AdminPlanosPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving || translating) return;
-    const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    if (!validateForm()) return;
     const built = buildPayload();
     if ("error" in built) {
       showError(built.error);
@@ -506,9 +514,11 @@ export default function AdminPlanosPage() {
           >
             <form
               key={editingId ?? "new"}
+              ref={formRef}
               id="plan-form"
               onSubmit={onSubmit}
               className="grid gap-3"
+              noValidate
             >
               <FieldLabel htmlFor="plan-name" required>
                 Nome
@@ -516,17 +526,24 @@ export default function AdminPlanosPage() {
               <Input
                 id="plan-name"
                 value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                onChange={(e) => setField("name", e.target.value)}
                 required
                 maxLength={120}
+                {...planErrors.field("name")}
               />
+              <FieldError id={planErrors.errorId("name")}>{planErrors.errors.name}</FieldError>
               <FieldLabel htmlFor="plan-description">Descrição</FieldLabel>
               <Textarea
                 id="plan-description"
                 value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                onChange={(e) => setField("description", e.target.value)}
                 rows={2}
+                maxLength={2000}
+                {...planErrors.field("description")}
               />
+              <FieldError id={planErrors.errorId("description")}>
+                {planErrors.errors.description}
+              </FieldError>
               <FieldLabel htmlFor={editingId ? "plan-kind-readonly" : "plan-kind"} required>
                 Tipo
               </FieldLabel>
@@ -553,7 +570,7 @@ export default function AdminPlanosPage() {
                 </select>
               )}
               <FieldLabel htmlFor="plan-billing-cycle" required>
-                Ciclo de facturação
+                Ciclo de faturação
               </FieldLabel>
               <select
                 id="plan-billing-cycle"
@@ -573,10 +590,14 @@ export default function AdminPlanosPage() {
               <EuroInput
                 id="plan-price"
                 value={form.priceEuros}
-                onChange={(euros) => setForm((f) => ({ ...f, priceEuros: euros }))}
+                onChange={(euros) => setField("priceEuros", euros)}
                 placeholder="25,00"
                 required
+                {...planErrors.field("priceEuros")}
               />
+              <FieldError id={planErrors.errorId("priceEuros")}>
+                {planErrors.errors.priceEuros}
+              </FieldError>
               <FieldLabel htmlFor="plan-due-day" required>
                 Dia de vencimento (1–28)
               </FieldLabel>
@@ -586,9 +607,11 @@ export default function AdminPlanosPage() {
                 min={1}
                 max={28}
                 value={form.dueDay}
-                onChange={(e) => setForm((f) => ({ ...f, dueDay: e.target.value }))}
+                onChange={(e) => setField("dueDay", e.target.value)}
                 required
+                {...planErrors.field("dueDay")}
               />
+              <FieldError id={planErrors.errorId("dueDay")}>{planErrors.errors.dueDay}</FieldError>
               {form.kind === "TRAINING" && (
                 <label className="flex items-center gap-2 text-sm">
                   <input
@@ -615,9 +638,10 @@ export default function AdminPlanosPage() {
                 step={1}
                 inputMode="numeric"
                 value={form.sortOrder}
-                onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
-                aria-describedby="plan-sort-order-hint"
+                onChange={(e) => setField("sortOrder", e.target.value)}
+                {...planErrors.field("sortOrder", "plan-sort-order-hint")}
               />
+              <FieldError id={planErrors.errorId("sortOrder")}>{planErrors.errors.sortOrder}</FieldError>
               <FieldHint id="plan-sort-order-hint">{ORDER_FIELD_HINT}</FieldHint>
               {editingId ? (
                 <div className="mt-6">

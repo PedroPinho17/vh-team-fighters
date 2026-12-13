@@ -32,6 +32,10 @@ const FORMS: Array<[label: string, file: string, fields: string[]]> = [
     "app/admin/(panel)/definicoes/pagamentos/page.tsx",
     ["registrationFee", "monthlyDueDay", "monthlyGenerateDay", "graceDays", "groupName", "groupMonthly"],
   ],
+  ["Planos", "app/admin/(panel)/planos/page.tsx", ["name", "description", "priceEuros", "dueDay", "sortOrder"]],
+  ["Pedidos de inscrição", "app/admin/(panel)/enrollments/page.tsx", ["name", "email", "phone", "message"]],
+  ["Páginas", "app/admin/(panel)/paginas/page.tsx", ["title", "intro", "seoTitle", "seoDescription"]],
+  ["Página inicial", "app/admin/(panel)/home/page.tsx", ["ctaPrimaryHref", "ctaSecondaryHref"]],
 ];
 
 describe("form accessibility wiring", () => {
@@ -58,6 +62,25 @@ describe("form accessibility wiring", () => {
     expect(count("app/admin/(panel)/utilizadores/page.tsx")).toBeGreaterThanOrEqual(1);
     expect(count("components/admin/members-grid.tsx")).toBeGreaterThanOrEqual(1);
     expect(count("components/admin/new-athlete-modal.tsx")).toBeGreaterThanOrEqual(1);
+    for (const file of [
+      "app/admin/(panel)/planos/page.tsx",
+      "app/admin/(panel)/enrollments/page.tsx",
+      "app/admin/(panel)/paginas/page.tsx",
+      "app/admin/(panel)/home/page.tsx",
+      "components/admin/custom-page-editor-modal.tsx",
+    ]) {
+      expect(count(file), file).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("Páginas personalizadas: title, address and blocks errors are FieldErrors tied to their fields", () => {
+    const src = read("components/admin/custom-page-editor-modal.tsx");
+    expect(src).not.toContain("checkValidity()");
+    expect(src).toContain('fieldA11y(fieldErrors, "title", CUSTOM_PAGE_ERROR_IDS.title)');
+    expect(src).toContain('fieldA11y(fieldErrors, "slug", CUSTOM_PAGE_ERROR_IDS.slug');
+    for (const key of ["title", "slug", "blocks"]) {
+      expect(src).toContain(`<FieldError id={CUSTOM_PAGE_ERROR_IDS.${key}}>{fieldErrors.${key}}</FieldError>`);
+    }
   });
 
   it("Definições gerais: name, coordinates and titles show an inline error", () => {

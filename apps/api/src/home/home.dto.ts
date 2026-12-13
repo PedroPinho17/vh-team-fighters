@@ -14,6 +14,7 @@ import {
   type ValidationOptions,
 } from "class-validator";
 import { HeroImageMode } from "@vh/database";
+import { IsSafeUrl, URL_MAX_LENGTH } from "../common/validators";
 import {
   CLUB_HEADING_MAX,
   CLUB_LINK_LABEL_MAX,
@@ -79,7 +80,15 @@ export class UpdateHomeDto {
   @IsString()
   ctaPrimaryLabel!: string;
 
-  @IsString()
+  /** Site path ("/contactos") or http(s) URL: never javascript:, data: or "//host". */
+  @IsSafeUrl(
+    { allowRelative: true },
+    {
+      message:
+        "O link do botão principal tem de ser um caminho do site começado por / ou um endereço http(s).",
+    },
+  )
+  @MaxLength(URL_MAX_LENGTH)
   ctaPrimaryHref!: string;
 
   @IsOptional()
@@ -87,9 +96,17 @@ export class UpdateHomeDto {
   @IsString()
   ctaSecondaryLabel?: string | null;
 
+  /** Blank or null hides the secondary button; otherwise the same rule as the primary link. */
   @IsOptional()
-  @ValidateIf((_, v) => v != null)
-  @IsString()
+  @ValidateIf((_, v) => v != null && v !== "")
+  @IsSafeUrl(
+    { allowRelative: true },
+    {
+      message:
+        "O link do botão secundário tem de ser um caminho do site começado por / ou um endereço http(s).",
+    },
+  )
+  @MaxLength(URL_MAX_LENGTH)
   ctaSecondaryHref?: string | null;
 
   @IsOptional()
