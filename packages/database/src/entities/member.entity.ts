@@ -8,7 +8,7 @@ import {
   ManyToOne,
   UpdateDateColumn,
 } from "typeorm";
-import { MemberStatus } from "../enums";
+import { MemberStatus, PublicationConsentRole } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Enrollment } from "./enrollment.entity";
 import { Person } from "./person.entity";
@@ -117,7 +117,8 @@ export class Member extends BaseIdEntity {
   address!: string | null;
 
   /**
-   * Optional Cartão de Cidadão. Admin ficha only — never logged, never exported,
+   * Optional Cartão de Cidadão. Admin ficha only — never logged, never in list exports
+   * (only in the athlete's own RGPD data export),
    * never returned by a public route, never sent to the assistant.
    */
   @Column({ type: "text", nullable: true })
@@ -125,6 +126,22 @@ export class Member extends BaseIdEntity {
 
   @Column({ type: "date", nullable: true })
   joinedAt!: string | null;
+
+  /** When the publication consent (RGPD) to show graduations publicly was recorded; null = no consent. */
+  @Column({ type: "timestamp", precision: 3, nullable: true })
+  publicationConsentAt!: Date | null;
+
+  /** Who gave the consent (o atleta or encarregado de educação). */
+  @Column({ type: "varchar", length: 200, nullable: true })
+  publicationConsentBy!: string | null;
+
+  /** `SELF` or `GUARDIAN` (required for minors). */
+  @Column({ type: "varchar", length: 20, nullable: true })
+  publicationConsentRole!: PublicationConsentRole | null;
+
+  /** Set when the athlete was anonymised (RGPD art. 17): no personal data left. */
+  @Column({ type: "timestamp", precision: 3, nullable: true })
+  anonymisedAt!: Date | null;
 
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;

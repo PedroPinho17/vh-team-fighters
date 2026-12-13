@@ -434,6 +434,41 @@ function auditEntry(
         meta: actor,
       };
     }
+    case "MEMBER_PUBLICATION_CONSENT_GRANTED":
+      return {
+        ...base,
+        type: "UPDATED",
+        title: "Autorização de publicação registada",
+        detail:
+          str(md.role) === "GUARDIAN"
+            ? "Dada pelo encarregado de educação."
+            : "Dada pelo próprio atleta.",
+        meta: actor,
+      };
+    case "MEMBER_PUBLICATION_CONSENT_REVOKED":
+      return {
+        ...base,
+        type: "UPDATED",
+        title: "Autorização de publicação retirada",
+        detail: "As graduações deixam de aparecer no site.",
+        meta: actor,
+      };
+    case "MEMBER_GDPR_EXPORT":
+      return {
+        ...base,
+        type: "UPDATED",
+        title: "Dados pessoais exportados (RGPD)",
+        detail: str(md.format) === "csv" ? "Ficheiro CSV." : "Ficheiro JSON.",
+        meta: actor,
+      };
+    case "MEMBER_ANONYMISED":
+      return {
+        ...base,
+        type: "UPDATED",
+        title: "Atleta anonimizado (RGPD)",
+        detail: "Dados pessoais apagados; o histórico financeiro mantém-se.",
+        meta: actor,
+      };
     default:
       return null;
   }

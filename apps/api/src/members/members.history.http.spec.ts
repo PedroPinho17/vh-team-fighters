@@ -30,6 +30,7 @@ import { ModulesService } from "../modules/modules.service";
 import { mockQb } from "../testing/query-builder.mock";
 import { MembersController } from "./members.controller";
 import { MembersService } from "./members.service";
+import { MemberGdprService } from "./member-gdpr.service";
 import { MembersWelcomeMailer } from "./members-welcome.mailer";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -97,6 +98,7 @@ describe("GET /api/admin/members/:id/history", () => {
         AdminGuard,
         PermissionGuard,
         MembersService,
+        { provide: MemberGdprService, useValue: { export: vi.fn(), anonymise: vi.fn(), setPublicationConsent: vi.fn() } },
         { provide: getRepositoryToken(Member), useValue: membersRepo },
         { provide: getRepositoryToken(Plan), useValue: plansRepo },
         { provide: getRepositoryToken(Charge), useValue: chargesRepo },

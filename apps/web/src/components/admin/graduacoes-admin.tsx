@@ -523,15 +523,21 @@ export function GraduacoesAdmin() {
       cell: (row) => (
         <label
           className="inline-flex items-center gap-2 text-sm text-cream"
-          title="Mostrar na página pública (apenas com consentimento do atleta ou encarregado)"
+          title={
+            row.publicationConsent === false
+              ? "Falta a autorização de publicação (ficha do atleta, separador «Privacidade»)"
+              : "Mostrar na página pública (apenas com consentimento do atleta ou encarregado)"
+          }
         >
           <input
             type="checkbox"
             checked={row.showOnPublicPage}
             onChange={(e) => void togglePublic(row, e.target.checked)}
-            disabled={!row.currentRank}
+            disabled={
+              !row.currentRank || (row.publicationConsent === false && !row.showOnPublicPage)
+            }
           />
-          Visível no site
+          {row.publicationConsent === false && !row.showOnPublicPage ? "Sem autorização" : "Visível no site"}
         </label>
       ),
     },
@@ -809,12 +815,16 @@ export function GraduacoesAdmin() {
                 type="checkbox"
                 className="mt-1"
                 checked={editForm.showOnPublicPage}
+                disabled={editAthlete?.publicationConsent === false && !editForm.showOnPublicPage}
+                aria-describedby="grad-public-hint"
                 onChange={(e) => setEditForm((f) => ({ ...f, showOnPublicPage: e.target.checked }))}
               />
               <span>
                 Mostrar na página pública (apenas com consentimento do atleta ou encarregado)
-                <span className="mt-1 block text-xs text-muted">
-                  Sem dados de contacto no site.
+                <span id="grad-public-hint" className="mt-1 block text-xs text-muted">
+                  {editAthlete?.publicationConsent === false
+                    ? "Ainda não há autorização registada. Regista-a na ficha do atleta, separador «Privacidade»."
+                    : "Sem dados de contacto no site."}
                 </span>
               </span>
             </label>

@@ -8,7 +8,7 @@ import {
   OneToMany,
   UpdateDateColumn,
 } from "typeorm";
-import { PersonRole } from "../enums";
+import { PersonRole, PublicationConsentRole } from "../enums";
 import { BaseIdEntity } from "./base-id";
 import { Modality } from "./modality.entity";
 import type { PersonCredential } from "./person-credential.entity";
@@ -47,6 +47,18 @@ export class Person extends BaseIdEntity {
   /** «Autorização para publicação» (RGPD): required for the profile to be public. */
   @Column({ type: "boolean", default: false })
   publicationConsent!: boolean;
+
+  /** When the publication consent (RGPD) was recorded; null = no consent. */
+  @Column({ type: "timestamp", precision: 3, nullable: true })
+  publicationConsentAt!: Date | null;
+
+  /** Who gave the consent (a pessoa or encarregado de educação). */
+  @Column({ type: "varchar", length: 200, nullable: true })
+  publicationConsentBy!: string | null;
+
+  /** `SELF` or `GUARDIAN` (required for minors). */
+  @Column({ type: "varchar", length: 20, nullable: true })
+  publicationConsentRole!: PublicationConsentRole | null;
 
   /** «Mostrar na página inicial» (at most 3 per role; ordered by `sortOrder`). */
   @Column({ type: "boolean", default: false })

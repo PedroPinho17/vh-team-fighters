@@ -23,6 +23,7 @@ import { FaqModule } from "./faq/faq.module";
 import { AssociacaoModule } from "./associacao/associacao.module";
 import { SponsorsModule } from "./sponsors/sponsors.module";
 import { BillingModule } from "./billing/billing.module";
+import { AuditRetentionModule } from "./audit-retention/audit-retention.module";
 import { PlansModule } from "./plans/plans.module";
 import { MembersModule } from "./members/members.module";
 import { ChargesModule } from "./charges/charges.module";
@@ -72,6 +73,7 @@ import { AnalyticsModule } from "./analytics/analytics.module";
     AssociacaoModule,
     SponsorsModule,
     BillingModule,
+    AuditRetentionModule,
     PlansModule,
     MembersModule,
     ChargesModule,

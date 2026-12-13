@@ -375,6 +375,21 @@ describe("GraduationsService", () => {
 
       ranks.findOneBy.mockResolvedValue({ id: "r1", modalityId: MOD });
       memberGrads.findOneBy.mockResolvedValue(null);
+      // Public without the recorded consent: refused.
+      await expect(
+        service.upsertMemberGraduation(
+          "m1",
+          { modalityId: MOD, currentRankId: "r1", showOnPublicPage: true },
+          actor as never,
+        ),
+      ).rejects.toThrow(GRADUATION_MESSAGES.publicationConsentMissing);
+      expect(memberGrads.create).not.toHaveBeenCalled();
+
+      members.findOneBy.mockResolvedValue({
+        id: "m1",
+        fullName: "Ana",
+        publicationConsentAt: new Date("2026-01-01T00:00:00Z"),
+      });
       await service.upsertMemberGraduation(
         "m1",
         { modalityId: MOD, currentRankId: "r1", showOnPublicPage: true },
@@ -1134,6 +1149,8 @@ describe("GraduationsService", () => {
       expect(JSON.stringify(payload)).not.toMatch(/email|phone|nif/i);
       const sql = String(dataSource.query.mock.calls[0]?.[0] ?? "");
       expect(sql).toContain('m."isAthlete" = true');
+      // Only athletes with a recorded publication consent (RGPD).
+      expect(sql).toContain('m."publicationConsentAt" IS NOT NULL');
       expect(sql).toContain('"MemberModality"');
       expect(sql).toContain('mm."endedAt" IS NULL');
       expect(redis.setJson).toHaveBeenCalledWith(

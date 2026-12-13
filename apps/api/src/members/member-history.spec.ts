@@ -228,6 +228,38 @@ describe("buildMemberHistory", () => {
     expect(items.filter((i) => i.type === "CONVERTED")).toHaveLength(1);
   });
 
+  it("describes the RGPD actions without personal data", () => {
+    const a = (id: string, action: string, metadata: Record<string, unknown>) => ({
+      id,
+      action,
+      entityType: "Member",
+      entityId: "m1",
+      actorRole: "ADMIN",
+      metadata,
+      createdAt: d(`2026-04-0${id.slice(1)}T09:00:00Z`),
+    });
+    const items = buildMemberHistory(
+      sources({
+        audits: [
+          a("a1", "MEMBER_PUBLICATION_CONSENT_GRANTED", { role: "GUARDIAN" }),
+          a("a2", "MEMBER_PUBLICATION_CONSENT_GRANTED", { role: "SELF" }),
+          a("a3", "MEMBER_PUBLICATION_CONSENT_REVOKED", { role: null }),
+          a("a4", "MEMBER_GDPR_EXPORT", { format: "csv" }),
+          a("a5", "MEMBER_GDPR_EXPORT", { format: "json" }),
+          a("a6", "MEMBER_ANONYMISED", { charges: 1 }),
+        ],
+      }),
+      100,
+    );
+    const byId = (id: string) => items.find((i) => i.id === `audit:${id}`);
+    expect(byId("a1")).toMatchObject({ title: "Autorização de publicação registada", detail: "Dada pelo encarregado de educação." });
+    expect(byId("a2")?.detail).toBe("Dada pelo próprio atleta.");
+    expect(byId("a3")?.title).toBe("Autorização de publicação retirada");
+    expect(byId("a4")?.detail).toBe("Ficheiro CSV.");
+    expect(byId("a5")?.detail).toBe("Ficheiro JSON.");
+    expect(byId("a6")?.title).toBe("Atleta anonimizado (RGPD)");
+  });
+
   it("describes «anterior à app» and its undo in plain words", () => {
     const items = buildMemberHistory(
       sources({

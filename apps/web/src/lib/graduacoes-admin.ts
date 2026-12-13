@@ -35,6 +35,8 @@ export type AthleteGraduationRow = {
   nextRank: (RankRef & { alreadyTopRank?: boolean }) | null;
   promotedAt: string | null;
   showOnPublicPage: boolean;
+  /** Recorded publication consent (RGPD): required to show the graduation on the site. */
+  publicationConsent?: boolean;
   notes: string | null;
   passedSessionsCount: number;
 };

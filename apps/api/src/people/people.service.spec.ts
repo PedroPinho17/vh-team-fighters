@@ -311,6 +311,7 @@ describe("PeopleService", () => {
       bio: "Bio",
       published: true,
       publicationConsent: true,
+      publicationConsentAt: new Date("2025-01-01T00:00:00Z"),
       featuredOnHome: false,
       modalityId: null,
       yearsExperience: 12,
@@ -364,6 +365,7 @@ describe("PeopleService", () => {
       bio: "Bio",
       published: true,
       publicationConsent: true,
+      publicationConsentBy: "Ana",
     } as never);
     expect(redis.client.keys).toHaveBeenCalledWith("public:people:*");
     expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
@@ -479,6 +481,7 @@ describe("PeopleService", () => {
       sortOrder: 2,
       published: true,
       publicationConsent: true,
+      publicationConsentAt: new Date("2025-01-01T00:00:00Z"),
       featuredOnHome: false,
       modalityId: null,
     });
@@ -936,6 +939,7 @@ describe("PeopleService", () => {
       bio: "Bio",
       published: true,
       publicationConsent: true,
+      publicationConsentAt: new Date("2025-01-01T00:00:00Z"),
       featuredOnHome: false,
       role: "COACH",
       modalityId: null,
@@ -961,6 +965,7 @@ describe("PeopleService", () => {
       bio: "Bio",
       published: true,
       publicationConsent: true,
+      publicationConsentBy: "Ana",
       featuredOnHome: true,
     };
 
@@ -1009,6 +1014,7 @@ describe("PeopleService", () => {
         featuredOnHome: true,
         published: true,
         publicationConsent: true,
+        publicationConsentAt: new Date("2025-01-01T00:00:00Z"),
         name: "Ana",
         bio: "Bio",
         modalityId: null,

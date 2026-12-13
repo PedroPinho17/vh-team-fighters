@@ -292,6 +292,31 @@ export class PatchMemberDto {
 }
 
 /** Body for DELETE /api/admin/members/:id/permanent (SUPER_ADMIN only). */
+/** «Autorização de publicação»: granted, by whom (default: guardian or athlete), role. */
+export class PublicationConsentDto {
+  @IsBoolean({ message: "Indica se a autorização foi dada." })
+  granted!: boolean;
+
+  @IsOptional()
+  @IsIn(["SELF", "GUARDIAN"], {
+    message: "Quem autorizou: o próprio atleta (SELF) ou o encarregado de educação (GUARDIAN).",
+  })
+  role?: "SELF" | "GUARDIAN";
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: "O nome de quem autorizou tem no máximo 200 caracteres." })
+  by?: string | null;
+}
+
+/** Anonymisation (RGPD art. 17) is confirmed by typing the athlete's name. */
+export class AnonymiseMemberDto {
+  @IsString({ message: "Escreve o nome do atleta para confirmar a anonimização." })
+  @IsNotEmpty({ message: "Escreve o nome do atleta para confirmar a anonimização." })
+  @MaxLength(MEMBER_LIMITS.fullName)
+  confirmName!: string;
+}
+
 export class PermanentDeleteMemberDto {
   @IsString({ message: "Indique o nome do atleta para confirmar." })
   @IsNotEmpty({ message: "Indique o nome do atleta para confirmar." })

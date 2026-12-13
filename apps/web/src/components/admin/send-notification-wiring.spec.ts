@@ -23,7 +23,7 @@ describe("Enviar notificação wiring", () => {
     expect(grid).toContain("setNotify({ preselected: [{ id: detail.id, fullName: detail.fullName }] })");
     expect(grid).toContain("preselected={notify.preselected}");
     // The drawer stops trapping focus while a dialog is open.
-    expect(grid).toContain("!genOpen && !notify && !permanentDelete}");
+    expect(grid).toContain("!genOpen && !notify && !permanentDelete && !anonymise}");
     expect(read("app/admin/(panel)/atletas/page.tsx")).toContain(
       "emailRemindersEnabled={access.emailReminders}",
     );
