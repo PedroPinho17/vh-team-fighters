@@ -201,7 +201,7 @@ export function FightersRoster({ people, copy, clubName, initialAtletaId = null 
     <>
       <div
         className="mt-12 grid gap-6"
-        style={{ gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))" }}
+        style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(340px, 100%), 1fr))" }}
         data-testid="person-roster"
         data-layout="fighters"
       >

@@ -277,7 +277,7 @@ export function SiteFooter({
                   <Mail className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
                   <a
                     href={`mailto:${email}`}
-                    className="inline-flex min-h-11 items-center whitespace-nowrap text-cream/85 hover:text-cream"
+                    className="inline-flex min-h-11 min-w-0 items-center text-cream/85 [overflow-wrap:anywhere] hover:text-cream"
                   >
                     {email}
                   </a>
