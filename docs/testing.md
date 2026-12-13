@@ -43,7 +43,7 @@ Helper de query builder: `apps/api/src/testing/query-builder.mock.ts` (`mockQb`)
 | Leitura admin por id (`GET /api/admin/<entidade>/:id`) | `events`, `posts`, `faq`, `gallery`, `modalities`, `schedule`, `plans`, `sponsors`, `associacao` (`*.service.spec.ts`, `*.controller.spec.ts`, `plans/sponsors/associacao.http.spec.ts`), `auth/admin-routes.http.spec.ts` | `getAdmin(id)` → 404 se ausente; mesmos guards/roles/flags da listagem (planos: 403 se o módulo do tipo estiver desligado; patrocinadores: EDITOR recebe vista restrita); 401 sem sessão |
 
 **Meta pedagógica:** ≥ **70% de linhas** nestes serviços.  
-**Meta de CI (global):** limiares em `apps/api/vitest.config.ts` = cobertura atual do repo **arredondada para baixo** (anti-regressão). Se a cobertura global descer, `test:cov` falha.
+**Meta de CI (global):** limiares em `apps/api/vitest.config.ts` e `apps/web/vitest.config.ts` = cobertura atual **arredondada para baixo** (anti-regressão). Se a cobertura descer, `test:cov` falha. No web há um piso global e um mais alto para `src/lib/**` (lógica pura).
 
 ---
 
@@ -55,10 +55,11 @@ Na raiz do monorepo:
 # Testes sem relatório de cobertura (rápido)
 pnpm test
 
-# API com cobertura + limiares (o que o CI usa)
+# API e web com cobertura + limiares (o que o CI usa)
 pnpm test:cov
-# ou só a API:
+# ou só um pacote:
 pnpm --filter @vh/api test:cov
+pnpm --filter web test:cov
 
 # Turborepo
 pnpm exec turbo run test:cov --filter=@vh/api

@@ -100,7 +100,7 @@ Documento derivado do código atual. Prioridade **MoSCoW**; estado **Implementad
 | RNF-10 | Auditoria | `AuditLog` em operações de faturação e clube | Implementado |
 | RNF-11 | Custo | Stack alinhada a *free-tier* / VPS único (Coolify); DeepL/LLM opcionais | Implementado (ops) |
 | RNF-12 | Manutenção | Monorepo pnpm + Turborepo; migrações TypeORM versionadas | Implementado |
-| RNF-13 | Testes | Pisos de cobertura API: lines 91%, statements 89%, functions 89%, branches 75% | Implementado — [`vitest.config.ts`](../../apps/api/vitest.config.ts) |
+| RNF-13 | Testes | Pisos de cobertura API: lines 91%, statements 89%, functions 89%, branches 75%; web: global 48/47/42/46% e `src/lib` 88/87/90/82% (lines/statements/functions/branches) | Implementado — [`api`](../../apps/api/vitest.config.ts) e [`web`](../../apps/web/vitest.config.ts) `vitest.config.ts` |
 | RNF-14 | Modularidade | Módulo desligado → 404 público / 403 admin | Implementado |
 | RNF-15 | Observabilidade | Sentry opcional via DSN | Parcial (opcional) |
 
