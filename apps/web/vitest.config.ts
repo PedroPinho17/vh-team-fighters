@@ -19,17 +19,31 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.spec.{ts,tsx}", "src/**/*.d.ts"],
       thresholds: {
-        // Whole app (pages included), measured at 48–49 % in December 2026.
-        lines: 48,
-        statements: 47,
-        functions: 42,
-        branches: 46,
+        // Whole app (pages included), measured at 49–55 % in December 2026.
+        lines: 54,
+        statements: 53,
+        functions: 48,
+        branches: 50,
         // Pure logic (validators, formatters, payload builders): measured at 84–92 %.
         "src/lib/**": {
           lines: 88,
           statements: 87,
           functions: 90,
           branches: 82,
+        },
+        // Hooks shared by the admin forms (useFieldErrors, useAdminSave…): measured at 79–84 %.
+        "src/hooks/**": {
+          lines: 82,
+          statements: 82,
+          functions: 81,
+          branches: 77,
+        },
+        // Admin pages, tested through their forms (src/app/admin/**/*.spec.tsx): measured at 27–30 %.
+        "src/app/admin/**": {
+          lines: 29,
+          statements: 29,
+          functions: 26,
+          branches: 26,
         },
       },
     },

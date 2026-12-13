@@ -54,6 +54,7 @@ export const ADMIN_PLAIN_PT_RULES: ReadonlyArray<{ name: string; re: RegExp }> =
   { name: "coach", re: /\bcoaches?\b/i },
   { name: "actual", re: /\bactual\b/i },
   { name: "desactiv", re: /desactiv/i },
+  { name: "activar (AO90: ativar)", re: /\bactivar\b/i },
   { name: "acção", re: /acção/i },
   { name: "busca", re: /\bbusca\b/i },
 ];

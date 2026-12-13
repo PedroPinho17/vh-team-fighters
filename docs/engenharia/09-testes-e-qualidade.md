@@ -34,10 +34,10 @@ Contagens aproximadas no repositório (ficheiros `*.spec.ts` / `*.spec.tsx`):
 | Pacote | Specs | Piso de cobertura |
 | --- | --- | --- |
 | `@vh/api` | ~115 | lines **91%**, statements **89%**, functions **89%**, branches **75%** ([`vitest.config.ts`](../../apps/api/vitest.config.ts)) |
-| `web` | ~200 | global: lines **48%**, statements **47%**, functions **42%**, branches **46%**; `src/lib/**`: lines **88%**, statements **87%**, functions **90%**, branches **82%** ([`vitest.config.ts`](../../apps/web/vitest.config.ts)) |
+| `web` | ~210 | global: lines **54%**, statements **53%**, functions **48%**, branches **50%**; `src/lib/**`: lines **88%**, statements **87%**, functions **90%**, branches **82%**; `src/hooks/**`: lines **82%**, statements **82%**, functions **81%**, branches **77%**; `src/app/admin/**`: lines **29%**, statements **29%**, functions **26%**, branches **26%** ([`vitest.config.ts`](../../apps/web/vitest.config.ts)) |
 | `@vh/database` | 3+ (`migrations`, `engenharia-doc-sync` + helpers) | sem thresholds |
 
-Não baixar os pisos da API nem do web sem decisão explícita; subir os do web quando a cobertura crescer. O piso global do web é baixo porque conta as páginas (`src/app`, cerca de 16 %), testadas sobretudo pela lógica que está em `src/lib` e `src/hooks`.
+Não baixar os pisos da API nem do web sem decisão explícita; subir os do web quando a cobertura crescer. O piso global do web é mais baixo porque conta as páginas: as do admin (cerca de 30 %) têm testes de página para os formulários principais (Utilizadores, Planos, Pedidos de inscrição, Páginas, Página inicial, Menu, Definições de pagamentos, Assistente e outros), com a API simulada; as restantes são testadas sobretudo pela lógica em `src/lib` e `src/hooks`.
 
 ## 4. CI (`.github/workflows/ci.yml`)
 

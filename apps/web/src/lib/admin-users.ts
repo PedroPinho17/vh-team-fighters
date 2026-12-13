@@ -138,7 +138,7 @@ export function buildDeleteUserConfirm(user: Pick<AdminUser, "name" | "email">):
 
 export function buildToggleActiveConfirm(user: Pick<AdminUser, "name">, nextActive: boolean): string {
   return nextActive
-    ? `Activar a conta de «${user.name}»?`
+    ? `Ativar a conta de «${user.name}»?`
     : `Desativar a conta de «${user.name}»? Perde o acesso de imediato e as sessões abertas são terminadas.`;
 }
 
@@ -195,7 +195,7 @@ export function describeDeleteResult(result: UserDeleteResponse): string {
 
 /** Toggle button label for a row. */
 export function toggleActiveLabel(active: boolean): string {
-  return active ? "Desativar" : "Activar";
+  return active ? "Desativar" : "Ativar";
 }
 
 /** True when the row belongs to the signed-in user (cannot delete / demote / deactivate yourself). */
