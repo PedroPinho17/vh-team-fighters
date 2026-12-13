@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -43,7 +44,7 @@ import type { PersonRef } from "@/lib/notifications";
 import { AdminFilters } from "@/components/admin/admin-filters";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/admin/responsive-table";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
 import { MonthField } from "@/components/ui/month-field";
 import { useListLoading } from "@/hooks/use-admin-list-load";
@@ -51,7 +52,8 @@ import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-cha
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
 import { ADMIN_DISCARD_CONFIRM } from "@/lib/admin-feedback";
 import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
-import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
+import { focusFirstInvalidField, isPlausibleEmail, normalizeTextInput } from "@/lib/form-ux";
+import { routeApiErrors, useFieldErrors, type ApiFieldRule } from "@/hooks/use-field-errors";
 import { Textarea } from "@/components/ui/textarea";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import type { Modality } from "@/lib/site-content";
@@ -81,6 +83,7 @@ import {
   exportTruncatedMessage,
   formatEuroDisplay,
   planSelectOptions,
+  generatePeriodError,
 } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { Pager } from "@/components/admin/pager";
@@ -228,6 +231,55 @@ type MemberForm = {
   showGuardian: boolean;
 };
 
+const MEMBER_EMAIL_MESSAGE = "Email inválido. Exemplo: nome@clube.pt.";
+
+/** API messages shown under a field of the athlete / member form. */
+const MEMBER_API_FIELDS: readonly ApiFieldRule[] = [
+  ["nif", /NIF/],
+  ["memberNumber", /número de sócio/i],
+  ["modalityIds", /modalidade/i],
+];
+
+/**
+ * Athlete / member form: checks before sending, one pt-PT message per field
+ * (docs/ux-checklist.md §2). The API validates again.
+ */
+export function validateMemberForm(
+  form: Pick<
+    MemberForm,
+    | "fullName" | "email" | "phone" | "nif" | "isAthlete" | "isMember" | "modalityIds"
+    | "monthlyFeeEuros" | "memberNumber" | "membershipPlanId" | "showGuardian"
+    | "guardianPhone" | "guardianEmail"
+  >,
+  opts: { mode: MembersGridMode; membershipEnabled: boolean },
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!form.fullName.trim()) errors.fullName = "Indica o nome completo.";
+  if (form.email.trim() && !isPlausibleEmail(form.email)) errors.email = MEMBER_EMAIL_MESSAGE;
+  if (form.phone.trim() && !isValidPhone(form.phone)) errors.phone = INVALID_PHONE_MESSAGE;
+  if (form.nif.trim() && !isValidPtNif(form.nif)) errors.nif = INVALID_NIF_MESSAGE;
+  if (form.isAthlete && !form.modalityIds.length) errors.modalityIds = "Escolhe pelo menos uma modalidade.";
+  if (form.isAthlete && form.monthlyFeeEuros.trim()) {
+    const cents = monthlyOverrideCents(form.monthlyFeeEuros);
+    if (cents == null || cents < 1) errors.monthlyFee = "Indica uma mensalidade válida ou deixa o campo vazio.";
+  }
+  // Only required where the field is shown (the API itself accepts no number).
+  const memberNumberShown = opts.mode === "member" || opts.membershipEnabled;
+  if (form.isMember && memberNumberShown && !form.memberNumber.trim()) {
+    errors.memberNumber = "Indica o número de sócio.";
+  }
+  if (opts.mode === "member" && form.isMember && !form.membershipPlanId) {
+    errors.membershipPlanId = "Seleciona um plano de quota.";
+  }
+  if (form.showGuardian && form.guardianPhone.trim() && !isValidPhone(form.guardianPhone)) {
+    errors.guardianPhone = INVALID_PHONE_MESSAGE;
+  }
+  if (form.showGuardian && form.guardianEmail.trim() && !isPlausibleEmail(form.guardianEmail)) {
+    errors.guardianEmail = MEMBER_EMAIL_MESSAGE;
+  }
+  return errors;
+}
+
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -367,6 +419,13 @@ export function MembersGrid({
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MemberForm>(() => emptyForm(mode));
+  const memberErrors = useFieldErrors("member");
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Change one field and drop its error. */
+  const setField = (name: string, patch: Partial<MemberForm>) => {
+    memberErrors.clear(name);
+    setForm((f) => ({ ...f, ...patch }));
+  };
   /** Member being edited (for its current plans, which may since have been deactivated). */
   const [editingDetail, setEditingDetail] = useState<MemberDetail | null>(null);
   const { dirty: memberFormDirty, markClean: markMemberFormClean } = useDirtyState(form);
@@ -621,6 +680,7 @@ export function MembersGrid({
     setEditingDetail(null);
     setForm(next);
     markMemberFormClean(next);
+    memberErrors.reset();
     setFormOpen(true);
     setMsg("");
   }
@@ -634,6 +694,7 @@ export function MembersGrid({
         setEditingDetail(d);
         setForm(next);
         markMemberFormClean(next);
+        memberErrors.reset();
         setFormOpen(true);
         setMsg("");
       })
@@ -682,36 +743,10 @@ export function MembersGrid({
   async function submitForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
+    setMsg("");
+    if (memberErrors.show(validateMemberForm(form, { mode, membershipEnabled }), formEl)) return;
     if (!formEl.checkValidity()) {
-      formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    if (form.isAthlete && !form.modalityIds.length) {
-      setMsg("Escolhe pelo menos uma modalidade.");
-      return;
-    }
-    if (form.phone.trim() && !isValidPhone(form.phone)) {
-      setMsg(INVALID_PHONE_MESSAGE);
-      return;
-    }
-    if (form.nif.trim() && !isValidPtNif(form.nif)) {
-      setMsg(INVALID_NIF_MESSAGE);
-      return;
-    }
-    if (form.showGuardian && form.guardianPhone.trim() && !isValidPhone(form.guardianPhone)) {
-      setMsg(INVALID_PHONE_MESSAGE);
-      return;
-    }
-    if (form.isAthlete && form.monthlyFeeEuros.trim()) {
-      const cents = monthlyOverrideCents(form.monthlyFeeEuros);
-      if (cents == null || cents < 1) {
-        setMsg("Indica uma mensalidade válida ou deixa o campo vazio.");
-        return;
-      }
-    }
-    if (mode === "member" && form.isMember && !form.membershipPlanId) {
-      setMsg("Seleciona um plano de quota.");
       return;
     }
     if (editingId && editingDetail) {
@@ -719,12 +754,6 @@ export function MembersGrid({
       if (warning && !(await confirm({ title: "Alterar o estado?", text: warning, confirmText: "Confirmar" }))) {
         return;
       }
-    }
-    // Only required where the field is shown (the API itself accepts no number).
-    const memberNumberShown = mode === "member" || membershipEnabled;
-    if (form.isMember && memberNumberShown && !form.memberNumber.trim()) {
-      setMsg("Indica o número de sócio.");
-      return;
     }
     setBusy(true);
     setMsg("");
@@ -763,7 +792,9 @@ export function MembersGrid({
       }
       if (detailId) await reloadDrawer(detailId);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Erro ao guardar.");
+      const routed = routeApiErrors(err, MEMBER_API_FIELDS, "Erro ao guardar.");
+      memberErrors.show(routed.fields, formRef.current);
+      setMsg(routed.form);
     } finally {
       setBusy(false);
     }
@@ -861,11 +892,8 @@ export function MembersGrid({
     e.preventDefault();
     if (!detailId) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setDrawerError("");
+    memberErrors.reset();
     const body = buildMemberPaymentBody({
       memberId: detailId,
       euros: payEuros,
@@ -874,7 +902,7 @@ export function MembersGrid({
       notes: payNotes,
     });
     if (!body) {
-      setDrawerError("Indique um valor válido em euros.");
+      memberErrors.show({ drawerPayAmount: "Indica um valor válido em euros." }, formEl);
       return;
     }
     if (
@@ -902,6 +930,7 @@ export function MembersGrid({
   }
 
   function openOverride(c: ChargeRow) {
+    memberErrors.reset();
     setOverrideCharge(c);
     setOverrideEuros(formatCentsAsEuros(c.amountCents));
     setOverrideReason("");
@@ -912,21 +941,15 @@ export function MembersGrid({
     e.preventDefault();
     if (!overrideCharge) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setDrawerError("");
     const parsed = parseEurosToCents(overrideEuros.trim());
     const reason = overrideReason.trim();
+    const overrideErrors: Record<string, string> = {};
     if (!parsed.ok || parsed.value == null || parsed.value < 1) {
-      setDrawerError("Valor inválido.");
-      return;
+      overrideErrors.overrideAmount = "Valor inválido. Indica euros (por exemplo, 30,00).";
     }
-    if (!reason) {
-      setDrawerError("Indique o motivo da alteração.");
-      return;
-    }
+    if (!reason) overrideErrors.overrideReason = "Indica o motivo da alteração.";
+    if (memberErrors.show(overrideErrors, formEl) || !parsed.ok || parsed.value == null) return;
     setBusy(true);
     setDrawerError("");
     try {
@@ -947,11 +970,8 @@ export function MembersGrid({
   async function runGenerate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    const periodError = generatePeriodError(genPeriod);
+    if (memberErrors.show(periodError ? { genPeriod: periodError } : {}, formEl)) return;
     setBusy(true);
     setGenResult("");
     try {
@@ -1075,7 +1095,14 @@ export function MembersGrid({
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
           {mode === "member" && (
-            <Button type="button" variant="secondary" onClick={() => setGenOpen(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                memberErrors.reset();
+                setGenOpen(true);
+              }}
+            >
               {genLabel}
             </Button>
           )}
@@ -1300,6 +1327,7 @@ export function MembersGrid({
           size="lg"
         >
             <form
+              ref={formRef}
               onSubmit={submitForm}
               className="space-y-3 text-cream"
               noValidate
@@ -1311,10 +1339,12 @@ export function MembersGrid({
               <Input
                 id="member-full-name"
                 value={form.fullName}
-                onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                onChange={(e) => setField("fullName", { fullName: e.target.value })}
                 {...ANTI_AUTOFILL_INPUT}
                 required
+                {...memberErrors.field("fullName")}
               />
+              <FieldError id={memberErrors.errorId("fullName")}>{memberErrors.errors.fullName}</FieldError>
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor="member-email">Email</FieldLabel>
@@ -1324,8 +1354,10 @@ export function MembersGrid({
                     inputMode="email"
                     {...ANTI_AUTOFILL_INPUT}
                     value={form.email}
-                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    onChange={(e) => setField("email", { email: e.target.value })}
+                    {...memberErrors.field("email")}
                   />
+                  <FieldError id={memberErrors.errorId("email")}>{memberErrors.errors.email}</FieldError>
                 </div>
                 <div>
                   <FieldLabel htmlFor="member-phone">Telefone</FieldLabel>
@@ -1335,8 +1367,10 @@ export function MembersGrid({
                     inputMode="tel"
                     {...ANTI_AUTOFILL_INPUT}
                     value={form.phone}
-                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    onChange={(e) => setField("phone", { phone: e.target.value })}
+                    {...memberErrors.field("phone")}
                   />
+                  <FieldError id={memberErrors.errorId("phone")}>{memberErrors.errors.phone}</FieldError>
                 </div>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -1347,8 +1381,10 @@ export function MembersGrid({
                     inputMode="numeric"
                     autoComplete="off"
                     value={form.nif}
-                    onChange={(e) => setForm((f) => ({ ...f, nif: e.target.value }))}
+                    onChange={(e) => setField("nif", { nif: e.target.value })}
+                    {...memberErrors.field("nif")}
                   />
+                  <FieldError id={memberErrors.errorId("nif")}>{memberErrors.errors.nif}</FieldError>
                 </div>
                 <div>
                   <FieldLabel htmlFor="member-birth">Data de nascimento</FieldLabel>
@@ -1416,8 +1452,14 @@ export function MembersGrid({
                 />
               </div>
               <div>
-                <FieldLabel>Modalidades</FieldLabel>
-                {form.isAthlete && <p className="mt-1 text-xs text-muted">{MODALITY_CHANGE_HINT}</p>}
+                <FieldLabel id="member-modalities-label" required={form.isAthlete}>
+                  Modalidades
+                </FieldLabel>
+                {form.isAthlete && (
+                  <p className="mt-1 text-xs text-muted" id="member-modalities-hint">
+                    {MODALITY_CHANGE_HINT}
+                  </p>
+                )}
                 {modalityOptions.length > 0 ? (
                   <SelectAllNone
                     className="mt-2 flex flex-wrap gap-2"
@@ -1449,12 +1491,14 @@ export function MembersGrid({
                           type="checkbox"
                           className="accent-accent"
                           checked={checked}
-                          onChange={() =>
+                          onChange={() => {
+                            memberErrors.clear("modalityIds");
                             setForm((f) => ({
                               ...f,
                               modalityIds: toggleModalityId(f.modalityIds, mod.id),
-                            }))
-                          }
+                            }));
+                          }}
+                          {...memberErrors.field("modalityIds", form.isAthlete && "member-modalities-hint")}
                         />
                         {mod.name}
                       </label>
@@ -1464,21 +1508,26 @@ export function MembersGrid({
                     <p className="text-xs text-muted">Sem modalidades publicadas.</p>
                   )}
                 </div>
+                <FieldError id={memberErrors.errorId("modalityIds")} className="mt-1">
+                  {memberErrors.errors.modalityIds}
+                </FieldError>
               </div>
 
               {form.isAthlete && paymentsEnabled && (
                 <div>
                   <FieldLabel htmlFor="member-monthly-fee">Mensalidade definida à mão</FieldLabel>
-                  <p className="mb-1 text-xs text-muted">
+                  <p className="mb-1 text-xs text-muted" id="member-monthly-fee-hint">
                     Deixa vazio para usar o preço das modalidades. Um valor aqui substitui esse cálculo a
                     partir do próximo mês.
                   </p>
                   <EuroInput
                     id="member-monthly-fee"
                     value={form.monthlyFeeEuros}
-                    onChange={(v) => setForm((f) => ({ ...f, monthlyFeeEuros: v }))}
+                    onChange={(v) => setField("monthlyFee", { monthlyFeeEuros: v })}
                     className="border-line-strong bg-field text-cream sm:max-w-40"
+                    {...memberErrors.field("monthlyFee", "member-monthly-fee-hint")}
                   />
+                  <FieldError id={memberErrors.errorId("monthlyFee")}>{memberErrors.errors.monthlyFee}</FieldError>
                 </div>
               )}
 
@@ -1513,11 +1562,13 @@ export function MembersGrid({
                           <Input
                             id="member-number-athlete"
                             value={form.memberNumber}
-                            onChange={(e) =>
-                              setForm((f) => ({ ...f, memberNumber: e.target.value }))
-                            }
+                            onChange={(e) => setField("memberNumber", { memberNumber: e.target.value })}
                             required
+                            {...memberErrors.field("memberNumber")}
                           />
+                          <FieldError id={memberErrors.errorId("memberNumber")}>
+                            {memberErrors.errors.memberNumber}
+                          </FieldError>
                           <FieldLabel htmlFor="member-quota-athlete">Plano de quota</FieldLabel>
                           <select
                             id="member-quota-athlete"
@@ -1545,9 +1596,13 @@ export function MembersGrid({
                   <Input
                     id="member-number"
                     value={form.memberNumber}
-                    onChange={(e) => setForm((f) => ({ ...f, memberNumber: e.target.value }))}
+                    onChange={(e) => setField("memberNumber", { memberNumber: e.target.value })}
                     required
+                    {...memberErrors.field("memberNumber")}
                   />
+                  <FieldError id={memberErrors.errorId("memberNumber")}>
+                    {memberErrors.errors.memberNumber}
+                  </FieldError>
                   <FieldLabel htmlFor="member-quota-plan" required>
                     Plano de quota
                   </FieldLabel>
@@ -1555,14 +1610,16 @@ export function MembersGrid({
                     id="member-quota-plan"
                     className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     value={form.membershipPlanId}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, membershipPlanId: e.target.value }))
-                    }
+                    onChange={(e) => setField("membershipPlanId", { membershipPlanId: e.target.value })}
                     required
+                    {...memberErrors.field("membershipPlanId")}
                   >
                     <option value="">Selecionar</option>
                     {planOptions()}
                   </select>
+                  <FieldError id={memberErrors.errorId("membershipPlanId")}>
+                    {memberErrors.errors.membershipPlanId}
+                  </FieldError>
                   {paymentsEnabled && (
                     <div className="space-y-2 rounded-md border border-line p-3">
                       <label className="flex items-center gap-2 text-sm">
@@ -1619,8 +1676,12 @@ export function MembersGrid({
                       inputMode="tel"
                       {...ANTI_AUTOFILL_INPUT}
                       value={form.guardianPhone}
-                      onChange={(e) => setForm((f) => ({ ...f, guardianPhone: e.target.value }))}
+                      onChange={(e) => setField("guardianPhone", { guardianPhone: e.target.value })}
+                      {...memberErrors.field("guardianPhone")}
                     />
+                    <FieldError id={memberErrors.errorId("guardianPhone")}>
+                      {memberErrors.errors.guardianPhone}
+                    </FieldError>
                     <FieldLabel htmlFor="guardian-email">Email</FieldLabel>
                     <Input
                       id="guardian-email"
@@ -1628,8 +1689,12 @@ export function MembersGrid({
                       inputMode="email"
                       {...ANTI_AUTOFILL_INPUT}
                       value={form.guardianEmail}
-                      onChange={(e) => setForm((f) => ({ ...f, guardianEmail: e.target.value }))}
+                      onChange={(e) => setField("guardianEmail", { guardianEmail: e.target.value })}
+                      {...memberErrors.field("guardianEmail")}
                     />
+                    <FieldError id={memberErrors.errorId("guardianEmail")}>
+                      {memberErrors.errors.guardianEmail}
+                    </FieldError>
                   </div>
                 )}
               </div>
@@ -1825,7 +1890,7 @@ export function MembersGrid({
                 </ul>
               </div>
               {detailDebtCents > 0 && (
-                <form onSubmit={submitMemberPayment} className="space-y-2 rounded-md border border-line bg-ink p-3">
+                <form onSubmit={submitMemberPayment} noValidate className="space-y-2 rounded-md border border-line bg-ink p-3">
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted">
                     Registar pagamento
                   </p>
@@ -1851,8 +1916,12 @@ export function MembersGrid({
                       }}
                       required
                       className="border-line-strong bg-field text-cream"
+                      {...memberErrors.field("drawerPayAmount", "member-pay-amount-hint")}
                     />
-                    <p className="mt-1 text-xs text-muted">
+                    <FieldError id={memberErrors.errorId("drawerPayAmount")}>
+                      {memberErrors.errors.drawerPayAmount}
+                    </FieldError>
+                    <p className="mt-1 text-xs text-muted" id="member-pay-amount-hint">
                       Total em dívida: {formatEuroDisplay(detailDebtCents)}. Máximo{" "}
                       {formatEuroDisplay(detailDebtCents)}. Pagamentos parciais são permitidos.
                     </p>
@@ -1939,7 +2008,7 @@ export function MembersGrid({
           onClose={() => setOverrideCharge(null)}
           size="md"
         >
-            <form onSubmit={submitOverride} className="space-y-3 text-cream">
+            <form onSubmit={submitOverride} noValidate className="space-y-3 text-cream">
               <p className="text-sm text-muted">
                 {chargeRowLabel(overrideCharge.kind, overrideCharge.period)} · sugerido{" "}
                 {formatEuroDisplay(overrideCharge.suggestedAmountCents)}
@@ -1950,19 +2019,29 @@ export function MembersGrid({
               <EuroInput
                 id="override-amount"
                 value={overrideEuros}
-                onChange={setOverrideEuros}
+                onChange={(value) => {
+                  memberErrors.clear("overrideAmount");
+                  setOverrideEuros(value);
+                }}
                 required
+                {...memberErrors.field("overrideAmount")}
               />
+              <FieldError id={memberErrors.errorId("overrideAmount")}>{memberErrors.errors.overrideAmount}</FieldError>
               <FieldLabel htmlFor="override-reason" required>
                 Motivo
               </FieldLabel>
               <Textarea
                 id="override-reason"
                 value={overrideReason}
-                onChange={(e) => setOverrideReason(e.target.value)}
+                onChange={(e) => {
+                  memberErrors.clear("overrideReason");
+                  setOverrideReason(e.target.value);
+                }}
                 rows={3}
                 required
+                {...memberErrors.field("overrideReason")}
               />
+              <FieldError id={memberErrors.errorId("overrideReason")}>{memberErrors.errors.overrideReason}</FieldError>
               <ModalActions>
                 <Button type="button" variant="outline" onClick={() => setOverrideCharge(null)}>
                   Cancelar
@@ -1985,7 +2064,7 @@ export function MembersGrid({
 
       {genOpen && mode === "member" && (
         <AdminModal title={genLabel} onClose={() => setGenOpen(false)} size="md">
-            <form onSubmit={runGenerate} className="space-y-3 text-cream">
+            <form onSubmit={runGenerate} noValidate className="space-y-3 text-cream">
               <p className="text-sm text-muted">{genHint}</p>
               <FieldLabel htmlFor="member-gen-period" required>
                 Período
@@ -1993,10 +2072,15 @@ export function MembersGrid({
               <Input
                 id="member-gen-period"
                 value={genPeriod}
-                onChange={(e) => setGenPeriod(e.target.value)}
+                onChange={(e) => {
+                  memberErrors.clear("genPeriod");
+                  setGenPeriod(e.target.value);
+                }}
                 required
                 placeholder="2026 ou 2026-03"
+                {...memberErrors.field("genPeriod")}
               />
+              <FieldError id={memberErrors.errorId("genPeriod")}>{memberErrors.errors.genPeriod}</FieldError>
               {genResult && <p className="text-sm text-cream/85">{genResult}</p>}
               <ModalActions>
                 <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>

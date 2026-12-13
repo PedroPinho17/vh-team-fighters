@@ -195,7 +195,6 @@ export default function AdminDefinicoesPage() {
     const formEl = formRef.current;
     if (!validateNewFields(formEl)) return;
     if (!formEl.checkValidity()) {
-      formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
@@ -241,7 +240,6 @@ export default function AdminDefinicoesPage() {
     const formEl = e.currentTarget;
     if (!validateNewFields(formEl)) return;
     if (!formEl.checkValidity()) {
-      formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
@@ -284,6 +282,7 @@ export default function AdminDefinicoesPage() {
         ref={formRef}
         onSubmit={onSubmit}
         onInput={onFormInput}
+        noValidate
         className="mx-auto max-w-3xl space-y-8"
       >
         <div>
@@ -327,7 +326,15 @@ export default function AdminDefinicoesPage() {
           <FieldLabel htmlFor="settings-clubName" required>
             Nome do clube
           </FieldLabel>
-          <Input id="settings-clubName" name="clubName" defaultValue={settings.clubName} required />
+          <Input
+            id="settings-clubName"
+            name="clubName"
+            defaultValue={settings.clubName}
+            required
+            aria-invalid={fieldErrors.clubName ? true : undefined}
+            aria-describedby={fieldErrors.clubName ? "settings-clubName-error" : undefined}
+          />
+          <FieldError id="settings-clubName-error">{fieldErrors.clubName}</FieldError>
           {canEditHeaderBrand ? (
             <div className="space-y-3 border-t border-line pt-3">
               <h3 className="text-sm font-semibold">Nome no cabeçalho</h3>
@@ -474,8 +481,14 @@ export default function AdminDefinicoesPage() {
                   onFormInput();
                 }}
                 placeholder="40.9927000"
-                aria-describedby="settings-association-coords-hint"
+                aria-invalid={fieldErrors.associationLatitude ? true : undefined}
+                aria-describedby={
+                  fieldErrors.associationLatitude
+                    ? "settings-associationLatitude-error settings-association-coords-hint"
+                    : "settings-association-coords-hint"
+                }
               />
+              <FieldError id="settings-associationLatitude-error">{fieldErrors.associationLatitude}</FieldError>
             </div>
             <div className="space-y-2">
               <FieldLabel htmlFor="settings-associationLongitude">Longitude</FieldLabel>
@@ -491,8 +504,14 @@ export default function AdminDefinicoesPage() {
                   onFormInput();
                 }}
                 placeholder="-8.4879000"
-                aria-describedby="settings-association-coords-hint"
+                aria-invalid={fieldErrors.associationLongitude ? true : undefined}
+                aria-describedby={
+                  fieldErrors.associationLongitude
+                    ? "settings-associationLongitude-error settings-association-coords-hint"
+                    : "settings-association-coords-hint"
+                }
               />
+              <FieldError id="settings-associationLongitude-error">{fieldErrors.associationLongitude}</FieldError>
             </div>
           </div>
           <p id="settings-association-coords-hint" className="-mt-1 text-xs text-muted">
@@ -592,12 +611,20 @@ export default function AdminDefinicoesPage() {
               settings.fightersWorldTitlesCount != null ? String(settings.fightersWorldTitlesCount) : ""
             }
             placeholder="ex.: 12"
-            aria-describedby="settings-fightersWorldTitlesCount-hint"
+            aria-invalid={fieldErrors.fightersWorldTitlesCount ? true : undefined}
+            aria-describedby={
+              fieldErrors.fightersWorldTitlesCount
+                ? "settings-fightersWorldTitlesCount-error settings-fightersWorldTitlesCount-hint"
+                : "settings-fightersWorldTitlesCount-hint"
+            }
             title="Introduz um número inteiro entre 0 e 999, ou deixa em branco."
           />
           <p id="settings-fightersWorldTitlesCount-hint" className="-mt-1 text-xs text-muted">
             Opcional, de 0 a 999. Em branco = não mostrar.
           </p>
+          <FieldError id="settings-fightersWorldTitlesCount-error">
+            {fieldErrors.fightersWorldTitlesCount}
+          </FieldError>
           <FieldLabel htmlFor="settings-fightersWorldTitlesLabel">Rótulo do indicador</FieldLabel>
           <Input
             id="settings-fightersWorldTitlesLabel"

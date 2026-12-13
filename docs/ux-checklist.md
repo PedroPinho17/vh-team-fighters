@@ -34,7 +34,8 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Marcador de obrigatório (`*` + texto para leitores de ecrã) | `FieldLabel required` |
 | `type` / `inputMode` / `autoComplete` correctos (email, tel, NIF numérico, date) | Por campo |
 | Enter submete; botão com loading e `disabled` (anti double-submit) | `useAdminSave` / `busy` |
-| Erros de validação da API em pt-PT ao nível do campo; foco no primeiro inválido; `aria-invalid` + `aria-describedby` | `FieldError` + `focusFirstInvalidField` |
+| Erros de validação da API em pt-PT ao nível do campo; foco no primeiro inválido; `aria-invalid` + `aria-describedby` | `FieldError` + `focusFirstInvalidField`; em formulários novos, `useFieldErrors(prefixo)` (`field(nome)` dá `aria-invalid` + `aria-describedby`, `show(erros, form)` foca o primeiro inválido, `routeApiErrors` põe as mensagens da API no campo certo) |
+| Sem balões nativos do browser: `noValidate` no `<form>` e mensagens próprias em pt-PT (sem `reportValidity`) | Validadores puros por formulário, testados |
 | Valores preservados em erro | Estado controlado |
 | Aviso de alterações por guardar em edições admin | `useUnsavedChangesWarning` / `useDirtyState` |
 | Acções destrutivas: confirmação com o nome do item | `confirm` / `confirmDanger` + `buildDeleteConfirm` |
@@ -54,14 +55,14 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Perfil — segundo fator | OK | Estado; gerar novos códigos com palavra-passe (`FieldError` + `aria-invalid`) |
 | Utilizadores — repor segundo fator | OK | Só Super Admin, nunca a própria conta; `confirmDanger` com nome e email |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |
-| Utilizadores — criar / editar / repor / eliminar | Parcial | `AdminModal`; empty/skeleton; debounce; confirma com nome. Sem `aria-invalid` por campo |
+| Utilizadores — criar / editar / repor / eliminar | OK | `AdminModal`; empty/skeleton; debounce; confirma com nome. Nome, email e função com `FieldError` + `aria-invalid` + foco (`validateUserForm`); email repetido e função não permitida aparecem no campo; a lista de funções só mostra as do nível de quem atribui |
 | Inscrição pública | OK | Trim/email; loading; erro com foco |
 | Chat público | OK | Escape fecha o painel; submit disabled enquanto envia |
-| Atletas / Sócios (`members-grid`) | Parcial | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer. Sem plano de treino: a mensalidade vem das modalidades (texto de ajuda: alterações a partir do próximo mês). Confirmação ao pausar / reativar. Inscrição com etiqueta (`aria-label` + `title`) e ações no detalhe. Importação Excel/CSV (modelo, pré-visualização, confirmação em lote). Sem `aria-invalid` por campo no formulário de edição |
-| Novo atleta (`NewAthleteModal`) | Parcial | Formulário único (também em «Converter em atleta»); `ANTI_AUTOFILL_*`; modalidades em `fieldset`/`legend` (pelo menos uma); «Taxa de inscrição» em radio com descrição (`aria-describedby`); resumo do primeiro pagamento em `aria-live`; duplicado com «Reativar este atleta» / «Criar mesmo assim» (confirmação); alvos de 44 px (`sm:pointer-fine` mais pequenos). Sem `aria-invalid` por campo |
+| Atletas / Sócios (`members-grid`) | OK | `EuroInput`; `AdminModal`; `AdminListBody`; email lower; Escape no drawer. Sem plano de treino: a mensalidade vem das modalidades (texto de ajuda: alterações a partir do próximo mês). Confirmação ao pausar / reativar. Inscrição com etiqueta (`aria-label` + `title`) e ações no detalhe. Importação Excel/CSV (modelo, pré-visualização, confirmação em lote). Formulário de edição com `FieldError` + `aria-invalid` + foco em nome, email, telefone, NIF, modalidades, mensalidade, n.º de sócio, plano de quota e contactos do encarregado (`validateMemberForm`); pagamento, alteração de valor e «Gerar» no detalhe também |
+| Novo atleta (`NewAthleteModal`) | OK | Formulário único (também em «Converter em atleta»); `ANTI_AUTOFILL_*`; modalidades em `fieldset`/`legend` (pelo menos uma); «Taxa de inscrição» em radio com descrição (`aria-describedby`); resumo do primeiro pagamento em `aria-live`; duplicado com «Reativar este atleta» / «Criar mesmo assim» (confirmação); alvos de 44 px (`sm:pointer-fine` mais pequenos). `FieldError` + `aria-invalid` + foco em nome, email, telefone, data de entrada, modalidades, mensalidade, valor e motivo da inscrição e contactos do encarregado (`newAthleteFieldErrors`) |
 | Inscritos (`/admin/inscritos`) | OK | Cartões de resumo como botões (`aria-pressed`); separadores `role="tab"`; filtros com `FieldLabel`; tabela em cartões em ecrãs pequenos; caixas de seleção com `aria-label` por atleta; ação em lote com confirmação e resultado (alterados / ignorados com motivo); exportação PDF / CSV com os filtros atuais |
-| Pagamentos / cobranças | Parcial | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton. Alteração de valor pede motivo; `aria-invalid` só nesse campo |
-| Definições de pagamentos | Parcial | `EuroInput`; FieldLabel; empty groups. Sem `aria-invalid` por campo |
+| Pagamentos / cobranças | OK | `AdminModal`; `EuroInput`; FieldLabel; empty/skeleton. Alteração de valor pede motivo. `FieldError` + `aria-invalid` + foco em todos os modais: nova cobrança (sócio, valor, vencimento), editar (valor, motivo, vencimento), registar pagamento (valor), editar pagamento (valor, data), isentar (motivo), gerar quotas (período) |
+| Definições de pagamentos | OK | `EuroInput`; FieldLabel; empty groups. `FieldError` + `aria-invalid` + foco: valor da inscrição, dias de vencimento e geração (1–28), dias de aviso, nome e valores do grupo de preços (`billing-settings-form.ts`) |
 | Planos | Parcial | `EuroInput` + FieldLabel; empty/skeleton. Sem `aria-invalid` por campo |
 | Pedidos de inscrição (`/admin/enrollments`) | Parcial | Sem «Nova inscrição»: «Converter em atleta» abre o formulário «Novo atleta» preenchido; `AdminModal`; email normalize; empty/skeleton. Sem `aria-invalid` por campo |
 | Modalidades | OK | FieldLabel/errors/focus; `AdminListBody`; delete com nome. «Mostrar na página inicial» (máx. 3): `FieldError` + `aria-invalid` no formulário, alternador `HomeFeaturedToggle` (`aria-pressed`, 44 px) na lista e contador «Na página inicial: N de 3» |
@@ -77,7 +78,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Páginas | Parcial | FieldLabel; unsaved; skeleton. Sem `aria-invalid` por campo |
 | Home | Parcial | FieldLabel; unsaved; skeleton. Bloco «O clube»: contadores de caracteres, «Repor textos originais», pré-visualização, seletor de ícones (`radiogroup` com setas, Home e End, um só ponto de tabulação); campos em branco ou iguais ao texto original guardam-se vazios e o site mostra o texto original de cada idioma. Sem `aria-invalid` por campo |
 | Contactos (admin) | OK | email lower; tel; FieldLabel; `aria-invalid` no mapa |
-| Definições gerais | Parcial | FieldLabel; focus; trim / Instagram / WhatsApp. Sem `aria-invalid` por campo |
+| Definições gerais | OK | FieldLabel; focus; trim / Instagram / WhatsApp. `FieldError` + `aria-invalid` em nome do clube, nome curto, email das inscrições, latitude / longitude, dias da barra da associação e número de títulos (`definicoesFieldErrors`) |
 | Menu | Parcial | FieldLabel; empty; focus. Sem `aria-invalid` por campo |
 | Traduções | OK | filtros FieldLabel; skeleton; empty; `aria-invalid` nos campos; estado EN/ES/FR nas listas; Traduzir tudo em falta; Guardar e traduzir |
 | Módulos | OK | `TableSkeleton` no load; toggle com busy |

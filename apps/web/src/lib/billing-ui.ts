@@ -193,6 +193,34 @@ export function buildPaymentUpdateBody(
   return body;
 }
 
+/** «Nova cobrança»: one message per invalid field (docs/ux-checklist.md §2). */
+export function oneOffFieldErrors(input: { memberId: string; euros: string; dueDate: string }): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!input.memberId) errors.newMember = "Escolhe o sócio ou atleta.";
+  const cents = eurosInputToCents(input.euros);
+  if (cents == null || cents < 1 || cents > MAX_CHARGE_AMOUNT_CENTS) {
+    errors.newAmount = `Indica um valor entre 0,01 € e ${formatEuroDisplay(MAX_CHARGE_AMOUNT_CENTS)}.`;
+  }
+  if (!DATE_RE.test(input.dueDate)) errors.newDue = "Indica uma data de vencimento válida.";
+  return errors;
+}
+
+/** «Editar pagamento»: one message per invalid field. */
+export function paymentUpdateFieldErrors(input: { euros: string; paidAt: string }): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const cents = eurosInputToCents(input.euros);
+  if (cents == null || cents < 1) errors.editPayAmount = "Indica um valor válido (a partir de 0,01 €).";
+  if (!DATE_RE.test(input.paidAt)) errors.editPayDate = "Indica uma data de pagamento válida.";
+  return errors;
+}
+
+/** «Gerar quotas»: YYYY (annual plans) or YYYY-MM (monthly). */
+export function generatePeriodError(period: string): string | null {
+  return /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(period.trim())
+    ? null
+    : "Indica o período como AAAA ou AAAA-MM (por exemplo, 2026 ou 2026-03).";
+}
+
 /** Button label and fallback filename for /admin/pagamentos exports. */
 export function chargesExportDescriptor(input: {
   period: string;

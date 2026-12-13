@@ -52,6 +52,11 @@ export function parseApiValidationMessages(
   };
 }
 
+/** Shape check before sending (the API validates again): something@domain.tld, no spaces. */
+export function isPlausibleEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 /** Guard against double submit: returns false if already busy. */
 export function beginSubmit(busy: boolean, setBusy: (v: boolean) => void): boolean {
   if (busy) return false;

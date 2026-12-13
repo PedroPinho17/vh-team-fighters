@@ -7,6 +7,7 @@ import {
   roleLabel,
   type UserRole,
 } from "@vh/shared";
+import { isPlausibleEmail } from "@/lib/form-ux";
 import { isSuperAdmin, normalizeRole, type AppRole } from "@/lib/roles";
 
 export const USERS_ADMIN_PATH = "/admin/utilizadores";
@@ -38,6 +39,20 @@ export type UserCredentialsResponse = {
 };
 
 export type UserDeleteResponse = { deleted: true } | { deactivated: true; reason: string };
+
+/** Create / edit user modal: checks before sending (the API validates again). */
+export function validateUserForm(
+  form: { name: string; email: string },
+  mode: "create" | "edit",
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!form.name.trim()) errors.name = "Indica o nome.";
+  if (mode === "create") {
+    if (!form.email.trim()) errors.email = "Indica o email.";
+    else if (!isPlausibleEmail(form.email)) errors.email = "Email inválido. Exemplo: nome@clube.pt.";
+  }
+  return errors;
+}
 
 export type UserRoleOption = { value: AppRole; label: string; description: string };
 

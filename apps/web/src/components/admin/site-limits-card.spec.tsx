@@ -102,10 +102,48 @@ describe("definicoesFieldErrors", () => {
     return data;
   }
 
-  it("accepts valid values and an empty email / short name", () => {
+  it("accepts valid values and an empty email / short name / coordinates / titles", () => {
     expect(
-      definicoesFieldErrors(form({ associationBarDaysBefore: "7", enrollmentNotifyEmail: "", appShortName: "" })),
-    ).toEqual({ associationBarDaysBefore: null, enrollmentNotifyEmail: null, appShortName: null });
+      definicoesFieldErrors(
+        form({ clubName: "VH", associationBarDaysBefore: "7", enrollmentNotifyEmail: "", appShortName: "" }),
+      ),
+    ).toEqual({
+      clubName: null,
+      appShortName: null,
+      enrollmentNotifyEmail: null,
+      associationLatitude: null,
+      associationLongitude: null,
+      associationBarDaysBefore: null,
+      fightersWorldTitlesCount: null,
+    });
+    expect(
+      definicoesFieldErrors(
+        form({
+          clubName: "VH",
+          associationBarDaysBefore: "7",
+          associationLatitude: "40,9927",
+          associationLongitude: "-8.4879",
+          fightersWorldTitlesCount: "12",
+        }),
+      ),
+    ).toMatchObject({ associationLatitude: null, associationLongitude: null, fightersWorldTitlesCount: null });
+  });
+
+  it("flags a missing club name, coordinates out of range and a bad titles count, in page order", () => {
+    const errors = definicoesFieldErrors(
+      form({
+        clubName: "  ",
+        associationBarDaysBefore: "7",
+        associationLatitude: "91",
+        associationLongitude: "abc",
+        fightersWorldTitlesCount: "1,5",
+      }),
+    );
+    expect(errors.clubName).toBe("Indica o nome do clube.");
+    expect(errors.associationLatitude).toMatch(/entre −90 e 90/);
+    expect(errors.associationLongitude).toMatch(/entre −180 e 180/);
+    expect(errors.fightersWorldTitlesCount).toBe("Indica um número inteiro entre 0 e 999, ou deixa em branco.");
+    expect(Object.keys(errors).find((key) => errors[key])).toBe("clubName");
   });
 
   it("flags a bad email, a long short name and days outside 0..60", () => {
