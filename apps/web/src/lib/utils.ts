@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { PRIVATE_MEDIA_PATH } from "./image-local-patterns";
 import { isDevMediaPath, mediaPublicBase, toDevMediaUrl } from "./media-dev-proxy";
 
 export function cn(...inputs: ClassValue[]) {
@@ -44,7 +45,7 @@ export function isConfiguredMediaUrl(url: string | null | undefined): boolean {
  * the API with the session cookie and a permission check.
  */
 export const PRIVATE_MEDIA_FOLDERS = ["members", "cvs"] as const;
-export const PRIVATE_MEDIA_PATH = "/api/admin/media/private";
+export { PRIVATE_MEDIA_PATH };
 
 export function isPrivateMediaKey(key: string): boolean {
   const folder = key.split("/", 1)[0];
