@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { confirm, confirmDanger } from "@/lib/admin-dialog";
@@ -10,6 +10,7 @@ import {
   USER_ROLE_FILTER_OPTIONS,
   buildDeleteUserConfirm,
   buildUserRoleOptions,
+  validateUserForm,
   formatRolePermissionBlurb,
   presidentAssignBlocked,
   buildResetPasswordConfirm,
@@ -40,7 +41,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
+import { routeApiErrors, useFieldErrors, type ApiFieldRule } from "@/hooks/use-field-errors";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { normalizeTextInput } from "@/lib/form-ux";
 import { formatDateTime } from "@/lib/format";
@@ -53,6 +55,13 @@ type UserForm = { name: string; email: string; role: AppRole; active: boolean };
 
 const EMPTY_FORM: UserForm = { name: "", email: "", role: "EDITOR", active: true };
 
+/** API messages shown under a field (the rest stay at the top of the modal). */
+const USER_API_FIELDS: readonly ApiFieldRule[] = [
+  ["email", /email/i],
+  ["role", /função|papel|presidente/i],
+  ["name", /nome/i],
+];
+
 type Editing = { mode: "create" } | { mode: "edit"; user: AdminUser };
 
 export default function AdminUtilizadoresPage() {
@@ -63,6 +72,8 @@ export default function AdminUtilizadoresPage() {
   const allowed = canManageUsers(role);
   const roleOptions = useMemo(() => buildUserRoleOptions(role), [role]);
   const toast = useAdminToast();
+  const fieldErrors = useFieldErrors("user");
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [data, setData] = useState<AdminUserList>({ items: [], total: 0, page: 1, limit: USERS_PAGE_SIZE });
   const [page, setPage] = useState(1);
@@ -118,12 +129,14 @@ export default function AdminUtilizadoresPage() {
   function openCreate() {
     setForm(EMPTY_FORM);
     setFormError("");
+    fieldErrors.reset();
     setEditing({ mode: "create" });
   }
 
   function openEdit(user: AdminUser) {
     setForm({ name: user.name, email: user.email, role: normalizeRole(user.role), active: user.active });
     setFormError("");
+    fieldErrors.reset();
     setEditing({ mode: "edit", user });
   }
 
@@ -147,8 +160,9 @@ export default function AdminUtilizadoresPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy || !editing) return;
-    setBusy(true);
     setFormError("");
+    if (fieldErrors.show(validateUserForm(form, editing.mode), formRef.current)) return;
+    setBusy(true);
     try {
       if (editing.mode === "create") {
         const result = await adminFetch<UserCredentialsResponse>("/api/admin/users", {
@@ -172,7 +186,9 @@ export default function AdminUtilizadoresPage() {
       }
       await load();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Não foi possível guardar o utilizador.");
+      const routed = routeApiErrors(err, USER_API_FIELDS, "Não foi possível guardar o utilizador.");
+      fieldErrors.show(routed.fields, formRef.current);
+      setFormError(routed.form);
     } finally {
       setBusy(false);
     }
@@ -441,18 +457,23 @@ export default function AdminUtilizadoresPage() {
           onClose={closeModal}
           size="lg"
         >
-          <form onSubmit={onSubmit} className="grid gap-3" noValidate>
+          <form ref={formRef} onSubmit={onSubmit} className="grid gap-3" noValidate>
             <FieldLabel htmlFor="user-name" required>
               Nome
             </FieldLabel>
             <Input
               id="user-name"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => {
+                fieldErrors.clear("name");
+                setForm((f) => ({ ...f, name: e.target.value }));
+              }}
               autoComplete="name"
               required
               maxLength={120}
+              {...fieldErrors.field("name")}
             />
+            <FieldError id={fieldErrors.errorId("name")}>{fieldErrors.errors.name}</FieldError>
             <FieldLabel htmlFor="user-email" required>
               Email
             </FieldLabel>
@@ -462,11 +483,16 @@ export default function AdminUtilizadoresPage() {
               inputMode="email"
               autoComplete="email"
               value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              onChange={(e) => {
+                fieldErrors.clear("email");
+                setForm((f) => ({ ...f, email: e.target.value }));
+              }}
               required
               maxLength={320}
               disabled={editing.mode === "edit"}
+              {...fieldErrors.field("email")}
             />
+            <FieldError id={fieldErrors.errorId("email")}>{fieldErrors.errors.email}</FieldError>
             <FieldLabel htmlFor="user-role" required>
               Função
             </FieldLabel>
@@ -474,8 +500,15 @@ export default function AdminUtilizadoresPage() {
               id="user-role"
               className={SELECT_CLASS}
               value={form.role}
-              onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as AppRole }))}
-              aria-describedby="user-role-summary"
+              onChange={(e) => {
+                fieldErrors.clear("role");
+                setForm((f) => ({ ...f, role: e.target.value as AppRole }));
+              }}
+              {...fieldErrors.field(
+                "role",
+                presidentBlock.blocked && "user-role-president-hint",
+                "user-role-summary",
+              )}
             >
               {roleOptions.map((o) => {
                 const disabledPresident =
@@ -492,6 +525,7 @@ export default function AdminUtilizadoresPage() {
                 );
               })}
             </select>
+            <FieldError id={fieldErrors.errorId("role")}>{fieldErrors.errors.role}</FieldError>
             {presidentBlock.blocked ? (
               <p className="text-xs text-muted" id="user-role-president-hint">
                 Já existe um Presidente: {presidentBlock.holderName}

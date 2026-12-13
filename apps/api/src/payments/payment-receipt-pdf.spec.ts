@@ -7,15 +7,10 @@ import {
   chargeDescription,
   paymentMethodLabel,
 } from "./payment-receipt-pdf";
+import { pdfContentText } from "../testing/pdf-text";
 
-/** PDFKit stores text as hex TJ arrays — decode them for assertions. */
-function pdfHaystack(buf: Buffer): string {
-  const raw = buf.toString("latin1");
-  const decoded = [...raw.matchAll(/<([0-9a-fA-F]+)>/g)]
-    .map((m) => Buffer.from(m[1]!, "hex").toString("latin1"))
-    .join("");
-  return `${raw}\n${decoded}`;
-}
+/** Page content and the strings of its BT…ET text objects (deterministic; see testing/pdf-text). */
+const pdfHaystack = pdfContentText;
 
 const baseInput = {
   referenceSourceId: "pay-stable-1",

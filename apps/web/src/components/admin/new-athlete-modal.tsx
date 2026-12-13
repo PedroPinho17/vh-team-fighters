@@ -9,6 +9,7 @@ import { MEMBER_STATUS_LABEL } from "@/lib/billing";
 import { formatEuroDisplay } from "@/lib/billing-ui";
 import { ANTI_AUTOFILL_FORM, ANTI_AUTOFILL_INPUT } from "@/lib/anti-autofill";
 import { focusFirstInvalidField } from "@/lib/form-ux";
+import { routeApiErrors, useFieldErrors, type ApiFieldRule } from "@/hooks/use-field-errors";
 import { toggleModalityId } from "@/lib/members-list";
 import { allOptionsSelected, selectAllKeepingUnlisted } from "@/lib/bulk-select";
 import { SelectAllNone } from "@/components/admin/select-all-none";
@@ -30,14 +31,14 @@ import {
   emptyNewAthleteForm,
   firstPaymentSummary,
   matchedByLabel,
-  newAthleteFormError,
+  newAthleteFieldErrors,
   pricingPath,
 } from "@/lib/new-athlete";
 import { TrainingPlanSelect, useTrainingPlans } from "@/components/admin/training-plan-select";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { Button } from "@/components/ui/button";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,6 +64,14 @@ function lisbonToday(): string {
  * One POST creates the athlete, the modalities, the registration and this month's fee.
  * Also used by «Converter em atleta» (prefilled from the request, linked by enrollmentId).
  */
+/** API messages shown under a field of «Novo atleta» (the rest stay above the buttons). */
+const NEW_ATHLETE_API_FIELDS: readonly ApiFieldRule[] = [
+  ["modalityIds", /modalidade/i],
+  ["exemptReason", /isenção/i],
+  ["registrationEuros", /inscrição/i],
+  ["monthlyEuros", /mensalidade/i],
+];
+
 export function NewAthleteModal({
   title = "Novo atleta",
   prefill,
@@ -82,6 +91,8 @@ export function NewAthleteModal({
   onDone: (outcome: NewAthleteOutcome) => void | Promise<void>;
 }) {
   const ids = useId();
+  const fieldErrors = useFieldErrors(`${ids}-f`);
+  const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState<NewAthleteForm>(() => emptyNewAthleteForm(lisbonToday(), prefill));
   const [pricing, setPricing] = useState<AthletePricing | null>(null);
   const [pricingLoading, setPricingLoading] = useState(false);
@@ -141,6 +152,7 @@ export function NewAthleteModal({
   const enrollmentId = prefill?.enrollmentId;
 
   function update<K extends keyof NewAthleteForm>(key: K, value: NewAthleteForm[K]) {
+    fieldErrors.clear(key);
     setForm((f) => {
       const next = { ...f, [key]: value };
       if (key === "email" && !String(value).trim()) next.sendWelcomeEmail = false;
@@ -162,7 +174,11 @@ export function NewAthleteModal({
     } catch (err) {
       const conflict = duplicateConflict(err);
       if (conflict) setDuplicate(conflict);
-      else setError(err instanceof Error ? err.message : "Não foi possível criar o atleta.");
+      else {
+        const routed = routeApiErrors(err, NEW_ATHLETE_API_FIELDS, "Não foi possível criar o atleta.");
+        fieldErrors.show(routed.fields, formRef.current);
+        setError(routed.form);
+      }
     } finally {
       setBusy(false);
     }
@@ -171,14 +187,10 @@ export function NewAthleteModal({
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
+    setError("");
+    if (fieldErrors.show(newAthleteFieldErrors(form, pricing) as Record<string, string>, formEl)) return;
     if (!formEl.checkValidity()) {
-      formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
-    const invalid = newAthleteFormError(form, pricing);
-    if (invalid) {
-      setError(invalid);
       return;
     }
     setDuplicate(null);
@@ -231,7 +243,7 @@ export function NewAthleteModal({
 
   return (
     <AdminModal title={title} onClose={onClose} size="lg">
-      <form onSubmit={onSubmit} className="space-y-4 text-cream" noValidate {...ANTI_AUTOFILL_FORM}>
+      <form ref={formRef} onSubmit={onSubmit} className="space-y-4 text-cream" noValidate {...ANTI_AUTOFILL_FORM}>
         <div>
           <FieldLabel htmlFor={fid("name")} required>
             Nome completo
@@ -244,7 +256,9 @@ export function NewAthleteModal({
             minLength={2}
             maxLength={120}
             {...ANTI_AUTOFILL_INPUT}
+            {...fieldErrors.field("fullName")}
           />
+          <FieldError id={fieldErrors.errorId("fullName")}>{fieldErrors.errors.fullName}</FieldError>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <div>
@@ -257,7 +271,9 @@ export function NewAthleteModal({
               value={form.email}
               onChange={(e) => update("email", e.target.value)}
               {...ANTI_AUTOFILL_INPUT}
+              {...fieldErrors.field("email")}
             />
+            <FieldError id={fieldErrors.errorId("email")}>{fieldErrors.errors.email}</FieldError>
           </div>
           <div>
             <FieldLabel htmlFor={fid("phone")}>Telefone</FieldLabel>
@@ -269,7 +285,9 @@ export function NewAthleteModal({
               value={form.phone}
               onChange={(e) => update("phone", e.target.value)}
               {...ANTI_AUTOFILL_INPUT}
+              {...fieldErrors.field("phone")}
             />
+            <FieldError id={fieldErrors.errorId("phone")}>{fieldErrors.errors.phone}</FieldError>
           </div>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
@@ -292,7 +310,10 @@ export function NewAthleteModal({
               value={form.joinedAt || null}
               onChange={(iso) => update("joinedAt", iso ?? "")}
               required
+              invalid={Boolean(fieldErrors.errors.joinedAt)}
+              aria-describedby={fieldErrors.field("joinedAt")["aria-describedby"]}
             />
+            <FieldError id={fieldErrors.errorId("joinedAt")}>{fieldErrors.errors.joinedAt}</FieldError>
           </div>
         </div>
 
@@ -329,7 +350,9 @@ export function NewAthleteModal({
                   value={form.guardianPhone}
                   onChange={(e) => update("guardianPhone", e.target.value)}
                   {...ANTI_AUTOFILL_INPUT}
+                  {...fieldErrors.field("guardianPhone")}
                 />
+                <FieldError id={fieldErrors.errorId("guardianPhone")}>{fieldErrors.errors.guardianPhone}</FieldError>
               </div>
               <div>
                 <FieldLabel htmlFor={fid("g-email")}>Email</FieldLabel>
@@ -340,7 +363,9 @@ export function NewAthleteModal({
                   value={form.guardianEmail}
                   onChange={(e) => update("guardianEmail", e.target.value)}
                   {...ANTI_AUTOFILL_INPUT}
+                  {...fieldErrors.field("guardianEmail")}
                 />
+                <FieldError id={fieldErrors.errorId("guardianEmail")}>{fieldErrors.errors.guardianEmail}</FieldError>
               </div>
             </div>
           )}
@@ -351,7 +376,9 @@ export function NewAthleteModal({
             Modalidades<span className="text-accent-bright" aria-hidden> *</span>
             <span className="sr-only"> (obrigatório, pelo menos uma)</span>
           </legend>
-          <p className="text-xs text-muted">{MODALITY_CHANGE_HINT}</p>
+          <p className="text-xs text-muted" id={fid("modalities-hint")}>
+            {MODALITY_CHANGE_HINT}
+          </p>
           {modalities.length > 0 ? (
             <SelectAllNone
               noun="modalidades"
@@ -378,6 +405,7 @@ export function NewAthleteModal({
                     className="accent-accent"
                     checked={checked}
                     onChange={() => update("modalityIds", toggleModalityId(form.modalityIds, mod.id))}
+                    {...fieldErrors.field("modalityIds", fid("modalities-hint"))}
                   />
                   {mod.name}
                 </label>
@@ -385,6 +413,7 @@ export function NewAthleteModal({
             })}
             {!modalities.length && <p className="text-xs text-muted">Sem modalidades. Cria-as em Modalidades.</p>}
           </div>
+          <FieldError id={fieldErrors.errorId("modalityIds")}>{fieldErrors.errors.modalityIds}</FieldError>
           {pricingError && (
             <p role="alert" className="text-sm text-red-200">
               {pricingError}
@@ -406,7 +435,9 @@ export function NewAthleteModal({
                 onChange={(v) => update("monthlyEuros", v)}
                 required
                 className="border-line-strong bg-field text-cream sm:max-w-40"
+                {...fieldErrors.field("monthlyEuros")}
               />
+              <FieldError id={fieldErrors.errorId("monthlyEuros")}>{fieldErrors.errors.monthlyEuros}</FieldError>
             </div>
           )}
         </fieldset>
@@ -455,7 +486,11 @@ export function NewAthleteModal({
                     }}
                     aria-required="true"
                     className="border-line-strong bg-field text-cream sm:max-w-40"
+                    {...fieldErrors.field("registrationEuros")}
                   />
+                  <FieldError id={fieldErrors.errorId("registrationEuros")}>
+                    {fieldErrors.errors.registrationEuros}
+                  </FieldError>
                   {pricing && (
                     <p className="mt-1 text-xs text-muted">
                       Valor definido nas Definições: {formatEuroDisplay(pricing.registrationFeeCents)}.
@@ -476,7 +511,9 @@ export function NewAthleteModal({
                     required
                     placeholder="Ex.: filho de treinador"
                     {...ANTI_AUTOFILL_INPUT}
+                    {...fieldErrors.field("exemptReason")}
                   />
+                  <FieldError id={fieldErrors.errorId("exemptReason")}>{fieldErrors.errors.exemptReason}</FieldError>
                 </div>
               )}
             </div>

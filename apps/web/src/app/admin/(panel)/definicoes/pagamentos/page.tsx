@@ -16,7 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EuroInput } from "@/components/ui/euro-input";
-import { FieldHint, FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
+import { useFieldErrors } from "@/hooks/use-field-errors";
+import {
+  billingRulesErrors,
+  noticesErrors,
+  priceGroupErrors,
+  registrationFeeErrors,
+} from "@/lib/billing-settings-form";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { publishSite } from "@/hooks/use-admin-save";
@@ -119,6 +126,8 @@ function parseGroupPayload(form: PriceGroupForm): {
 
 export default function AdminDefinicoesPagamentosPage() {
   const access = useBillingAccess({ requirePayments: true });
+  /** Field errors of the four forms on this page (keys are distinct per field). */
+  const settingsErrors = useFieldErrors("billing-settings");
   const [settings, setSettings] = useState<BillingSettings | null>(null);
   const [registrationEuros, setRegistrationEuros] = useState("");
   const [prorateFirstMonth, setProrateFirstMonth] = useState(false);
@@ -231,6 +240,7 @@ export default function AdminDefinicoesPagamentosPage() {
   async function saveNotices(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!settings) return;
+    if (settingsErrors.show(noticesErrors({ graceDays, daysBeforeDue, daysAfterOverdue }), e.currentTarget)) return;
     const body = billingPutBody({
       graceDaysBeforeOverdue: graceDays,
       daysBeforeDueReminder: daysBeforeDue,
@@ -260,6 +270,7 @@ export default function AdminDefinicoesPagamentosPage() {
   async function saveBillingRules(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!settings) return;
+    if (settingsErrors.show(billingRulesErrors({ monthlyDueDay, monthlyGenerateDay }), e.currentTarget)) return;
     const body = billingPutBody({
       monthlyDueDay,
       monthlyGenerateDay,
@@ -286,16 +297,9 @@ export default function AdminDefinicoesPagamentosPage() {
   async function saveSettings(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    if (settingsErrors.show(registrationFeeErrors(registrationEuros), formEl)) return;
     const parsed = parseEurosToCents(registrationEuros.trim());
-    if (!parsed.ok || parsed.value == null) {
-      setMsg("Valor de inscrição inválido.");
-      return;
-    }
+    if (!parsed.ok || parsed.value == null) return;
     setBusy(true);
     setMsg("");
     try {
@@ -319,11 +323,13 @@ export default function AdminDefinicoesPagamentosPage() {
   }
 
   function openNewGroup() {
+    settingsErrors.reset();
     setEditingGroupId("new");
     setGroupForm(emptyGroupForm(nextListOrder(groups.map((g) => g.sortOrder))));
   }
 
   function openEditGroup(g: PriceGroup) {
+    settingsErrors.reset();
     setEditingGroupId(g.id);
     setGroupForm(groupToForm(g));
   }
@@ -336,16 +342,13 @@ export default function AdminDefinicoesPagamentosPage() {
   async function saveGroup(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
+    if (settingsErrors.show(priceGroupErrors(groupForm), formEl)) return;
     if (!formEl.checkValidity()) {
-      formEl.reportValidity();
       requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return;
     }
     const payload = parseGroupPayload(groupForm);
-    if (!payload) {
-      setMsg("Preenche o nome e valores em euros válidos.");
-      return;
-    }
+    if (!payload) return;
     setBusy(true);
     setMsg("");
     try {
@@ -493,6 +496,7 @@ export default function AdminDefinicoesPagamentosPage() {
 
         <form
           onSubmit={saveSettings}
+          noValidate
           className="space-y-4 border border-line bg-panel p-5 text-cream"
         >
           <h2 className="font-semibold">Inscrição</h2>
@@ -503,10 +507,17 @@ export default function AdminDefinicoesPagamentosPage() {
             <EuroInput
               id="registration-fee"
               value={registrationEuros}
-              onChange={setRegistrationEuros}
+              onChange={(value) => {
+                settingsErrors.clear("registrationFee");
+                setRegistrationEuros(value);
+              }}
               required
               className="max-w-xs border-line-strong bg-ink text-cream"
+              {...settingsErrors.field("registrationFee")}
             />
+            <FieldError id={settingsErrors.errorId("registrationFee")}>
+              {settingsErrors.errors.registrationFee}
+            </FieldError>
           </div>
           <p className="text-xs text-muted">
             Um atleta que regressa (de «Em pausa» ou «Saiu») paga apenas a mensalidade do mês em que volta;
@@ -526,7 +537,7 @@ export default function AdminDefinicoesPagamentosPage() {
           </Button>
         </form>
 
-        <form onSubmit={saveBillingRules} className="space-y-4 border border-line bg-panel p-5 text-cream">
+        <form onSubmit={saveBillingRules} noValidate className="space-y-4 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Regras de cobrança</h2>
           <p className="text-sm text-muted">
             Dia de vencimento das mensalidades e dia em que o sistema gera cobranças novas (job diário).
@@ -542,10 +553,15 @@ export default function AdminDefinicoesPagamentosPage() {
                 min={1}
                 max={28}
                 value={monthlyDueDay}
-                onChange={(e) => setMonthlyDueDay(Number(e.target.value))}
+                onChange={(e) => {
+                  settingsErrors.clear("monthlyDueDay");
+                  setMonthlyDueDay(Number(e.target.value));
+                }}
                 className="mt-1 max-w-xs border-line-strong bg-ink text-cream"
                 required
+                {...settingsErrors.field("monthlyDueDay")}
               />
+              <FieldError id={settingsErrors.errorId("monthlyDueDay")}>{settingsErrors.errors.monthlyDueDay}</FieldError>
             </div>
             <div>
               <FieldLabel htmlFor="monthly-generate-day" required>
@@ -557,10 +573,17 @@ export default function AdminDefinicoesPagamentosPage() {
                 min={1}
                 max={28}
                 value={monthlyGenerateDay}
-                onChange={(e) => setMonthlyGenerateDay(Number(e.target.value))}
+                onChange={(e) => {
+                  settingsErrors.clear("monthlyGenerateDay");
+                  setMonthlyGenerateDay(Number(e.target.value));
+                }}
                 className="mt-1 max-w-xs border-line-strong bg-ink text-cream"
                 required
+                {...settingsErrors.field("monthlyGenerateDay")}
               />
+              <FieldError id={settingsErrors.errorId("monthlyGenerateDay")}>
+                {settingsErrors.errors.monthlyGenerateDay}
+              </FieldError>
             </div>
           </div>
           <p className="rounded-md border border-line bg-ink/50 p-3 text-xs text-cream/85">{billingExample}</p>
@@ -569,7 +592,7 @@ export default function AdminDefinicoesPagamentosPage() {
           </Button>
         </form>
 
-        <form onSubmit={saveNotices} className="space-y-4 border border-line bg-panel p-5 text-cream">
+        <form onSubmit={saveNotices} noValidate className="space-y-4 border border-line bg-panel p-5 text-cream">
           <h2 className="font-semibold">Avisos e lembretes</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
@@ -580,9 +603,14 @@ export default function AdminDefinicoesPagamentosPage() {
                 min={0}
                 max={15}
                 value={graceDays}
-                onChange={(e) => setGraceDays(Number(e.target.value))}
+                onChange={(e) => {
+                  settingsErrors.clear("graceDays");
+                  setGraceDays(Number(e.target.value));
+                }}
                 className="mt-1 border-line-strong bg-ink text-cream"
+                {...settingsErrors.field("graceDays")}
               />
+              <FieldError id={settingsErrors.errorId("graceDays")}>{settingsErrors.errors.graceDays}</FieldError>
             </div>
             <div>
               <FieldLabel htmlFor="days-before-due">Lembrete antes (dias)</FieldLabel>
@@ -592,9 +620,14 @@ export default function AdminDefinicoesPagamentosPage() {
                 min={0}
                 max={15}
                 value={daysBeforeDue}
-                onChange={(e) => setDaysBeforeDue(Number(e.target.value))}
+                onChange={(e) => {
+                  settingsErrors.clear("daysBeforeDue");
+                  setDaysBeforeDue(Number(e.target.value));
+                }}
                 className="mt-1 border-line-strong bg-ink text-cream"
+                {...settingsErrors.field("daysBeforeDue")}
               />
+              <FieldError id={settingsErrors.errorId("daysBeforeDue")}>{settingsErrors.errors.daysBeforeDue}</FieldError>
             </div>
             <div>
               <FieldLabel htmlFor="days-after-overdue">Aviso de atraso (dias)</FieldLabel>
@@ -604,9 +637,16 @@ export default function AdminDefinicoesPagamentosPage() {
                 min={0}
                 max={30}
                 value={daysAfterOverdue}
-                onChange={(e) => setDaysAfterOverdue(Number(e.target.value))}
+                onChange={(e) => {
+                  settingsErrors.clear("daysAfterOverdue");
+                  setDaysAfterOverdue(Number(e.target.value));
+                }}
                 className="mt-1 border-line-strong bg-ink text-cream"
+                {...settingsErrors.field("daysAfterOverdue")}
               />
+              <FieldError id={settingsErrors.errorId("daysAfterOverdue")}>
+                {settingsErrors.errors.daysAfterOverdue}
+              </FieldError>
             </div>
           </div>
           <div className="space-y-1">
@@ -755,7 +795,7 @@ export default function AdminDefinicoesPagamentosPage() {
             onClose={closeGroupEditor}
             size="lg"
           >
-              <form onSubmit={saveGroup} className="space-y-3">
+              <form onSubmit={saveGroup} noValidate className="space-y-3">
                 <div>
                   <FieldLabel htmlFor="pg-name" required>
                     Nome
@@ -763,9 +803,14 @@ export default function AdminDefinicoesPagamentosPage() {
                   <Input
                     id="pg-name"
                     value={groupForm.name}
-                    onChange={(e) => setGroupForm((f) => ({ ...f, name: e.target.value }))}
+                    onChange={(e) => {
+                      settingsErrors.clear("groupName");
+                      setGroupForm((f) => ({ ...f, name: e.target.value }));
+                    }}
                     required
+                    {...settingsErrors.field("groupName")}
                   />
+                  <FieldError id={settingsErrors.errorId("groupName")}>{settingsErrors.errors.groupName}</FieldError>
                 </div>
                 <div>
                   <FieldLabel htmlFor="pg-monthly" required>
@@ -774,18 +819,28 @@ export default function AdminDefinicoesPagamentosPage() {
                   <EuroInput
                     id="pg-monthly"
                     value={groupForm.monthlyEuros}
-                    onChange={(euros) => setGroupForm((f) => ({ ...f, monthlyEuros: euros }))}
+                    onChange={(euros) => {
+                      settingsErrors.clear("groupMonthly");
+                      setGroupForm((f) => ({ ...f, monthlyEuros: euros }));
+                    }}
                     required
+                    {...settingsErrors.field("groupMonthly")}
                   />
+                  <FieldError id={settingsErrors.errorId("groupMonthly")}>{settingsErrors.errors.groupMonthly}</FieldError>
                 </div>
                 <div>
                   <FieldLabel htmlFor="pg-addon">Adicional (opcional)</FieldLabel>
                   <EuroInput
                     id="pg-addon"
                     value={groupForm.addOnEuros}
-                    onChange={(euros) => setGroupForm((f) => ({ ...f, addOnEuros: euros }))}
+                    onChange={(euros) => {
+                      settingsErrors.clear("groupAddOn");
+                      setGroupForm((f) => ({ ...f, addOnEuros: euros }));
+                    }}
                     placeholder="Vazio = igual ao mensal"
+                    {...settingsErrors.field("groupAddOn")}
                   />
+                  <FieldError id={settingsErrors.errorId("groupAddOn")}>{settingsErrors.errors.groupAddOn}</FieldError>
                 </div>
                 <div>
                   <FieldLabel htmlFor="pg-sort">Ordem</FieldLabel>

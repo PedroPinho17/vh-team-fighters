@@ -7,7 +7,7 @@ import {
 import { ApiError } from "@/lib/admin-api";
 import type { MemberStatus } from "@/lib/billing";
 import { formatEuroDisplay } from "@/lib/billing-ui";
-import { normalizeTextInput } from "@/lib/form-ux";
+import { isPlausibleEmail, normalizeTextInput } from "@/lib/form-ux";
 
 /** «Taxa de inscrição» options of the «Novo atleta» form (same values as the API). */
 export type RegistrationMode = "CHARGE" | "LEGACY" | "EXEMPT";
@@ -209,6 +209,50 @@ export function firstPaymentSummary(
 }
 
 /** First problem of the form in pt-PT, or null (native validation covers the name). */
+/**
+ * «Novo atleta»: one pt-PT message per invalid field, keyed by the form field
+ * (docs/ux-checklist.md §2). The API validates again.
+ */
+export function newAthleteFieldErrors(
+  form: NewAthleteForm,
+  pricing: AthletePricing | null,
+): Partial<Record<keyof NewAthleteForm, string>> {
+  const errors: Partial<Record<keyof NewAthleteForm, string>> = {};
+  if (form.fullName.trim().length < 2) errors.fullName = "Indica o nome completo.";
+  if (form.email.trim() && !isPlausibleEmail(form.email)) errors.email = "Email inválido. Exemplo: nome@clube.pt.";
+  if (!form.joinedAt) errors.joinedAt = "Indica a data de entrada.";
+  const legacy = newAthleteFormErrorByField(form, pricing);
+  return { ...errors, ...legacy };
+}
+
+/** The checks of newAthleteFormError, each under its field. */
+function newAthleteFormErrorByField(
+  form: NewAthleteForm,
+  pricing: AthletePricing | null,
+): Partial<Record<keyof NewAthleteForm, string>> {
+  const errors: Partial<Record<keyof NewAthleteForm, string>> = {};
+  if (!form.modalityIds.length) errors.modalityIds = "Escolhe pelo menos uma modalidade.";
+  if (form.phone.trim() && !isValidPhone(form.phone)) errors.phone = INVALID_PHONE_MESSAGE;
+  if (form.guardianPhone.trim() && !isValidPhone(form.guardianPhone)) errors.guardianPhone = INVALID_PHONE_MESSAGE;
+  if (form.guardianEmail.trim() && !isPlausibleEmail(form.guardianEmail)) {
+    errors.guardianEmail = "Email inválido. Exemplo: nome@clube.pt.";
+  }
+  if (form.registrationMode === "CHARGE") {
+    const cents = registrationCents(form, pricing);
+    if (cents == null || cents < 1) errors.registrationEuros = "Indica um valor de inscrição válido.";
+  }
+  if (form.registrationMode === "EXEMPT" && !form.exemptReason.trim()) {
+    errors.exemptReason = "Indica o motivo da isenção.";
+  }
+  if (pricing && !pricing.priced) {
+    const cents = monthlyOverrideCents(form.monthlyEuros);
+    if (cents == null || cents < 1) {
+      errors.monthlyEuros = "As modalidades escolhidas não têm preço. Indica o valor da mensalidade.";
+    }
+  }
+  return errors;
+}
+
 export function newAthleteFormError(form: NewAthleteForm, pricing: AthletePricing | null): string | null {
   if (!form.modalityIds.length) return "Escolhe pelo menos uma modalidade.";
   if (form.phone.trim() && !isValidPhone(form.phone)) return INVALID_PHONE_MESSAGE;

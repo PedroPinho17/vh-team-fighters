@@ -2,26 +2,14 @@ import { describe, expect, it } from "vitest";
 import { PDF_BRAND } from "./pdf-brand";
 import { renderBrandedTablePdf } from "./pdf-table";
 import { toPdfText } from "./pdf-text";
-
-/** PDFKit stores text as hex TJ arrays — decode them for assertions. */
-function pdfHaystack(buf: Buffer): string {
-  const raw = buf.toString("latin1");
-  const decoded = [...raw.matchAll(/<([0-9a-fA-F]+)>/g)]
-    .map((m) => Buffer.from(m[1]!, "hex").toString("latin1"))
-    .join("");
-  return `${raw}\n${decoded}`;
-}
+import { pdfContentText, pdfTextObjects } from "../testing/pdf-text";
 
 /**
- * Only the text strings (hex TJ arrays). Binary streams and the random file /ID in the
- * trailer can hold any byte, such as 0xB7, so they are left out.
+ * Deterministic: only page content streams and the strings of their BT…ET text objects are
+ * searched (never font/image data or the random trailer /ID).
  */
-function pdfStrings(buf: Buffer): string {
-  const raw = buf.toString("latin1").replace(/\/ID\s*\[[^\]]*\]/g, "");
-  return [...raw.matchAll(/<([0-9a-fA-F]+)>/g)]
-    .map((m) => Buffer.from(m[1]!, "hex").toString("latin1"))
-    .join("");
-}
+const pdfHaystack = pdfContentText;
+const pdfStrings = pdfTextObjects;
 
 type Row = { name: string; joinedAt: string; owed: string };
 

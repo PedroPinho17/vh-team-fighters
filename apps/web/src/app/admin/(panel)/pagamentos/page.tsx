@@ -19,6 +19,7 @@ import { DateField } from "@/components/ui/date-field";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useListLoading } from "@/hooks/use-admin-list-load";
+import { useFieldErrors } from "@/hooks/use-field-errors";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
   BillingAccessGate,
@@ -55,6 +56,9 @@ import {
   chargesExportDescriptor,
   exportTruncatedMessage,
   formatEuroDisplay,
+  generatePeriodError,
+  oneOffFieldErrors,
+  paymentUpdateFieldErrors,
   reminderPreviewCopy,
   reminderQueueCount,
   reminderResultMessage,
@@ -119,6 +123,9 @@ export default function AdminPagamentosPage() {
   const [msg, setMsg] = useState("");
   /** Error for the open modal, rendered inside it (the page message sits behind the overlay). */
   const [modalError, setModalError] = useState("");
+  /** Field errors of the open modal (only one is open at a time). */
+  const chargeErrors = useFieldErrors("charges");
+  const resetChargeErrors = chargeErrors.reset;
   const [page, setPage] = useState(1);
   const { loading: listLoading, runLoad } = useListLoading();
 
@@ -245,12 +252,16 @@ export default function AdminPagamentosPage() {
       .catch(() => setNewPlans([]));
   }
 
+  // A modal that opens (or closes) starts without field errors.
+  useEffect(() => {
+    resetChargeErrors();
+  }, [genOpen, payCharge, waiveCharge, editPayment, editCharge, newOpen, resetChargeErrors]);
+
   async function submitNew(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
+    setModalError("");
+    if (chargeErrors.show(oneOffFieldErrors({ memberId: newMemberId, euros: newEuros, dueDate: newDueDate }), formEl)) {
       return;
     }
     const body = buildOneOffBody({
@@ -298,16 +309,13 @@ export default function AdminPagamentosPage() {
     if (!editCharge) return;
     const formEl = e.currentTarget;
     setEditAmountError("");
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setModalError("");
     const dueBody = buildChargeUpdateBody(editCharge, { dueDate: editDueDate });
     if (!dueBody) {
-      setModalError("Data de vencimento inválida.");
+      chargeErrors.show({ editDue: "Indica uma data de vencimento válida." }, formEl);
       return;
     }
+    chargeErrors.reset();
     const amountEditable = canEditChargeAmount(editCharge);
     const override = amountEditable
       ? buildChargeOverrideBody(editCharge, { euros: editEuros, reason: editReason })
@@ -397,11 +405,8 @@ export default function AdminPagamentosPage() {
     e.preventDefault();
     if (!editPayment) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setModalError("");
+    if (chargeErrors.show(paymentUpdateFieldErrors({ euros: editPayEuros, paidAt: editPayDate }), formEl)) return;
     const { payment, charge } = editPayment;
     const body = buildPaymentUpdateBody(payment, {
       euros: editPayEuros,
@@ -449,11 +454,9 @@ export default function AdminPagamentosPage() {
   async function onGenerate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setModalError("");
+    const periodError = generatePeriodError(genPeriod);
+    if (chargeErrors.show(periodError ? { genPeriod: periodError } : {}, formEl)) return;
     setBusy(true);
     setMsg("");
     setModalError("");
@@ -591,11 +594,8 @@ export default function AdminPagamentosPage() {
     e.preventDefault();
     if (!payCharge) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setModalError("");
+    chargeErrors.reset();
     const useMemberPay =
       payIncludeRegistration &&
       unpaidRegistrationForPay &&
@@ -615,21 +615,14 @@ export default function AdminPagamentosPage() {
           reference: payRef,
           notes: payNotes,
         });
-    if (!body) {
-      setModalError("Valor inválido. Indica um montante até ao em falta.");
-      return;
-    }
-  if (
-      !useMemberPay &&
-      "amountCents" in body &&
-      body.amountCents > payCharge.remainingCents
-    ) {
-      setModalError("Valor inválido. Indica um montante até ao em falta.");
+    if (!body || (!useMemberPay && "amountCents" in body && body.amountCents > payCharge.remainingCents)) {
+      chargeErrors.show({ payAmount: "Valor inválido. Indica um montante até ao em falta." }, formEl);
       return;
     }
     if (useMemberPay && "amountCents" in body && body.amountCents > payCombinedTotalCents) {
-      setModalError(
-        `Valor inválido. O total em falta é ${formatCentsAsEuros(payCombinedTotalCents)} €.`,
+      chargeErrors.show(
+        { payAmount: `Valor inválido. O total em falta é ${formatCentsAsEuros(payCombinedTotalCents)} €.` },
+        formEl,
       );
       return;
     }
@@ -662,16 +655,9 @@ export default function AdminPagamentosPage() {
     e.preventDefault();
     if (!waiveCharge) return;
     const formEl = e.currentTarget;
-    if (!formEl.checkValidity()) {
-      formEl.reportValidity();
-      requestAnimationFrame(() => focusFirstInvalidField(formEl));
-      return;
-    }
+    setModalError("");
     const reason = waiveReason.trim();
-    if (!reason) {
-      setModalError("Indica o motivo da isenção.");
-      return;
-    }
+    if (chargeErrors.show(reason ? {} : { waiveReason: "Indica o motivo da isenção." }, formEl)) return;
     setBusy(true);
     setMsg("");
     setModalError("");
@@ -1101,7 +1087,7 @@ export default function AdminPagamentosPage() {
 
       {genOpen && access.membership && (
         <AdminModal title="Gerar quotas" error={modalError} onClose={() => setGenOpen(false)} size="md">
-          <form className="space-y-3" onSubmit={onGenerate}>
+          <form className="space-y-3" onSubmit={onGenerate} noValidate>
             <p className="text-sm text-muted">
               Quotas de sócio. Use YYYY para planos anuais ou YYYY-MM para mensais.
             </p>
@@ -1112,10 +1098,15 @@ export default function AdminPagamentosPage() {
               <Input
                 id="gen-period"
                 value={genPeriod}
-                onChange={(e) => setGenPeriod(e.target.value)}
+                onChange={(e) => {
+                  chargeErrors.clear("genPeriod");
+                  setGenPeriod(e.target.value);
+                }}
                 placeholder="YYYY ou YYYY-MM"
                 required
+                {...chargeErrors.field("genPeriod")}
               />
+              <FieldError id={chargeErrors.errorId("genPeriod")}>{chargeErrors.errors.genPeriod}</FieldError>
             </div>
             <ModalActions>
               <Button type="button" variant="outline" onClick={() => setGenOpen(false)}>
@@ -1131,7 +1122,7 @@ export default function AdminPagamentosPage() {
 
       {payCharge && (
         <AdminModal title="Registar pagamento" error={modalError} onClose={() => setPayCharge(null)} size="lg">
-          <form className="space-y-3" onSubmit={submitPay}>
+          <form className="space-y-3" onSubmit={submitPay} noValidate>
             <p className="text-sm text-muted">
               {payCharge.member?.fullName} · {chargePeriodLabel(payCharge.period)} · em falta{" "}
               <strong>{formatCentsAsEuros(payCharge.remainingCents)} €</strong>
@@ -1161,7 +1152,17 @@ export default function AdminPagamentosPage() {
               <FieldLabel htmlFor="pay-amount" required>
                 Valor
               </FieldLabel>
-              <EuroInput id="pay-amount" value={payEuros} onChange={setPayEuros} required />
+              <EuroInput
+                id="pay-amount"
+                value={payEuros}
+                onChange={(value) => {
+                  chargeErrors.clear("payAmount");
+                  setPayEuros(value);
+                }}
+                required
+                {...chargeErrors.field("payAmount")}
+              />
+              <FieldError id={chargeErrors.errorId("payAmount")}>{chargeErrors.errors.payAmount}</FieldError>
             </div>
             <div className="space-y-1">
               <FieldLabel htmlFor="pay-method" required>
@@ -1203,7 +1204,7 @@ export default function AdminPagamentosPage() {
 
       {waiveCharge && (
         <AdminModal title="Isentar cobrança" error={modalError} onClose={() => setWaiveCharge(null)} size="md">
-          <form className="space-y-3" onSubmit={submitWaive}>
+          <form className="space-y-3" onSubmit={submitWaive} noValidate>
             <div className="space-y-1">
               <FieldLabel htmlFor="waive-reason" required>
                 Motivo
@@ -1211,10 +1212,15 @@ export default function AdminPagamentosPage() {
               <Textarea
                 id="waive-reason"
                 value={waiveReason}
-                onChange={(e) => setWaiveReason(e.target.value)}
+                onChange={(e) => {
+                  chargeErrors.clear("waiveReason");
+                  setWaiveReason(e.target.value);
+                }}
                 required
                 rows={3}
+                {...chargeErrors.field("waiveReason")}
               />
+              <FieldError id={chargeErrors.errorId("waiveReason")}>{chargeErrors.errors.waiveReason}</FieldError>
             </div>
             <ModalActions>
               <Button type="button" variant="outline" onClick={() => setWaiveCharge(null)}>
@@ -1267,7 +1273,7 @@ export default function AdminPagamentosPage() {
 
       {editPayment && (
         <AdminModal title="Editar pagamento" error={modalError} onClose={() => setEditPayment(null)} size="lg">
-          <form className="space-y-3" onSubmit={submitEditPayment}>
+          <form className="space-y-3" onSubmit={submitEditPayment} noValidate>
             <p className="text-sm text-muted">
               {editPayment.charge.member?.fullName} · {chargePeriodLabel(editPayment.charge.period)} ·
               valor da cobrança <strong>{formatCentsAsEuros(editPayment.charge.amountCents)} €</strong>
@@ -1279,10 +1285,15 @@ export default function AdminPagamentosPage() {
               <EuroInput
                 id="edit-pay-amount"
                 value={editPayEuros}
-                onChange={setEditPayEuros}
+                onChange={(value) => {
+                  chargeErrors.clear("editPayAmount");
+                  setEditPayEuros(value);
+                }}
                 required
+                {...chargeErrors.field("editPayAmount", "edit-pay-amount-hint")}
               />
-              <p className="text-xs text-muted">
+              <FieldError id={chargeErrors.errorId("editPayAmount")}>{chargeErrors.errors.editPayAmount}</FieldError>
+              <p className="text-xs text-muted" id="edit-pay-amount-hint">
                 Alterar o valor recalcula o estado da cobrança (pendente / parcial / paga).
               </p>
             </div>
@@ -1311,9 +1322,15 @@ export default function AdminPagamentosPage() {
               <DateField
                 id="edit-pay-date"
                 value={editPayDate || null}
-                onChange={(iso) => setEditPayDate(iso ?? "")}
+                onChange={(iso) => {
+                  chargeErrors.clear("editPayDate");
+                  setEditPayDate(iso ?? "");
+                }}
                 required
+                invalid={Boolean(chargeErrors.errors.editPayDate)}
+                aria-describedby={chargeErrors.field("editPayDate")["aria-describedby"]}
               />
+              <FieldError id={chargeErrors.errorId("editPayDate")}>{chargeErrors.errors.editPayDate}</FieldError>
             </div>
             <ModalActions>
               <Button type="button" variant="outline" onClick={() => setEditPayment(null)}>
@@ -1329,7 +1346,7 @@ export default function AdminPagamentosPage() {
 
       {editCharge && (
         <AdminModal title="Editar cobrança" error={modalError} onClose={() => setEditCharge(null)} size="lg">
-          <form className="space-y-3" onSubmit={submitEdit}>
+          <form className="space-y-3" onSubmit={submitEdit} noValidate>
             <p className="text-sm text-muted">
               {editCharge.member?.fullName} · {chargePeriodLabel(editCharge.period)} ·{" "}
               {editCharge.plan?.name ?? "—"}
@@ -1390,9 +1407,15 @@ export default function AdminPagamentosPage() {
               <DateField
                 id="edit-charge-due"
                 value={editDueDate || null}
-                onChange={(iso) => setEditDueDate(iso ?? "")}
+                onChange={(iso) => {
+                  chargeErrors.clear("editDue");
+                  setEditDueDate(iso ?? "");
+                }}
                 required
+                invalid={Boolean(chargeErrors.errors.editDue)}
+                aria-describedby={chargeErrors.field("editDue")["aria-describedby"]}
               />
+              <FieldError id={chargeErrors.errorId("editDue")}>{chargeErrors.errors.editDue}</FieldError>
             </div>
             <ModalActions>
               <Button type="button" variant="outline" onClick={() => setEditCharge(null)}>
@@ -1408,7 +1431,7 @@ export default function AdminPagamentosPage() {
 
       {newOpen && (
         <AdminModal title="Nova cobrança" error={modalError} onClose={() => setNewOpen(false)} size="lg">
-          <form className="space-y-3" onSubmit={submitNew}>
+          <form className="space-y-3" onSubmit={submitNew} noValidate>
             <p className="text-xs text-muted">
               Cobrança avulsa (equipamento, evento, …). Fica pendente e aparece como «Avulsa» no período.
             </p>
@@ -1428,8 +1451,12 @@ export default function AdminPagamentosPage() {
                 id="new-member-id"
                 className="h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 value={newMemberId}
-                onChange={(e) => setNewMemberId(e.target.value)}
+                onChange={(e) => {
+                  chargeErrors.clear("newMember");
+                  setNewMemberId(e.target.value);
+                }}
                 required
+                {...chargeErrors.field("newMember")}
               >
                 <option value="">Escolher…</option>
                 {newMembers.map((m) => (
@@ -1439,13 +1466,24 @@ export default function AdminPagamentosPage() {
                   </option>
                 ))}
               </select>
+              <FieldError id={chargeErrors.errorId("newMember")}>{chargeErrors.errors.newMember}</FieldError>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1">
                 <FieldLabel htmlFor="new-charge-amount" required>
                   Valor
                 </FieldLabel>
-                <EuroInput id="new-charge-amount" value={newEuros} onChange={setNewEuros} required />
+                <EuroInput
+                  id="new-charge-amount"
+                  value={newEuros}
+                  onChange={(value) => {
+                    chargeErrors.clear("newAmount");
+                    setNewEuros(value);
+                  }}
+                  required
+                  {...chargeErrors.field("newAmount")}
+                />
+                <FieldError id={chargeErrors.errorId("newAmount")}>{chargeErrors.errors.newAmount}</FieldError>
               </div>
               <div className="space-y-1">
                 <FieldLabel htmlFor="new-charge-due" required>
@@ -1454,9 +1492,15 @@ export default function AdminPagamentosPage() {
                 <DateField
                   id="new-charge-due"
                   value={newDueDate || null}
-                  onChange={(iso) => setNewDueDate(iso ?? "")}
+                  onChange={(iso) => {
+                    chargeErrors.clear("newDue");
+                    setNewDueDate(iso ?? "");
+                  }}
                   required
+                  invalid={Boolean(chargeErrors.errors.newDue)}
+                  aria-describedby={chargeErrors.field("newDue")["aria-describedby"]}
                 />
+                <FieldError id={chargeErrors.errorId("newDue")}>{chargeErrors.errors.newDue}</FieldError>
               </div>
             </div>
             <div className="space-y-1">
