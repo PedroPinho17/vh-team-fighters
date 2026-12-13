@@ -269,6 +269,7 @@ export {
   type PermissionAreaMeta,
   type PermissionGroupKey,
   type SessionAuthMethod,
+  TWO_FACTOR_EMAIL_CODE_MINUTES,
 } from "./permissions";
 export {
   DEFAULT_BELT_PRESET,

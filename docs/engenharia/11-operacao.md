@@ -112,7 +112,7 @@ Correr o script como acima e pôr o utilizador `vh_app` no `DATABASE_URL`. Em pr
 
 ## 8. Segundo fator: recuperar o acesso
 
-Super Admin, Admin e Presidente têm de ter segundo fator (aplicação de autenticação ou passkey) para usar o backoffice. Por ordem:
+Super Admin, Admin e Presidente têm de ter segundo fator (aplicação de autenticação, código por email ou passkey) para usar o backoffice. Quem usa o código por email e ainda acede ao email não precisa de recuperação: no início de sessão, «Receber código por email». Sem email nem aplicação, por ordem:
 
 1. **Código de recuperação.** No início de sessão, «Usar um código de recuperação». Cada código funciona uma vez; no Perfil, «Gerar novos códigos de recuperação» substitui todos.
 2. **Outro Super Admin.** Em Utilizadores, «Repor segundo fator» na conta da pessoa (confirmar a identidade antes, por exemplo por telefone). Apaga a aplicação e os códigos, termina as sessões e fica no histórico (`USER_TWO_FACTOR_RESET`). No acesso seguinte com palavra-passe, a pessoa volta a configurar o segundo fator. Ninguém repõe o da própria conta.

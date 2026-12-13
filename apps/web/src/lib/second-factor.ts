@@ -21,6 +21,34 @@ export function secondFactorPending(data: unknown): "setup" | "verify" | null {
   });
 }
 
+type AuthErrorLike = { message?: string | null; status?: number; statusCode?: number; code?: string | null };
+
+/** pt-PT message when asking for an email code fails. */
+export function sendEmailCodeErrorText(err: AuthErrorLike): string {
+  const status = err.status ?? err.statusCode;
+  if (status === 429) return "Já pediste vários códigos. Espera um minuto antes de pedir outro.";
+  if (/failed to fetch|networkerror|network error|load failed/i.test(err.message ?? "")) {
+    return "Sem ligação ao servidor.";
+  }
+  if (status === 401) return "O início de sessão expirou. Volta atrás e introduz de novo a palavra-passe.";
+  return "Não foi possível enviar o código. Tenta outra vez.";
+}
+
+/** pt-PT message for a refused email code. */
+export function emailCodeErrorText(err: AuthErrorLike): string {
+  const status = err.status ?? err.statusCode;
+  const code = err.code ?? "";
+  if (status === 429) return "Demasiadas tentativas. Espera alguns minutos antes de tentar de novo.";
+  if (code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") {
+    return "Demasiadas tentativas com este código. Pede um código novo.";
+  }
+  if (code === "OTP_HAS_EXPIRED") return "O código expirou ou já foi usado. Pede um código novo.";
+  if (status === 401 && /cookie|two.?factor/i.test(err.message ?? "")) {
+    return "O início de sessão expirou. Volta atrás e introduz de novo a palavra-passe.";
+  }
+  return "Código inválido. Confirma os 6 dígitos do email mais recente.";
+}
+
 /** Only digits, at most 6 (pasted codes often come with spaces). */
 export function normalizeTotpCode(raw: string): string {
   return raw.replace(/\D/g, "").slice(0, 6);

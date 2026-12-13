@@ -252,6 +252,7 @@ export enum EmailTemplateKey {
   ACCOUNT_PASSWORD_RESET = "account_password_reset",
   ATHLETE_WELCOME = "athlete_welcome",
   NOTIFICATION = "notification",
+  TWO_FACTOR_CODE = "two_factor_code",
 }
 
 /** Emails that can be switched off (the others are needed for accounts or the club inbox). */

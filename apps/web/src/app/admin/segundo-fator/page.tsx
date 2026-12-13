@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Mail } from "lucide-react";
+import { TWO_FACTOR_EMAIL_CODE_MINUTES } from "@vh/shared";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
 import { refreshAdminSession } from "@/lib/admin-profile";
@@ -14,9 +15,15 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { AdminDocumentTitle } from "@/components/admin/admin-document-title";
 import { BackupCodesPanel } from "@/components/admin/backup-codes-panel";
 import { focusFirstInvalidField } from "@/lib/form-ux";
-import { manualKeyFrom, normalizeTotpCode, secondFactorPending } from "@/lib/second-factor";
+import {
+  emailCodeErrorText,
+  manualKeyFrom,
+  normalizeTotpCode,
+  secondFactorPending,
+  sendEmailCodeErrorText,
+} from "@/lib/second-factor";
 
-type Step = "password" | "scan" | "codes" | "passkey-done";
+type Step = "password" | "scan" | "codes" | "email" | "passkey-done";
 
 type AuthErrorLike = { message?: string | null; status?: number; statusCode?: number };
 
@@ -52,6 +59,9 @@ export default function SecondFactorPage() {
   const [saved, setSaved] = useState(false);
   const [savedError, setSavedError] = useState("");
   const [passkeyError, setPasskeyError] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [hideSignal, setHideSignal] = useState(0);
   const inFlow = step !== "password";
@@ -126,6 +136,57 @@ export default function SecondFactorPage() {
     }
     setBusy(false);
     setStep("codes");
+  }
+
+  /** Emails a code to the account address; the first one opens the «email» step. */
+  async function onSendEmailCode() {
+    if (busy) return;
+    setBusy(true);
+    setEmailError("");
+    setEmailNotice("");
+    const { error } = await authClient.twoFactor.sendOtp();
+    setBusy(false);
+    if (error) {
+      setEmailError(sendEmailCodeErrorText(error as AuthErrorLike));
+      return;
+    }
+    if (step === "email") setEmailNotice("Enviámos um código novo. Usa o mais recente.");
+    else setStep("email");
+  }
+
+  async function onVerifyEmailCode(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget;
+    const value = normalizeTotpCode(emailCode);
+    if (value.length !== 6) {
+      setEmailError("Introduz os 6 dígitos do email.");
+      requestAnimationFrame(() => focusFirstInvalidField(form));
+      return;
+    }
+    setBusy(true);
+    setEmailError("");
+    setEmailNotice("");
+    const { error } = await authClient.twoFactor.verifyOtp({ code: value });
+    if (error) {
+      setBusy(false);
+      setEmailError(emailCodeErrorText(error as AuthErrorLike));
+      requestAnimationFrame(() => focusFirstInvalidField(form));
+      return;
+    }
+    try {
+      await adminFetch("/api/admin/me/two-factor/enabled", { method: "POST" });
+    } catch {
+      // Audit only: the second factor is already active.
+    }
+    try {
+      await refreshAdminSession(authClient);
+    } catch {
+      // The panel reloads the session itself.
+    }
+    setBusy(false);
+    router.replace("/admin");
+    router.refresh();
   }
 
   async function onPasskey() {
@@ -259,6 +320,76 @@ export default function SecondFactorPage() {
     );
   }
 
+  if (step === "email") {
+    return (
+      <main id="conteudo" className="flex min-h-dvh items-center justify-center bg-ink px-4 py-8">
+        <AdminDocumentTitle />
+        <form onSubmit={onVerifyEmailCode} className={CARD} noValidate data-testid="second-factor-email">
+          <h1 className="font-display text-3xl text-cream">Código por email</h1>
+          <p className="text-sm text-muted">
+            Enviámos um código de 6 dígitos para o email da tua conta. Daqui em diante, ao entrar com a
+            palavra-passe, podes pedir sempre um código novo por email.
+          </p>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="emailCode" required>
+              Código do email
+            </FieldLabel>
+            <Input
+              id="emailCode"
+              name="emailCode"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              value={emailCode}
+              onChange={(e) => setEmailCode(normalizeTotpCode(e.target.value))}
+              required
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={[emailError ? "emailCode-err" : null, "emailCode-hint"].filter(Boolean).join(" ")}
+              className="tracking-[0.3em]"
+            />
+            <FieldHint id="emailCode-hint">
+              Válido durante {TWO_FACTOR_EMAIL_CODE_MINUTES} minutos e só funciona uma vez. Não chegou? Vê no
+              spam ou pede outro.
+            </FieldHint>
+            <FieldError id="emailCode-err">{emailError}</FieldError>
+            {emailNotice ? (
+              <p className="text-sm text-cream/80" role="status">
+                {emailNotice}
+              </p>
+            ) : null}
+          </div>
+          <Button type="submit" disabled={busy} className="w-full">
+            {busy ? "A confirmar..." : "Ativar segundo fator"}
+          </Button>
+          <div className="flex flex-col gap-1 text-sm sm:flex-row sm:justify-between">
+            <button
+              type="button"
+              disabled={busy}
+              className="inline-flex min-h-11 items-center text-accent-bright hover:text-cream disabled:opacity-60"
+              onClick={() => void onSendEmailCode()}
+            >
+              Enviar outro código
+            </button>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center text-muted hover:text-cream"
+              onClick={() => {
+                setStep("password");
+                setEmailCode("");
+                setEmailError("");
+                setEmailNotice("");
+              }}
+            >
+              Escolher outra opção
+            </button>
+          </div>
+        </form>
+      </main>
+    );
+  }
+
   if (step === "scan") {
     const manualKey = manualKeyFrom(totpURI);
     return (
@@ -335,7 +466,8 @@ export default function SecondFactorPage() {
           <h1 className="font-display text-3xl text-cream">Ativar segundo fator</h1>
           <p className="text-sm text-muted">
             As contas de gestão do backoffice precisam de um segundo fator. Só tens de o configurar
-            uma vez; depois, ao entrar com a palavra-passe, é pedido um código da aplicação.
+            uma vez; depois, ao entrar com a palavra-passe, é pedido um código (da aplicação ou por
+            email).
           </p>
           <div className="space-y-2">
             <FieldLabel htmlFor="password" required>
@@ -385,6 +517,29 @@ export default function SecondFactorPage() {
           {passkeyError ? (
             <p className="text-sm text-red-300" role="alert">
               {passkeyError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full gap-2"
+            disabled={busy}
+            onClick={() => void onSendEmailCode()}
+            data-testid="second-factor-email-start"
+          >
+            <Mail className="h-4 w-4" aria-hidden />
+            Receber um código por email
+          </Button>
+          <p className="text-xs text-muted">
+            Sem aplicação: em cada entrada recebes um código no email da conta. É a opção mais simples, mas
+            protege menos: quem entrar no teu email também consegue repor a palavra-passe.
+          </p>
+          {emailError ? (
+            <p className="text-sm text-red-300" role="alert">
+              {emailError}
             </p>
           ) : null}
         </div>

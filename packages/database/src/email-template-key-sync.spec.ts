@@ -13,11 +13,13 @@ describe("EmailTemplateKey stays in sync with @vh/shared", () => {
     expect([...OPTIONAL_EMAIL_TEMPLATE_KEYS].sort()).toEqual([...optional].sort());
   });
 
-  it("the base migration enum lists keys before athlete_welcome", async () => {
+  it("the base migration enum lists the keys added before athlete_welcome", async () => {
     const sql: string[] = [];
     await new EmailTemplates1767000000000().up({ query: async (q: string) => void sql.push(q) } as never);
+    // Added later with ALTER TYPE … ADD VALUE (AthleteWelcomeEmail, TwoFactorEmailCode).
+    const addedLater: string[] = [EmailTemplateKey.ATHLETE_WELCOME, EmailTemplateKey.TWO_FACTOR_CODE];
     for (const key of Object.values(EmailTemplateKey)) {
-      if (key === EmailTemplateKey.ATHLETE_WELCOME) continue;
+      if (addedLater.includes(key)) continue;
       expect(sql[0]).toContain(`'${key}'`);
     }
     const check = /"enabled" OR "key" IN \(([^)]*)\)/.exec(sql.join("\n"))?.[1] ?? "";

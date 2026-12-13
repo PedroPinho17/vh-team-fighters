@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   backupCodesFile,
+  emailCodeErrorText,
   manualKeyFrom,
+  sendEmailCodeErrorText,
   normalizeBackupCode,
   normalizeTotpCode,
   secondFactorPending,
@@ -30,5 +32,22 @@ describe("second factor helpers", () => {
     const file = backupCodesFile(["a1-b2", "c3-d4"]);
     expect(file).toContain("códigos de recuperação");
     expect(file).toContain("a1-b2\nc3-d4");
+  });
+});
+
+describe("email code messages", () => {
+  it("explains why a code could not be sent", () => {
+    expect(sendEmailCodeErrorText({ status: 429 })).toContain("Espera um minuto");
+    expect(sendEmailCodeErrorText({ message: "Failed to fetch" })).toBe("Sem ligação ao servidor.");
+    expect(sendEmailCodeErrorText({ status: 401 })).toContain("expirou");
+    expect(sendEmailCodeErrorText({ status: 500 })).toBe("Não foi possível enviar o código. Tenta outra vez.");
+  });
+
+  it("explains a refused code", () => {
+    expect(emailCodeErrorText({ status: 400, code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" })).toContain("Pede um código novo");
+    expect(emailCodeErrorText({ status: 400, code: "OTP_HAS_EXPIRED" })).toContain("expirou ou já foi usado");
+    expect(emailCodeErrorText({ status: 429 })).toContain("Demasiadas tentativas");
+    expect(emailCodeErrorText({ status: 401, message: "Invalid two factor cookie" })).toContain("início de sessão expirou");
+    expect(emailCodeErrorText({ status: 401, code: "INVALID_CODE" })).toBe("Código inválido. Confirma os 6 dígitos do email mais recente.");
   });
 });

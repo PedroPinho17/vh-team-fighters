@@ -291,7 +291,10 @@ export function permissionSummary(role: unknown): { can: string[]; cannot: strin
  */
 export type SessionAuthMethod = "password" | "second-factor" | "passkey";
 
-/** Roles that must use a second factor (TOTP or passkey) before using the backoffice. */
+/** Minutes an emailed second-factor code stays valid (API config and backoffice copy). */
+export const TWO_FACTOR_EMAIL_CODE_MINUTES = 5;
+
+/** Roles that must use a second factor (TOTP, email code or passkey) before using the backoffice. */
 export function requiresSecondFactor(role: unknown): boolean {
   return isAdminOrAbove(role);
 }

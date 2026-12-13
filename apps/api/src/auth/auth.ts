@@ -23,6 +23,7 @@ import { rejectDeactivatedSession } from "./reject-deactivated-session";
 import { stampSessionAuthMethod } from "./session-auth-method";
 import { assertTwoFactorMayBeDisabled } from "./two-factor-disable-guard";
 import { sendResetPasswordEmail } from "./send-reset-password-email";
+import { sendTwoFactorCodeEmail } from "./send-two-factor-code-email";
 
 const logger = new Logger("Auth");
 
@@ -182,9 +183,16 @@ export const auth = betterAuth({
     }),
   },
   plugins: [
-    // TOTP + backup codes. Required for SUPER_ADMIN / ADMIN / PRESIDENT by AdminGuard
-    // (a passkey sign-in counts as the second factor).
-    twoFactor(authTwoFactorOptions),
+    // TOTP + backup codes, or a code by email. Required for SUPER_ADMIN / ADMIN / PRESIDENT
+    // by AdminGuard (a passkey sign-in counts as the second factor).
+    twoFactor({
+      ...authTwoFactorOptions,
+      otpOptions: {
+        ...authTwoFactorOptions.otpOptions,
+        sendOTP: ({ user, otp }) =>
+          sendTwoFactorCodeEmail({ to: user.email, name: user.name ?? "", code: otp }),
+      },
+    }),
     passkey({
       rpID,
       rpName: "VH Team Fighters",

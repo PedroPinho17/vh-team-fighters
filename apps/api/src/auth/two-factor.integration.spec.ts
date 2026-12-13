@@ -44,6 +44,8 @@ function cookiesFrom(headers: Headers, jar = new Map<string, string>()): Headers
 
 async function buildAuth(role = "ADMIN") {
   const now = new Date();
+  /** Codes "emailed" by otpOptions.sendOTP (the real one sends the «Código de acesso» email). */
+  const sent: string[] = [];
   const db: Record<string, Record<string, unknown>[]> = {
     user: [
       {
@@ -87,9 +89,14 @@ async function buildAuth(role = "ADMIN") {
         assertTwoFactorMayBeDisabled((current?.user as { role?: string } | undefined)?.role);
       }),
     },
-    plugins: [twoFactor(authTwoFactorOptions)],
+    plugins: [
+      twoFactor({
+        ...authTwoFactorOptions,
+        otpOptions: { ...authTwoFactorOptions.otpOptions, sendOTP: ({ otp }) => void sent.push(otp) },
+      }),
+    ],
   });
-  return { auth, db };
+  return { auth, db, sent };
 }
 
 async function pendingFor(auth: Awaited<ReturnType<typeof buildAuth>>["auth"], headers: Headers) {
@@ -167,6 +174,71 @@ describe("second factor with the real twoFactor plugin", () => {
     const wrong = totpFrom(enabled.totpURI) === "000000" ? "111111" : "000000";
     await expect(auth.api.verifyTOTP({ body: { code: wrong }, headers })).rejects.toThrow();
     expect(await pendingFor(auth, headers)).toBe("setup");
+  }, 30_000);
+
+  it("email code: turns the second factor on without an app, then works at every sign-in", async () => {
+    const { auth, db, sent } = await buildAuth();
+    const signIn = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    let headers = cookiesFrom(signIn.headers);
+    expect(await pendingFor(auth, headers)).toBe("setup");
+
+    await auth.api.sendTwoFactorOTP({ body: {}, headers });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/^\d{6}$/);
+    // Stored hashed: the plain code is not in the verification table.
+    expect(JSON.stringify(db.verification)).not.toContain(sent[0]);
+
+    const verified = await auth.api.verifyTwoFactorOTP({ body: { code: sent[0]! }, headers, returnHeaders: true });
+    headers = cookiesFrom(verified.headers);
+    expect(db.user![0]).toMatchObject({ twoFactorEnabled: true });
+    expect(db.twoFactor).toHaveLength(0); // no TOTP secret was created
+    expect(await pendingFor(auth, headers)).toBeNull();
+    expect(db.session!.at(-1)).toMatchObject({ authMethod: "second-factor" });
+
+    // Next sign-in: no session until the emailed code.
+    const again = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    expect(again.response).toMatchObject({ twoFactorRedirect: true });
+    const pending = cookiesFrom(again.headers);
+    await auth.api.sendTwoFactorOTP({ body: {}, headers: pending });
+    const code = await auth.api.verifyTwoFactorOTP({ body: { code: sent[1]! }, headers: pending, returnHeaders: true });
+    expect(await pendingFor(auth, cookiesFrom(code.headers))).toBeNull();
+    expect(db.session!.at(-1)).toMatchObject({ authMethod: "second-factor" });
+
+    // Single use.
+    const third = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    await expect(
+      auth.api.verifyTwoFactorOTP({ body: { code: sent[1]! }, headers: cookiesFrom(third.headers) }),
+    ).rejects.toThrow();
+  }, 30_000);
+
+  it("email code: a wrong code never opens a session and the code dies after 5 wrong tries", async () => {
+    const { auth, sent } = await buildAuth();
+    const signIn = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    const headers = cookiesFrom(signIn.headers);
+    await auth.api.sendTwoFactorOTP({ body: {}, headers });
+    const wrong = sent[0] === "000000" ? "111111" : "000000";
+    for (let i = 0; i < authTwoFactorOptions.otpOptions.allowedAttempts; i++) {
+      await expect(auth.api.verifyTwoFactorOTP({ body: { code: wrong }, headers })).rejects.toThrow();
+    }
+    expect(await pendingFor(auth, headers)).toBe("setup");
+    // Even the right code is refused now: a new one must be asked for.
+    await expect(auth.api.verifyTwoFactorOTP({ body: { code: sent[0]! }, headers })).rejects.toThrow();
+  }, 30_000);
+
+  it("email code: an account with the app can also choose the email at sign-in", async () => {
+    const { auth, db, sent } = await buildAuth();
+    const signIn = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    const headers = cookiesFrom(signIn.headers);
+    const enabled = await auth.api.enableTwoFactor({ body: { password: PASSWORD }, headers });
+    if (!("totpURI" in enabled)) throw new Error("expected a TOTP setup");
+    await auth.api.verifyTOTP({ body: { code: totpFrom(enabled.totpURI) }, headers });
+
+    const again = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true });
+    const pending = cookiesFrom(again.headers);
+    await auth.api.sendTwoFactorOTP({ body: {}, headers: pending });
+    const code = await auth.api.verifyTwoFactorOTP({ body: { code: sent.at(-1)! }, headers: pending, returnHeaders: true });
+    expect(await pendingFor(auth, cookiesFrom(code.headers))).toBeNull();
+    expect(db.session!.at(-1)).toMatchObject({ authMethod: "second-factor" });
   }, 30_000);
 
   it("an EDITOR may turn it off", async () => {
