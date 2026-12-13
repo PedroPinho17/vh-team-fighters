@@ -45,8 +45,12 @@ export type ResponsiveTableProps<T> = {
   actionsHeader?: string;
   /** Width below which the full table scrolls sideways inside its box (fallback only). */
   minTableWidth?: number;
-  /** Cards below this breakpoint, table from it up. Default md (768px). */
-  breakpoint?: "md" | "lg";
+  /**
+   * Cards below this breakpoint, table from it up. Default md (768px). Wide tables
+   * (many columns plus a sticky actions column) use xl: with the 256px sidebar, a
+   * 1024px laptop leaves too little room and the actions would hide the middle columns.
+   */
+  breakpoint?: "md" | "lg" | "xl";
   /** Keep the first column visible while the table scrolls sideways. */
   stickyFirstColumn?: boolean;
   /**
@@ -74,6 +78,7 @@ export type ResponsiveTableProps<T> = {
 const BREAKPOINT = {
   md: { table: "hidden md:block", cards: "md:hidden" },
   lg: { table: "hidden lg:block", cards: "lg:hidden" },
+  xl: { table: "hidden xl:block", cards: "xl:hidden" },
 } as const;
 
 function headerText<T>(col: ResponsiveColumn<T>): string {

@@ -20,7 +20,13 @@ export default async function AdminRootLayout({ children }: { children: React.Re
   const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
   return (
     <>
-      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: BEFORE_INSTALL_CAPTURE_SCRIPT }} />
+      {/* Browsers hide the nonce attribute after load (nonce hiding), so the client sees
+          nonce="" and React reports a hydration mismatch that is expected and harmless. */}
+      <script
+        nonce={nonce}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: BEFORE_INSTALL_CAPTURE_SCRIPT }}
+      />
       {children}
       <PwaInstallLoader />
     </>

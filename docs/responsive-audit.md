@@ -93,7 +93,7 @@ Não há página pública de registo; a inscrição pública é o formulário em
 
 - `columns`: `{ key, header, cell(row), card?: "title" | "badge" | "field" | "hidden", cardLabel?, className?, headerClassName?, sortable? }`.
 - `rows`, `rowKey`, `label` (nome acessível da tabela e da lista de cartões), `actions(row)` (última coluna e botões do cartão), `actionsHeader` («Ações»).
-- `breakpoint` (`md` por omissão, `lg` nas Inscrições), `minTableWidth` (scroll lateral só como recurso), `stickyFirstColumn`, `variant` (`panel` | `plain`).
+- `breakpoint` (`md` por omissão, `lg` nas Inscrições, `xl` em Atletas, Sócios e Pagamentos), `minTableWidth` (scroll lateral só como recurso), `stickyFirstColumn`, `variant` (`panel` | `plain`).
 - Seleção: `onSelect`, `isSelected`, `selectLabel`. Ordenação: `sort`, `onSortChange` (cabeçalhos com `aria-sort`; nos cartões, lista «Ordenar por»). Estado vazio: `empty`. Destaque: `rowClassName`, `rowProps`.
 - As duas vistas estão no HTML e o CSS escolhe uma, por isso não há diferença entre servidor e cliente nem salto na hidratação. Carregamento, vazio e paginação continuam com `AdminListBody`, `TableSkeleton` e `Pager`.
 
@@ -137,3 +137,16 @@ Mesma ferramenta local, só no site público e no login (o backoffice não foi m
 | Início: cartão «Próximo treino» | Ao lado dos números em PT, por baixo em FR/ES (legendas mais longas) | ~1200 | Baixa | Disposição por largura da coluna (container query de 38rem), igual nas quatro línguas (PR #102) |
 
 Testes de componente para os três casos (`site-footer.spec.tsx`, `fighters-roster.spec.tsx`, `home-hero.spec.tsx`).
+
+### Backoffice (13 de dezembro de 2026)
+
+40 rotas × 320, 375, 414, 768, 1024 e 1280 px, com sessão de Super Admin e respostas da API simuladas (12 linhas, nomes e emails longos). Além do deslocamento horizontal, a ferramenta passou a procurar controlos e textos visíveis que se sobrepõem (ignora o que está dentro de caixas com scroll, elementos fixos e secções fechadas).
+
+| Página / componente | Problema | Largura | Sev. | Correção |
+| --- | --- | --- | --- | --- |
+| Pagamentos (filtros) | Os atalhos «Mês atual / Ano atual / Todos» do período ficavam por cima de «Tipo» e «Estado» | 1024–1279 | Média | `MonthField` decide pela largura do próprio campo (container query de 26rem): atalhos ao lado só se couberem, senão por baixo |
+| Atletas / Sócios (filtro do período) | Um único botão «Mês atual» sozinho numa caixa larga | < 640 | Baixa | Os atalhos ocupam a largura do campo quando estão por baixo |
+| Atletas, Sócios, Pagamentos (tabelas) | Ao lado da barra lateral, a tabela deslizava e a coluna «Ações» fixa tapava «Estado», «Plano» e «Pagamento» | 768–1279 | Média | `ResponsiveTable` com `breakpoint="xl"`: cartões até 1280 px |
+| Layout do backoffice | Aviso de hidratação do React no script com `nonce` (o browser esconde o atributo depois de carregar) | todas | Baixa | `suppressHydrationWarning` só nesse script |
+
+Depois das correções: deslocamento horizontal 0; sobreposições 0, à exceção do contador «0/500» do Assistente, que fica de propósito dentro da caixa de texto.

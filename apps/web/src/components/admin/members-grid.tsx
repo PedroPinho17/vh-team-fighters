@@ -1263,6 +1263,7 @@ export function MembersGrid({
         skeletonCols={mode === "member" ? 8 : 6}
       >
       <ResponsiveTable
+        breakpoint="xl"
         label={title}
         rows={rows}
         rowKey={(m) => m.id}
