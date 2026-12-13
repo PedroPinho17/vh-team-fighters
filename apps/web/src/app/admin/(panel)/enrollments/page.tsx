@@ -13,6 +13,8 @@ import {
   type NewAthleteOutcome,
 } from "@/components/admin/new-athlete-modal";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { Pager } from "@/components/admin/pager";
+import { ADMIN_LIST_PAGE_SIZE, fetchAdminPage } from "@/lib/admin-page";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { ResponsiveTable } from "@/components/admin/responsive-table";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,9 @@ export default function AdminEnrollmentsPage() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
   const [items, setItems] = useState<Enrollment[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
   const { loading: listLoading, runLoad } = useListLoading();
   const [selected, setSelected] = useState<Enrollment | null>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -77,8 +82,12 @@ export default function AdminEnrollmentsPage() {
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const canConvert = isAdminOrAbove(role) && modules.payments;
 
-  const load = useCallback(async () => {
-    const rows = await adminFetch<Enrollment[]>("/api/admin/enrollments");
+  const load = useCallback(async (target = pageRef.current) => {
+    const data = await fetchAdminPage<Enrollment>("/api/admin/enrollments", target);
+    const rows = data.items;
+    pageRef.current = data.page;
+    setPage(data.page);
+    setTotal(data.total);
     setItems(rows);
     // Keep the side panel in sync ( e.g. convertedMemberId after a conversion).
     setSelected((s) => (s ? (rows.find((r) => r.id === s.id) ?? null) : s));
@@ -87,6 +96,13 @@ export default function AdminEnrollmentsPage() {
   const refreshList = useCallback(async () => {
     await runLoad(() => load()).catch(console.error);
   }, [load, runLoad]);
+
+  const goToPage = useCallback(
+    async (next: number) => {
+      await runLoad(() => load(next)).catch(console.error);
+    },
+    [load, runLoad],
+  );
 
   useEffect(() => {
     if (!session) return;
@@ -305,6 +321,7 @@ export default function AdminEnrollmentsPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-3">
         <AdminListBody
           loading={listLoading}
           empty={!listLoading && !items.length}
@@ -348,6 +365,17 @@ export default function AdminEnrollmentsPage() {
           ]}
         />
         </AdminListBody>
+        {total > 0 && (
+          <Pager
+            page={page}
+            limit={ADMIN_LIST_PAGE_SIZE}
+            total={total}
+            shown={items.length}
+            busy={listLoading}
+            onPageChange={(next) => void goToPage(next)}
+          />
+        )}
+        </div>
 
         <aside ref={detailRef} className="min-w-0 scroll-mt-20 border border-line bg-panel p-5">
           {selected ? (

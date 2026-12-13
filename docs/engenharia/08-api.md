@@ -77,7 +77,7 @@ Papéis tipicamente SUPER_ADMIN, ADMIN, EDITOR (exceto onde indicado). DTOs `Ups
 | Modalities | `/api/admin/modalities` | |
 | Schedule | `/api/admin/schedule` | |
 | People | `/api/admin/people` | |
-| Events / posts / gallery / faq | `/api/admin/...` | ModuleFlag |
+| Events / posts / gallery / faq | `/api/admin/...` | ModuleFlag; `GET /api/admin/posts` e `GET /api/admin/gallery` paginados (ver abaixo) |
 | Associação / sponsors / history | `/api/admin/...` | ModuleFlag; DELETE sponsors: SA/ADMIN |
 | Nav | `/api/admin/nav` | SA/ADMIN; `PUT /api/admin/nav/reorder` |
 | Media | `POST /api/admin/media/presign` | PresignDto |
@@ -97,7 +97,7 @@ Papéis tipicamente SUPER_ADMIN, ADMIN, EDITOR (exceto onde indicado). DTOs `Ups
 
 | Método | Rota | Roles | Propósito |
 | --- | --- | --- | --- |
-| Admin CRUD | `/api/admin/enrollments` | SA/ADMIN + módulo `enrollments` | Lista e detalhe |
+| Admin CRUD | `/api/admin/enrollments` | SA/ADMIN + módulo `enrollments` | Lista e detalhe; a lista aceita `page` e `limit` (omissão 25, máximo 100) e devolve `{ items, total, page, limit }`, mais recentes primeiro. `GET /api/admin/posts` (mais recentes primeiro) e `GET /api/admin/gallery` (pela ordem; inclui `nextSortOrder` para a próxima fotografia) usam o mesmo formato |
 | PATCH | `/api/admin/enrollments/:id/status` | SA/ADMIN + `enrollments` | Estado do pedido |
 | POST | `/api/admin/enrollments/:id/retry` | SA/ADMIN + `enrollments` | Reenviar email |
 | GET | `/api/admin/enrollments/:id/gdpr-export` | SA/ADMIN + `enrollments` | Export JSON |
@@ -155,6 +155,7 @@ Roles SUPER_ADMIN / ADMIN. Módulos `payments` / `membership` enforce nos servi�
 | --- | --- | --- |
 | Início de sessão / registo | 20 / 15 min / IP | [`main.ts`](../../apps/api/src/main.ts) + `clientIp` |
 | Better Auth global | 100 / 60s | auth.ts |
+| Entrada com chave de acesso (`/passkey/verify-authentication`) | 3 / 10s / IP → **429** (o mesmo que `/sign-in*`) | auth.config.ts |
 | Segundo fator (`verify-totp`, `verify-backup-code`, `enable`, `generate-backup-codes`, `disable`) | 5 / 60s | auth.ts |
 | Reposição de palavra-passe (IP) | request 5/300s; reset 5/60s → **429** | auth.config.ts + IP em `x-vh-client-ip` |
 | Reposição por email | 3 / 15 min (Redis, contagem e TTL atómicos) → corpo genérico | password-reset-throttle.ts |

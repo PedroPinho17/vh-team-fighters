@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { DataSource, type EntityMetadata } from "typeorm";
 import {
   createTypeOrmOptions,
+  MemberLeftAt1770100000000,
   MembersPaymentsCharges1765100000000,
   RegistrationWaiverAndMonthlyFee1766600000000,
   SmartBilling1766400000000,
@@ -35,6 +36,7 @@ describe("Phase 2A entities vs MembersPaymentsCharges + SmartBilling migrations 
     await new MembersPaymentsCharges1765100000000().up(runner);
     await new SmartBilling1766400000000().up(runner);
     await new RegistrationWaiverAndMonthlyFee1766600000000().up(runner);
+    await new MemberLeftAt1770100000000().up(runner);
     ds = new DataSource(createTypeOrmOptions());
     await (ds as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
     metas = ds.entityMetadatas.filter((m) => PHASE_2A_TABLES.includes(m.tableName));
@@ -43,7 +45,7 @@ describe("Phase 2A entities vs MembersPaymentsCharges + SmartBilling migrations 
   it("indexes: same names, uniqueness and partial WHERE clauses", () => {
     const migration = new Map<string, { unique: boolean; where: string }>();
     for (const q of sql) {
-      const m = /CREATE (UNIQUE )?INDEX "([^"]+)" ON "[^"]+"\s*\([^)]*\)(?: WHERE (.+))?$/.exec(q);
+      const m = /CREATE (UNIQUE )?INDEX (?:IF NOT EXISTS )?"([^"]+)" ON "[^"]+"\s*\([^)]*\)(?: WHERE (.+))?$/.exec(q);
       if (m && isPhase2aName(m[2])) {
         migration.set(m[2], { unique: Boolean(m[1]), where: norm(m[3]) });
       }

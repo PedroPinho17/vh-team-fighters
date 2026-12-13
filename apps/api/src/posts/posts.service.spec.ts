@@ -17,6 +17,7 @@ function uniqueViolation() {
 describe("PostsService", () => {
   const posts = {
     find: vi.fn(),
+    findAndCount: vi.fn(),
     findOneBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
@@ -191,9 +192,11 @@ describe("PostsService", () => {
     await expect(service.getAdmin("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("listAdmin orders by updatedAt desc", async () => {
-    posts.find.mockResolvedValue([]);
+  it("listAdmin returns one page, last edited first, with the total", async () => {
+    posts.findAndCount.mockResolvedValue([[{ id: "p1" }], 31]);
+    await expect(service.listAdmin("2", "10")).resolves.toEqual({ items: [{ id: "p1" }], total: 31, page: 2, limit: 10 });
+    expect(posts.findAndCount).toHaveBeenCalledWith({ order: { updatedAt: "DESC", id: "ASC" }, skip: 10, take: 10 });
     await service.listAdmin();
-    expect(posts.find).toHaveBeenCalledWith({ order: { updatedAt: "DESC" } });
+    expect(posts.findAndCount).toHaveBeenLastCalledWith({ order: { updatedAt: "DESC", id: "ASC" }, skip: 0, take: 25 });
   });
 });

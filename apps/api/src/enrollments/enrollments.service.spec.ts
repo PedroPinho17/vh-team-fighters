@@ -204,13 +204,24 @@ describe("EnrollmentsService", () => {
     expect(queue.add).toHaveBeenCalled();
   });
 
-  it("lists only non-erased enrollments, newest first, in one query", async () => {
-    const qb = mockQb({ getRawAndEntities: { entities: [], raw: [] } });
+  it("lists one page of non-erased enrollments, newest first, with the total", async () => {
+    const qb = mockQb({ getRawAndEntities: { entities: [], raw: [] }, getCount: 42 });
     enrollments.createQueryBuilder.mockReturnValue(qb);
-    await service.listAdmin();
+    await expect(service.listAdmin("2", "10")).resolves.toEqual({ items: [], total: 42, page: 2, limit: 10 });
     expect(qb.where).toHaveBeenCalledWith("e.erasedAt IS NULL");
     expect(qb.orderBy).toHaveBeenCalledWith("e.createdAt", "DESC");
+    expect(qb.addOrderBy).toHaveBeenCalledWith("e.id", "ASC");
+    expect(qb.offset).toHaveBeenCalledWith(10);
+    expect(qb.limit).toHaveBeenCalledWith(10);
     expect(enrollments.createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  it("defaults to the first 25 and caps the page size at 100", async () => {
+    const qb = mockQb();
+    enrollments.createQueryBuilder.mockReturnValue(qb);
+    await expect(service.listAdmin()).resolves.toMatchObject({ page: 1, limit: 25 });
+    expect(qb.offset).toHaveBeenLastCalledWith(0);
+    await expect(service.listAdmin("x", "5000")).resolves.toMatchObject({ page: 1, limit: 100 });
   });
 
   describe("admin create / read / update / delete", () => {
@@ -412,7 +423,7 @@ describe("EnrollmentsService", () => {
       },
     });
     enrollments.createQueryBuilder.mockReturnValue(qb);
-    const rows = await service.listAdmin();
+    const { items: rows } = await service.listAdmin();
     expect(qb.leftJoin).toHaveBeenCalledWith(Member, "mem", "mem.enrollmentId = e.id");
     expect(qb.addSelect).toHaveBeenCalledWith("mem.id", "convertedMemberId");
     expect(rows).toEqual([

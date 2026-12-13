@@ -10,7 +10,7 @@ import {
   authCookieAttributes,
   authEmailPassword,
   authIpAddressHeaders,
-  authPasswordResetRateLimit,
+  authRateLimitRules,
   authTwoFactorOptions,
   authUserDefaults,
 } from "./auth.config";
@@ -108,22 +108,7 @@ export const auth = betterAuth({
     enabled: true,
     window: 60,
     max: 100,
-    customRules: {
-      "/request-password-reset": {
-        window: authPasswordResetRateLimit.requestWindow,
-        max: authPasswordResetRateLimit.requestMax,
-      },
-      // Second factor: few tries per minute (the plugin also locks the account after repeated failures).
-      "/two-factor/verify-totp": { window: 60, max: 5 },
-      "/two-factor/verify-backup-code": { window: 60, max: 5 },
-      "/two-factor/enable": { window: 60, max: 5 },
-      "/two-factor/generate-backup-codes": { window: 60, max: 5 },
-      "/two-factor/disable": { window: 60, max: 5 },
-      "/reset-password": {
-        window: authPasswordResetRateLimit.resetWindow,
-        max: authPasswordResetRateLimit.resetMax,
-      },
-    },
+    customRules: { ...authRateLimitRules },
   },
   advanced: {
     // httpOnly + SameSite=Lax + Secure in production (see authCookieAttributes).

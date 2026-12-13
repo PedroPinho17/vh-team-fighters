@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -44,8 +45,8 @@ export class EnrollmentsController {
   @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
   @RequirePermission("clube.pedidos_inscricao")
   @RequireModule("enrollments")
-  listAdmin() {
-    return this.enrollmentsService.listAdmin();
+  listAdmin(@Query("page") page?: string, @Query("limit") limit?: string) {
+    return this.enrollmentsService.listAdmin(page, limit);
   }
 
   @Post("api/admin/enrollments")

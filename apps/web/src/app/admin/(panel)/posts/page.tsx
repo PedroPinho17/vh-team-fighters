@@ -2,6 +2,8 @@
 
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
+import { Pager } from "@/components/admin/pager";
+import { ADMIN_LIST_PAGE_SIZE, fetchAdminPage } from "@/lib/admin-page";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
 import { clearAdminFormDraft, useAdminFormDraft } from "@/hooks/use-admin-form-draft";
 import { shouldHandleRowDoubleClick } from "@/lib/admin-row-dblclick";
@@ -72,6 +74,8 @@ export default function AdminPostsPage() {
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [posts, setPosts] = useState<Post[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
@@ -102,9 +106,12 @@ export default function AdminPostsPage() {
   useAdminEditQuery({
     ready: !loading,
     onOpen: (id, focusTranslations) => {
-      const item = posts.find((p) => p.id === id);
-      if (!item) return;
       void (async () => {
+        // The post may be on another page of the list: read it by id.
+        const item =
+          posts.find((p) => p.id === id) ??
+          (await adminFetch<Post>(`/api/admin/posts/${encodeURIComponent(id)}`).catch(() => null));
+        if (!item) return;
         await startEdit(item);
         if (focusTranslations) scrollToTranslationsSection();
       })();
@@ -164,14 +171,18 @@ export default function AdminPostsPage() {
     }
   }
 
-  async function load() {
-    setPosts(await adminFetch<Post[]>("/api/admin/posts"));
+  async function load(target = page) {
+    const data = await fetchAdminPage<Post>("/api/admin/posts", target);
+    setPosts(data.items);
+    setPage(data.page);
+    setTotal(data.total);
   }
 
   useEffect(() => {
     if (userId) {
-      runLoad(() => load()).catch(console.error);
+      runLoad(() => load(1)).catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first page only; the pager loads the others
   }, [userId, runLoad]);
 
   function resetForm() {
@@ -324,6 +335,16 @@ export default function AdminPostsPage() {
           ))}
         </ul>
       </AdminListBody>
+      {total > 0 && (
+        <Pager
+          page={page}
+          limit={ADMIN_LIST_PAGE_SIZE}
+          total={total}
+          shown={posts.length}
+          busy={loading}
+          onPageChange={(next) => void runLoad(() => load(next)).catch(console.error)}
+        />
+      )}
 
       {modalOpen ? (
         <AdminModal

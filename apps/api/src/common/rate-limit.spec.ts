@@ -38,6 +38,42 @@ describe("SlidingWindowRateLimiter", () => {
     expect(limiter.allow("a")).toBe(true);
     expect(limiter.allow("a")).toBe(false);
   });
+
+  it("frees the slot once the window has passed", () => {
+    let t = 1_000_000;
+    const limiter = new SlidingWindowRateLimiter(1, 1_000, () => t);
+    expect(limiter.allow("a")).toBe(true);
+    expect(limiter.allow("a")).toBe(false);
+    t += 1_001;
+    expect(limiter.allow("a")).toBe(true);
+  });
+
+  it("purges keys with no hit inside the window, at most once per window", () => {
+    let t = 1_000_000;
+    const limiter = new SlidingWindowRateLimiter(5, 1_000, () => t);
+    for (let i = 0; i < 50; i += 1) limiter.allow(`ip-${i}`);
+    expect(limiter.size).toBe(50);
+    t += 500;
+    limiter.allow("recent");
+    // Inside the window: nothing expired, no sweep yet.
+    expect(limiter.size).toBe(51);
+    t += 600;
+    limiter.allow("other");
+    // 1 100 ms after the first hits: the 50 old keys are gone, the recent ones stay.
+    expect(limiter.size).toBe(2);
+  });
+
+  it("purgeExpired can be called directly", () => {
+    let t = 0;
+    const limiter = new SlidingWindowRateLimiter(5, 100, () => t);
+    limiter.allow("a");
+    t = 50;
+    limiter.allow("b");
+    limiter.purgeExpired(120);
+    expect(limiter.size).toBe(1);
+    limiter.purgeExpired(1_000);
+    expect(limiter.size).toBe(0);
+  });
 });
 
 describe("redisIncrWithTtl / atomic Lua", () => {

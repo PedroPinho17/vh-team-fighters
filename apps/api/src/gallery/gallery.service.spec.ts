@@ -20,6 +20,7 @@ const ALBUM = {
 describe("GalleryService", () => {
   const items = {
     find: vi.fn(),
+    findAndCount: vi.fn(),
     findOne: vi.fn(),
     findOneBy: vi.fn(),
     save: vi.fn(),
@@ -83,11 +84,17 @@ describe("GalleryService", () => {
     expect(redis.setJson).toHaveBeenCalledWith("public:gallery", expected, 120);
   });
 
-  it("listAdmin reads all items ordered with their album", async () => {
-    items.find.mockResolvedValue([{ id: "g1", album: ALBUM }]);
-    const list = await service.listAdmin();
-    expect(items.find).toHaveBeenCalledWith({ relations: { album: true }, order: { sortOrder: "ASC" } });
-    expect(list[0].album).toEqual({ id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 });
+  it("listAdmin returns one page in display order with the album and the next order", async () => {
+    items.findAndCount.mockResolvedValue([[{ id: "g1", album: ALBUM }], 60]);
+    const list = await service.listAdmin("3", "20");
+    expect(items.findAndCount).toHaveBeenCalledWith({
+      relations: { album: true },
+      order: { sortOrder: "ASC", id: "ASC" },
+      skip: 40,
+      take: 20,
+    });
+    expect(list).toMatchObject({ total: 60, page: 3, limit: 20, nextSortOrder: 1 });
+    expect(list.items[0]!.album).toEqual({ id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 });
   });
 
   it("getAdmin returns the item by id even when unpublished", async () => {

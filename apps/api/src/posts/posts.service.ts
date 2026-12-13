@@ -8,6 +8,7 @@ import { isUniqueViolation } from "../common/db-errors";
 import { stripUndefined } from "../common/strip-undefined";
 import { RedisService } from "../redis/redis.service";
 import { UpsertPostDto } from "./posts.dto";
+import { parsePagination } from "../billing/pagination";
 
 const CACHE_KEY = "public:posts";
 
@@ -46,8 +47,15 @@ export class PostsService {
     return moved;
   }
 
-  async listAdmin() {
-    return this.posts.find({ order: { updatedAt: "DESC" } });
+  /** One page of posts, last edited first (`?page=&limit=`, at most 100 per page). */
+  async listAdmin(rawPage?: string, rawLimit?: string) {
+    const { page, limit, skip } = parsePagination(rawPage, rawLimit);
+    const [items, total] = await this.posts.findAndCount({
+      order: { updatedAt: "DESC", id: "ASC" },
+      skip,
+      take: limit,
+    });
+    return { items, total, page, limit };
   }
 
   async getAdmin(id: string) {

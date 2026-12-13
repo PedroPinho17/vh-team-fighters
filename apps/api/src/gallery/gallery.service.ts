@@ -7,6 +7,7 @@ import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
+import { parsePagination } from "../billing/pagination";
 import { GALLERY_CACHE_KEY, GalleryAlbumsService, albumRef } from "./gallery-albums.service";
 
 const CACHE_KEY = GALLERY_CACHE_KEY;
@@ -40,9 +41,22 @@ export class GalleryService {
     return items;
   }
 
-  async listAdmin() {
-    const items = await this.items.find({ relations: { album: true }, order: { sortOrder: "ASC" } });
-    return items.map(view);
+  /**
+   * One page of photos in display order (`?page=&limit=`, at most 100 per page), plus the
+   * order a new photo gets by default (computed over every photo, not just this page).
+   */
+  async listAdmin(rawPage?: string, rawLimit?: string) {
+    const { page, limit, skip } = parsePagination(rawPage, rawLimit);
+    const [[rows, total], nextOrder] = await Promise.all([
+      this.items.findAndCount({
+        relations: { album: true },
+        order: { sortOrder: "ASC", id: "ASC" },
+        skip,
+        take: limit,
+      }),
+      nextSortOrder(this.items, "sortOrder"),
+    ]);
+    return { items: rows.map(view), total, page, limit, nextSortOrder: nextOrder };
   }
 
   async getAdmin(id: string) {
