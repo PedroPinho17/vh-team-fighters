@@ -87,7 +87,6 @@ Implementação:
 
 ## 5. Pendente / a reforçar
 
-- Completar `aria-invalid` nos formulários ainda Parcial, Menu e Assistente ([`ux-checklist.md`](../ux-checklist.md)) — acessibilidade, não só segurança.
 - Cron automático de lembretes (hoje manual) — risco operacional, não de intrusão.
 - Revisão contínua de dependências (Trivy ignore list; PR do Renovate revistos e integrados à mão).
 - Prazo de retenção do `AuditLog` (omissão 24 meses) e dos backups — **A confirmar com o clube**.

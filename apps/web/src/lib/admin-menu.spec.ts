@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/admin-api";
+import { routeApiErrors } from "@/hooks/use-field-errors";
 import {
   EMPTY_MENU_FORM,
+  MENU_API_FIELDS,
+  menuFieldErrors,
   buildMenuDeleteConfirm,
   buildMenuPayload,
   flattenMenu,
@@ -83,6 +87,27 @@ describe("menu form", () => {
     expect(validateMenuForm({ ...valid, key: "a".repeat(65) })).toMatch(/64/);
     expect(validateMenuForm({ ...valid, href: "javascript:alert(1)" })).toMatch(/começar por/);
     expect(validateMenuForm({ ...valid, href: "faq" })).toMatch(/começar por/);
+  });
+
+  it("puts each problem under its own field, in form order", () => {
+    expect(menuFieldErrors(valid)).toEqual({});
+    const errors = menuFieldErrors({ ...valid, label: " ", key: "Bad Key", href: "javascript:x" });
+    expect(Object.keys(errors)).toEqual(["label", "key", "href"]);
+    expect(errors.label).toBe("Indica o nome do item.");
+    expect(errors.key).toMatch(/minúsculas/);
+    expect(errors.href).toMatch(/começar por/);
+  });
+
+  it("routes API messages to the key, link and parent fields", () => {
+    const messages = [
+      "Já existe um item de menu com esta chave.",
+      "href tem de ser um URL http(s) ou um caminho do site começado por /.",
+      "O menu só suporta dois níveis (item e subitens).",
+      "Outro erro.",
+    ];
+    const routed = routeApiErrors(new ApiError(400, "x", { message: messages }), MENU_API_FIELDS, "Falhou.");
+    expect(routed.fields).toEqual({ key: messages[0], href: messages[1], parentId: messages[2] });
+    expect(routed.form).toBe("Outro erro.");
   });
 
   it("builds the request body, sending null for an empty link or parent", () => {

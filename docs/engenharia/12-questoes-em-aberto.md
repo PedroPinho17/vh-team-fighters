@@ -21,7 +21,6 @@ Itens que **não** devem ser inventados no código nem apresentados como decisã
 
 | Item | Notas |
 | --- | --- |
-| Formulários admin sem `aria-invalid` completo | [`ux-checklist.md`](../ux-checklist.md) — várias páginas **Parcial** |
 | Lembretes só manuais | Sem cron de `email_reminders` (contrasta com faturação diária) |
 | `TrainingSlot.modality` texto + `modalityId` | Desnormalização transitória |
 | `SiteSettings.navigationLinks` vs `NavItem` | Dois modelos de navegação |

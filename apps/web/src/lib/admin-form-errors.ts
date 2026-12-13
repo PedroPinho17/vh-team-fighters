@@ -133,6 +133,22 @@ export function homeFieldErrors(fields: {
   return errors;
 }
 
+/** AssistantQueryDto: 2 to 500 characters (the API answers the same in pt-PT). */
+export const ASSISTANT_QUESTION_MIN = 2;
+export const ASSISTANT_QUESTION_MAX = 500;
+
+export function assistantQuestionError(text: string): string | null {
+  const question = text.trim();
+  if (!question) return "Escreve a tua pergunta.";
+  if (question.length < ASSISTANT_QUESTION_MIN) {
+    return `A pergunta deve ter pelo menos ${ASSISTANT_QUESTION_MIN} caracteres.`;
+  }
+  if (question.length > ASSISTANT_QUESTION_MAX) {
+    return `A pergunta não pode exceder ${ASSISTANT_QUESTION_MAX} caracteres.`;
+  }
+  return null;
+}
+
 export const HOME_API_FIELDS: readonly ApiFieldRule[] = [
   ["ctaPrimaryHref", /botão principal/i],
   ["ctaSecondaryHref", /botão secundário/i],

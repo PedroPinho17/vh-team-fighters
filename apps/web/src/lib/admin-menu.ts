@@ -100,22 +100,40 @@ export function suggestKey(label: string): string {
     .slice(0, MENU_KEY_MAX);
 }
 
-/** pt-PT error for the form, or null when it can be sent. */
-export function validateMenuForm(form: MenuForm): string | null {
-  if (!form.label.trim()) return "Indica o nome do item.";
-  if (form.label.trim().length > MENU_LABEL_MAX) {
-    return `O nome pode ter no máximo ${MENU_LABEL_MAX} caracteres.`;
+/**
+ * pt-PT error per field (label, key, href), in form order; empty when it can be sent.
+ * Shown under each field with aria-invalid (docs/ux-checklist.md §2).
+ */
+export function menuFieldErrors(form: MenuForm): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const label = form.label.trim();
+  if (!label) errors.label = "Indica o nome do item.";
+  else if (label.length > MENU_LABEL_MAX) {
+    errors.label = `O nome pode ter no máximo ${MENU_LABEL_MAX} caracteres.`;
   }
   const key = form.key.trim();
-  if (!key) return "Indica a chave do item.";
-  if (key.length > MENU_KEY_MAX) return `A chave pode ter no máximo ${MENU_KEY_MAX} caracteres.`;
-  if (!KEY_PATTERN.test(key)) return "A chave só pode ter minúsculas, números, «-» e «_».";
+  if (!key) errors.key = "Indica a chave do item.";
+  else if (key.length > MENU_KEY_MAX) errors.key = `A chave pode ter no máximo ${MENU_KEY_MAX} caracteres.`;
+  else if (!KEY_PATTERN.test(key)) errors.key = "A chave só pode ter minúsculas, números, «-» e «_».";
   const href = form.href.trim();
   if (href && !isSafeNavHref(href)) {
-    return "A ligação tem de começar por / (página do site) ou http(s):// (site externo).";
+    errors.href = "A ligação tem de começar por / (página do site) ou http(s):// (site externo).";
   }
-  return null;
+  return errors;
 }
+
+/** First pt-PT error of the form, or null when it can be sent. */
+export function validateMenuForm(form: MenuForm): string | null {
+  return Object.values(menuFieldErrors(form))[0] ?? null;
+}
+
+/** Menu API messages that belong to one field (the rest stay in the toast). */
+export const MENU_API_FIELDS: ReadonlyArray<readonly [field: string, pattern: RegExp]> = [
+  ["key", /chave/i],
+  ["label", /nome do item/i],
+  ["href", /^href |http\(s\)/i],
+  ["parentId", /item pai|dois níveis|dentro de si/i],
+];
 
 /** Request body for POST / PATCH (an empty link becomes null: parent-only item). */
 export function buildMenuPayload(form: MenuForm) {

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/admin-api";
 import { routeApiErrors } from "@/hooks/use-field-errors";
 import {
+  ASSISTANT_QUESTION_MAX,
   ENROLLMENT_API_FIELDS,
+  assistantQuestionError,
   HOME_API_FIELDS,
   enrollmentEditErrors,
   homeFieldErrors,
@@ -92,6 +94,16 @@ describe("Páginas: pageContentErrors", () => {
       seoDescription: "d".repeat(501),
     });
     expect(Object.keys(errors)).toEqual(["title", "intro", "seoTitle", "seoDescription"]);
+  });
+});
+
+describe("Assistente: assistantQuestionError", () => {
+  it("matches the API limits (2 to 500 characters)", () => {
+    expect(assistantQuestionError("Quem tem quotas em atraso?")).toBeNull();
+    expect(assistantQuestionError("  ")).toBe("Escreve a tua pergunta.");
+    expect(assistantQuestionError(" x ")).toMatch(/pelo menos 2/);
+    expect(assistantQuestionError("x".repeat(ASSISTANT_QUESTION_MAX))).toBeNull();
+    expect(assistantQuestionError("x".repeat(ASSISTANT_QUESTION_MAX + 1))).toMatch(/500/);
   });
 });
 
