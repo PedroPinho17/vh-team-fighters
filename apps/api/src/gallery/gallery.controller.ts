@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { GalleryService } from "./gallery.service";
@@ -31,8 +32,8 @@ export class GalleryController {
   @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
   @RequirePermission("site.gallery")
   @RequireModule("gallery")
-  listAdmin() {
-    return this.galleryService.listAdmin();
+  listAdmin(@Query("page") page?: string, @Query("limit") limit?: string) {
+    return this.galleryService.listAdmin(page, limit);
   }
 
   @Get("api/admin/gallery/:id")

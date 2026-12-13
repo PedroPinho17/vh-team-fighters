@@ -19,6 +19,7 @@ import { Plan } from "./plan.entity";
 @Index("Member_status_idx", ["status"])
 @Index("Member_isAthlete_status_idx", ["isAthlete", "status"])
 @Index("Member_isMember_status_idx", ["isMember", "status"])
+@Index("Member_isAthlete_leftAt_idx", ["isAthlete", "leftAt"])
 @Check("Member_monthlyFeeCents_check", `"monthlyFeeCents" IS NULL OR "monthlyFeeCents" >= 0`)
 export class Member extends BaseIdEntity {
   @Column({ type: "varchar", length: 200 })
@@ -126,6 +127,10 @@ export class Member extends BaseIdEntity {
 
   @Column({ type: "date", nullable: true })
   joinedAt!: string | null;
+
+  /** Lisbon date the athlete stopped (ACTIVE → PAUSED / LEFT); null while active. */
+  @Column({ type: "date", nullable: true })
+  leftAt!: string | null;
 
   /** When the publication consent (RGPD) to show graduations publicly was recorded; null = no consent. */
   @Column({ type: "timestamp", precision: 3, nullable: true })

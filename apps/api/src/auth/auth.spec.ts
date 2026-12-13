@@ -5,6 +5,8 @@ import {
   authIpAddressHeaders,
   authPasswordResetEmailThrottle,
   authPasswordResetRateLimit,
+  authRateLimitRules,
+  authSignInRateLimit,
   authUserDefaults,
 } from "./auth.config";
 
@@ -29,6 +31,25 @@ describe("auth hardening (runtime config)", () => {
     expect(authPasswordResetRateLimit.requestWindow).toBeGreaterThanOrEqual(60);
     expect(authPasswordResetEmailThrottle).toEqual({ max: 3, windowSeconds: 15 * 60 });
     expect(authIpAddressHeaders).toEqual(["x-vh-client-ip"]);
+  });
+
+  it("passkey sign-in has the same limit as the password sign-in (3 per 10 s)", () => {
+    expect(authSignInRateLimit).toEqual({ window: 10, max: 3 });
+    expect(authRateLimitRules["/passkey/verify-authentication"]).toEqual(authSignInRateLimit);
+  });
+
+  it("second factor and password reset keep their own limits", () => {
+    for (const path of [
+      "/two-factor/verify-totp",
+      "/two-factor/verify-backup-code",
+      "/two-factor/enable",
+      "/two-factor/generate-backup-codes",
+      "/two-factor/disable",
+    ] as const) {
+      expect(authRateLimitRules[path]).toEqual({ window: 60, max: 5 });
+    }
+    expect(authRateLimitRules["/request-password-reset"]).toEqual({ window: 300, max: 5 });
+    expect(authRateLimitRules["/reset-password"]).toEqual({ window: 60, max: 5 });
   });
 
   it("authIpAddressHeaders equals the stamped client-IP header only", () => {

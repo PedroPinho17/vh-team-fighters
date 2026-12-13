@@ -81,6 +81,7 @@ import { deriveRegistrationStatus, type RegistrationStatus } from "../registrati
 import { PdfBrandService } from "../pdf";
 import { buildMembersCsv, renderMembersPdf, type MemberExportRow } from "./members-export";
 import { MembersWelcomeMailer } from "./members-welcome.mailer";
+import { nextLeftAt } from "./member-exit";
 import {
   derivePeriodPaymentStatus,
   kindsForMemberDebt,
@@ -572,6 +573,7 @@ export class MembersService {
       isMember,
       memberNumber: isMember ? (data.memberNumber ?? null) : null,
       status: data.status ?? MemberStatus.ACTIVE,
+      leftAt: nextLeftAt(null, data.status ?? MemberStatus.ACTIVE, todayLisbonDateString()),
       trainingPlanId,
       membershipPlanId: resolved.membershipPlanId,
       monthlyFeeCents,
@@ -709,6 +711,7 @@ export class MembersService {
       isMember,
       membershipPlanId: resolved.membershipPlanId,
     });
+    existing.leftAt = nextLeftAt(before, existing.status, todayLisbonDateString());
     if (!isMember) existing.memberNumber = null;
     if (!isAthlete) existing.monthlyFeeCents = null;
     if (!isAthlete && plansOn) existing.trainingPlanId = null;
@@ -907,6 +910,7 @@ export class MembersService {
       ]);
       if (chargeCount > 0 || paymentCount > 0) {
         const statusFrom = existing.status;
+        existing.leftAt = nextLeftAt(existing, MemberStatus.LEFT, todayLisbonDateString());
         existing.status = MemberStatus.LEFT;
         const saved = await memberRepo.save(existing);
         if (statusFrom !== MemberStatus.LEFT) {

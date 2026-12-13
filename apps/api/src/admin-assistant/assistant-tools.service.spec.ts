@@ -221,6 +221,10 @@ describe("AssistantToolsService", () => {
     payments.createQueryBuilder.mockReturnValue(revenue);
     await service.execute("getRevenueByMonth", { from: "2026-01", to: "2026-03", kind: "MEMBERSHIP" });
     expect(kindsParam(revenue)).toEqual([ChargeKind.MEMBERSHIP]);
+    // Months in Lisbon time (paidAt is stored as UTC without time zone).
+    const lisbonMonth = `to_char(((p."paidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Lisbon'), 'YYYY-MM')`;
+    expect(revenue.select).toHaveBeenCalledWith(lisbonMonth, "month");
+    expect(revenue.andWhere).toHaveBeenCalledWith(`${lisbonMonth} BETWEEN :from AND :to`, { from: "2026-01", to: "2026-03" });
   });
 
   it("labels unpaid charges by kind and shows no training plan", async () => {

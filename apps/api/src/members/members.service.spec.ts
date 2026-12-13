@@ -317,6 +317,22 @@ describe("MembersService", () => {
       expect(JSON.stringify(entry)).not.toMatch(/rui@example\.com|912000000/);
     });
 
+    it("dates the exit on PAUSED, keeps it on LEFT and clears it when back to ACTIVE", async () => {
+      const row = { ...existing(), leftAt: null as string | null };
+      members.findOneBy.mockResolvedValue(row);
+      await service.patch("m1", { status: MemberStatus.PAUSED });
+      expect(row.leftAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      row.leftAt = "2026-01-15";
+      await service.patch("m1", { status: MemberStatus.LEFT });
+      expect(row.leftAt).toBe("2026-01-15");
+      await service.patch("m1", { status: MemberStatus.ACTIVE });
+      expect(row.leftAt).toBeNull();
+      // The exit date is not a field change in the audit trail.
+      for (const [entry] of audit.record.mock.calls) {
+        expect(entry.metadata.fields).not.toContain("leftAt");
+      }
+    });
+
     it("records plan changes with the old and new plan ids", async () => {
       members.findOneBy.mockResolvedValue({ ...existing(), membershipPlanId: null });
       await service.patch("m1", { membershipPlanId: "plan-m" });
@@ -459,7 +475,10 @@ describe("MembersService", () => {
       expect(qb.setLock).toHaveBeenCalledWith("pessimistic_write");
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(res).toMatchObject({ status: MemberStatus.LEFT });
-      expect(txMembers.save).toHaveBeenCalledWith(expect.objectContaining({ status: MemberStatus.LEFT }));
+      // The exit date is today in Lisbon (YYYY-MM-DD), for «Saídas por mês».
+      expect(txMembers.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: MemberStatus.LEFT, leftAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+      );
       expect(txMembers.delete).not.toHaveBeenCalled();
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -162,14 +162,16 @@ describe("AnalyticsService.getClubAnalytics", () => {
 
     // member QB order: joined range, left/paused, newByMonth, leftByMonth, status, converted, beforeWindow
     expect(memberQbs[2]?.groupBy).toHaveBeenCalledWith(
-      `to_char(COALESCE(m."joinedAt", m."createdAt"::date), 'YYYY-MM')`,
+      `to_char(COALESCE(m."joinedAt", (((m."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Lisbon'))::date), 'YYYY-MM')`,
     );
     expect(memberQbs[3]?.groupBy).toHaveBeenCalledWith(
-      `to_char(m."updatedAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`,
+      // «Saídas por mês» uses the dedicated exit date.
+      `to_char(m."leftAt", 'YYYY-MM')`,
     );
     // payment QB order: sum this month, paymentsByMonth
     expect(paymentQbs[1]?.groupBy).toHaveBeenCalledWith(
-      `to_char(p."paidAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`,
+      // Stored as UTC without time zone: UTC first, then Lisbon.
+      `to_char(((p."paidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Lisbon'), 'YYYY-MM')`,
     );
     // charge QB order: onTimeCounts, sumPendingOverdue, unpaidByDueMonth
     expect(chargeQbs[2]?.groupBy).toHaveBeenCalledWith(`to_char(c."dueDate", 'YYYY-MM')`);

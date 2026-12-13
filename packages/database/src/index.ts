@@ -66,6 +66,7 @@ export {
 } from "./migrations/1769800000000-AssistantSqlPersonalDataViews";
 export { TwoFactor1769900000000 } from "./migrations/1769900000000-TwoFactor";
 export { PublicationConsent1770000000000 } from "./migrations/1770000000000-PublicationConsent";
+export { MemberLeftAt1770100000000 } from "./migrations/1770100000000-MemberLeftAt";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

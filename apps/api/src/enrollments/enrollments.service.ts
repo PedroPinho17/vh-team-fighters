@@ -23,6 +23,7 @@ import {
 import { AuditService, type AuditInput } from "../billing/audit.service";
 import { ENROLLMENT_QUEUE } from "./enrollment.processor";
 import { RedisRateLimiter } from "../common/rate-limit";
+import { parsePagination } from "../billing/pagination";
 
 export type EnrollmentActor = { id?: string | null; role?: string | null };
 
@@ -84,18 +85,28 @@ export class EnrollmentsService implements OnModuleInit {
    * created from it by convert-to-athlete, or null. One query (LEFT JOIN on the unique
    * Member.enrollmentId), so the admin never has to scan the members list for it.
    */
-  async listAdmin(): Promise<Array<Enrollment & { convertedMemberId: string | null }>> {
-    const { entities, raw } = await this.enrollments
-      .createQueryBuilder("e")
-      .leftJoin(Member, "mem", "mem.enrollmentId = e.id")
-      .addSelect("mem.id", "convertedMemberId")
-      .where("e.erasedAt IS NULL")
-      .orderBy("e.createdAt", "DESC")
-      .getRawAndEntities<{ e_id: string; convertedMemberId: string | null }>();
+  /** One page of non-erased requests, newest first (`?page=&limit=`, at most 100 per page). */
+  async listAdmin(rawPage?: string, rawLimit?: string) {
+    const { page, limit, skip } = parsePagination(rawPage, rawLimit);
+    const base = this.enrollments.createQueryBuilder("e").where("e.erasedAt IS NULL");
+    const [total, { entities, raw }] = await Promise.all([
+      base.clone().getCount(),
+      base
+        .clone()
+        // Member.enrollmentId is unique: the join never multiplies rows, so offset/limit is exact.
+        .leftJoin(Member, "mem", "mem.enrollmentId = e.id")
+        .addSelect("mem.id", "convertedMemberId")
+        .orderBy("e.createdAt", "DESC")
+        .addOrderBy("e.id", "ASC")
+        .offset(skip)
+        .limit(limit)
+        .getRawAndEntities<{ e_id: string; convertedMemberId: string | null }>(),
+    ]);
     const converted = new Map(raw.map((r) => [r.e_id, r.convertedMemberId ?? null]));
-    return entities.map((e) =>
+    const items: Array<Enrollment & { convertedMemberId: string | null }> = entities.map((e) =>
       Object.assign(e, { convertedMemberId: converted.get(e.id) ?? null }),
     );
+    return { items, total, page, limit };
   }
 
   /** One non-erased enrollment with `convertedMemberId` (same shape as a list row). */

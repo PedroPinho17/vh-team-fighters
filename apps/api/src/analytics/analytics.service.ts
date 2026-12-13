@@ -14,6 +14,7 @@ import {
 import { Repository } from "typeorm";
 import { BillingAutomationService } from "../billing/billing-automation.service";
 import { lisbonDate, overdueBeforeDate, todayLisbonDateString } from "../billing/billing.utils";
+import { lisbonTs } from "../common/lisbon-sql";
 import {
   monthEndExclusiveIso,
   monthStartIso,
@@ -67,6 +68,8 @@ export type ClubAnalyticsResponse = {
   athletesByModality: ModalityShare[];
   retention: RetentionBreakdown;
 };
+
+const JOINED_ON = `COALESCE(m."joinedAt", (${lisbonTs('m."createdAt"')})::date)`;
 
 @Injectable()
 export class AnalyticsService {
@@ -177,8 +180,8 @@ export class AnalyticsService {
       .createQueryBuilder("m")
       .select("COUNT(*)", "count")
       .where("m.isAthlete = true")
-      .andWhere(`COALESCE(m."joinedAt", m."createdAt"::date) >= :start`, { start })
-      .andWhere(`COALESCE(m."joinedAt", m."createdAt"::date) < :end`, { end: endExclusive })
+      .andWhere(`${JOINED_ON} >= :start`, { start })
+      .andWhere(`${JOINED_ON} < :end`, { end: endExclusive })
       .getRawOne<{ count: string }>();
     return Number(row?.count ?? 0);
   }
@@ -188,7 +191,7 @@ export class AnalyticsService {
       .createQueryBuilder("m")
       .select("COUNT(*)", "count")
       .where("m.isAthlete = true")
-      .andWhere(`COALESCE(m."joinedAt", m."createdAt"::date) < :before`, { before })
+      .andWhere(`${JOINED_ON} < :before`, { before })
       .andWhere("m.status = :active", { active: MemberStatus.ACTIVE })
       .getRawOne<{ count: string }>();
     return Number(row?.count ?? 0);
@@ -202,7 +205,7 @@ export class AnalyticsService {
       .andWhere("m.status IN (:...statuses)", {
         statuses: [MemberStatus.PAUSED, MemberStatus.LEFT],
       })
-      .andWhere(`m."updatedAt" >= :since::timestamptz`, { since })
+      .andWhere(`m."leftAt" >= :since::date`, { since })
       .getRawOne<{ count: string }>();
     return Number(row?.count ?? 0);
   }
@@ -211,8 +214,8 @@ export class AnalyticsService {
     const row = await this.payments
       .createQueryBuilder("p")
       .select(`COALESCE(SUM(p."amountCents"), 0)`, "cents")
-      .where(`p."paidAt" >= :start::timestamptz`, { start })
-      .andWhere(`p."paidAt" < :end::timestamptz`, { end: endExclusive })
+      .where(`${lisbonTs('p."paidAt"')} >= :start::timestamp`, { start })
+      .andWhere(`${lisbonTs('p."paidAt"')} < :end::timestamp`, { end: endExclusive })
       .getRawOne<{ cents: string }>();
     return Number(row?.cents ?? 0);
   }
@@ -223,7 +226,7 @@ export class AnalyticsService {
     const row = await this.charges
       .createQueryBuilder("c")
       .select(
-        `COALESCE(SUM(CASE WHEN c.status = 'PAID' AND COALESCE((SELECT MAX(pay."paidAt")::date FROM "Payment" pay WHERE pay."chargeId" = c.id), c."dueDate") <= c."dueDate" THEN 1 ELSE 0 END), 0)`,
+        `COALESCE(SUM(CASE WHEN c.status = 'PAID' AND COALESCE((SELECT MAX(${lisbonTs('pay."paidAt"')})::date FROM "Payment" pay WHERE pay."chargeId" = c.id), c."dueDate") <= c."dueDate" THEN 1 ELSE 0 END), 0)`,
         "paidOnTime",
       )
       .addSelect(
@@ -256,13 +259,13 @@ export class AnalyticsService {
     windowStart: string,
   ): Promise<Array<{ period: string; count: number }>> {
     // Group by the expression (not the alias): PostgreSQL resolves "period" to a column when one exists.
-    const periodExpr = `to_char(COALESCE(m."joinedAt", m."createdAt"::date), 'YYYY-MM')`;
+    const periodExpr = `to_char(${JOINED_ON}, 'YYYY-MM')`;
     const rows = await this.members
       .createQueryBuilder("m")
       .select(periodExpr, "period")
       .addSelect("COUNT(*)", "count")
       .where("m.isAthlete = true")
-      .andWhere(`COALESCE(m."joinedAt", m."createdAt"::date) >= :windowStart`, { windowStart })
+      .andWhere(`${JOINED_ON} >= :windowStart`, { windowStart })
       .groupBy(periodExpr)
       .getRawMany<{ period: string; count: string }>();
     return rows.map((r) => ({ period: r.period, count: Number(r.count) }));
@@ -271,7 +274,8 @@ export class AnalyticsService {
   private async leftAthletesByMonth(
     windowStart: string,
   ): Promise<Array<{ period: string; count: number }>> {
-    const periodExpr = `to_char(m."updatedAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`;
+    // «Saídas por mês»: the dedicated exit date, not updatedAt (which any later edit moves).
+    const periodExpr = `to_char(m."leftAt", 'YYYY-MM')`;
     const rows = await this.members
       .createQueryBuilder("m")
       .select(periodExpr, "period")
@@ -280,7 +284,7 @@ export class AnalyticsService {
       .andWhere("m.status IN (:...statuses)", {
         statuses: [MemberStatus.PAUSED, MemberStatus.LEFT],
       })
-      .andWhere(`m."updatedAt" >= :windowStart::timestamptz`, { windowStart })
+      .andWhere(`m."leftAt" >= :windowStart::date`, { windowStart })
       .groupBy(periodExpr)
       .getRawMany<{ period: string; count: string }>();
     return rows.map((r) => ({ period: r.period, count: Number(r.count) }));
@@ -289,12 +293,12 @@ export class AnalyticsService {
   private async paymentsByMonth(
     windowStart: string,
   ): Promise<Array<{ period: string; cents: number }>> {
-    const periodExpr = `to_char(p."paidAt" AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM')`;
+    const periodExpr = `to_char(${lisbonTs('p."paidAt"')}, 'YYYY-MM')`;
     const rows = await this.payments
       .createQueryBuilder("p")
       .select(periodExpr, "period")
       .addSelect(`COALESCE(SUM(p."amountCents"), 0)`, "cents")
-      .where(`p."paidAt" >= :windowStart::timestamptz`, { windowStart })
+      .where(`${lisbonTs('p."paidAt"')} >= :windowStart::timestamp`, { windowStart })
       .groupBy(periodExpr)
       .getRawMany<{ period: string; cents: string }>();
     return rows.map((r) => ({ period: r.period, cents: Number(r.cents) }));

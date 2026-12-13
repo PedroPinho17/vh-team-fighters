@@ -75,6 +75,7 @@ import {
   parsePaymentListFilter,
 } from "../members/period-payment";
 import type { LlmToolDefinition } from "../llm/llm.types";
+import { lisbonTs } from "../common/lisbon-sql";
 
 export const SPONSORS_MODULE_OFF = "O módulo de patrocinadores está desativado.";
 
@@ -622,15 +623,16 @@ export class AssistantToolsService {
     const kind = optionalKind(args.kind, enabled);
     const kinds = resolveKinds(kind, enabled);
 
-    // paidAt is timestamp without time zone stored as UTC — do not AT TIME ZONE again.
+    // paidAt is stored as UTC without time zone: months are counted in Lisbon time.
+    const paidMonth = `to_char(${lisbonTs('p."paidAt"')}, 'YYYY-MM')`;
     const raw = await this.payments
       .createQueryBuilder("p")
       .innerJoin("p.charge", "c")
-      .select(`to_char(p."paidAt", 'YYYY-MM')`, "month")
+      .select(paidMonth, "month")
       .addSelect("COALESCE(SUM(p.amountCents), 0)", "amountCents")
       .addSelect("COUNT(*)", "paymentCount")
       .where("c.kind IN (:...kinds)", { kinds: chargeKindsFor(kinds) })
-      .andWhere(`to_char(p."paidAt", 'YYYY-MM') BETWEEN :from AND :to`, { from, to })
+      .andWhere(`${paidMonth} BETWEEN :from AND :to`, { from, to })
       .groupBy("month")
       .orderBy("month", "ASC")
       .getRawMany<{ month: string; amountCents: string; paymentCount: string }>();

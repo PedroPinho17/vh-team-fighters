@@ -22,7 +22,9 @@ import { confirm, confirmDanger } from "@/lib/admin-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
-import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
+import { ORDER_FIELD_HINT } from "@/lib/next-list-order";
+import { Pager } from "@/components/admin/pager";
+import { ADMIN_LIST_PAGE_SIZE, fetchAdminPage, type AdminPage } from "@/lib/admin-page";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
 import { cn, mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
@@ -39,6 +41,8 @@ import {
   photoAlbumPayload,
   type AdminGalleryAlbum,
 } from "@/components/admin/gallery-albums-admin";
+
+type GalleryPage = AdminPage<Item> & { nextSortOrder: number };
 
 type Item = {
   id: string;
@@ -71,6 +75,10 @@ export default function AdminGalleryPage() {
   const { deeplConfigured } = useDeeplStatus(canTranslate);
   const { loading, runLoad } = useListLoading();
   const [items, setItems] = useState<Item[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  /** Default order of a new photo, computed by the API over every photo (not this page). */
+  const [nextOrder, setNextOrder] = useState(1);
   const [tab, setTab] = useState<GalleryTab>("photos");
   const [albums, setAlbums] = useState<AdminGalleryAlbum[]>([]);
   const [albumsLoading, setAlbumsLoading] = useState(true);
@@ -120,9 +128,12 @@ export default function AdminGalleryPage() {
   useAdminEditQuery({
     ready: !loading,
     onOpen: (id, focusTranslations) => {
-      const item = items.find((i) => i.id === id);
-      if (!item) return;
       void (async () => {
+        // The photo may be on another page of the list: read it by id.
+        const item =
+          items.find((i) => i.id === id) ??
+          (await adminFetch<Item>(`/api/admin/gallery/${encodeURIComponent(id)}`).catch(() => null));
+        if (!item) return;
         await startEdit(item);
         if (focusTranslations) scrollToTranslationsSection();
       })();
@@ -192,9 +203,12 @@ export default function AdminGalleryPage() {
     }
   }
 
-  async function load() {
-    const data = await adminFetch<Item[]>("/api/admin/gallery");
-    setItems(data);
+  async function load(target = page) {
+    const data = await fetchAdminPage<Item, GalleryPage>("/api/admin/gallery", target);
+    setItems(data.items);
+    setPage(data.page);
+    setTotal(data.total);
+    setNextOrder(data.nextSortOrder);
     return data;
   }
 
@@ -213,13 +227,13 @@ export default function AdminGalleryPage() {
     await Promise.all([loadAlbums(), load().catch(console.error)]);
   }
 
-  function emptyCreateState(list: Item[]) {
+  function emptyCreateState(order: number) {
     return {
       imageKey: null as string | null,
       alt: "",
       albumId: null as string | null,
       newAlbumName: "",
-      sortOrder: String(nextListOrder(list.map((i) => i.sortOrder))),
+      sortOrder: String(order),
       published: true,
     };
   }
@@ -252,19 +266,19 @@ export default function AdminGalleryPage() {
     markClean(next);
   }
 
-  function resetForm(list?: Item[]) {
-    const source = Array.isArray(list) ? list : items;
+  function resetForm(data?: GalleryPage) {
+    const order = data?.nextSortOrder ?? nextOrder;
     clearAdminFormDraft("gallery", editingId ?? "new");
     setModalOpen(false);
     setEditingId(null);
     setFieldErrors({});
-    applyForm(emptyCreateState(source));
+    applyForm(emptyCreateState(order));
   }
 
   function openNew() {
     setEditingId(null);
     setFieldErrors({});
-    applyForm(emptyCreateState(items));
+    applyForm(emptyCreateState(nextOrder));
     setModalOpen(true);
   }
 
@@ -463,6 +477,20 @@ export default function AdminGalleryPage() {
           ))}
         </ul>
       </AdminListBody>
+      {total > 0 && (
+        <div className="mt-3">
+          <Pager
+            page={page}
+            limit={ADMIN_LIST_PAGE_SIZE}
+            total={total}
+            shown={items.length}
+            busy={loading}
+            onPageChange={(next) => void runLoad(async () => {
+              await load(next);
+            }).catch(console.error)}
+          />
+        </div>
+      )}
       </div>
 
       {modalOpen ? (

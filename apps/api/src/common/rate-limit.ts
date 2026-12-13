@@ -1,17 +1,38 @@
 import type Redis from "ioredis";
 
-/** In-memory sliding-window rate limiter (per process) — fallback when Redis is down. */
+/**
+ * In-memory sliding-window rate limiter (per process) — fallback when Redis is down.
+ * Keys whose hits are all older than the window are removed (at most one sweep per window),
+ * so a stream of different IPs cannot grow the map forever.
+ */
 export class SlidingWindowRateLimiter {
   private readonly hits = new Map<string, number[]>();
+  private lastSweep = 0;
 
   constructor(
     private readonly limit: number,
     private readonly windowMs: number,
+    private readonly now: () => number = Date.now,
   ) {}
+
+  /** Number of keys currently tracked (for tests and diagnostics). */
+  get size(): number {
+    return this.hits.size;
+  }
+
+  /** Drops every key with no hit inside the window. */
+  purgeExpired(now = this.now()): void {
+    const cutoff = now - this.windowMs;
+    for (const [key, times] of this.hits) {
+      if (times.length === 0 || times[times.length - 1]! <= cutoff) this.hits.delete(key);
+    }
+    this.lastSweep = now;
+  }
 
   /** Returns true if the request is allowed. */
   allow(key: string): boolean {
-    const now = Date.now();
+    const now = this.now();
+    if (now - this.lastSweep >= this.windowMs) this.purgeExpired(now);
     const cutoff = now - this.windowMs;
     const prev = this.hits.get(key) ?? [];
     const recent = prev.filter((t) => t > cutoff);

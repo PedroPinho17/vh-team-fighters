@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { PostsService } from "./posts.service";
@@ -38,8 +39,8 @@ export class PostsController {
   @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
   @RequirePermission("site.posts")
   @RequireModule("news")
-  listAdmin() {
-    return this.postsService.listAdmin();
+  listAdmin(@Query("page") page?: string, @Query("limit") limit?: string) {
+    return this.postsService.listAdmin(page, limit);
   }
 
   @Get("api/admin/posts/:id")

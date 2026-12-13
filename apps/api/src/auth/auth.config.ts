@@ -17,6 +17,32 @@ export const authPasswordResetRateLimit = {
   resetMax: 5,
 } as const;
 
+/**
+ * Sign-in limit Better Auth applies by default to `/sign-in/*` (3 requests per 10 s per IP).
+ * The passkey sign-in (`/passkey/verify-authentication`) is not under `/sign-in`, so without
+ * its own rule it would get the general 100 per minute.
+ */
+export const authSignInRateLimit = { window: 10, max: 3 } as const;
+
+/** Better Auth `rateLimit.customRules` (per IP and path; window in seconds). */
+export const authRateLimitRules = {
+  "/request-password-reset": {
+    window: authPasswordResetRateLimit.requestWindow,
+    max: authPasswordResetRateLimit.requestMax,
+  },
+  "/passkey/verify-authentication": authSignInRateLimit,
+  // Second factor: few tries per minute (the plugin also locks the account after repeated failures).
+  "/two-factor/verify-totp": { window: 60, max: 5 },
+  "/two-factor/verify-backup-code": { window: 60, max: 5 },
+  "/two-factor/enable": { window: 60, max: 5 },
+  "/two-factor/generate-backup-codes": { window: 60, max: 5 },
+  "/two-factor/disable": { window: 60, max: 5 },
+  "/reset-password": {
+    window: authPasswordResetRateLimit.resetWindow,
+    max: authPasswordResetRateLimit.resetMax,
+  },
+} as const;
+
 /** Per-email cap, independent of the IP bucket (same generic response when exceeded). */
 export const authPasswordResetEmailThrottle = {
   max: 3,
