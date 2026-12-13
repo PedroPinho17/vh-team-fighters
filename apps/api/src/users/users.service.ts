@@ -34,18 +34,11 @@ import {
   type UserDeleteResult,
   toPublicUser,
 } from "./users.dto";
-import { canModifyUser, isAdminOrAbove, isSuperAdmin } from "@vh/shared";
+import { can, canAssignRole, canModifyUser, isSuperAdmin } from "@vh/shared";
 import { UsersMailer } from "./users.mailer";
 import { generateTemporaryPassword } from "./users.password";
 
 export type UserActor = { id: string; role?: string };
-
-const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
-  UserRole.ADMIN,
-  UserRole.PRESIDENT,
-  UserRole.EDITOR,
-  UserRole.NONE,
-];
 
 export type UserFilters = {
   q?: string;
@@ -66,6 +59,7 @@ export const USER_MESSAGES = {
   cannotManageSuperAdmin: "Não é possível alterar um Super Administrador.",
   cannotAssignSuperAdmin: "Apenas um Super Administrador pode atribuir esse papel.",
   cannotManageUsers: "Sem permissão para gerir utilizadores.",
+  cannotAssignHigherRole: "Só pode atribuir uma função do seu nível ou abaixo.",
   cannotManagePeer:
     "Só podes gerir utilizadores com um papel inferior ao teu. Pede a um Super Administrador.",
   selfDeactivate: "Não podes desativar a tua própria conta.",
@@ -366,16 +360,17 @@ export class UsersService {
     return toPublicUser(saved);
   }
 
+  /** Same level or below (canAssignRole); only a SUPER_ADMIN assigns SUPER_ADMIN. */
   private assertActorMayAssignRole(actor: UserActor, role: UserRole): void {
     if (isSuperAdmin(actor.role)) return;
-    if (!isAdminOrAbove(actor.role)) {
+    if (!can(actor.role, "sistema.utilizadores")) {
       throw new ForbiddenException(USER_MESSAGES.cannotManageUsers);
     }
     if (role === UserRole.SUPER_ADMIN) {
       throw new ForbiddenException(USER_MESSAGES.cannotAssignSuperAdmin);
     }
-    if (!ADMIN_ASSIGNABLE_ROLES.includes(role)) {
-      throw new ForbiddenException(USER_MESSAGES.cannotManageUsers);
+    if (!canAssignRole(actor.role, role)) {
+      throw new ForbiddenException(USER_MESSAGES.cannotAssignHigherRole);
     }
   }
 

@@ -43,6 +43,13 @@ describe("buildUserRoleOptions", () => {
     expect(admin).toEqual(["ADMIN", "PRESIDENT", "EDITOR", "NONE"]);
   });
 
+  it("offers only the actor's level or below (same rule as the API)", () => {
+    expect(buildUserRoleOptions("PRESIDENT").map((o) => o.value)).toEqual(["ADMIN", "PRESIDENT", "EDITOR", "NONE"]);
+    expect(buildUserRoleOptions("EDITOR").map((o) => o.value)).toEqual(["EDITOR", "NONE"]);
+    expect(buildUserRoleOptions("NONE")).toEqual([]);
+    expect(buildUserRoleOptions(undefined)).toEqual([]);
+  });
+
   it("attaches role descriptions for hints", () => {
     const president = buildUserRoleOptions("ADMIN").find((o) => o.value === "PRESIDENT");
     expect(president?.description).toMatch(/administrador/i);
