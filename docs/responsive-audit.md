@@ -125,3 +125,15 @@ Depois das alterações, em todas as 46 rotas (15 públicas, 3 de autenticação
 ¹ A tabela desliza dentro da sua caixa e a coluna «Ações» fica fixa à direita.
 
 Antes: «Criar» em «Novo registo» e «Editar»/«Arquivar» na gaveta nunca estavam visíveis sem deslizar (em nenhuma largura); a coluna de ações das tabelas largas ficava fora do ecrã abaixo de 1280 px; 1 a 28 áreas de toque abaixo de 44 px por página no telemóvel.
+
+## Reverificação (13 de dezembro de 2026)
+
+Mesma ferramenta local, só no site público e no login (o backoffice não foi medido de novo: precisa de sessão), em PT e FR (as legendas mais longas), a 320, 360, 414, 768, 1024 e 1280 px. O conteúdo mudou desde a medição anterior e apareceram dois casos:
+
+| Página / componente | Problema | Largura | Sev. | Correção |
+| --- | --- | --- | --- | --- |
+| Rodapé (todas as páginas) | Email do clube com `whitespace-nowrap`: a coluna de contactos alargava a página 32 px | 1024 | Média | O email quebra onde for preciso (`overflow-wrap: anywhere`, `min-w-0`) |
+| Lutadores | Grelha com colunas de 340 px no mínimo: mais largas do que o ecrã | 320 | Média | `minmax(min(340px, 100%), 1fr)` |
+| Início: cartão «Próximo treino» | Ao lado dos números em PT, por baixo em FR/ES (legendas mais longas) | ~1200 | Baixa | Disposição por largura da coluna (container query de 38rem), igual nas quatro línguas (PR #102) |
+
+Testes de componente para os três casos (`site-footer.spec.tsx`, `fighters-roster.spec.tsx`, `home-hero.spec.tsx`).

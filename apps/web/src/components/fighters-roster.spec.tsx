@@ -75,6 +75,12 @@ const person = (id: string, name: string, extras: Partial<PublicPerson> = {}): P
 });
 
 describe("FightersRoster", () => {
+  it("never makes a card column wider than the screen (320 px phones)", () => {
+    render(<FightersRoster people={[person("1", "Ricardo")]} copy={copy} />);
+    const grid = screen.getByTestId("person-card").parentElement!;
+    expect(grid.getAttribute("style") ?? "").toContain("minmax(min(340px, 100%), 1fr)");
+  });
+
   it("renders fighter cards with first title, first sentence and all secondary tags", () => {
     render(
       <FightersRoster

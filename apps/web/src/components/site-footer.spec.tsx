@@ -34,6 +34,20 @@ describe("footerGridClass", () => {
 });
 
 describe("SiteFooter", () => {
+  it("lets a long email wrap instead of widening the page (1024 px footer column)", () => {
+    const html = renderToStaticMarkup(
+      <SiteFooter
+        settings={{ id: "1", clubName: "VH Team Fighters", navigationLinks: [] }}
+        contact={{ email: "secretaria.geral@vhteamfighters-associacao.example" }}
+      />,
+    );
+    const link = html.match(/<a href="mailto:[^"]+" class="([^"]+)"/);
+    expect(link).not.toBeNull();
+    expect(link![1]).not.toContain("whitespace-nowrap");
+    expect(link![1]).toContain("[overflow-wrap:anywhere]");
+    expect(link![1]).toContain("min-w-0");
+  });
+
   it("hides social icons when URLs are missing and shows them when present", () => {
     const without = renderToStaticMarkup(
       <SiteFooter
