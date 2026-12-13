@@ -92,11 +92,13 @@ export function MonthField({
   }
 
   return (
-    <div ref={rootRef} className={cn("relative space-y-1", className)}>
+    <div ref={rootRef} className={cn("@container relative space-y-1", className)}>
       <FieldLabel htmlFor={fieldId} className="text-cream/70">
         {label}
       </FieldLabel>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      {/* Side by side only when the field itself is wide enough (container query), never by
+          viewport: in a narrow filter column the shortcuts go below instead of overlapping. */}
+      <div className="flex flex-col gap-2 @[26rem]:flex-row @[26rem]:items-center">
         <button
           type="button"
           id={fieldId}
@@ -106,7 +108,7 @@ export function MonthField({
           onClick={() => setOpen((v) => !v)}
           className={cn(
             SELECT_CLASS,
-            "inline-flex items-center justify-between gap-2 text-left",
+            "inline-flex min-w-0 items-center justify-between gap-2 text-left @[26rem]:flex-1",
             open && "border-accent ring-2 ring-accent/60",
           )}
         >
@@ -128,7 +130,7 @@ export function MonthField({
               aria-pressed={activeQuick === q.id}
               onClick={() => pickQuick(q.id)}
               className={cn(
-                "shrink-0 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                "flex-1 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors @[26rem]:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                 activeQuick === q.id ? "bg-accent text-white" : "bg-field text-cream/80 hover:bg-white/5",
               )}
             >

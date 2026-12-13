@@ -937,6 +937,7 @@ export default function AdminPagamentosPage() {
           skeletonCols={7}
         >
         <ResponsiveTable
+          breakpoint="xl"
           label="Cobranças"
           rows={items}
           rowKey={(c) => c.id}

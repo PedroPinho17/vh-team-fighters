@@ -64,6 +64,25 @@ describe("ResponsiveTable", () => {
     expect(cards.className).toContain("lg:hidden");
   });
 
+  it("switches at xl when asked (wide tables next to the sidebar)", () => {
+    const { container } = render(
+      <ResponsiveTable label="Atletas" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} breakpoint="xl" />,
+    );
+    const { table, cards } = layouts(container);
+    expect(table.className).toContain("xl:block");
+    expect(cards.className).toContain("xl:hidden");
+  });
+
+  it.each([
+    "src/components/admin/members-grid.tsx",
+    "src/app/admin/(panel)/pagamentos/page.tsx",
+  ])("%s keeps cards up to 1280 px (breakpoint xl)", async (file) => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const src = readFileSync(resolve(__dirname, "../../..", file), "utf8");
+    expect(src).toMatch(/<ResponsiveTable\s+breakpoint="xl"/);
+  });
+
   it("puts the key fields in each card: title, status and labelled values, not table-only columns", () => {
     const { container } = render(
       <ResponsiveTable label="Atletas" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} />,

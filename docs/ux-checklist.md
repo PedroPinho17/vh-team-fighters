@@ -105,7 +105,7 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Critério | Estado |
 | --- | --- |
 | Sem deslocamento horizontal da página em 320–1920 e telemóvel deitado | OK (`responsive-audit.md`) |
-| Tabelas admin: `ResponsiveTable` (cartões abaixo de `md`, tabela a partir de `md`) | OK |
+| Tabelas admin: `ResponsiveTable` (cartões abaixo de `md`, tabela a partir de `md`; tabelas largas ao lado da barra lateral — Atletas, Sócios, Pagamentos — cartões até `xl`) | OK |
 | Diálogos: folha de ecrã inteiro no telemóvel, botões em `ModalActions` sempre visíveis | OK |
 | Gaveta de detalhe: `AdminDrawer` (foco preso, rodapé fixo) | OK |
 | Menu do backoffice em gaveta abaixo de `lg` (`AdminMobileNav`) | OK |
