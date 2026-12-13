@@ -114,7 +114,7 @@ describe("confirm messages", () => {
   });
 
   it("toggle confirm differs for activate / deactivate", () => {
-    expect(buildToggleActiveConfirm(user, true)).toBe("Activar a conta de «Ana Silva»?");
+    expect(buildToggleActiveConfirm(user, true)).toBe("Ativar a conta de «Ana Silva»?");
     expect(buildToggleActiveConfirm(user, false)).toContain("Desativar a conta de «Ana Silva»");
   });
 
@@ -160,7 +160,7 @@ describe("row helpers", () => {
     expect(userStatusLabel(true)).toBe("Ativo");
     expect(userStatusLabel(false)).toBe("Desativado");
     expect(toggleActiveLabel(true)).toBe("Desativar");
-    expect(toggleActiveLabel(false)).toBe("Activar");
+    expect(toggleActiveLabel(false)).toBe("Ativar");
   });
 
   it("isSelf compares ids and ignores a missing session id", () => {

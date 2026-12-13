@@ -9,25 +9,27 @@ import {
   type PublicChatTurn,
 } from "@/lib/public-chat";
 import type { PublicLocale } from "@/lib/locale";
-import { t } from "@/lib/i18n";
+import type { PublicChatCopy } from "@/lib/public-ui-labels";
 import { PublicChatMessage } from "./public-chat-message";
 import { AssistantSources } from "./assistant-sources";
 
 type Props = {
   enabled: boolean;
   locale?: PublicLocale;
+  /** Texts in the page language, from publicChatCopy(t(locale)) on the server. */
+  copy: PublicChatCopy;
 };
 
-export function PublicChatWidget({ enabled, locale = "pt" }: Props) {
+export function PublicChatWidget({ enabled, locale = "pt", copy }: Props) {
   const pathname = usePathname();
   if (!shouldShowPublicChatWidget(enabled, pathname)) return null;
-  return <PublicChatWidgetPanel locale={locale} />;
+  return <PublicChatWidgetPanel locale={locale} texts={copy} />;
 }
 
-function PublicChatWidgetPanel({ locale }: { locale: PublicLocale }) {
-  const copy = t(locale).chat;
-  const title = t(locale).assistant.title;
-  const questions = t(locale).chatQuestions;
+function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts: PublicChatCopy }) {
+  const copy = texts.chat;
+  const title = texts.title;
+  const questions = texts.questions;
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");

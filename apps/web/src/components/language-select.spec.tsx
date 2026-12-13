@@ -83,7 +83,7 @@ describe("changing language", () => {
 
 describe("language selector markup", () => {
   it("renders a listbox button with the flag, code and chevron", () => {
-    const html = renderToStaticMarkup(<LanguageSelect locale="fr" />);
+    const html = renderToStaticMarkup(<LanguageSelect locale="fr" label="Langue" />);
     expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="Langue: Français"');

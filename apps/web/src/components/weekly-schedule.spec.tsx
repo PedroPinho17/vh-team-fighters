@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { t } from "@/lib/i18n";
 import { WeeklySchedule } from "./weekly-schedule";
 import type { ScheduleException, ScheduleSlot, WeekDayColumn } from "@/lib/schedule-week";
 
@@ -42,6 +43,7 @@ const copy = {
   noClasses: "No classes on this day.",
   upcomingNotice: "Coming up: {title} ({date})",
   dayPickerLabel: "Day of the week",
+  weekdays: t("en").weekdays,
 };
 
 function render(opts?: {

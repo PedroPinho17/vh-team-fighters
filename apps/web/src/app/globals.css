@@ -194,8 +194,22 @@ body {
   }
 }
 
+/*
+ * Hero title: slides in without fading. It is the first text on the page (often the largest
+ * paint on phones), and an element at opacity 0 does not count as painted, so a fade would
+ * delay First / Largest Contentful Paint by the length of the animation.
+ */
+@keyframes rise-in-place {
+  from {
+    transform: translateY(18px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
 .animate-rise {
-  animation: rise 0.8s ease-out both;
+  animation: rise-in-place 0.8s ease-out both;
 }
 
 .animate-rise-delay {

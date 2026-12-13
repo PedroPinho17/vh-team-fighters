@@ -37,6 +37,8 @@ const eslintConfig = [
       ".next/**",
       "out/**",
       "build/**",
+      // HTML report written by `pnpm --filter web test:cov`.
+      "coverage/**",
       "next-env.d.ts",
     ],
   },

@@ -302,7 +302,8 @@ describe("PublicChatWidget source safety", () => {
 
     expect(widget).not.toMatch(/dangerouslySetInnerHTML/);
     expect(widget).toMatch(/shouldShowPublicChatWidget/);
-    expect(widget).toContain("t(locale).assistant.title");
+    expect(widget).toContain("texts.title");
+    expect(siteLayout).toContain("copy={publicChatCopy(copy)}");
     expect(widget).toMatch(/newConversation/);
     expect(widget).toMatch(/chat-scrollbar/);
     expect(widget).toMatch(/Escape/);

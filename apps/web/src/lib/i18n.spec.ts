@@ -73,8 +73,8 @@ describe("header language switcher", () => {
   const select = readFileSync(path.join(__dirname, "../components/language-select.tsx"), "utf8");
 
   it("uses the shared selector in the bar and the drawer, with no flag emojis", () => {
-    expect(header).toContain("<LanguageSelect locale={locale} />");
-    expect(header).toContain('<LanguageSelect locale={locale} variant="full" />');
+    expect(header).toContain("<LanguageSelect locale={locale} label={copy.language} />");
+    expect(header).toContain('<LanguageSelect locale={locale} label={copy.language} variant="full" />');
     expect(select).toMatch(/router\.refresh\(\)/);
     expect(header + select).not.toMatch(/🇵🇹|🇬🇧|🇪🇸|🇫🇷/u);
   });
@@ -124,7 +124,7 @@ describe("header language switcher", () => {
     expect(select).toMatch(/min-h-11/);
     expect(select).toMatch(/h-12 w-full/);
     expect(header).toMatch(/hidden min-\[1200px\]:block/);
-    expect(header).toContain("copy.cta.enroll");
+    expect(header).toContain("copy.enroll");
     const drawer = header.slice(header.indexOf('id="mobile-nav"'));
     expect(drawer.indexOf('variant="full"')).toBeGreaterThan(0);
     expect(header).toContain("resolvePublicNav");
