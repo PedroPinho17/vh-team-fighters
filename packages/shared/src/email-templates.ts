@@ -19,6 +19,7 @@ export const EMAIL_TEMPLATE_KEYS = [
   "account_password_reset",
   "athlete_welcome",
   "notification",
+  "two_factor_code",
 ] as const;
 
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
@@ -375,6 +376,34 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
         { type: "callout", text: "**Email:** {email}\n**Palavra-passe temporária:** {palavra_passe}" },
         para("No próximo acesso vais ter de escolher uma nova palavra-passe."),
         { type: "button", label: "Entrar no backoffice", href: "{link}" },
+      ],
+      signature: DEFAULT_EMAIL_SIGNATURE,
+    },
+  },
+  {
+    key: "two_factor_code",
+    group: "account",
+    label: "Código de acesso por email",
+    description:
+      "Enviado quando alguém escolhe «Receber código por email» no segundo fator do backoffice (entrada ou ativação).",
+    optional: false,
+    variables: [
+      { key: "nome", label: "Nome", sample: "Marta Sousa" },
+      { key: "codigo", label: "Código de 6 dígitos", sample: "482913" },
+      { key: "minutos", label: "Minutos de validade", sample: "5" },
+      CLUB,
+      SITE,
+    ],
+    required: ["codigo"],
+    defaults: {
+      subject: "Código de acesso — {clube}",
+      preheader: "O teu código de acesso ao backoffice.",
+      blocks: [
+        para("Olá {nome},"),
+        para("Usa este código para entrares no backoffice do {clube}:"),
+        { type: "callout", text: "**{codigo}**" },
+        para("O código é válido durante {minutos} minutos e só funciona uma vez."),
+        para("Se não foste tu, ignora este email e muda a tua palavra-passe: alguém sabe-a."),
       ],
       signature: DEFAULT_EMAIL_SIGNATURE,
     },

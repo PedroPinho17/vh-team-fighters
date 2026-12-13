@@ -50,8 +50,8 @@ Páginas: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/a
 | Esqueci-me (`/admin/forgot-password`) | OK | Mensagem genérica |
 | Reset (`/admin/reset-password`) | OK | Token inválido/expirado |
 | Alterar password obrigatória | OK | Regras em direto + força |
-| Login — segundo fator | OK | Passo do código depois da palavra-passe: 6 dígitos (`inputMode="numeric"`, `autoComplete="one-time-code"`), alternar para código de recuperação, `FieldError` + `aria-invalid` + foco, «Voltar» |
-| Segundo fator (`/admin/segundo-fator`) | OK | Palavra-passe → código QR + chave manual em grupos de 4 → código de 6 dígitos → códigos de recuperação (copiar / descarregar, confirmação «Guardei» obrigatória); alternativa com passkey; caminho de recuperação escrito; `FieldError` + `aria-invalid` em todos os passos |
+| Login — segundo fator | OK | Passo do código depois da palavra-passe: 6 dígitos (`inputMode="numeric"`, `autoComplete="one-time-code"`), «Receber código por email» (campo próprio, «Enviar outro código», mensagens de código expirado e de demasiadas tentativas), alternar para código de recuperação ou aplicação, `FieldError` + `aria-invalid` + foco, «Voltar» |
+| Segundo fator (`/admin/segundo-fator`) | OK | Palavra-passe → código QR + chave manual em grupos de 4 → código de 6 dígitos → códigos de recuperação (copiar / descarregar, confirmação «Guardei» obrigatória); alternativas com passkey e com código por email (aviso de que protege menos, «Enviar outro código», «Escolher outra opção»); caminho de recuperação escrito; `FieldError` + `aria-invalid` em todos os passos |
 | Perfil — segundo fator | OK | Estado; gerar novos códigos com palavra-passe (`FieldError` + `aria-invalid`) |
 | Utilizadores — repor segundo fator | OK | Só Super Admin, nunca a própria conta; `confirmDanger` com nome e email |
 | Perfil — nome / password / passkeys | OK | Toast; sessões noutros dispositivos |

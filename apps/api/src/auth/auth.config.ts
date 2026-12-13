@@ -1,3 +1,5 @@
+import { TWO_FACTOR_EMAIL_CODE_MINUTES } from "@vh/shared";
+
 /** Config estático do Better Auth — testável sem DataSource / Pool. */
 export const authEmailPassword = {
   enabled: true,
@@ -34,6 +36,9 @@ export const authRateLimitRules = {
   // Second factor: few tries per minute (the plugin also locks the account after repeated failures).
   "/two-factor/verify-totp": { window: 60, max: 5 },
   "/two-factor/verify-backup-code": { window: 60, max: 5 },
+  // Email code: few sends per minute (each one is an email) and few tries.
+  "/two-factor/send-otp": { window: 60, max: 3 },
+  "/two-factor/verify-otp": { window: 60, max: 5 },
   "/two-factor/enable": { window: 60, max: 5 },
   "/two-factor/generate-backup-codes": { window: 60, max: 5 },
   "/two-factor/disable": { window: 60, max: 5 },
@@ -75,9 +80,16 @@ export function authCookieAttributes(env: {
   return { httpOnly: true, sameSite: "lax", secure: isProd && !plainHttpSmoke, path: "/" };
 }
 
-/** Better Auth `twoFactor` plugin: 6-digit TOTP every 30 s and 10 single-use backup codes. */
+/**
+ * Better Auth `twoFactor` plugin: 6-digit TOTP every 30 s, 10 single-use backup codes and,
+ * as an alternative, a 6-digit code by email (OTP). The email code is valid for `period`
+ * minutes, stored hashed, single use, and dropped after `allowedAttempts` wrong tries.
+ * Any account with the second factor on may ask for it (the plugin keeps no per-user choice);
+ * with no TOTP set up, verifying an email code also turns the second factor on.
+ */
 export const authTwoFactorOptions = {
   issuer: "VH Team Fighters",
   totpOptions: { digits: 6, period: 30 },
   backupCodeOptions: { amount: 10, length: 10 },
+  otpOptions: { digits: 6, period: TWO_FACTOR_EMAIL_CODE_MINUTES, storeOTP: "hashed", allowedAttempts: 5 },
 } as const;

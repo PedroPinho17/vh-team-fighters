@@ -9,6 +9,8 @@ const refresh = vi.fn();
 const useSession = vi.fn();
 const enable = vi.fn();
 const verifyTotp = vi.fn();
+const sendOtp = vi.fn();
+const verifyOtp = vi.fn();
 const addPasskey = vi.fn();
 const signOut = vi.fn();
 const getSession = vi.fn();
@@ -36,6 +38,8 @@ vi.mock("@/lib/auth-client", () => ({
     twoFactor: {
       enable: (...args: unknown[]) => enable(...args),
       verifyTotp: (...args: unknown[]) => verifyTotp(...args),
+      sendOtp: (...args: unknown[]) => sendOtp(...args),
+      verifyOtp: (...args: unknown[]) => verifyOtp(...args),
     },
     passkey: { addPasskey: (...args: unknown[]) => addPasskey(...args) },
   },
@@ -59,6 +63,8 @@ beforeEach(() => {
   useSession.mockReturnValue(sessionFor("ADMIN", "password"));
   enable.mockResolvedValue({ data: { totpURI: URI, backupCodes: ["aaaaa-11111", "bbbbb-22222"] } });
   verifyTotp.mockResolvedValue({ error: null });
+  sendOtp.mockResolvedValue({ data: { status: true }, error: null });
+  verifyOtp.mockResolvedValue({ data: {}, error: null });
   adminFetch.mockResolvedValue({ ok: true });
   signOut.mockResolvedValue({});
   getSession.mockResolvedValue({});
@@ -113,6 +119,43 @@ describe("/admin/segundo-fator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ativar segundo fator" }));
     await waitFor(() => expect(code.getAttribute("aria-invalid")).toBe("true"));
     expect(verifyTotp).not.toHaveBeenCalled();
+  });
+
+  it("turns the second factor on with a code by email, without an app or password", async () => {
+    render(<SecondFactorPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Receber um código por email" }));
+    const code = await screen.findByLabelText(/Código do email/);
+    expect(sendOtp).toHaveBeenCalledTimes(1);
+    expect(enable).not.toHaveBeenCalled();
+
+    // Incomplete: flagged on the field, nothing sent.
+    fireEvent.change(code, { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ativar segundo fator" }));
+    await waitFor(() => expect(code.getAttribute("aria-invalid")).toBe("true"));
+    expect(verifyOtp).not.toHaveBeenCalled();
+
+    // Another code on request.
+    fireEvent.click(screen.getByRole("button", { name: "Enviar outro código" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("código novo"));
+    expect(sendOtp).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(code, { target: { value: "48 29 13" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ativar segundo fator" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
+    expect(verifyOtp).toHaveBeenCalledWith({ code: "482913" });
+    expect(adminFetch).toHaveBeenCalledWith("/api/admin/me/two-factor/enabled", { method: "POST" });
+  });
+
+  it("explains a refused email code on the field", async () => {
+    verifyOtp.mockResolvedValue({ data: null, error: { status: 400, code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" } });
+    render(<SecondFactorPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Receber um código por email" }));
+    const code = await screen.findByLabelText(/Código do email/);
+    fireEvent.change(code, { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ativar segundo fator" }));
+    await waitFor(() => expect(code.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByText("Demasiadas tentativas com este código. Pede um código novo.")).toBeTruthy();
+    expect(replace).not.toHaveBeenCalledWith("/admin");
   });
 
   it("offers a passkey as the second factor", async () => {

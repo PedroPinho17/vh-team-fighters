@@ -51,6 +51,7 @@ import { CustomPage1767900000000 } from "./1767900000000-CustomPage";
 import { Graduations1768000000000 } from "./1768000000000-Graduations";
 import { AssociationPostCategoryVarchar1768100000000 } from "./1768100000000-AssociationPostCategoryVarchar";
 import { AthleteWelcomeEmail1768200000000 } from "./1768200000000-AthleteWelcomeEmail";
+import { TwoFactorEmailCode1770200000000 } from "./1770200000000-TwoFactorEmailCode";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -1992,6 +1993,29 @@ describe("AthleteWelcomeEmail1768200000000", () => {
     expect(names.indexOf("AthleteWelcomeEmail1768200000000")).toBe(
       names.indexOf("AssociationPostCategoryVarchar1768100000000") + 1,
     );
+  });
+});
+
+describe("TwoFactorEmailCode1770200000000", () => {
+  const migration = new TwoFactorEmailCode1770200000000();
+
+  it("has a name matching its timestamp and runs outside a transaction (ADD VALUE)", () => {
+    expect(migration.name).toBe("TwoFactorEmailCode1770200000000");
+    expect(migration.transaction).toBe(false);
+  });
+
+  it("up adds two_factor_code to EmailTemplateKey and leaves the optional check alone (required email)", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain(`ALTER TYPE "EmailTemplateKey" ADD VALUE IF NOT EXISTS 'two_factor_code'`);
+    expect(joined).not.toContain("EmailTemplate_enabled_optional_check");
+  });
+
+  it("is registered last, after MemberLeftAt", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const names = ((createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>).map((m) => m.name);
+    expect(names.indexOf("TwoFactorEmailCode1770200000000")).toBe(names.indexOf("MemberLeftAt1770100000000") + 1);
+    expect(names.at(-1)).toBe("TwoFactorEmailCode1770200000000");
   });
 });
 

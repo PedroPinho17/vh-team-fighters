@@ -148,7 +148,8 @@ describe("AssistantToolsService", () => {
       ]);
       const out = await service.execute("listEmailTemplates", {}, "ADMIN");
       const items = (out.forLlm as { items: Array<Record<string, unknown>> }).items;
-      expect(items).toHaveLength(10);
+      expect(items).toHaveLength(11);
+      expect(items.find((i) => i.template === "Código de acesso por email")).toMatchObject({ group: "Conta", state: "Original", enabled: true });
       expect(items.find((i) => i.template === "Pagamento em atraso")).toMatchObject({
         group: "Pagamentos",
         state: "Personalizado",
