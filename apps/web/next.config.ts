@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { IMAGE_LOCAL_PATTERNS } from "./src/lib/image-local-patterns";
 import { securityHeaders } from "./src/lib/security-headers";
 
 const apiOrigin = process.env.INTERNAL_API_URL ?? "http://127.0.0.1:3001";
@@ -90,6 +91,8 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: buildRemotePatterns(),
+    // Local sources; media URLs keep their ?v= cache-busting (required from Next.js 16).
+    localPatterns: IMAGE_LOCAL_PATTERNS,
     // Dev: skip sharp /_next/image re-encoding so local media loads instantly.
     // Prod: keep full Next.js image optimization.
     unoptimized: !isProd,
