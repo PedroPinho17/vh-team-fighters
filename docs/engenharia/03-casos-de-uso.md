@@ -174,9 +174,9 @@ flowchart LR
 
 | Campo | Conteúdo |
 | --- | --- |
-| Ator | Super Admin |
-| Pré-condições | Sessão SUPER_ADMIN |
-| Fluxo principal | CRUD em `/api/admin/users`; papéis SUPER_ADMIN/ADMIN/EDITOR; desativar; repor palavra-passe. |
+| Ator | Super Admin, Administrador ou Presidente |
+| Pré-condições | Sessão com a área Utilizadores (`sistema.utilizadores`) |
+| Fluxo principal | CRUD em `/api/admin/users`; atribuir funções do próprio nível ou abaixo (só o Super Admin atribui SUPER_ADMIN; ADMIN e PRESIDENT atribuem ADMIN, PRESIDENT, EDITOR e sem função); desativar; repor palavra-passe (só em contas de nível inferior, exceto o Super Admin). |
 | Alternativos | Não pode eliminar/despromover o último SUPER_ADMIN ativo nem a própria conta de formas proibidas; contas com histórico são anonimizadas |
 | Pós-condições | Utilizadores coerentes com RBAC |
 | Código | [`users.controller.ts`](../../apps/api/src/users/users.controller.ts) |

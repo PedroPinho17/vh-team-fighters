@@ -1,5 +1,6 @@
 import {
   can,
+  canAssignRole,
   canModifyUser,
   PERMISSION_GROUPS,
   roleDescription,
@@ -40,10 +41,10 @@ export type UserDeleteResponse = { deleted: true } | { deactivated: true; reason
 
 export type UserRoleOption = { value: AppRole; label: string; description: string };
 
-/** Role select order in create/edit modals (Super administrador only for actors who are SA). */
+/** Role select in create/edit modals: only roles of the actor's level or below (canAssignRole). */
 export function buildUserRoleOptions(actorRole: unknown): UserRoleOption[] {
-  const base: UserRole[] = ["ADMIN", "PRESIDENT", "EDITOR", "NONE"];
-  const values: UserRole[] = isSuperAdmin(actorRole) ? ["SUPER_ADMIN", ...base] : base;
+  const order: UserRole[] = ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"];
+  const values = order.filter((value) => canAssignRole(actorRole, value));
   return values.map((value) => ({
     value,
     label: roleLabel(value),

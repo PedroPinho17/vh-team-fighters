@@ -20,7 +20,7 @@ Pré-requisitos: Node 22, pnpm 9, Docker Desktop.
 
 Apenas **nomes** (nunca valores). Ficheiro: [`.env.example`](../../.env.example).
 
-Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `APP_DB_USER`, `APP_DB_PASSWORD` (papel da API, ver §7), `COMPOSE_PROFILES`, `DATABASE_URL`, `REDIS_URL`, `DATABASE_POOL_MAX`, `AUTH_DATABASE_POOL_MAX`
+Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `APP_DB_USER`, `APP_DB_PASSWORD` (papel da API, ver §7), `COMPOSE_PROFILES`, `DATABASE_URL`, `REDIS_URL`, `REDIS_PASSWORD` (obrigatória no compose de produção; o *entrypoint* junta-a ao `REDIS_URL`), `DATABASE_POOL_MAX`, `AUTH_DATABASE_POOL_MAX`
 
 Auth/app: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL`, `WEBAUTHN_RP_ID`, `TRUST_PROXY_HOPS` (0–3, omissão 1: saltos de proxy em que o Express confia para resolver `req.ip` / `X-Forwarded-For`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
 

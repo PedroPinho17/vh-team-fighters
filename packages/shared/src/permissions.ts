@@ -207,6 +207,21 @@ export function canModifyUser(actorRole: unknown, targetRole: unknown): boolean 
   return ROLE_RANK[actor] > ROLE_RANK[normalizeRole(targetRole)];
 }
 
+/**
+ * Sistema > Utilizadores: may `actorRole` give an account (new or existing) the function
+ * `role`? Same level or below: SUPER_ADMIN may assign every role; any other role only roles
+ * of the same or a lower rank, never SUPER_ADMIN. ADMIN and PRESIDENT share a rank, so each
+ * may assign ADMIN, PRESIDENT, EDITOR or NONE; EDITOR only EDITOR or NONE. NONE assigns
+ * nothing. Who reaches Utilizadores at all is still the `sistema.utilizadores` area.
+ */
+export function canAssignRole(actorRole: unknown, role: unknown): boolean {
+  if (isSuperAdmin(actorRole)) return true;
+  const actor = normalizeRole(actorRole);
+  if (actor === "NONE") return false;
+  if (typeof role !== "string" || !KNOWN_ROLES.has(role) || role === "SUPER_ADMIN") return false;
+  return ROLE_RANK[role as UserRole] <= ROLE_RANK[actor];
+}
+
 /** Club management: SUPER_ADMIN, ADMIN or PRESIDENT. */
 export function isAdminOrAbove(role: unknown): boolean {
   const normalized = normalizeRole(role);

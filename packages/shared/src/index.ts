@@ -251,6 +251,7 @@ export {
   PERMISSION_GROUPS,
   ROLE_PERMISSIONS,
   can,
+  canAssignRole,
   canModifyUser,
   hasRoleAtLeast,
   isAdminOrAbove,

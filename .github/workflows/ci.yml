@@ -12,9 +12,9 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Dependency vuln scan (Trivy HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: pnpm-lock.yaml
@@ -26,9 +26,9 @@ jobs:
           format: table
       # Moderate advisories are shown but do not fail the build (the Trivy step above
       # is the HIGH/CRITICAL gate). Runs even when Trivy fails, so both lists are visible.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: ${{ !cancelled() }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: ${{ !cancelled() }}
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
         env:
           POSTGRES_USER: vh
           POSTGRES_PASSWORD: vhsecret
@@ -54,7 +54,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -88,9 +88,9 @@ jobs:
       S3_CORS_ORIGINS: http://localhost:3000
       NODE_ENV: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -200,7 +200,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build API image
         run: |
           set -euo pipefail
@@ -230,9 +230,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -250,6 +250,8 @@ jobs:
           secret = secrets.token_hex(32)
           rpc = secrets.token_hex(32)
           admin_pw = "CiComposeAdmin12!"
+          # Has / and @ so the entrypoint's URL encoding is exercised.
+          redis_pw = "ci-redis/" + secrets.token_hex(12) + "@pw"
           notify = "notify@vhteamfighters.pt"
 
           # Só linhas de assignment (não comentários com S3_ACCESS_KEY=...)
@@ -265,6 +267,7 @@ jobs:
             "S3_ACCESS_KEY": access,
             "S3_SECRET_KEY": secret,
             "GARAGE_RPC_SECRET": rpc,
+            "REDIS_PASSWORD": redis_pw,
           }
           text = Path(".env").read_text(encoding="utf-8")
           for key, value in assigns.items():
@@ -276,7 +279,7 @@ jobs:
               text += "\nALLOW_INSECURE_S3=true\n"
           Path(".env").write_text(text, encoding="utf-8")
           # Sanity: chaves não podem ficar vazias
-          for key in ("S3_ACCESS_KEY", "S3_SECRET_KEY", "GARAGE_RPC_SECRET"):
+          for key in ("S3_ACCESS_KEY", "S3_SECRET_KEY", "GARAGE_RPC_SECRET", "REDIS_PASSWORD"):
             m = re.search(rf"^{key}=(.+)$", text, re.MULTILINE)
             if not m or not m.group(1).strip():
               raise SystemExit(f"{key} ficou vazio após geração CI")
@@ -341,6 +344,35 @@ jobs:
             -f docker-compose.ci-smoke.yml \
             logs api web postgres redis garage || true
           exit 1
+
+      - name: Redis requires a password; API and web healthchecks pass
+        env:
+          COMPOSE_PROFILES: local
+        run: |
+          set -euo pipefail
+          dc() {
+            docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.prod.yml \
+              -f docker-compose.ci-smoke.yml \
+              "$@"
+          }
+          # Without REDISCLI_AUTH the server must refuse commands.
+          reply=$(dc exec -T redis sh -c 'env -u REDISCLI_AUTH redis-cli ping' 2>&1 || true)
+          echo "Redis without password: $reply"
+          echo "$reply" | grep -q NOAUTH
+          # The API reached Redis with the encoded password (/api/ready checks it).
+          curl -sf http://127.0.0.1:3001/api/ready >/dev/null
+          for service in api web; do
+            id=$(dc ps -q "$service")
+            for i in $(seq 1 40); do
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$id")
+              [ "$status" = healthy ] && break
+              sleep 3
+            done
+            echo "$service healthcheck: $status"
+            [ "$status" = healthy ]
+          done
 
       - name: API database role is not a superuser
         env:

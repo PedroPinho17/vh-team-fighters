@@ -21,9 +21,28 @@ services:
       - ./docker/db-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
 
   redis:
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    # Palavra-passe obrigatória. O primeiro argumento tem de ser redis-server: só assim o
+    # entrypoint da imagem corre o Redis sem root. A API recebe-a no REDIS_URL que o
+    # docker/api-entrypoint.sh monta; o redis-cli do healthcheck lê REDISCLI_AUTH.
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory-policy",
+        "noeviction",
+        "--requirepass",
+        "${REDIS_PASSWORD:?REDIS_PASSWORD obrigatorio}",
+      ]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD obrigatorio}
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   api:
     build:
@@ -42,16 +61,30 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD obrigatorio}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:?Defina S3_PUBLIC_URL no .env}
       ALLOW_INSECURE_S3: ${ALLOW_INSECURE_S3:-false}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     expose:
       - "3001"
+    # Pronta = Postgres, Redis e S3 a responder (/api/ready). O arranque inclui as migrações.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
 
   web:
     build:
@@ -78,6 +111,19 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
     expose:
       - "3000"
+    # Só o servidor Next (robots.txt não chama a API): uma falha da API não marca a web.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/robots.txt').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       - api
 

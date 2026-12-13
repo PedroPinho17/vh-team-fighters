@@ -24,7 +24,12 @@ if [ -n "${POSTGRES_HOST:-}" ]; then
 fi
 
 if [ -n "${REDIS_HOST:-}" ]; then
-  export REDIS_URL="redis://${REDIS_HOST}:6379"
+  if [ -n "${REDIS_PASSWORD:-}" ]; then
+    ENCODED_REDIS_PW=$(node -p "encodeURIComponent(process.env.REDIS_PASSWORD)")
+    export REDIS_URL="redis://:${ENCODED_REDIS_PW}@${REDIS_HOST}:6379"
+  else
+    export REDIS_URL="redis://${REDIS_HOST}:6379"
+  fi
 fi
 
 cd /app/packages/database

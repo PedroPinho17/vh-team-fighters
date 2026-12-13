@@ -193,6 +193,61 @@ describe("UsersService", () => {
     });
   });
 
+  describe("role assignment: same level or below (F12)", () => {
+    const ALL = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.PRESIDENT, UserRole.EDITOR, UserRole.NONE];
+    const MAY_ASSIGN: Record<string, UserRole[]> = {
+      SUPER_ADMIN: ALL,
+      ADMIN: [UserRole.ADMIN, UserRole.PRESIDENT, UserRole.EDITOR, UserRole.NONE],
+      PRESIDENT: [UserRole.ADMIN, UserRole.PRESIDENT, UserRole.EDITOR, UserRole.NONE],
+    };
+
+    for (const [actorRole, allowed] of Object.entries(MAY_ASSIGN)) {
+      for (const role of ALL) {
+        const ok = allowed.includes(role);
+        it(`${actorRole} creates ${role}: ${ok ? "allowed" : "403"}`, async () => {
+          users.findOne.mockResolvedValue(null);
+          const call = service.create(
+            { name: "Nova Conta", email: "nova@clube.pt", role },
+            { id: "actor", role: actorRole },
+          );
+          if (ok) {
+            await expect(call).resolves.toMatchObject({ user: { role } });
+          } else {
+            await expect(call).rejects.toThrow(USER_MESSAGES.cannotAssignSuperAdmin);
+            expect(dataSource.transaction).not.toHaveBeenCalled();
+          }
+        });
+      }
+    }
+
+    it("ADMIN promotes an EDITOR to ADMIN or PRESIDENT (same level)", async () => {
+      users.findOne.mockResolvedValue(userRow({ id: "e1", role: UserRole.EDITOR }));
+      await expect(
+        service.update("e1", { role: UserRole.ADMIN }, { id: "a1", role: UserRole.ADMIN }),
+      ).resolves.toMatchObject({ role: UserRole.ADMIN });
+      users.findOne.mockResolvedValue(userRow({ id: "e1", role: UserRole.EDITOR }));
+      await expect(
+        service.update("e1", { role: UserRole.PRESIDENT }, { id: "a1", role: UserRole.ADMIN }),
+      ).resolves.toMatchObject({ role: UserRole.PRESIDENT });
+    });
+
+    it("ADMIN cannot promote anyone to SUPER_ADMIN", async () => {
+      users.findOne.mockResolvedValue(userRow({ id: "e1", role: UserRole.EDITOR }));
+      await expect(
+        service.update("e1", { role: UserRole.SUPER_ADMIN }, { id: "a1", role: UserRole.ADMIN }),
+      ).rejects.toThrow(USER_MESSAGES.cannotAssignSuperAdmin);
+    });
+
+    it("an account without Utilizadores (EDITOR, NONE) assigns nothing", async () => {
+      for (const actorRole of [UserRole.EDITOR, UserRole.NONE]) {
+        users.findOne.mockResolvedValue(null);
+        await expect(
+          service.create({ name: "Nova", email: "n@clube.pt", role: UserRole.NONE }, { id: "x", role: actorRole }),
+        ).rejects.toThrow(USER_MESSAGES.cannotManageUsers);
+      }
+    });
+  });
+
   describe("update", () => {
     it("changes the role and audits the diff", async () => {
       users.findOne.mockResolvedValue(userRow({ role: UserRole.EDITOR }));

@@ -1,10 +1,13 @@
 # Infra local. Portas só em 127.0.0.1.
 # Object storage (Garage) e Mailpit: perfil `local` — pnpm docker:up ou --profile local.
 # Passwords e chaves S3: obrigatórias no .env (ver .env.example). Sem defaults inseguros.
+# Imagens fixas por digest (tag@sha256); o Renovate (renovate.json) propõe as atualizações.
+# O Redis local não tem palavra-passe (só em 127.0.0.1); em produção é obrigatória
+# (REDIS_PASSWORD, docker-compose.prod.yml).
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
@@ -20,7 +23,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports:
       - "127.0.0.1:6382:6379"
@@ -34,7 +37,7 @@ services:
 
   # S3-compatible — volume persistente, sem licença (substitui MinIO arquivado).
   garage:
-    image: dxflrs/garage:v2.3.0
+    image: dxflrs/garage:v2.3.0@sha256:866bd13ed2038ba7e7190e840482bc27234c4afaf77be8cfa439ae088c1e4690
     profiles: ["local"]
     restart: unless-stopped
     command:
@@ -63,7 +66,7 @@ services:
       - garage_data:/var/lib/garage/data
 
   mailpit:
-    image: axllent/mailpit:v1.24.1
+    image: axllent/mailpit:v1.24.1@sha256:4873e5a441ed368f1e98a832f61257a033859f5e829542cd03fb772d2282ea4e
     profiles: ["local"]
     ports:
       - "127.0.0.1:1025:1025"

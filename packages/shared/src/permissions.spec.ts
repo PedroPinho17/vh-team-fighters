@@ -4,6 +4,7 @@ import {
   PERMISSION_AREA_META,
   ROLE_PERMISSIONS,
   can,
+  canAssignRole,
   canModifyUser,
   roleLabel,
   pendingSecondFactor,
@@ -110,6 +111,31 @@ describe("canModifyUser (users admin hierarchy)", () => {
       expect(canModifyUser(actor, target)).toBe(allowed);
     });
   }
+});
+
+describe("canAssignRole (same level or below)", () => {
+  const ROLES = ["SUPER_ADMIN", "ADMIN", "PRESIDENT", "EDITOR", "NONE"] as const;
+  // actor → roles it may assign
+  const ALLOWED: Record<string, readonly string[]> = {
+    SUPER_ADMIN: ROLES,
+    ADMIN: ["ADMIN", "PRESIDENT", "EDITOR", "NONE"],
+    PRESIDENT: ["ADMIN", "PRESIDENT", "EDITOR", "NONE"],
+    EDITOR: ["EDITOR", "NONE"],
+    NONE: [],
+    bogus: [],
+  };
+  for (const [actor, allowed] of Object.entries(ALLOWED)) {
+    for (const role of ROLES) {
+      const expected = allowed.includes(role);
+      it(`${actor} assigns ${role}: ${expected ? "allowed" : "denied"}`, () => {
+        expect(canAssignRole(actor, role)).toBe(expected);
+      });
+    }
+  }
+  it("unknown target roles are never assignable (except by SUPER_ADMIN, which the DTO rejects)", () => {
+    expect(canAssignRole("ADMIN", "bogus")).toBe(false);
+    expect(canAssignRole("ADMIN", undefined)).toBe(false);
+  });
 });
 
 describe("second factor", () => {
