@@ -292,6 +292,13 @@ describe("AdminAssistantService", () => {
       await expect(service.query("x?", { id: "a1", role: UserRole.ADMIN })).rejects.toThrow();
     });
 
+    it("systemPromptFor gives today's date and filters relative dates in SQL", () => {
+      const prompt = systemPromptFor(UserRole.ADMIN, true, false, new Date("2026-12-14T10:00:00Z"));
+      expect(prompt).toContain("Hoje é segunda-feira, 2026-12-14");
+      expect(prompt).toContain("Nunca apresentes como próximo algo com data anterior a hoje");
+      expect(prompt).toContain("data >= current_date");
+    });
+
     it("systemPromptFor adds the SQL rules only when asked", () => {
       expect(systemPromptFor(UserRole.ADMIN, true)).toContain("consultar_dados");
       expect(systemPromptFor(UserRole.ADMIN)).not.toContain("consultar_dados");
