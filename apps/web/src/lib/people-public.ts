@@ -266,3 +266,8 @@ export function firstBioSentence(bio: string | null | undefined): string {
   // No terminator — keep whole text, but avoid orphan partial words if truncated elsewhere.
   return plain;
 }
+
+/** Anchor of a person's profile on /coaches or /lutadores (e.g. /coaches#pessoa-<id>). */
+export function personAnchorId(personId: string): string {
+  return `pessoa-${personId}`;
+}

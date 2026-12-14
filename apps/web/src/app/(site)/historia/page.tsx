@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { markdownToHtml } from "@/lib/markdown";
 import { mediaUrl } from "@/lib/utils";
 import { getSiteContent } from "@/lib/site-content";
+import { personAnchorId } from "@/lib/people-public";
 import { HistoryPageHeader } from "@/components/history-page-header";
 import { HistoryTimeline } from "@/components/history-timeline";
 import { PersonPhoto } from "@/components/person-photo";
@@ -141,10 +142,10 @@ export default async function HistoriaPage() {
                   </span>
                   <p className="mt-3 font-display text-3xl tracking-wide">{founderName}</p>
                   <Link
-                    href="/coaches"
+                    href={founder?.id ? `/coaches#${personAnchorId(founder.id)}` : "/coaches"}
                     className="mt-4 inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
                   >
-                    {historyCopy.meetTeam}
+                    {historyCopy.meetCoach}
                     <span aria-hidden className="ml-2">
                       →
                     </span>
