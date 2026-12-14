@@ -54,6 +54,7 @@ import { AthleteWelcomeEmail1768200000000 } from "./1768200000000-AthleteWelcome
 import { TwoFactorEmailCode1770200000000 } from "./1770200000000-TwoFactorEmailCode";
 import { PublicPush1770300000000 } from "./1770300000000-PublicPush";
 import { GalleryVideo1770400000000 } from "./1770400000000-GalleryVideo";
+import { LoginImage1770500000000 } from "./1770500000000-LoginImage";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2147,11 +2148,37 @@ describe("GalleryVideo1770400000000", () => {
     expect((await run(migration, "down")).join("\n")).toContain(`DROP COLUMN IF EXISTS "videoKey"`);
   });
 
-  it("is registered last, after PublicPush", async () => {
+  it("is registered after PublicPush", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("GalleryVideo1770400000000")).toBe(names.indexOf("PublicPush1770300000000") + 1);
-    expect(names.at(-1)).toBe("GalleryVideo1770400000000");
+  });
+});
+
+describe("LoginImage1770500000000", () => {
+  const migration = new LoginImage1770500000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("LoginImage1770500000000");
+  });
+
+  it("up only adds the nullable loginImageKey column", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(1);
+    expect(sql[0]).toContain(`ALTER TABLE "SiteHome" ADD COLUMN IF NOT EXISTS "loginImageKey" TEXT`);
+    expect(sql[0]).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
+  });
+
+  it("down removes the column", async () => {
+    expect((await run(migration, "down")).join("\n")).toContain(`DROP COLUMN IF EXISTS "loginImageKey"`);
+  });
+
+  it("is registered last, after GalleryVideo", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("LoginImage1770500000000")).toBe(names.indexOf("GalleryVideo1770400000000") + 1);
+    expect(names.at(-1)).toBe("LoginImage1770500000000");
   });
 });

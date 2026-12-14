@@ -40,6 +40,7 @@ export function buildHomeUpdatePayload(input: {
   heroImageMode: HeroImageMode;
   logoKey: string | null;
   faviconKey: string | null;
+  loginImageKey?: string | null;
 }) {
   const { fields } = input;
   return {
@@ -72,5 +73,6 @@ export function buildHomeUpdatePayload(input: {
     heroImageMode: normalizeHeroImageMode(input.heroImageMode),
     logoKey: input.logoKey,
     faviconKey: input.faviconKey,
+    loginImageKey: input.loginImageKey ?? null,
   };
 }

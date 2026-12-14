@@ -135,6 +135,12 @@ export class UpdateHomeDto {
   @IsString()
   faviconKey?: string | null;
 
+  /** Backoffice login image (branding folder); null = homepage hero image. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  loginImageKey?: string | null;
+
   @IsOptional()
   @ValidateIf((_, v) => v != null)
   @IsString()

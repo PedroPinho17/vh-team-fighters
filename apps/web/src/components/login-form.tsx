@@ -410,11 +410,6 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
         <span className="sr-only">{passkeyLoading ? "A aguardar dispositivo..." : null}</span>
       </Button>
 
-      <p className="pt-2 text-center text-sm text-muted">
-        <Link href="/" className="inline-flex min-h-11 items-center hover:text-cream">
-          ← Voltar ao site
-        </Link>
-      </p>
     </form>
   );
 }

@@ -90,6 +90,7 @@ const NEVER_TRANSLATE = new Set([
   "heroImageMode",
   "logoKey",
   "faviconKey",
+  "loginImageKey",
   "address",
   "associationAddress",
   "instagram",

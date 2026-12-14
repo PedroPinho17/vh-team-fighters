@@ -62,6 +62,7 @@ type Home = {
   heroImageMode?: HeroImageMode | null;
   logoKey?: string | null;
   faviconKey?: string | null;
+  loginImageKey?: string | null;
   clubIntro?: string | null;
   clubHeading?: string | null;
   clubLinkLabel?: string | null;
@@ -151,6 +152,7 @@ export default function AdminHomeContentPage() {
   const [fields, setFields] = useState<FormFields | null>(null);
   const [logoKey, setLogoKey] = useState<string | null>(null);
   const [faviconKey, setFaviconKey] = useState<string | null>(null);
+  const [loginImageKey, setLoginImageKey] = useState<string | null>(null);
   const [heroImageKey, setHeroImageKey] = useState<string | null>(null);
   const [heroImagePosition, setHeroImagePosition] = useState("center");
   const [heroImageMode, setHeroImageMode] = useState<HeroImageMode>("BACKGROUND");
@@ -163,6 +165,7 @@ export default function AdminHomeContentPage() {
     fields,
     logoKey,
     faviconKey,
+    loginImageKey,
     heroImageKey,
     heroImagePosition,
     heroImageMode,
@@ -176,6 +179,7 @@ export default function AdminHomeContentPage() {
         fields: fieldsFromHome(data),
         logoKey: data.logoKey ?? null,
         faviconKey: data.faviconKey ?? null,
+        loginImageKey: data.loginImageKey ?? null,
         heroImageKey: data.heroImageKey ?? null,
         heroImagePosition: normalizeHeroImagePosition(data.heroImagePosition),
         heroImageMode: normalizeHeroImageMode(data.heroImageMode),
@@ -186,6 +190,7 @@ export default function AdminHomeContentPage() {
       setFields(next.fields);
       setLogoKey(next.logoKey);
       setFaviconKey(next.faviconKey);
+      setLoginImageKey(next.loginImageKey);
       setHeroImageKey(next.heroImageKey);
       setHeroImagePosition(next.heroImagePosition);
       setHeroImageMode(next.heroImageMode);
@@ -250,6 +255,7 @@ export default function AdminHomeContentPage() {
       heroImageMode,
       logoKey,
       faviconKey,
+      loginImageKey,
     });
   }
 
@@ -353,6 +359,17 @@ export default function AdminHomeContentPage() {
               optional
               hint="Ícone do separador do navegador. Ideal: imagem PNG quadrada."
             />
+            <div className="md:col-span-2">
+              <KrajeeFileInput
+                label="Imagem do login do backoffice"
+                folder="branding"
+                value={loginImageKey}
+                onChange={setLoginImageKey}
+                preview="portrait"
+                optional
+                hint="Aparece ao lado do formulário de entrada no backoffice. Sem imagem, usa a imagem do topo da página inicial. Ideal: imagem vertical."
+              />
+            </div>
           </div>
         </section>
 
