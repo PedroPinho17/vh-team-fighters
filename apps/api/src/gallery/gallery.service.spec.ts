@@ -61,7 +61,7 @@ describe("GalleryService", () => {
     expect(items.find).not.toHaveBeenCalled();
   });
 
-  it("listPublic stays an array and each photo carries its album as { id, slug, name, sortOrder } or null", async () => {
+  it("listPublic stays an array and each photo carries its album as { id, slug, name, sortOrder, coverItemId } or null", async () => {
     redis.getJson.mockResolvedValue(null);
     items.find.mockResolvedValue([
       { id: "g1", published: true, albumId: "al1", album: ALBUM },
@@ -73,7 +73,7 @@ describe("GalleryService", () => {
         id: "g1",
         published: true,
         albumId: "al1",
-        album: { id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 },
+        album: { id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2, coverItemId: null },
       },
       { id: "g2", published: true, albumId: null, album: null },
     ];
@@ -96,7 +96,7 @@ describe("GalleryService", () => {
       take: 20,
     });
     expect(list).toMatchObject({ total: 60, page: 3, limit: 20, nextSortOrder: 1 });
-    expect(list.items[0]!.album).toEqual({ id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2 });
+    expect(list.items[0]!.album).toEqual({ id: "al1", slug: "treinos", name: "Treinos", sortOrder: 2, coverItemId: null });
   });
 
   it("getAdmin returns the item by id even when unpublished", async () => {

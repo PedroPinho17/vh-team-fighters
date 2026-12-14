@@ -80,6 +80,12 @@ describe("GalleryAlbumsAdmin", () => {
         translated = true;
         return { generated: 3, skipped: 0, items: [], tags: [] };
       }
+      if (url.endsWith("/photos")) {
+        return [
+          { id: "p1", imageKey: "gallery/p1.jpg", alt: "Pódio", published: true },
+          { id: "p2", imageKey: "gallery/p2.jpg", videoKey: "gallery/p2.mp4", alt: null, published: false },
+        ];
+      }
       if (url === "/api/admin/gallery-albums" && init?.method === "POST") {
         return { id: "al9", name: "Gala", slug: "gala", sortOrder: 3, photoCount: 0 };
       }
@@ -165,9 +171,47 @@ describe("GalleryAlbumsAdmin", () => {
     await waitFor(() =>
       expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al2", {
         method: "PUT",
-        body: JSON.stringify({ name: "Torneios 2026", sortOrder: 2 }),
+        body: JSON.stringify({ name: "Torneios 2026", sortOrder: 2, coverItemId: null }),
       }),
     );
+  });
+
+  it("chooses the album cover among its photos and saves it", async () => {
+    renderAdmin([{ ...ALBUMS[1], coverItemId: null }]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const cover = await screen.findByRole("group", { name: "Capa" });
+    expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al1/photos");
+    expect(within(cover).getByRole("button", { name: /Automática/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(cover).getByRole("button", { name: "Foto 2 (vídeo, não publicada)" })).toBeTruthy();
+
+    fireEvent.click(within(cover).getByRole("button", { name: "Foto 1: Pódio" }));
+    expect(within(cover).getByRole("button", { name: "Foto 1: Pódio" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.submit(screen.getByLabelText(/Nome do álbum/).closest("form")!);
+    await waitFor(() =>
+      expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al1", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Treinos", sortOrder: 1, coverItemId: "p1" }),
+      }),
+    );
+  });
+
+  it("a cover that left the album shows as automatic and does not count as a change", async () => {
+    renderAdmin([{ ...ALBUMS[1], coverItemId: "moved" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const cover = await screen.findByRole("group", { name: "Capa" });
+    expect(within(cover).getByRole("button", { name: /Automática/ }).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByRole("button", { name: "Guardar alterações" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("explains when the album photos cannot be loaded", async () => {
+    const base = adminFetch.getMockImplementation()!;
+    adminFetch.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url.endsWith("/photos")) throw new Error("offline");
+      return base(url, init);
+    });
+    renderAdmin();
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: "Editar" }));
+    expect(await screen.findByText(/Não foi possível carregar as fotos do álbum/)).toBeTruthy();
   });
 
   it("deletes an album after confirming that photos stay without album", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { AdminListBody } from "@/components/admin/admin-list-body";
 import { AdminModal, ModalActions } from "@/components/admin/admin-modal";
@@ -23,7 +23,7 @@ import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
 import { focusFirstInvalidField } from "@/lib/form-ux";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { saveAndTranslate } from "@/lib/save-and-translate";
-import { cn } from "@/lib/utils";
+import { cn, mediaUrl } from "@/lib/utils";
 
 export type AdminGalleryAlbum = {
   id: string;
@@ -31,7 +31,108 @@ export type AdminGalleryAlbum = {
   slug: string;
   sortOrder: number;
   photoCount?: number;
+  /** Photo chosen as cover; null = the first published photo. */
+  coverItemId?: string | null;
 };
+
+/** A photo of the album, for the cover picker (GET /api/admin/gallery-albums/:id/photos). */
+export type AlbumCoverPhoto = {
+  id: string;
+  imageKey: string;
+  videoKey?: string | null;
+  alt?: string | null;
+  published?: boolean;
+};
+
+export const ALBUM_PHOTOS_LOAD_ERROR = "Não foi possível carregar as fotos do álbum. Fecha e abre o álbum de novo.";
+
+/** Accessible name of a photo tile in the cover picker. */
+export function coverPhotoLabel(photo: AlbumCoverPhoto, index: number): string {
+  const parts = [`Foto ${index + 1}`];
+  if (photo.alt?.trim()) parts[0] += `: ${photo.alt.trim()}`;
+  if (photo.videoKey) parts.push("vídeo");
+  if (photo.published === false) parts.push("não publicada");
+  return parts.length > 1 ? `${parts[0]} (${parts.slice(1).join(", ")})` : parts[0];
+}
+
+const COVER_TILE =
+  "relative aspect-square overflow-hidden rounded-md border border-line-strong bg-panel-2 text-xs text-cream transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const COVER_TILE_ON = "border-accent ring-2 ring-accent";
+
+type CoverPickerProps = {
+  /** null while loading. */
+  photos: readonly AlbumCoverPhoto[] | null;
+  value: string | null;
+  onChange: (id: string | null) => void;
+  error?: string;
+};
+
+/** Album form: «Automática» (first published photo) or one of the album's photos. */
+export function AlbumCoverPicker({ photos, value, onChange, error }: CoverPickerProps) {
+  return (
+    <div className="space-y-2">
+      <p id="gallery-album-cover-label" className="text-sm font-medium text-cream/85">
+        Capa
+      </p>
+      {photos === null ? (
+        <p className="text-sm text-muted" role="status">
+          A carregar as fotos do álbum...
+        </p>
+      ) : photos.length === 0 ? (
+        <p className="text-sm text-muted">
+          Este álbum ainda não tem fotos. Até lá, o site mostra a capa com o nome do clube.
+        </p>
+      ) : (
+        <div
+          className="grid grid-cols-3 gap-2 sm:grid-cols-4"
+          role="group"
+          aria-labelledby="gallery-album-cover-label"
+          aria-describedby="gallery-album-cover-hint"
+        >
+          <button
+            type="button"
+            aria-pressed={value === null}
+            className={cn(COVER_TILE, "flex flex-col items-center justify-center gap-1 p-2 text-center", value === null && COVER_TILE_ON)}
+            onClick={() => onChange(null)}
+          >
+            <span className="font-semibold">Automática</span>
+            <span className="text-muted">primeira foto</span>
+          </button>
+          {photos.map((photo, index) => {
+            const src = mediaUrl(photo.imageKey);
+            return (
+              <button
+                key={photo.id}
+                type="button"
+                aria-pressed={value === photo.id}
+                aria-label={coverPhotoLabel(photo, index)}
+                className={cn(COVER_TILE, value === photo.id && COVER_TILE_ON)}
+                onClick={() => onChange(photo.id)}
+              >
+                {src ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                ) : null}
+                {photo.videoKey || photo.published === false ? (
+                  <span className="absolute inset-x-1 bottom-1 truncate rounded bg-ink/85 px-1 py-0.5 text-[10px] uppercase tracking-wide">
+                    {[photo.videoKey ? "vídeo" : null, photo.published === false ? "não publicada" : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <FieldHint id="gallery-album-cover-hint">
+        Aparece no cartão do álbum e no topo da página do álbum. «Automática» usa a primeira foto publicada; uma foto
+        não publicada só passa a ser a capa quando for publicada.
+      </FieldHint>
+      <FieldError id="gallery-album-cover-err">{error}</FieldError>
+    </div>
+  );
+}
 
 export const ALBUM_NAME_REQUIRED = "Escreve o nome do álbum.";
 export const ALBUM_NAME_TAKEN = "Já existe um álbum com este nome.";
@@ -179,10 +280,14 @@ export function GalleryAlbumsAdmin({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState("1");
-  const [errors, setErrors] = useState<{ name?: string; order?: string }>({});
+  const [coverItemId, setCoverItemId] = useState<string | null>(null);
+  const [coverPhotos, setCoverPhotos] = useState<AlbumCoverPhoto[] | null>(null);
+  const [errors, setErrors] = useState<{ name?: string; order?: string; cover?: string }>({});
   const [translating, setTranslating] = useState(false);
   const [translationDirty, setTranslationDirty] = useState(false);
-  const { dirty, markClean } = useDirtyState({ name, sortOrder });
+  /** Album whose photos are loading: a late answer for another album is ignored. */
+  const loadingPhotosFor = useRef<string | null>(null);
+  const { dirty, markClean } = useDirtyState({ name, sortOrder, coverItemId });
   useUnsavedChangesWarning(modalOpen && (dirty || translationDirty), saving);
 
   const button = saveButtonState({
@@ -206,17 +311,37 @@ export function GalleryAlbumsAdmin({
     },
   });
 
-  function applyForm(next: { name: string; sortOrder: string }) {
+  function applyForm(next: { name: string; sortOrder: string; coverItemId: string | null }) {
     setName(next.name);
     setSortOrder(next.sortOrder);
+    setCoverItemId(next.coverItemId);
     markClean(next);
   }
 
   function openNew() {
+    loadingPhotosFor.current = null;
     setEditingId(null);
     setErrors({});
-    applyForm({ name: "", sortOrder: String(nextListOrder(albums.map((a) => a.sortOrder))) });
+    setCoverPhotos(null);
+    applyForm({ name: "", sortOrder: String(nextListOrder(albums.map((a) => a.sortOrder))), coverItemId: null });
     setModalOpen(true);
+  }
+
+  async function loadCoverPhotos(album: AdminGalleryAlbum, form: { name: string; sortOrder: string }) {
+    loadingPhotosFor.current = album.id;
+    setCoverPhotos(null);
+    try {
+      const list = await adminFetch<AlbumCoverPhoto[]>(`/api/admin/gallery-albums/${album.id}/photos`);
+      if (loadingPhotosFor.current !== album.id) return;
+      setCoverPhotos(list);
+      // A cover that left the album (or was deleted) shows as «Automática», unchanged.
+      const saved = album.coverItemId ?? null;
+      if (saved && !list.some((p) => p.id === saved)) applyForm({ ...form, coverItemId: null });
+    } catch {
+      if (loadingPhotosFor.current !== album.id) return;
+      setCoverPhotos([]);
+      setErrors((prev) => ({ ...prev, cover: ALBUM_PHOTOS_LOAD_ERROR }));
+    }
   }
 
   async function startEdit(album: AdminGalleryAlbum) {
@@ -225,12 +350,15 @@ export function GalleryAlbumsAdmin({
     }
     setEditingId(album.id);
     setErrors({});
-    applyForm({ name: album.name, sortOrder: String(album.sortOrder ?? 0) });
+    const form = { name: album.name, sortOrder: String(album.sortOrder ?? 0) };
+    applyForm({ ...form, coverItemId: album.coverItemId ?? null });
     setModalOpen(true);
+    void loadCoverPhotos(album, form);
   }
 
   async function closeModal() {
     if ((dirty || translationDirty) && !(await confirm({ text: ADMIN_DISCARD_CONFIRM }))) return;
+    loadingPhotosFor.current = null;
     setModalOpen(false);
     setEditingId(null);
     setErrors({});
@@ -260,7 +388,7 @@ export function GalleryAlbumsAdmin({
     if (editingId) {
       await adminFetch(`/api/admin/gallery-albums/${editingId}`, {
         method: "PUT",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, coverItemId }),
       });
       return editingId;
     }
@@ -432,6 +560,19 @@ export function GalleryAlbumsAdmin({
             />
             <FieldError id="gallery-album-order-err">{errors.order}</FieldError>
             <FieldHint id="gallery-album-order-hint">{ORDER_FIELD_HINT}</FieldHint>
+            {editingId ? (
+              <AlbumCoverPicker
+                photos={coverPhotos}
+                value={coverItemId}
+                onChange={(id) => {
+                  setCoverItemId(id);
+                  setErrors((prev) => ({ ...prev, cover: undefined }));
+                }}
+                error={errors.cover}
+              />
+            ) : (
+              <FieldHint id="gallery-album-cover-new-hint">Depois de juntares fotos ao álbum, podes escolher a capa ao editá-lo.</FieldHint>
+            )}
             {editingId ? (
               <div className="mt-6">
                 <EntityTranslationsPanel

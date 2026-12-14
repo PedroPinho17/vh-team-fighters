@@ -19,6 +19,11 @@ export class GalleryAlbumsController {
     return this.albums.listAdmin();
   }
 
+  @Get(":id/photos")
+  photos(@Param("id") id: string) {
+    return this.albums.photos(id);
+  }
+
   @Post()
   create(@Body() dto: CreateGalleryAlbumDto) {
     return this.albums.create(dto);

@@ -121,6 +121,7 @@ erDiagram
   GalleryAlbum {
     text id PK
     text slug UK
+    text coverItemId FK
   }
   FaqItem {
     text id PK
@@ -356,7 +357,7 @@ CMS clássico; Post.slug único; índices published/order. `GalleryItem.albumId`
 
 ### GalleryAlbum (`GalleryAlbum`)
 
-Álbuns da galeria: `name` (texto traduzível, `gallery_album.name`), `slug` único (chave estável para filtros; não muda ao renomear), `sortOrder`. Nomes únicos sem distinguir maiúsculas (validado na API). Apagar um álbum deixa as fotos sem álbum e remove as traduções do álbum.
+Álbuns da galeria: `name` (texto traduzível, `gallery_album.name`), `slug` único (chave estável para filtros; não muda ao renomear), `sortOrder`, `coverItemId` (opcional: foto do próprio álbum escolhida como capa no backoffice; FK para `GalleryItem`, SET NULL ao apagar a foto; nula, ou foto que saiu do álbum ou está despublicada, faz o site usar a primeira foto publicada). Nomes únicos sem distinguir maiúsculas (validado na API). Apagar um álbum deixa as fotos sem álbum e remove as traduções do álbum.
 
 ### AssociationPost (`AssociationPost`)
 
@@ -605,6 +606,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770300000000-PublicPush.ts` | 1770300000000 | Notificações públicas (Web Push para visitantes): tabelas `public_push_subscription` (UK `endpoint`, tópicos `events`/`news`/`association`, `locale`) e `public_push_delivery` (UK `kind` + `contentId`: cada conteúdo é anunciado no máximo uma vez). Só cria tabelas; o `down` remove-as |
 | `1770400000000-GalleryVideo.ts` | 1770400000000 | Vídeos na galeria: coluna `GalleryItem.videoKey` TEXT NULL (mp4/webm em `gallery/`; `imageKey` passa a ser a capa). Só acrescenta a coluna; o `down` remove-a |
 | `1770500000000-LoginImage.ts` | 1770500000000 | Imagem da página de entrada do backoffice: coluna `SiteHome.loginImageKey` TEXT NULL (pasta `branding/`; nula = imagem do topo da página inicial). Só acrescenta a coluna; o `down` remove-a |
+| `1770600000000-GalleryAlbumCover.ts` | 1770600000000 | Capa do álbum escolhida no backoffice: coluna `GalleryAlbum.coverItemId` TEXT NULL com FK para `GalleryItem` (ON DELETE SET NULL); nula = a primeira foto é a capa, como antes. Só acrescenta a coluna e a FK; o `down` remove-as |
 
 ---
 

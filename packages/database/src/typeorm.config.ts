@@ -60,6 +60,7 @@ import { TwoFactorEmailCode1770200000000 } from "./migrations/1770200000000-TwoF
 import { PublicPush1770300000000 } from "./migrations/1770300000000-PublicPush";
 import { GalleryVideo1770400000000 } from "./migrations/1770400000000-GalleryVideo";
 import { LoginImage1770500000000 } from "./migrations/1770500000000-LoginImage";
+import { GalleryAlbumCover1770600000000 } from "./migrations/1770600000000-GalleryAlbumCover";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -153,6 +154,7 @@ export function createTypeOrmOptions(
       PublicPush1770300000000,
       GalleryVideo1770400000000,
       LoginImage1770500000000,
+      GalleryAlbumCover1770600000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),
