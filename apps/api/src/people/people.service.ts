@@ -195,6 +195,7 @@ export class PeopleService {
         publicationConsent: dto.publicationConsent ?? false,
         by: dto.publicationConsentBy,
         role: dto.publicationConsentRole,
+        name: dto.name,
       }),
     );
     this.nullCareerFieldsForFighter(personFields, dto.role);
@@ -236,6 +237,7 @@ export class PeopleService {
         publicationConsent: next.publicationConsent,
         by: dto.publicationConsentBy,
         role: dto.publicationConsentRole,
+        name: next.name,
       }),
     );
     if (modalityMutation) {

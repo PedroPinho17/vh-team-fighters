@@ -32,6 +32,19 @@ describe("nextPersonConsent", () => {
     });
   });
 
+  it("a new consent with no author typed is given by the person", () => {
+    expect(nextPersonConsent(null, { publicationConsent: true, name: " Ana Lutadora " }, now)).toEqual({
+      publicationConsent: true,
+      publicationConsentAt: now,
+      publicationConsentBy: "Ana Lutadora",
+      publicationConsentRole: PublicationConsentRole.SELF,
+    });
+    expect(
+      nextPersonConsent(null, { publicationConsent: true, by: "", role: "GUARDIAN", name: "Rui" }, now),
+    ).toMatchObject({ publicationConsentBy: "Rui", publicationConsentRole: PublicationConsentRole.SELF });
+    expect(() => nextPersonConsent(null, { publicationConsent: true, name: "  " }, now)).toThrow(/quem deu/);
+  });
+
   it("an existing consent keeps its date; the author can be corrected but not erased", () => {
     expect(nextPersonConsent(granted, { publicationConsent: true }, now)).toEqual(granted);
     expect(nextPersonConsent(granted, { publicationConsent: true, by: "Ana L.", role: "GUARDIAN" }, now)).toEqual({

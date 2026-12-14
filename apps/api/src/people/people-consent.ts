@@ -13,12 +13,18 @@ export type PersonConsentState = {
 
 /**
  * Consent columns after a create / update. Granting a new consent records the date and who
- * gave it (required); withdrawing clears them. A profile that already had consent keeps its
+ * gave it: the typed author, or else the person (`name`, role SELF); withdrawing clears them. A profile that already had consent keeps its
  * date; legacy rows (consent from before the author was recorded) stay valid until edited.
  */
 export function nextPersonConsent(
   previous: PersonConsentState | null,
-  input: { publicationConsent: boolean; by?: string | null; role?: string | null },
+  input: {
+    publicationConsent: boolean;
+    by?: string | null;
+    role?: string | null;
+    /** The person's own name: the author when none is typed. */
+    name?: string | null;
+  },
   now: Date = new Date(),
 ): PersonConsentState {
   if (!input.publicationConsent) {
@@ -38,12 +44,13 @@ export function nextPersonConsent(
   const typed = input.by === undefined ? undefined : (input.by ?? "").trim();
   const wasGranted = previous?.publicationConsent === true && previous.publicationConsentAt != null;
   if (!wasGranted) {
-    if (!typed) throw new BadRequestException(PERSON_CONSENT_BY_REQUIRED);
+    const by = typed || (input.name ?? "").trim();
+    if (!by) throw new BadRequestException(PERSON_CONSENT_BY_REQUIRED);
     return {
       publicationConsent: true,
       publicationConsentAt: now,
-      publicationConsentBy: typed,
-      publicationConsentRole: role,
+      publicationConsentBy: by,
+      publicationConsentRole: typed ? role : PublicationConsentRole.SELF,
     };
   }
   if (typed === "" && previous.publicationConsentBy) {

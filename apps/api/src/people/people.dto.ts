@@ -86,7 +86,7 @@ export class UpsertPersonDto {
   @IsBoolean()
   publicationConsent?: boolean;
 
-  /** Who gave the consent; required when it is granted (date is recorded by the server). */
+  /** Who gave the consent; defaults to the person (`name`) when granted. Date is set by the server. */
   @IsOptional()
   @IsString()
   @MaxLength(200)
