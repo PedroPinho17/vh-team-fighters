@@ -57,6 +57,7 @@ import { TwoFactor1769900000000 } from "./migrations/1769900000000-TwoFactor";
 import { PublicationConsent1770000000000 } from "./migrations/1770000000000-PublicationConsent";
 import { MemberLeftAt1770100000000 } from "./migrations/1770100000000-MemberLeftAt";
 import { TwoFactorEmailCode1770200000000 } from "./migrations/1770200000000-TwoFactorEmailCode";
+import { PublicPush1770300000000 } from "./migrations/1770300000000-PublicPush";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -147,6 +148,7 @@ export function createTypeOrmOptions(
       PublicationConsent1770000000000,
       MemberLeftAt1770100000000,
       TwoFactorEmailCode1770200000000,
+      PublicPush1770300000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

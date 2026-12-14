@@ -209,7 +209,7 @@ self.addEventListener("push", (event) => {
       body: typeof data.body === "string" ? data.body : "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      lang: "pt-PT",
+      lang: typeof data.lang === "string" && /^[a-z]{2}(-[A-Z]{2})?$/.test(data.lang) ? data.lang : "pt-PT",
       tag: typeof data.tag === "string" && data.tag ? data.tag : undefined,
       data: { url: notificationUrl(data.url) },
     }),

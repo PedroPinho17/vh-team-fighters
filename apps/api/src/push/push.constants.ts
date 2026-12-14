@@ -26,6 +26,8 @@ export type PushPayload = {
   url: string;
   /** Replaces an older notification with the same tag on the device. */
   tag?: string;
+  /** BCP 47 language of the text (the service worker defaults to pt-PT). */
+  lang?: string;
 };
 
 export const PUSH_BODY_MAX = 240;

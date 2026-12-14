@@ -12,11 +12,12 @@ describe("EventsService", () => {
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
+  const publicPush = { announce: vi.fn() };
   let service: EventsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new EventsService(events as never, redis as never, translations as never);
+    service = new EventsService(events as never, redis as never, translations as never, publicPush as never);
   });
 
   it("listPublic uses cache", async () => {
@@ -71,6 +72,24 @@ describe("EventsService", () => {
       expect.objectContaining({ date: new Date("2026-01-01") }),
     );
     expect(redis.del).toHaveBeenCalledWith("public:events");
+  });
+
+  it("announces a published event to the public subscribers, never a draft", async () => {
+    events.save.mockResolvedValueOnce({ id: "ev1", published: true });
+    await service.create({ title: "Gala", date: "2026-01-01", published: true } as never);
+    expect(publicPush.announce).toHaveBeenCalledWith("event", "ev1");
+
+    publicPush.announce.mockClear();
+    events.save.mockResolvedValueOnce({ id: "ev2", published: false });
+    await service.create({ title: "Rascunho", date: "2026-01-01", published: false } as never);
+    expect(publicPush.announce).not.toHaveBeenCalled();
+  });
+
+  it("announces when an update leaves the event published (the worker sends it once ever)", async () => {
+    events.findOneBy.mockResolvedValue({ id: "ev1", title: "Gala", published: false });
+    events.save.mockImplementation(async (entity) => entity);
+    await service.update("ev1", { title: "Gala", date: "2026-02-01", published: true } as never);
+    expect(publicPush.announce).toHaveBeenCalledWith("event", "ev1");
   });
 
   it("update keeps omitted fields and converts date", async () => {

@@ -45,6 +45,8 @@ const PATH_TAGS: Array<[prefix: string, tags: SiteTag[]]> = [
   ["/api/public/site-content", ["site-settings", "pages", "modalities", "faq"]],
   ["/api/public/contact", ["contact"]],
   ["/api/public/modules", ["modules"]],
+  // Visitor notifications: the topics on offer follow the modules (VAPID keys need a restart).
+  ["/api/public/push", ["modules"]],
   ["/api/public/people", ["people"]],
   ["/api/public/events", ["events"]],
   ["/api/public/posts", ["posts"]],

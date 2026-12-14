@@ -53,6 +53,8 @@ export { EmailLayout, EMAIL_LAYOUT_ID } from "./email-layout.entity";
 export { SmtpSettings, SMTP_SETTINGS_ID } from "./smtp-settings.entity";
 export { EmailTemplate } from "./email-template.entity";
 export { PushSubscription } from "./push-subscription.entity";
+export { PublicPushSubscription } from "./public-push-subscription.entity";
+export { PublicPushDelivery } from "./public-push-delivery.entity";
 export { CustomPage } from "./custom-page.entity";
 export { GraduationRank } from "./graduation-rank.entity";
 export { MemberGraduation } from "./member-graduation.entity";
@@ -110,6 +112,8 @@ import { EmailLayout } from "./email-layout.entity";
 import { SmtpSettings } from "./smtp-settings.entity";
 import { EmailTemplate } from "./email-template.entity";
 import { PushSubscription } from "./push-subscription.entity";
+import { PublicPushSubscription } from "./public-push-subscription.entity";
+import { PublicPushDelivery } from "./public-push-delivery.entity";
 import { CustomPage } from "./custom-page.entity";
 import { GraduationRank } from "./graduation-rank.entity";
 import { MemberGraduation } from "./member-graduation.entity";
@@ -168,6 +172,8 @@ export const entities = [
   SmtpSettings,
   EmailTemplate,
   PushSubscription,
+  PublicPushSubscription,
+  PublicPushDelivery,
   CustomPage,
   GraduationRank,
   MemberGraduation,

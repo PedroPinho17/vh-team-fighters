@@ -57,6 +57,8 @@ type Props = {
   hasContent?: NavContentFlags;
   sponsors?: PublicSponsor[];
   locale?: PublicLocale;
+  /** Visitor notifications are on: link to /notificacoes. */
+  notificationsLink?: boolean;
 };
 
 const DAY_ORDER = [
@@ -99,6 +101,7 @@ export function SiteFooter({
   hasContent,
   sponsors = [],
   locale = "pt",
+  notificationsLink = false,
 }: Props) {
   const copy = t(locale);
   const footer = copy.footer;
@@ -320,6 +323,14 @@ export function SiteFooter({
             <Link href="/privacidade" className="inline-flex min-h-11 items-center hover:text-cream">
               {footer.privacy}
             </Link>
+            {notificationsLink ? (
+              <Link
+                href="/notificacoes"
+                className="inline-flex min-h-11 items-center hover:text-cream"
+              >
+                {copy.publicPush.title}
+              </Link>
+            ) : null}
             {showSponsorsLink ? (
               <Link
                 href="/patrocinadores"
