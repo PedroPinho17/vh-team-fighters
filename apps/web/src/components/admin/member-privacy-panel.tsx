@@ -1,24 +1,21 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { formatDate } from "@vh/shared";
 import { adminFetch } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { adminDownload } from "@/lib/billing";
-import { focusFirstInvalidField } from "@/lib/form-ux";
 import {
+  CONSENT_ROLE_LABEL,
   consentSummary,
   defaultConsentBy,
   defaultConsentRole,
   gdprExportPath,
-  isMinorOn,
-  type ConsentRole,
   type MemberPrivacyInfo,
 } from "@/lib/member-privacy";
 import { lisbonTodayYmd } from "@/lib/schedule-week";
 import { Button } from "@/components/ui/button";
-import { FieldError, FieldHint, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FieldHint } from "@/components/ui/field";
 
 type Props = {
   member: MemberPrivacyInfo;
@@ -37,14 +34,10 @@ function SectionTitle({ children }: { children: string }) {
 
 /** «Privacidade» tab of an athlete: publication consent, data export and anonymisation (RGPD). */
 export function MemberPrivacyPanel({ member, onChanged, onAnonymise, today = lisbonTodayYmd() }: Props) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const byId = useId();
-  const byErrorId = useId();
-  const roleHintId = useId();
-  const minor = isMinorOn(member.birthDate, today);
-  const [role, setRole] = useState<ConsentRole>(defaultConsentRole(member, today));
-  const [by, setBy] = useState(defaultConsentBy(member, defaultConsentRole(member, today)));
-  const [byError, setByError] = useState("");
+  const hintId = useId();
+  // Who authorises follows from the athlete's record: the guardian for a minor, else the athlete.
+  const role = defaultConsentRole(member, today);
+  const by = defaultConsentBy(member, role);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"" | "consent" | "revoke" | "json" | "csv">("");
@@ -58,27 +51,16 @@ export function MemberPrivacyPanel({ member, onChanged, onAnonymise, today = lis
     );
   }
 
-  function chooseRole(next: ConsentRole) {
-    setRole(next);
-    // Keep what was typed, unless it still is the other default name.
-    if (!by.trim() || by.trim() === defaultConsentBy(member, role)) setBy(defaultConsentBy(member, next));
-  }
-
   async function grant(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     setNotice("");
-    if (!by.trim()) {
-      setByError("Indica quem deu a autorização.");
-      requestAnimationFrame(() => focusFirstInvalidField(formRef.current));
-      return;
-    }
-    setByError("");
+    if (!by) return;
     setBusy("consent");
     try {
       await adminFetch(`/api/admin/members/${encodeURIComponent(member.id)}/publication-consent`, {
         method: "PUT",
-        body: JSON.stringify({ granted: true, role, by: by.trim() }),
+        body: JSON.stringify({ granted: true, role, by }),
       });
       setNotice("Autorização de publicação registada.");
       await onChanged();
@@ -156,56 +138,13 @@ export function MemberPrivacyPanel({ member, onChanged, onAnonymise, today = lis
             {busy === "revoke" ? "A retirar…" : "Retirar autorização"}
           </Button>
         ) : (
-          <form ref={formRef} onSubmit={grant} noValidate className="mt-3 space-y-3 rounded-md border border-line bg-ink p-3">
-            <fieldset aria-describedby={roleHintId}>
-              <legend className="mb-1 text-sm font-medium text-cream">Quem autorizou</legend>
-              <div className="flex flex-wrap gap-4 text-sm text-cream">
-                <label className="inline-flex min-h-11 items-center gap-2 sm:pointer-fine:min-h-0">
-                  <input
-                    type="radio"
-                    name={`${byId}-role`}
-                    checked={role === "SELF"}
-                    disabled={minor}
-                    onChange={() => chooseRole("SELF")}
-                  />
-                  O próprio atleta
-                </label>
-                <label className="inline-flex min-h-11 items-center gap-2 sm:pointer-fine:min-h-0">
-                  <input
-                    type="radio"
-                    name={`${byId}-role`}
-                    checked={role === "GUARDIAN"}
-                    onChange={() => chooseRole("GUARDIAN")}
-                  />
-                  O encarregado de educação
-                </label>
-              </div>
-              <FieldHint id={roleHintId}>
-                {minor
-                  ? "O atleta é menor de idade: só o encarregado de educação pode autorizar."
-                  : "Guarda a autorização assinada (papel ou email) no dossier do clube."}
-              </FieldHint>
-            </fieldset>
-            <div>
-              <FieldLabel htmlFor={byId} required>
-                Nome de quem autorizou
-              </FieldLabel>
-              <Input
-                id={byId}
-                value={by}
-                maxLength={200}
-                autoComplete="off"
-                aria-invalid={byError ? true : undefined}
-                aria-describedby={byError ? byErrorId : undefined}
-                onChange={(e) => {
-                  setBy(e.target.value);
-                  if (byError) setByError("");
-                }}
-              />
-              <FieldError id={byErrorId}>{byError}</FieldError>
-            </div>
-            <p className="text-xs text-muted">A data de hoje fica registada com a autorização.</p>
-            <Button type="submit" size="sm" disabled={busy !== ""}>
+          <form onSubmit={grant} className="mt-3 space-y-3 rounded-md border border-line bg-ink p-3">
+            <FieldHint id={hintId}>
+              {by
+                ? `Fica registada em nome de ${by} (${CONSENT_ROLE_LABEL[role]}), com a data de hoje. Guarda a autorização assinada (papel ou email) no dossier do clube.`
+                : "O atleta é menor de idade: só o encarregado de educação pode autorizar. Preenche o nome do encarregado na ficha do atleta antes de registar."}
+            </FieldHint>
+            <Button type="submit" size="sm" disabled={busy !== "" || !by} aria-describedby={hintId}>
               {busy === "consent" ? "A registar…" : "Registar autorização"}
             </Button>
           </form>
