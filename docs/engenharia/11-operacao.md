@@ -24,7 +24,7 @@ Postgres/Redis: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `APP_DB_USE
 
 Auth/app: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL`, `WEBAUTHN_RP_ID`, `TRUST_PROXY_HOPS` (0–3, omissão 1: saltos de proxy em que o Express confia para resolver `req.ip` / `X-Forwarded-For`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
 
-S3/Garage: `S3_ENDPOINT`, `S3_PUBLIC_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PRIVATE_BUCKET` (ver §9), `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_INCLUDE_BUCKET`, `S3_CORS_ORIGINS`, `S3_ENABLE_WEBSITE`, `NEXT_PUBLIC_S3_PUBLIC_URL`, `NEXT_PUBLIC_S3_BUCKET`, `NEXT_PUBLIC_S3_INCLUDE_BUCKET`, `GARAGE_RPC_SECRET`
+S3/Garage: `S3_ENDPOINT`, `S3_PUBLIC_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PRIVATE_BUCKET` (ver §9), `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_INCLUDE_BUCKET`, `S3_CORS_ORIGINS`, `S3_ENABLE_WEBSITE`, `NEXT_PUBLIC_S3_PUBLIC_URL`, `NEXT_PUBLIC_S3_BUCKET`, `NEXT_PUBLIC_S3_INCLUDE_BUCKET`, `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_URL`, `GARAGE_ADMIN_TOKEN` (ver §9)
 
 Backup: `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT`
 
@@ -131,6 +131,13 @@ Super Admin, Admin e Presidente têm de ter segundo fator (aplicação de autent
 ## 9. Bucket privado: mover ficheiros antigos
 
 Fotografias de atletas (`members/`), CV (`cvs/`) e documentos do assistente (`assistant-docs/`) vivem em `S3_PRIVATE_BUCKET`. Numa base nova não há nada a fazer: a API cria o *bucket* em desenvolvimento e na CI (Garage) e grava lá os ficheiros novos. Em produção (R2), criar o *bucket* na consola, sem acesso público.
+
+Com Garage, o *bucket* criado pela API fica só com um alias local à chave S3. O *preflight* CORS do browser não leva a chave, não encontra o *bucket* e o upload falha com «Failed to fetch». Com `GARAGE_ADMIN_URL` e `GARAGE_ADMIN_TOKEN` definidos (ver `.env.example`), a API dá-lhe um alias global ao arrancar. Sem eles, fazer à mão uma vez:
+
+```sh
+docker compose exec garage /garage -c /etc/garage/garage.toml bucket list
+docker compose exec garage /garage -c /etc/garage/garage.toml bucket alias <id do vh-private> vh-private
+```
 
 Num servidor que já tinha ficheiros destas pastas no bucket público (`S3_BUCKET`), depois do *deploy*:
 

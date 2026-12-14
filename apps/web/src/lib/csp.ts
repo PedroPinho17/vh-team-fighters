@@ -12,10 +12,12 @@ export const CSP_REPORT_PATH = "/csp-report";
 export const OSM_TILE_ORIGIN = "https://tile.openstreetmap.org";
 export const GOOGLE_MAPS_FRAME_ORIGIN = "https://www.google.com";
 
-/** Local object storage (Garage) used outside production. */
+/** Local object storage (Garage) used outside production (S3_ENDPOINT may say localhost). */
 const DEV_MEDIA_ORIGINS = [
   "http://127.0.0.1:3900",
   "http://127.0.0.1:3902",
+  "http://localhost:3900",
+  "http://localhost:3902",
   "http://vh-media.web.garage.localhost:3902",
 ];
 

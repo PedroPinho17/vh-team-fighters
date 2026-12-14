@@ -56,8 +56,12 @@ services:
       GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY:?Defina S3_SECRET_KEY no .env}
       # 32 bytes hex (64 chars). Gera com: openssl rand -hex 32
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Defina GARAGE_RPC_SECRET no .env}
+      # API de administração (:3903). Vazio = fechada (403). A API usa-a para dar um alias
+      # global ao bucket privado (sem ele o preflight CORS do upload falha no browser).
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-}
     ports:
       - "127.0.0.1:3900:3900"
+      - "127.0.0.1:3903:3903"
       # Website endpoint (GET anónimo após PutBucketWebsite / garage bucket website --allow)
       - "127.0.0.1:3902:3902"
     volumes:
