@@ -33,7 +33,28 @@ export type AdminGalleryAlbum = {
   photoCount?: number;
   /** Photo chosen as cover; null = the first published photo. */
   coverItemId?: string | null;
+  /** Cover the site shows (chosen or first published photo); null = the club's brand cover. */
+  coverKey?: string | null;
 };
+
+/** Album row thumbnail: the cover the site shows, or a plain tile when there is none yet. */
+function AlbumListCover({ coverKey }: { coverKey?: string | null }) {
+  const src = mediaUrl(coverKey ?? null);
+  if (!src) {
+    return (
+      <span
+        className="flex h-14 w-14 shrink-0 items-center justify-center border border-dashed border-line-strong bg-ink text-center text-[10px] uppercase leading-tight tracking-wide text-muted"
+        data-testid="album-list-cover"
+      >
+        Sem capa
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" loading="lazy" className="h-14 w-14 shrink-0 object-cover" data-testid="album-list-cover" />
+  );
+}
 
 /** A photo of the album, for the cover picker (GET /api/admin/gallery-albums/:id/photos). */
 export type AlbumCoverPhoto = {
@@ -474,18 +495,21 @@ export function GalleryAlbumsAdmin({
               key={album.id}
               className="flex flex-col gap-3 border border-line bg-panel p-4 text-sm text-cream sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <div className="min-w-0">
-                <p className="truncate font-medium">{album.name}</p>
-                <p className="text-muted">{photoCountLabel(album.photoCount ?? 0)}</p>
-                {canTranslate ? (
-                  <TranslationStatusBadges
-                    summary={summary?.items[album.id]}
-                    onClick={() => {
-                      void startEdit(album);
-                      scrollToTranslationsSection();
-                    }}
-                  />
-                ) : null}
+              <div className="flex min-w-0 items-center gap-3">
+                <AlbumListCover coverKey={album.coverKey} />
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{album.name}</p>
+                  <p className="text-muted">{photoCountLabel(album.photoCount ?? 0)}</p>
+                  {canTranslate ? (
+                    <TranslationStatusBadges
+                      summary={summary?.items[album.id]}
+                      onClick={() => {
+                        void startEdit(album);
+                        scrollToTranslationsSection();
+                      }}
+                    />
+                  ) : null}
+                </div>
               </div>
               <div className="flex shrink-0 gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" variant="outline" onClick={() => void startEdit(album)}>

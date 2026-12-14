@@ -68,11 +68,40 @@ describe("GalleryAlbumsService", () => {
     ]);
     const list = await service.listAdmin();
     expect(albums.find).toHaveBeenCalledWith({ order: { sortOrder: "ASC", name: "ASC" } });
-    expect(items.find).toHaveBeenCalledWith({ select: { id: true, albumId: true } });
+    expect(items.find).toHaveBeenCalledWith({
+      select: { id: true, albumId: true, imageKey: true, published: true },
+      order: { sortOrder: "ASC", id: "ASC" },
+    });
     expect(list.map((a) => [a.id, a.photoCount])).toEqual([
       ["al1", 2],
       ["al2", 0],
     ]);
+  });
+
+  it("gives each album the cover the site shows", async () => {
+    const photos = [
+      { id: "g0", albumId: "al1", imageKey: "gallery/0.jpg", published: false },
+      { id: "g1", albumId: "al1", imageKey: "gallery/1.jpg", published: true },
+      { id: "g2", albumId: "al1", imageKey: "gallery/2.jpg", published: true },
+      { id: "g3", albumId: "al2", imageKey: "gallery/3.jpg", published: true },
+      { id: "g4", albumId: "al2", imageKey: "gallery/4.jpg", published: false },
+    ];
+    const coverOf = async (al1: string | null, al2: string | null) => {
+      stored[0] = { ...stored[0], coverItemId: al1 } as Album;
+      stored[1] = { ...stored[1], coverItemId: al2 } as Album;
+      items.find.mockResolvedValueOnce(photos);
+      return (await service.listAdmin()).map((a) => a.coverKey);
+    };
+    // Automatic: first published photo (the unpublished g0 is skipped).
+    expect(await coverOf(null, null)).toEqual(["gallery/1.jpg", "gallery/3.jpg"]);
+    // Chosen photo of the album.
+    expect(await coverOf("g2", null)).toEqual(["gallery/2.jpg", "gallery/3.jpg"]);
+    // Unpublished, from another album or deleted: back to the first published one.
+    expect(await coverOf("g0", "g4")).toEqual(["gallery/1.jpg", "gallery/3.jpg"]);
+    expect(await coverOf("g3", "gone")).toEqual(["gallery/1.jpg", "gallery/3.jpg"]);
+    // No published photo: null (the site shows the brand cover).
+    items.find.mockResolvedValueOnce([photos[0]]);
+    expect((await service.listAdmin()).map((a) => a.coverKey)).toEqual([null, null]);
   });
 
   it("creates an album with a trimmed name, a slug and the next order", async () => {

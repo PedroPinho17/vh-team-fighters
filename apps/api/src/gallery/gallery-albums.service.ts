@@ -62,17 +62,34 @@ export class GalleryAlbumsService {
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
   ) {}
 
-  /** Albums with how many photos each one has (published or not). */
+  /**
+   * Albums with how many photos each one has (published or not) and the cover the site shows:
+   * the chosen photo while it is a published photo of the album, else the first published one
+   * (`coverKey` null = the site shows the club's brand cover).
+   */
   async listAdmin() {
     const [albums, photos] = await Promise.all([
       this.albums.find({ order: { sortOrder: "ASC", name: "ASC" } }),
-      this.items.find({ select: { id: true, albumId: true } }),
+      this.items.find({
+        select: { id: true, albumId: true, imageKey: true, published: true },
+        order: { sortOrder: "ASC", id: "ASC" },
+      }),
     ]);
     const counts = new Map<string, number>();
+    const firstPublished = new Map<string, string>();
+    const publishedById = new Map<string, { albumId: string; imageKey: string }>();
     for (const photo of photos) {
-      if (photo.albumId) counts.set(photo.albumId, (counts.get(photo.albumId) ?? 0) + 1);
+      if (!photo.albumId) continue;
+      counts.set(photo.albumId, (counts.get(photo.albumId) ?? 0) + 1);
+      if (!photo.published) continue;
+      publishedById.set(photo.id, { albumId: photo.albumId, imageKey: photo.imageKey });
+      if (!firstPublished.has(photo.albumId)) firstPublished.set(photo.albumId, photo.imageKey);
     }
-    return albums.map((album) => ({ ...album, photoCount: counts.get(album.id) ?? 0 }));
+    return albums.map((album) => {
+      const chosen = album.coverItemId ? publishedById.get(album.coverItemId) : undefined;
+      const coverKey = chosen?.albumId === album.id ? chosen.imageKey : (firstPublished.get(album.id) ?? null);
+      return { ...album, photoCount: counts.get(album.id) ?? 0, coverKey };
+    });
   }
 
   async create(dto: CreateGalleryAlbumDto) {
