@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { MigrationInterface, QueryRunner } from "typeorm";
-import { GALLERY_ALBUM_CATEGORIES, normalizeSourceText, translationStatus } from "@vh/shared";
+import { GALLERY_ALBUM_CATEGORIES, MODALITY_CATEGORIES, normalizeSourceText, translationStatus } from "@vh/shared";
 import { ClubHistory1765400000000 } from "./1765400000000-ClubHistory";
 import { HomeSections1765500000000 } from "./1765500000000-HomeSections";
 import { ContentTranslations1765600000000 } from "./1765600000000-ContentTranslations";
@@ -57,6 +57,7 @@ import { GalleryVideo1770400000000 } from "./1770400000000-GalleryVideo";
 import { LoginImage1770500000000 } from "./1770500000000-LoginImage";
 import { GalleryAlbumCover1770600000000 } from "./1770600000000-GalleryAlbumCover";
 import { GalleryAlbumCategory1770700000000 } from "./1770700000000-GalleryAlbumCategory";
+import { ModalityCategory1770800000000 } from "./1770800000000-ModalityCategory";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2232,11 +2233,39 @@ describe("GalleryAlbumCategory1770700000000", () => {
     expect(sql).toContain(`DROP COLUMN IF EXISTS "category"`);
   });
 
-  it("is registered last, after GalleryAlbumCover", async () => {
+  it("is registered right after GalleryAlbumCover", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("GalleryAlbumCategory1770700000000")).toBe(names.indexOf("GalleryAlbumCover1770600000000") + 1);
-    expect(names.at(-1)).toBe("GalleryAlbumCategory1770700000000");
+  });
+});
+
+describe("ModalityCategory1770800000000", () => {
+  const migration = new ModalityCategory1770800000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("ModalityCategory1770800000000");
+  });
+
+  it("up only adds the nullable category column with a CHECK on the shared list", async () => {
+    const sql = (await run(migration, "up")).join("\n");
+    expect(sql).toContain(`ALTER TABLE "Modality" ADD COLUMN IF NOT EXISTS "category" TEXT NULL`);
+    for (const value of MODALITY_CATEGORIES) expect(sql).toContain(`'${value}'`);
+    expect(sql).not.toMatch(/NOT NULL|UPDATE "|DELETE FROM|DROP/);
+  });
+
+  it("down removes the CHECK and the column", async () => {
+    const sql = (await run(migration, "down")).join("\n");
+    expect(sql).toContain(`DROP CONSTRAINT IF EXISTS "Modality_category_check"`);
+    expect(sql).toContain(`DROP COLUMN IF EXISTS "category"`);
+  });
+
+  it("is registered last, after GalleryAlbumCategory", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("ModalityCategory1770800000000")).toBe(names.indexOf("GalleryAlbumCategory1770700000000") + 1);
+    expect(names.at(-1)).toBe("ModalityCategory1770800000000");
   });
 });

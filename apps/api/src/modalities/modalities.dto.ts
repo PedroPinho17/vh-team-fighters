@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -9,6 +10,7 @@ import {
   Min,
   ValidateIf,
 } from "class-validator";
+import { MODALITY_CATEGORIES, type ModalityCategory } from "@vh/shared";
 import { IsSafeUrl, PG_INT_MAX, URL_MAX_LENGTH } from "../common/validators";
 
 /** Lowercase words separated by single hyphens: "kickboxing", "muay-thai". */
@@ -58,6 +60,11 @@ export class UpsertModalityDto {
   @IsOptional()
   @IsBoolean()
   featuredOnHome?: boolean;
+
+  /** Fixed category; null clears it. */
+  @IsOptional()
+  @IsIn(MODALITY_CATEGORIES, { message: "Escolhe uma categoria da lista." })
+  category?: ModalityCategory | null;
 }
 
 /** Quick toggle from the backoffice list. */

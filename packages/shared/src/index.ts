@@ -329,3 +329,9 @@ export {
   isGalleryAlbumCategory,
   type GalleryAlbumCategory,
 } from "./gallery-albums";
+export {
+  MODALITY_CATEGORIES,
+  MODALITY_CATEGORY_LABELS,
+  isModalityCategory,
+  type ModalityCategory,
+} from "./modality-categories";

@@ -1,6 +1,7 @@
 /** Pure helpers for the isolated public chat widget (testable without DOM). */
 
 import { safeSources, type AssistantSource } from "@/lib/assistant-sources";
+import { safeChatHref } from "@/lib/public-chat-rich";
 
 export type PublicChatTurn = {
   role: "user" | "assistant";
@@ -147,11 +148,12 @@ export async function postPublicChat(opts: {
   return sources.length ? { ok: true, reply, sources } : { ok: true, reply };
 }
 
-export type ChatSegment = { text: string; bold: boolean };
+export type ChatSegment = { text: string; bold: boolean; /** Safe link target (see safeChatHref). */ href?: string };
 
 /**
- * Split an assistant reply into plain / bold segments for React to render as text and
- * <strong> (never HTML). Only `**bold**` is understood; leftover Markdown markers the
+ * Split an assistant reply into plain / bold / link segments for React to render as text,
+ * <strong> and <a> (never HTML). Only `**bold**` and `[text](link)` are understood; a link
+ * whose target is not safe (javascript:, data:, http:, «//host») keeps only its text; leftover Markdown markers the
  * model may still emit (heading hashes, stray asterisks) are dropped from the text.
  */
 export function parseChatInline(text: string): ChatSegment[] {
@@ -159,11 +161,17 @@ export function parseChatInline(text: string): ChatSegment[] {
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
     .replace(/^(\s*)[*+]\s+/gm, "$1- ");
   const segments: ChatSegment[] = [];
-  const re = /\*\*([^*\n]+?)\*\*/g;
+  const re = /\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
   let last = 0;
   for (let m = re.exec(cleaned); m; m = re.exec(cleaned)) {
     if (m.index > last) segments.push({ text: cleaned.slice(last, m.index), bold: false });
-    segments.push({ text: m[1], bold: true });
+    if (m[1] !== undefined) {
+      segments.push({ text: m[1], bold: true });
+    } else {
+      const href = safeChatHref(m[3]);
+      const label = m[2].replace(/\*\*/g, "");
+      segments.push(href ? { text: label, bold: false, href } : { text: label, bold: false });
+    }
     last = m.index + m[0].length;
   }
   if (last < cleaned.length) segments.push({ text: cleaned.slice(last), bold: false });

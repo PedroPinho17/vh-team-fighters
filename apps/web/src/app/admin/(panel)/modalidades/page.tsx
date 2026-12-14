@@ -12,6 +12,10 @@ import { KrajeeFileInput } from "@/components/krajee-file-input";
 import {
   can,
   homeFeaturedLimitMessage,
+  isModalityCategory,
+  MODALITY_CATEGORIES,
+  MODALITY_CATEGORY_LABELS,
+  type ModalityCategory,
   parseNonNegativeInt,
   SLUG_PATTERN,
   slugify,
@@ -44,6 +48,9 @@ import type { Modality } from "@/lib/site-content";
 import { normalizeRole } from "@/lib/roles";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 
+const SELECT_CLASS =
+  "h-11 w-full rounded-md border border-line-strong bg-field px-3 text-sm text-cream focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
 /** HTML pattern attribute (anchored by the browser) mirroring SLUG_PATTERN / the API DTO. */
 const SLUG_INPUT_PATTERN = SLUG_PATTERN.source.replace(/^\^/, "").replace(/\$$/, "");
 
@@ -56,6 +63,7 @@ function emptyForm(nextOrder = 1) {
     order: String(nextOrder),
     published: true,
     featuredOnHome: false,
+    category: "" as ModalityCategory | "",
   };
 }
 
@@ -148,6 +156,7 @@ export default function AdminModalidadesPage() {
       order: orderParsed.ok ? orderParsed.value : 0,
       published: form.published,
       featuredOnHome: form.featuredOnHome,
+      category: form.category || null,
     };
   }
 
@@ -251,6 +260,7 @@ export default function AdminModalidadesPage() {
       order: String(item.order ?? 0),
       published: item.published,
       featuredOnHome: item.featuredOnHome === true,
+      category: (isModalityCategory(item.category) ? item.category : "") as ModalityCategory | "",
     };
     setEditingId(item.id);
     setForm(next);
@@ -530,6 +540,26 @@ export default function AdminModalidadesPage() {
         />
         <FieldError id="modality-order-err">{fieldErrors.order}</FieldError>
         <FieldHint id="modality-order-hint">{ORDER_FIELD_HINT}</FieldHint>
+        <FieldLabel htmlFor="modality-category">Categoria</FieldLabel>
+        <select
+          id="modality-category"
+          className={SELECT_CLASS}
+          value={form.category ?? ""}
+          onChange={(e) =>
+            setForm((f) => ({ ...f, category: isModalityCategory(e.target.value) ? e.target.value : "" }))
+          }
+          aria-describedby="modality-category-hint"
+        >
+          <option value="">Sem categoria</option>
+          {MODALITY_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {MODALITY_CATEGORY_LABELS[c]}
+            </option>
+          ))}
+        </select>
+        <FieldHint id="modality-category-hint">
+          O assistente do site agrupa as modalidades por categoria quando as lista.
+        </FieldHint>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

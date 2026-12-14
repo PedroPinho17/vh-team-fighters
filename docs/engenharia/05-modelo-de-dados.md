@@ -105,6 +105,7 @@ erDiagram
     text id PK
     text slug UK
     text priceGroupId FK
+    text category
   }
   Event {
     text id PK
@@ -350,7 +351,7 @@ Excepção pontual ao horário semanal recorrente (feriado, encerramento, horár
 
 ### Modality (`Modality`)
 
-`slug` único; `priceGroupId` → PriceGroup; publicado; `featuredOnHome` («Mostrar na página inicial», no máximo 3, pela `order`).
+`slug` único; `priceGroupId` → PriceGroup; publicado; `featuredOnHome` («Mostrar na página inicial», no máximo 3, pela `order`); `category` opcional, da lista fixa `MODALITY_CATEGORIES` (`MARTIAL_ARTS`, `FITNESS`, `OTHER`), usada pelo assistente do site para agrupar as modalidades que cita (nula = «Outras»).
 
 ### Event, Post, GalleryItem, FaqItem
 
@@ -609,6 +610,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770500000000-LoginImage.ts` | 1770500000000 | Imagem da página de entrada do backoffice: coluna `SiteHome.loginImageKey` TEXT NULL (pasta `branding/`; nula = imagem do topo da página inicial). Só acrescenta a coluna; o `down` remove-a |
 | `1770600000000-GalleryAlbumCover.ts` | 1770600000000 | Capa do álbum escolhida no backoffice: coluna `GalleryAlbum.coverItemId` TEXT NULL com FK para `GalleryItem` (ON DELETE SET NULL); nula = a primeira foto é a capa, como antes. Só acrescenta a coluna e a FK; o `down` remove-as |
 | `1770700000000-GalleryAlbumCategory.ts` | 1770700000000 | Categoria do álbum: coluna `GalleryAlbum.category` TEXT NULL com CHECK (`TRAINING`, `COMPETITION`, `GRADUATION`, `EVENT`, `OTHER`); nula = sem etiqueta. Só acrescenta a coluna e o CHECK; o `down` remove-os |
+| `1770800000000-ModalityCategory.ts` | 1770800000000 | Categoria da modalidade: coluna `Modality.category` TEXT NULL com CHECK (`MARTIAL_ARTS`, `FITNESS`, `OTHER`); nula = sem categoria. Só acrescenta a coluna e o CHECK; o `down` remove-os |
 
 ---
 
