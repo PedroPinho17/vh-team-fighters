@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { isSafeHref, type PageBlock } from "@vh/shared";
 import { markdownToHtml } from "@/lib/markdown";
@@ -61,10 +62,12 @@ export function PageBlocksRenderer({ blocks, className }: PageBlocksRendererProp
             if (!src) return null;
             return (
               <figure key={block.id} className="space-y-3">
-                {/* eslint-disable-next-line @next/next/no-img-element -- CMS media keys / absolute https */}
-                <img
+                <MediaImage
                   src={src}
                   alt={block.alt}
+                  width={1200}
+                  height={800}
+                  sizes="(min-width: 1200px) 1152px, 100vw"
                   className="h-auto w-full max-w-full object-cover"
                 />
                 {block.caption ? (
@@ -104,10 +107,12 @@ export function PageBlocksRenderer({ blocks, className }: PageBlocksRendererProp
             const imageFirst = block.imagePosition === "left";
             const imageCol = src ? (
               <figure className="border border-line bg-panel/40 p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element -- CMS media keys / absolute https */}
-                <img
+                <MediaImage
                   src={src}
                   alt={block.alt}
+                  width={800}
+                  height={600}
+                  sizes="(min-width: 768px) 50vw, 100vw"
                   className="h-auto w-full max-w-full object-cover"
                 />
               </figure>
@@ -159,10 +164,12 @@ export function PageBlocksRenderer({ blocks, className }: PageBlocksRendererProp
                   if (!src) return null;
                   return (
                     <figure key={item.id} className="space-y-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- CMS media keys / absolute https */}
-                      <img
+                      <MediaImage
                         src={src}
                         alt={item.alt}
+                        width={800}
+                        height={600}
+                        sizes="(min-width: 640px) 50vw, 100vw"
                         className="aspect-[4/3] h-auto w-full object-cover"
                       />
                       {item.caption ? (

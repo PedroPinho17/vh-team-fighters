@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import { useEffect, useRef, useState } from "react";
 import {
   associationAnnouncementDismissKey,
@@ -138,8 +139,7 @@ export function AssociationAnnouncementBar({
     >
       <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
         {imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <MediaImage
             src={imageUrl}
             alt=""
             width={40}

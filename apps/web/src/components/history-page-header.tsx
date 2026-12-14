@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import { BrandCover } from "@/components/brand-cover";
 import { HeroCrestFrame } from "@/components/hero-crest";
 import type { PublicLocale } from "@/lib/locale";
@@ -46,10 +47,13 @@ export function HistoryPageHeader({ locale, logoUrl, title, intro, clubName }: P
 
       <HeroCrestFrame testId="history-header-crest">
         {logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <MediaImage
             src={logoUrl}
             alt={alt}
+            width={400}
+            height={400}
+            sizes="(min-width: 768px) 400px, 260px"
+            priority
             className="h-auto w-full object-contain"
             data-testid="history-header-logo"
           />

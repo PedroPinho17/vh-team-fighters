@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -67,8 +68,15 @@ export default async function EventoDetailPage({
           <span aria-hidden>←</span> {copy.back}
         </Link>
         {img && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={event.title} className="mt-6 max-h-[420px] w-full object-cover" />
+          <MediaImage
+            src={img}
+            alt={event.title}
+            width={1200}
+            height={630}
+            sizes="(min-width: 768px) 768px, 100vw"
+            priority
+            className="mt-6 h-auto max-h-[420px] w-full object-cover"
+          />
         )}
         <h1 className="mt-6 font-display text-6xl tracking-wide text-cream">{event.title}</h1>
         <p className="mt-4 text-cream/70">

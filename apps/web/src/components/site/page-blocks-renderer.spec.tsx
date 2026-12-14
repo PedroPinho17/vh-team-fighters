@@ -12,6 +12,7 @@ vi.mock("@/lib/markdown", () => ({
 
 vi.mock("@/lib/utils", () => ({
   mediaUrl: (key?: string | null) => (key ? `/media-resolved/${key}` : null),
+  isConfiguredMediaUrl: () => false,
   cn: (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" "),
 }));
 

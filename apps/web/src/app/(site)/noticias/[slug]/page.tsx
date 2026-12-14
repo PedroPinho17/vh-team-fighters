@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -70,8 +71,15 @@ export default async function NoticiaDetailPage({
           <span aria-hidden>←</span> {copy.back}
         </Link>
         {cover && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={cover} alt={post.title} className="mt-6 max-h-[420px] w-full object-cover" />
+          <MediaImage
+            src={cover}
+            alt={post.title}
+            width={1200}
+            height={630}
+            sizes="(min-width: 768px) 768px, 100vw"
+            priority
+            className="mt-6 h-auto max-h-[420px] w-full object-cover"
+          />
         )}
         <h1 className="mt-6 font-display text-6xl tracking-wide">{post.title}</h1>
         {post.publishedAt && (

@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getSiteContent } from "@/lib/site-content";
@@ -54,10 +55,15 @@ export default async function ModalidadesPage() {
                   id={m.slug || undefined}
                   className="flex scroll-mt-24 flex-col border border-line bg-panel"
                 >
-                  <div className="aspect-[16/10] bg-ink">
+                  <div className="relative aspect-[16/10] bg-ink">
                     {image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={image} alt="" className="h-full w-full object-cover" />
+                      <MediaImage
+                        src={image}
+                        alt=""
+                        fill
+                        sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover"
+                      />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs uppercase tracking-widest text-muted">
                         {m.name}

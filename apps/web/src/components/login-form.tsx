@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import { FormEvent, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -292,8 +293,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
       data-testid="login-form"
     >
       <div className="mb-2 flex items-center gap-3 lg:hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoUrl} alt="" className="h-10 w-10 object-contain" />
+        <MediaImage src={logoUrl} alt="" width={40} height={40} className="h-10 w-10 object-contain" />
         <p className="font-display text-lg tracking-wide text-cream uppercase">{clubName}</p>
       </div>
 

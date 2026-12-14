@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import {
   associationEventDateBox,
   fillAssociationCopy,
@@ -76,13 +77,16 @@ export function AssociationFeaturedEventCard({
       <div className="grid h-full md:grid-cols-2">
         <div className="relative min-h-[240px] bg-ink/80 p-4 md:min-h-[320px]">
           {imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl}
-              alt={title}
-              className="h-full w-full object-contain"
-              data-testid="association-featured-poster"
-            />
+            <div className="absolute inset-4">
+              <MediaImage
+                src={imageUrl}
+                alt={title}
+                fill
+                sizes="(min-width: 768px) 560px, 100vw"
+                className="object-contain"
+                data-testid="association-featured-poster"
+              />
+            </div>
           ) : (
             <div className="flex h-full items-center justify-center font-display text-3xl text-cream/40">
               {title}

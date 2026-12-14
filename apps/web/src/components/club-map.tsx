@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Navigation } from "lucide-react";
@@ -91,8 +92,13 @@ function StaticPin({ logoUrl }: { logoUrl: string }) {
         className="relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-[3px] border-accent bg-ink shadow-[0_0_0_8px_rgba(217,31,38,0.18)]"
         data-testid="club-map-static-pin"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoUrl} alt="" className="h-10 w-10 overflow-hidden rounded-full object-cover" />
+        <MediaImage
+          src={logoUrl}
+          alt=""
+          width={40}
+          height={40}
+          className="h-10 w-10 overflow-hidden rounded-full object-cover"
+        />
       </div>
       <div
         aria-hidden

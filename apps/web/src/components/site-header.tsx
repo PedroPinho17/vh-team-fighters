@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu, Phone, X } from "lucide-react";
-import { cn, isConfiguredMediaUrl } from "@/lib/utils";
+import { MediaImage } from "@/components/ui/media-image";
+import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
@@ -169,7 +169,7 @@ export function SiteHeader({
             aria-label={`${brandLabel}: ${copy.homeLink}`}
           >
             {/* Optimised to its 44px box, and low priority so it never competes with the hero (LCP). */}
-            <Image
+            <MediaImage
               src={src}
               alt=""
               width={44}
@@ -177,7 +177,6 @@ export function SiteHeader({
               sizes="44px"
               loading="eager"
               fetchPriority="low"
-              unoptimized={!isConfiguredMediaUrl(src) && !src.startsWith("/")}
               className="h-11 w-11 shrink-0 object-contain"
               onError={() => setSrc("/logo.png")}
             />
