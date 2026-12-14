@@ -172,7 +172,8 @@ export function LanguageSelect({
         aria-haspopup="listbox"
         aria-expanded={menu.open}
         aria-controls={menu.open ? listboxId : undefined}
-        aria-label={`${label}: ${LANGUAGE_NAMES[locale]}`}
+        // The name contains the visible text («PT», «PT Português»): label-in-name (WCAG 2.5.3).
+        aria-label={`${label}: ${locale.toUpperCase()} ${LANGUAGE_NAMES[locale]}`}
         onClick={() =>
           setMenu((m) => ({ open: !m.open, activeIndex: localeIndex(locale) }))
         }
