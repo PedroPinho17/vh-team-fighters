@@ -185,10 +185,16 @@ describe("AssociationAnnouncementBar header offset", () => {
 
   beforeEach(() => {
     document.documentElement.style.removeProperty(ANNOUNCEMENT_OFFSET_VAR);
+    // The bar measures itself on the next frame; run frames at once so the offset is synchronous.
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("pushes the fixed header below the visible bar and clears it on dismiss", () => {

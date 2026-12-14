@@ -97,13 +97,20 @@ export function AssociationAnnouncementBar({
   useEffect(() => {
     const el = barRef.current;
     if (!visible || !el) return;
-    const update = () => setAnnouncementOffset(el.getBoundingClientRect().bottom);
+    // Read layout once per frame (never synchronously in an event or during hydration),
+    // so the read does not force a reflow.
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setAnnouncementOffset(el.getBoundingClientRect().bottom));
+    };
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(el);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       observer?.disconnect();
