@@ -25,7 +25,7 @@ Aprendizagem complementar: [`../LEARNING.md`](../LEARNING.md) e [`../testing.md`
 
 - Cada afirmação de comportamento deve poder ser confirmada no código citado (ligações relativas).
 - Regras de negócio ainda não decididas com o clube estão em [12-questoes-em-aberto.md](12-questoes-em-aberto.md), marcadas **A confirmar com o clube**.
-- O pacote `@vh/database` inclui `engenharia-doc-sync.spec.ts`: valida cabeçalhos §5, migrações §9 e ligações em `docs/` (ver [09-testes-e-qualidade.md](09-testes-e-qualidade.md) §7).
+- O pacote `@vh/database` inclui `engenharia-doc-sync.spec.ts`: valida cabeçalhos §5, migrações §9 e ligações em `docs/` (ver [09-testes-e-qualidade.md](09-testes-e-qualidade.md) §8).
 
 ## Documentação operacional relacionada
 

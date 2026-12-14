@@ -57,7 +57,11 @@ Os mesmos que o utilizador corre antes de *ship*: lint, typecheck, test, test:co
 - [`../ux-checklist.md`](../ux-checklist.md) — formulários, palavra-passe, estados OK/Parcial.
 - [`admin-plain-pt.spec.ts`](../../apps/web/src/lib/admin-plain-pt.spec.ts) — falha se copy admin reintroduzir jargão EN/BR ou termos proibidos.
 
-## 7. Guarda de documentação do modelo
+## 7. Avaliação dos assistentes
+
+[`apps/api/eval/`](../../apps/api/eval/README.md) tem um conjunto fixo de perguntas para o Assistente do backoffice e para o chat público: dados, segurança, fora do âmbito e outras línguas. As respostas são comparadas com consultas SQL de referência corridas na mesma base de dados. Corre-se à mão, porque chama o modelo: `pnpm --filter @vh/api eval:assistant`. Na CI, `assistant-eval.spec.ts` só confirma que o conjunto é válido e que cada consulta de referência passa no validador de SQL do assistente.
+
+## 8. Guarda de documentação do modelo
 
 `packages/database/src/engenharia-doc-sync.spec.ts` (helpers em `engenharia-doc-sync.ts`):
 
