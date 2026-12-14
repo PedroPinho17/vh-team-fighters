@@ -177,6 +177,7 @@ describe("AdminAssistantService", () => {
       expect(prompt).toMatch(/2 ou mais itens/);
       expect(prompt).toMatch(/várias partes/);
       expect(prompt).toMatch(/Nunca uses emojis/);
+      expect(prompt).toMatch(/frase de resumo com os números principais em \*\*negrito\*\*/);
     }
     const editor = systemPromptFor("EDITOR");
     expect(editor).toMatch(/És um editor de conteúdos/);

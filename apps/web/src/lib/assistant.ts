@@ -103,3 +103,36 @@ export function numbersUnverifiedNotice(numbers: readonly string[] | undefined):
     ? `Confirma na tabela: o número ${list} não aparece nos dados consultados.`
     : `Confirma na tabela: os números ${list} não aparecem nos dados consultados.`;
 }
+
+export type AssistantSuggestionIcon = "payments" | "chart" | "members" | "enrollments" | "content";
+export type AssistantSuggestionGroup = {
+  theme: string;
+  items: Array<{ text: string; icon: AssistantSuggestionIcon }>;
+};
+
+/** The same suggestions, grouped by theme for the side panel (empty themes left out). */
+export function assistantSuggestionGroups(modules: PublicModules, role?: unknown): AssistantSuggestionGroup[] {
+  if (normalizeRole(role) === "EDITOR") {
+    return [{ theme: "Site", items: EDITOR_ASSISTANT_SUGGESTIONS.map((text) => ({ text, icon: "content" as const })) }];
+  }
+  const payments: AssistantSuggestionGroup["items"] = [];
+  if (modules.payments) {
+    payments.push({ text: "Quantos atletas pagaram este mês?", icon: "payments" });
+    payments.push({ text: "Quem tem mensalidades em atraso?", icon: "payments" });
+  }
+  if (modules.payments || modules.membership) {
+    payments.push({ text: "Resumo de receitas dos últimos 3 meses", icon: "chart" });
+  }
+  const groups: AssistantSuggestionGroup[] = [
+    { theme: "Pagamentos", items: payments },
+    {
+      theme: "Sócios",
+      items: modules.membership ? [{ text: "Quem tem quotas de sócio em atraso?", icon: "members" }] : [],
+    },
+    {
+      theme: "Inscrições",
+      items: modules.enrollments ? [{ text: "Últimas inscrições recebidas", icon: "enrollments" }] : [],
+    },
+  ];
+  return groups.filter((g) => g.items.length > 0);
+}

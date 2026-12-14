@@ -112,7 +112,11 @@ function AssistantMiniChart({ chart }: { chart: AssistantChart }) {
   );
 }
 
-export function AssistantTableCard({ table }: { table: AssistantTable }) {
+/**
+ * `embedded`: the reply shows «Exportar CSV» and the query in its own action row and
+ * «Como cheguei a esta resposta», so the card leaves them out.
+ */
+export function AssistantTableCard({ table, embedded = false }: { table: AssistantTable; embedded?: boolean }) {
   const columns = visibleAssistantColumns(table.columns);
   const kpis = deriveAssistantKpis(table);
   const chart = deriveAssistantChart(table) ?? deriveSqlChart(table);
@@ -121,6 +125,7 @@ export function AssistantTableCard({ table }: { table: AssistantTable }) {
     <div className="mt-4 space-y-3 rounded-md border border-line-strong/80 bg-ink/30 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted">{table.title}</p>
+        {embedded ? null : (
         <Button
           type="button"
           variant="secondary"
@@ -129,6 +134,7 @@ export function AssistantTableCard({ table }: { table: AssistantTable }) {
         >
           Exportar CSV
         </Button>
+        )}
       </div>
 
       {kpis.length > 0 && (
@@ -173,7 +179,7 @@ export function AssistantTableCard({ table }: { table: AssistantTable }) {
         </p>
       ) : null}
 
-      {table.sql ? (
+      {table.sql && !embedded ? (
         <details className="group rounded-md border border-line bg-ink/40">
           <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold uppercase tracking-widest text-muted hover:text-cream">
             Ver SQL usado

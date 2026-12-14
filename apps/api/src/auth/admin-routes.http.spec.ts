@@ -101,6 +101,7 @@ const ADMIN_ROUTES: Array<{ method: "get" | "post" | "put" | "patch" | "delete";
     { method: "post", path: "/api/admin/media/presign" },
     { method: "get", path: "/api/admin/enrollments" },
     { method: "get", path: "/api/admin/enrollments/x" },
+    { method: "get", path: "/api/admin/enrollments/pending-count" },
     { method: "post", path: "/api/admin/enrollments" },
     { method: "patch", path: "/api/admin/enrollments/x" },
     { method: "delete", path: "/api/admin/enrollments/x" },

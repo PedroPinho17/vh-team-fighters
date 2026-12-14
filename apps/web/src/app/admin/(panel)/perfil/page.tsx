@@ -6,6 +6,7 @@ import { adminFetch, ApiError } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { useAdminToast } from "@/components/admin/admin-toast";
 import { DeviceNotifications } from "@/components/admin/device-notifications";
+import { ProfileInstallApp } from "@/components/admin/profile-install-app";
 import {
   canRemovePasskey,
   formatPasskeyDate,
@@ -616,6 +617,8 @@ export default function AdminProfilePage() {
       </section>
 
       <DeviceNotifications className="scroll-mt-24" />
+
+      <ProfileInstallApp className={SECTION} />
     </div>
   );
 }

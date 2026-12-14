@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const adminFetch = vi.hoisted(() => vi.fn());
@@ -22,7 +22,13 @@ vi.mock("@/lib/modules", async () => {
   const actual = await vi.importActual<typeof import("@/lib/modules")>("@/lib/modules");
   return {
     ...actual,
-    getPublicModules: async () => ({ ...actual.PUBLIC_MODULE_DEFAULTS, admin_assistant: true }),
+    getPublicModules: async () => ({
+      ...actual.PUBLIC_MODULE_DEFAULTS,
+      admin_assistant: true,
+      payments: true,
+      membership: true,
+      enrollments: true,
+    }),
   };
 });
 
@@ -40,6 +46,7 @@ async function ask(question: string) {
 beforeEach(() => {
   adminFetch.mockReset();
   sessionStorage.clear();
+  localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   useSession.mockReturnValue({ data: { user: { id: "u1", role: "ADMIN" } }, isPending: false });
 });
@@ -50,9 +57,10 @@ describe("Assistente interno", () => {
     adminFetch
       .mockResolvedValueOnce(reply("- Há **3** pagamentos em atraso."))
       .mockResolvedValueOnce(reply("Em atraso:\n- Atleta #1\n- Atleta #2\n\n<b>x</b>"));
-    const { container } = render(<AdminAssistentePage />);
+    render(<AdminAssistentePage />);
     await ask("Quem tem mensalidades em atraso?");
     await screen.findByText("3");
+    const container = screen.getByTestId("assistant-messages");
     expect(container.querySelector("ul")).toBeNull();
     expect(container.textContent).not.toContain("- Há");
 
@@ -73,12 +81,12 @@ describe("Assistente interno", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Não consegui obter uma resposta agora. Tenta outra vez daqui a pouco.");
     expect(alert.textContent).not.toMatch(/fornecedor/i);
-    expect(screen.getAllByText("Quem tem mensalidades em atraso?")).toHaveLength(1);
+    expect(within(screen.getByTestId("assistant-messages")).getAllByText("Quem tem mensalidades em atraso?")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar outra vez" }));
     await screen.findByText("Há 3 em atraso.");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByText("Quem tem mensalidades em atraso?")).toHaveLength(1);
+    expect(within(screen.getByTestId("assistant-messages")).getAllByText("Quem tem mensalidades em atraso?")).toHaveLength(1);
     expect(adminFetch).toHaveBeenCalledTimes(2);
     expect(JSON.parse(adminFetch.mock.calls[1][1].body)).toEqual({ question: "Quem tem mensalidades em atraso?" });
   });
@@ -125,7 +133,7 @@ describe("Assistente interno", () => {
     render(<AdminAssistentePage />);
     await ask("Quantos atletas?");
     expect(await screen.findByText("Confirma na tabela: o número 17 não aparece nos dados consultados.")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Que dados o assistente pode ler" });
+    const link = screen.getByRole("link", { name: "O que pode ler" });
     expect(link.getAttribute("href")).toBe("/admin/assistente/acessos");
   });
 
@@ -143,5 +151,91 @@ describe("Assistente interno", () => {
     expect(screen.queryByText("A pergunta deve ter pelo menos 2 caracteres.")).toBeNull();
     expect(box.getAttribute("aria-invalid")).toBeNull();
   });
-});
+  it("renders the summary in bold, the table with its header, and «Como cheguei» with the query", async () => {
+    adminFetch.mockResolvedValueOnce({
+      answer: "**3 atletas** têm mensalidades em atraso, num total de **140,00 €**.",
+      toolsUsed: ["listOverdueMembers"],
+      tables: [
+        {
+          title: "Mensalidades em atraso",
+          columns: ["atleta", "em_falta"],
+          rows: [
+            { atleta: "Atleta exemplo 1", em_falta: "Mensalidade · dez 2026" },
+            { atleta: "Atleta exemplo 2", em_falta: "Mensalidade · dez 2026" },
+          ],
+          sql: "SELECT atleta, em_falta FROM cobrancas_em_atraso",
+        },
+      ],
+      generatedAt: "2026-12-11T10:00:00Z",
+    });
+    render(<AdminAssistentePage />);
+    await ask("Quem tem mensalidades em atraso?");
+    const strong = await screen.findByText("3 atletas");
+    expect(strong.tagName).toBe("STRONG");
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").length).toBeGreaterThanOrEqual(2);
+    expect(within(table).getByText("Atleta exemplo 2")).toBeTruthy();
+    const details = screen.getByText(/Como cheguei a esta resposta · 1 consulta de leitura/).closest("details")!;
+    expect(details.textContent).toContain("Cobranças em atraso");
+    expect(details.textContent).toContain("SELECT atleta, em_falta FROM cobrancas_em_atraso");
+  });
 
+  it("offers actions that only navigate or download, never changing data", async () => {
+    adminFetch.mockResolvedValueOnce({
+      answer: "**2 atletas** em atraso.",
+      toolsUsed: ["listOverdueMembers"],
+      tables: [{ title: "Em atraso", columns: ["atleta"], rows: [{ atleta: "Atleta #1" }, { atleta: "Atleta #2" }] }],
+      generatedAt: "2026-12-11T10:00:00Z",
+    });
+    const createObjectURL = vi.fn(() => "blob:x");
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<AdminAssistentePage />);
+    await ask("Quem tem mensalidades em atraso?");
+    const actions = await screen.findByTestId("assistant-actions");
+    expect(within(actions).getByRole("link", { name: "Abrir em Pagamentos" }).getAttribute("href")).toBe(
+      "/admin/pagamentos?atraso=1",
+    );
+    expect(within(actions).getByRole("link", { name: "Preparar lembrete por email" }).getAttribute("href")).toBe(
+      "/admin/emails/payment_overdue",
+    );
+    fireEvent.click(within(actions).getByRole("button", { name: "Exportar CSV" }));
+    expect(createObjectURL).toHaveBeenCalled();
+    // Only the question went to the API: no action sends or saves anything.
+    expect(adminFetch).toHaveBeenCalledTimes(1);
+    expect(adminFetch.mock.calls[0][0]).toBe("/api/admin/assistant/query");
+    click.mockRestore();
+  });
+
+  it("groups the suggestions by theme and keeps the recent conversations (questions only)", async () => {
+    adminFetch.mockResolvedValueOnce(reply("**12 atletas** pagaram."));
+    render(<AdminAssistentePage />);
+    const panel = await screen.findByRole("complementary", { name: "Sugestões e conversas recentes" });
+    expect(within(panel).getByRole("heading", { name: "Pagamentos" })).toBeTruthy();
+    expect(within(panel).getByText("Ainda sem conversas neste dispositivo.")).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Quantos atletas pagaram este mês?" }));
+    await screen.findByText("12 atletas");
+    const recentList = () => within(panel).getByRole("list", { name: "Conversas recentes" });
+    const recent = within(recentList()).getByRole("button", { name: "Quantos atletas pagaram este mês?" });
+    expect(recent.getAttribute("aria-current")).toBe("true");
+    const stored = JSON.parse(localStorage.getItem("vh-admin-assistant-recent:u1") ?? "[]");
+    expect(stored).toHaveLength(1);
+    expect(JSON.stringify(stored)).not.toContain("12 atletas");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Nova conversa" }));
+    expect(screen.queryByText("12 atletas")).toBeNull();
+    const again = within(recentList()).getByRole("button", { name: "Quantos atletas pagaram este mês?" });
+    expect(again.getAttribute("aria-current")).toBeNull();
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("counts the characters typed out of 500", async () => {
+    render(<AdminAssistentePage />);
+    const box = await screen.findByLabelText("Pergunta");
+    expect(screen.getByText("0/500")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "Olá" } });
+    expect(screen.getByText("3/500")).toBeTruthy();
+  });
+});

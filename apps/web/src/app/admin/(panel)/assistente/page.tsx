@@ -11,6 +11,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
 import Link from "next/link";
+import { BarChart3, Bot, CircleCheck, CreditCard, FileText, Inbox, Lock, Mail } from "lucide-react";
 import { can } from "@vh/shared";
 import { normalizeRole } from "@/lib/roles";
 import {
@@ -27,10 +28,20 @@ import { Button } from "@/components/ui/button";
 import {
   ASSISTANT_SESSION_KEY,
   assistantFollowUps,
+  downloadAssistantCsv,
 } from "@/lib/admin-assistant-format";
+import { assistantActions, assistantToolLabel, readQueriesLabel } from "@/lib/admin-assistant-actions";
 import {
-  assistantSuggestions,
+  conversationTitle,
+  readRecentConversations,
+  rememberConversation,
+  writeRecentConversations,
+  type RecentConversation,
+} from "@/lib/admin-assistant-history";
+import {
+  assistantSuggestionGroups,
   describeAssistantError,
+  type AssistantSuggestionIcon,
   numbersUnverifiedNotice,
   type AssistantReply,
   type ChatTurn,
@@ -43,6 +54,7 @@ import { fieldA11y } from "@/hooks/use-field-errors";
 const MAX_QUESTION = ASSISTANT_QUESTION_MAX;
 const QUESTION_ERROR_ID = "assistant-question-err";
 const DOCS_COPY = t("pt").assistantDocuments;
+const CONVERSATION_ID_KEY = `${ASSISTANT_SESSION_KEY}:id`;
 
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -88,7 +100,10 @@ export default function AdminAssistentePage() {
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const allowed = can(role, "clube.assistente") && modules.admin_assistant;
   const editor = role === "EDITOR";
-  const suggestions = useMemo(() => assistantSuggestions(modules, role), [modules, role]);
+  const suggestionGroups = useMemo(() => assistantSuggestionGroups(modules, role), [modules, role]);
+  const userId = session?.user?.id ?? null;
+  const [conversationId, setConversationId] = useState(() => newId());
+  const [recents, setRecents] = useState<RecentConversation[]>([]);
   const empty = turns.length === 0;
 
   useEffect(() => {
@@ -105,8 +120,40 @@ export default function AdminAssistentePage() {
 
   useEffect(() => {
     setTurns(readStoredTurns());
+    try {
+      const storedId = sessionStorage.getItem(CONVERSATION_ID_KEY);
+      if (storedId) setConversationId(storedId);
+    } catch {
+      // ignore
+    }
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    setRecents(readRecentConversations(userId));
+  }, [userId]);
+
+  // The open conversation goes to the top of «Conversas recentes» (its first question only).
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      sessionStorage.setItem(CONVERSATION_ID_KEY, conversationId);
+    } catch {
+      // ignore
+    }
+    const first = turns.find((t) => t.role === "user");
+    if (!first || !userId) return;
+    setRecents((prev) => {
+      if (prev[0]?.id === conversationId) return prev;
+      const next = rememberConversation(prev, {
+        id: conversationId,
+        title: conversationTitle(first.text),
+        updatedAt: new Date().toISOString(),
+      });
+      writeRecentConversations(userId, next);
+      return next;
+    });
+  }, [turns, conversationId, hydrated, userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -130,7 +177,8 @@ export default function AdminAssistentePage() {
     const el = composerRef.current;
     if (!el) return;
     el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    // Grows with the text up to 4 lines (20 px each + padding), then scrolls.
+    el.style.height = `${Math.min(el.scrollHeight, 104)}px`;
   }, [question]);
 
   /** `retry` resends a question whose bubble is already in the conversation. */
@@ -208,6 +256,21 @@ export default function AdminAssistentePage() {
     void submit(question);
   }
 
+  /** «+ Nova conversa»: empty conversation with a new id (the old one stays in the recent list). */
+  function newConversation() {
+    clearConversation();
+    setConversationId(newId());
+    composerRef.current?.focus();
+  }
+
+  /** A recent conversation is asked again as a new one (answers are never stored). */
+  function reopenRecent(title: string) {
+    if (busy) return;
+    clearConversation();
+    setConversationId(newId());
+    void submit(title);
+  }
+
   function clearConversation() {
     setTurns([]);
     setQuestion("");
@@ -235,134 +298,121 @@ export default function AdminAssistentePage() {
     );
   }
 
+  const headerLink =
+    "inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-md border border-line-strong px-3.5 text-sm text-cream/85 transition hover:bg-white/5 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-4xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-4xl sm:text-5xl">Assistente</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted">
-            {editor
-              ? "Perguntas sobre horários, eventos, notícias, modalidades e patrocinadores. Sem dados financeiros nem fichas de atletas."
-              : "Perguntas em português sobre atletas, sócios e pagamentos. As respostas usam só consultas de leitura à base de dados."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/admin/assistente/acessos"
-            className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted underline-offset-2 hover:text-cream hover:underline"
-          >
-            Que dados o assistente pode ler
-          </Link>
-          {!editor ? (
-            <Link
-              href="/admin/assistente/documentos"
-              className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted underline-offset-2 hover:text-cream hover:underline"
-            >
-              {DOCS_COPY.openPage}
+    <div className="mx-auto grid max-w-[1200px] gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-h-[calc(100dvh-9rem)] min-w-0 flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-4xl sm:text-5xl">Assistente</h1>
+            <p className="mt-2 max-w-xl text-sm text-muted">
+              {editor
+                ? "Pergunta sobre horários, eventos, notícias, modalidades e patrocinadores. Só lê dados — nunca altera nada."
+                : "Pergunta sobre atletas, sócios e pagamentos. Só lê dados — nunca altera nada."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/assistente/acessos" className={headerLink}>
+              <Lock className="h-4 w-4" aria-hidden />O que pode ler
             </Link>
-          ) : null}
-          {turns.length > 0 && (
-            <Button type="button" variant="secondary" size="sm" onClick={clearConversation}>
-              Limpar conversa
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {empty && (
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map((chip) => (
+            {!editor ? (
+              <Link href="/admin/assistente/documentos" className={headerLink}>
+                <FileText className="h-4 w-4" aria-hidden />
+                Documentos
+              </Link>
+            ) : null}
             <button
-              key={chip}
               type="button"
+              onClick={newConversation}
               disabled={busy}
-              onClick={() => void submit(chip)}
-              className="min-h-11 rounded-md border border-line-strong bg-panel px-3 py-2 text-left text-xs text-cream/75 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
+              className="inline-flex h-11 items-center whitespace-nowrap rounded-md bg-panel-2 px-3.5 text-sm font-semibold text-cream transition hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
             >
-              {chip}
+              + Nova conversa
             </button>
-          ))}
+          </div>
         </div>
-      )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        {empty && (
-          <p className="rounded-md border border-dashed border-line-strong bg-panel/60 p-4 text-sm text-muted">
-            {editor
-              ? "Escolhe uma sugestão ou pergunta sobre horários, eventos ou modalidades."
-              : "Escolhe uma sugestão ou escreve a tua pergunta. Exemplo: «quantos atletas pagaram este mês?»"}
-          </p>
-        )}
+        {/* Narrow screens: the suggestions come above the conversation, as pills. */}
+        {suggestionGroups.length ? (
+          <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden" role="group" aria-label="Sugestões">
+            {suggestionGroups.flatMap((g) => g.items).map((s) => (
+              <button
+                key={s.text}
+                type="button"
+                disabled={busy}
+                onClick={() => void submit(s.text)}
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line-strong bg-panel px-3.5 text-sm text-cream/85 transition hover:border-accent/50 hover:text-cream disabled:opacity-50"
+              >
+                <SuggestionIcon icon={s.icon} />
+                {s.text}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="assistant-messages" aria-live="polite">
+          {empty ? (
+            <p className="rounded-md border border-dashed border-line-strong bg-panel/60 p-4 text-sm text-muted">
+              {editor
+                ? "Escolhe uma sugestão ou pergunta sobre horários, eventos ou modalidades."
+                : "Escolhe uma sugestão ou escreve a tua pergunta. Exemplo: «quantos atletas pagaram este mês?»"}
+            </p>
+          ) : null}
+
           {turns.map((turn, turnIndex) => {
-            const prevUser =
-              turn.role === "assistant"
-                ? [...turns.slice(0, turnIndex)].reverse().find((t) => t.role === "user")
-                : undefined;
-            const followUps =
-              turn.role === "assistant" && !turn.error
-                ? assistantFollowUps({
-                    toolsUsed: turn.toolsUsed,
-                    tables: turn.tables,
-                    lastQuestion: prevUser?.text,
-                  })
-                : [];
-
+            if (turn.role === "user") {
+              return (
+                <div
+                  key={turn.id}
+                  className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent px-4 py-2.5 text-sm leading-relaxed text-white"
+                >
+                  {turn.text}
+                </div>
+              );
+            }
+            const prevUser = [...turns.slice(0, turnIndex)].reverse().find((t) => t.role === "user");
+            const followUps = !turn.error
+              ? assistantFollowUps({ toolsUsed: turn.toolsUsed, tables: turn.tables, lastQuestion: prevUser?.text })
+              : [];
             return (
               <div key={turn.id} className="space-y-2">
-                <div
-                  className={
-                    turn.role === "user"
-                      ? "ml-auto max-w-[90%] rounded-md border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-cream"
-                      : `max-w-[95%] rounded-md border px-4 py-3 text-sm ${
-                          turn.error
-                            ? "border-accent/40 bg-accent/10 text-cream"
-                            : "border-line bg-panel text-cream/90"
-                        }`
-                  }
-                >
-                  {turn.role === "user" ? (
-                    <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
-                  ) : turn.error ? (
-                    <div role="alert">
-                      <p className="leading-relaxed">{turn.text}</p>
-                      {turn.retryable && turnIndex === turns.length - 1 ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="mt-3"
-                          disabled={busy}
-                          onClick={() => retryTurn(turn.id)}
-                        >
-                          Tentar outra vez
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="leading-relaxed">
-                      <PublicChatMessage text={turn.text} />
-                      {numbersUnverifiedNotice(turn.numbersUnverified) ? (
-                        <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-                          {numbersUnverifiedNotice(turn.numbersUnverified)}
-                        </p>
-                      ) : null}
-                      <AssistantSources
-                        sources={safeSources(turn.sources)}
-                        title={DOCS_COPY.sourcesTitle}
-                        pageShort={DOCS_COPY.pageShort}
-                        opensNewWindow={DOCS_COPY.opensNewWindow}
-                      />
-                    </div>
-                  )}
-                  {turn.role === "assistant" &&
-                    turn.tables.map((table, idx) => (
-                      <AssistantTableCard key={`${turn.id}-t-${idx}`} table={table} />
-                    ))}
+                <div className="flex max-w-[95%] items-start gap-3">
+                  <span
+                    aria-hidden
+                    className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-panel text-accent-bright"
+                  >
+                    <Bot className="h-4 w-4" />
+                  </span>
+                  <div
+                    className={`min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm ${
+                      turn.error ? "border-accent/40 bg-accent/10 text-cream" : "border-line bg-panel text-cream/90"
+                    }`}
+                  >
+                    {turn.error ? (
+                      <div role="alert">
+                        <p className="leading-relaxed">{turn.text}</p>
+                        {turn.retryable && turnIndex === turns.length - 1 ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="mt-3"
+                            disabled={busy}
+                            onClick={() => retryTurn(turn.id)}
+                          >
+                            Tentar outra vez
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <AssistantAnswer turn={turn} />
+                    )}
+                  </div>
                 </div>
                 {followUps.length > 0 && (
-                  <div className="flex max-w-[95%] flex-wrap gap-2 pl-1">
+                  <div className="flex max-w-[95%] flex-wrap gap-2 pl-12">
                     {followUps.map((chip) => (
                       <button
                         key={chip}
@@ -381,25 +431,25 @@ export default function AdminAssistentePage() {
           })}
 
           {busy && (
-            <div
-              className="flex max-w-[95%] items-center gap-2 rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted"
-              aria-live="polite"
-            >
-              <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-accent" />
-              A analisar os dados…
+            <div className="flex max-w-[95%] items-center gap-3">
+              <span aria-hidden className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-strong bg-panel text-accent-bright">
+                <Bot className="h-4 w-4" />
+              </span>
+              <p className="flex items-center gap-2 rounded-xl border border-line bg-panel px-4 py-3 text-sm text-muted" role="status">
+                <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+                A analisar os dados…
+              </p>
             </div>
           )}
           <div ref={bottomRef} />
         </div>
-      </div>
 
-      <form
-        onSubmit={onSubmit}
-        noValidate
-        className="sticky bottom-3 z-10 rounded-xl border border-line bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur"
-      >
-        <div className="flex items-end gap-2">
-          <div className="relative min-w-0 flex-1">
+        <form
+          onSubmit={onSubmit}
+          noValidate
+          className="sticky bottom-3 z-10 rounded-xl border border-line-strong bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur"
+        >
+          <div className="flex items-end gap-3">
             <textarea
               ref={composerRef}
               id="assistant-question"
@@ -426,27 +476,153 @@ export default function AdminAssistentePage() {
                 "assistant-question-count",
                 "assistant-question-hint",
               )}
-              className="max-h-40 min-h-[44px] w-full resize-none overflow-y-auto rounded-md border border-line-strong bg-ink px-3 py-2.5 text-sm text-cream placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-h-[104px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-2.5 text-sm leading-5 text-cream placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               disabled={busy}
             />
-            <p
-              id="assistant-question-count"
-              className="pointer-events-none absolute bottom-1.5 right-2 text-[10px] tabular-nums text-muted/70"
-            >
-              {question.trim().length}/{MAX_QUESTION}
+            <Button type="submit" disabled={busy} className="shrink-0">
+              {busy ? "A consultar…" : "Perguntar"}
+            </Button>
+          </div>
+          <FieldError id={QUESTION_ERROR_ID} className="mt-1.5">
+            {questionError}
+          </FieldError>
+          <div className="mt-1.5 flex items-center justify-between gap-3 px-1 text-[11px] text-muted/80">
+            <p id="assistant-question-hint">Enter para perguntar · Shift+Enter para nova linha</p>
+            <p id="assistant-question-count" className="tabular-nums">
+              {question.length}/{MAX_QUESTION}
             </p>
           </div>
-          <Button type="submit" disabled={busy} className="shrink-0">
-            {busy ? "A consultar…" : "Perguntar"}
-          </Button>
+        </form>
+      </div>
+
+      <aside className="hidden min-w-0 flex-col gap-8 border-l border-line pl-6 lg:flex" aria-label="Sugestões e conversas recentes">
+        {suggestionGroups.length ? (
+          <div>
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Sugestões</h2>
+            {suggestionGroups.map((group) => (
+              <div key={group.theme} className="mt-4">
+                <h3 className="text-sm font-semibold text-cream/85">{group.theme}</h3>
+                <ul className="mt-2 space-y-2">
+                  {group.items.map((s) => (
+                    <li key={s.text}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void submit(s.text)}
+                        className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-line-strong bg-panel px-3.5 py-2.5 text-left text-sm text-cream/90 transition hover:border-accent/50 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                      >
+                        <SuggestionIcon icon={s.icon} />
+                        {s.text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="mt-auto">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Conversas recentes</h2>
+          {recents.length ? (
+            <ul className="mt-3 space-y-1" aria-label="Conversas recentes">
+              {recents.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    disabled={busy || c.id === conversationId}
+                    aria-current={c.id === conversationId ? "true" : undefined}
+                    onClick={() => reopenRecent(c.title)}
+                    title={c.id === conversationId ? "Conversa atual" : "Perguntar outra vez"}
+                    className="w-full truncate rounded-md px-2 py-1.5 text-left text-sm text-cream/80 transition hover:bg-white/5 hover:text-cream disabled:cursor-default disabled:text-cream disabled:hover:bg-transparent"
+                  >
+                    {c.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-muted">Ainda sem conversas neste dispositivo.</p>
+          )}
         </div>
-        <FieldError id={QUESTION_ERROR_ID} className="mt-1.5">
-          {questionError}
-        </FieldError>
-        <p id="assistant-question-hint" className="mt-1.5 text-[11px] text-muted/80">
-          Enter para perguntar · Shift+Enter para nova linha
+      </aside>
+    </div>
+  );
+}
+
+function SuggestionIcon({ icon }: { icon: AssistantSuggestionIcon }) {
+  const Icon = { payments: CreditCard, chart: BarChart3, members: CircleCheck, enrollments: Inbox, content: FileText }[icon];
+  return <Icon className="h-4 w-4 shrink-0 text-accent-bright" aria-hidden />;
+}
+
+type AnswerTurn = Extract<ChatTurn, { role: "assistant" }>;
+
+/** Summary (markdown), table, actions that only navigate or download, and how it was found. */
+function AssistantAnswer({ turn }: { turn: AnswerTurn }) {
+  const actions = assistantActions(turn);
+  const queries = turn.tables.filter((t) => t.sql);
+  const steps = Math.max(turn.toolsUsed.length, queries.length);
+  const actionClass =
+    "inline-flex h-10 items-center gap-2 rounded-md border border-line-strong px-3 text-sm font-semibold text-cream transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  return (
+    <div className="leading-relaxed">
+      <PublicChatMessage text={turn.text} />
+      {numbersUnverifiedNotice(turn.numbersUnverified) ? (
+        <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+          {numbersUnverifiedNotice(turn.numbersUnverified)}
         </p>
-      </form>
+      ) : null}
+      <AssistantSources
+        sources={safeSources(turn.sources)}
+        title={DOCS_COPY.sourcesTitle}
+        pageShort={DOCS_COPY.pageShort}
+        opensNewWindow={DOCS_COPY.opensNewWindow}
+      />
+      {turn.tables.map((table, idx) => (
+        <AssistantTableCard key={`${turn.id}-t-${idx}`} table={table} embedded />
+      ))}
+      {actions.open || actions.csv.length || actions.reminderHref ? (
+        <div className="mt-3 flex flex-wrap gap-2" data-testid="assistant-actions">
+          {actions.open ? (
+            <Link href={actions.open.href} className={actionClass}>
+              <CreditCard className="h-4 w-4" aria-hidden />
+              Abrir em {actions.open.module}
+            </Link>
+          ) : null}
+          {actions.csv.map((table, idx) => (
+            <button
+              key={`csv-${idx}`}
+              type="button"
+              className={actionClass}
+              onClick={() => downloadAssistantCsv(table)}
+            >
+              {actions.csv.length > 1 ? `Exportar CSV (${table.title})` : "Exportar CSV"}
+            </button>
+          ))}
+          {actions.reminderHref ? (
+            <Link href={actions.reminderHref} className={actionClass}>
+              <Mail className="h-4 w-4" aria-hidden />
+              Preparar lembrete por email
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {steps > 0 ? (
+        <details className="mt-3 text-xs text-muted">
+          <summary className="cursor-pointer select-none hover:text-cream">
+            Como cheguei a esta resposta · {readQueriesLabel(steps)}
+          </summary>
+          <p className="mt-2">Consultas usadas: {turn.toolsUsed.map(assistantToolLabel).join(" · ") || "—"}.</p>
+          {queries.map((table, i) => (
+            <pre
+              key={`sql-${i}`}
+              className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-ink/60 px-3 py-2 font-mono text-[11px] text-cream/80"
+            >
+              {table.sql}
+            </pre>
+          ))}
+        </details>
+      ) : null}
     </div>
   );
 }

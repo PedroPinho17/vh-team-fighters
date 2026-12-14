@@ -139,7 +139,7 @@ describe("grouped admin sidebar", () => {
 
   it("SUPER_ADMIN with every module on sees the three groups in order", () => {
     const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "SUPER_ADMIN", allOn));
-    expect(groups.map((g) => g.label)).toEqual(["Gestão do Clube", "Site & Conteúdos", "Sistema"]);
+    expect(groups.map((g) => g.label)).toEqual(["Gestão do clube", "Site e conteúdos", "Sistema"]);
     expect(groups[0].items.map((s) => s.label)).toEqual([
       "Painel",
       "Estatísticas",
@@ -195,7 +195,7 @@ describe("grouped admin sidebar", () => {
     expect(ADMIN_SECTIONS.some((s) => s.label === "Inscrições")).toBe(false);
   });
 
-  it("an EDITOR only sees Site & Conteúdos (no club or system)", () => {
+  it("an EDITOR only sees Site e conteúdos (no club or system)", () => {
     const groups = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn));
     expect(groups.map((g) => g.key)).toEqual(["site"]);
     const labels = groups.flatMap((g) => g.items.map((s) => s.label));

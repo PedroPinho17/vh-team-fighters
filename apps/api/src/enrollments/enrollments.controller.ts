@@ -49,6 +49,15 @@ export class EnrollmentsController {
     return this.enrollmentsService.listAdmin(page, limit);
   }
 
+  /** Before :id, so «pending-count» is not read as an id. */
+  @Get("api/admin/enrollments/pending-count")
+  @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
+  @RequirePermission("clube.pedidos_inscricao")
+  @RequireModule("enrollments")
+  pendingCount() {
+    return this.enrollmentsService.pendingCount();
+  }
+
   @Post("api/admin/enrollments")
   @UseGuards(AdminGuard, PermissionGuard, ModuleFlagGuard)
   @RequirePermission("clube.pedidos_inscricao")

@@ -95,7 +95,7 @@ describe("AdminMobileNav (backoffice menu under lg)", () => {
   it("is used by the panel layout, which switches to the sidebar only from lg", () => {
     const layout = readFileSync(join(process.cwd(), "src/app/admin/(panel)/layout.tsx"), "utf8");
     expect(layout).toContain("<AdminMobileNav");
-    expect(layout).toMatch(/<aside className="[^"]*hidden[^"]*lg:flex/);
+    expect(layout).toMatch(/<aside[\s\S]*?"sticky top-0 hidden[^"]*lg:flex/);
     expect(layout).not.toMatch(/md:hidden|md:flex/);
   });
 });
