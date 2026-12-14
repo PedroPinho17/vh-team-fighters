@@ -35,6 +35,7 @@ import {
   isPrivateKey,
   type MediaContentType,
 } from "./media-folders";
+import { ensureGarageGlobalAlias, garageAdminConfig } from "./garage-admin";
 import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Person, PersonRole } from "@vh/database";
@@ -138,7 +139,24 @@ export class MediaService implements OnModuleInit {
     await this.ensureBucketPublicAccess();
     if (this.privateBucket !== this.bucket) {
       await this.ensureBucket(this.privateBucket);
+      await this.ensurePrivateBucketGlobalAlias();
       await this.ensurePrivateBucketCors();
+    }
+  }
+
+  /** Garage only (GARAGE_ADMIN_*): without a global alias the browser's CORS preflight fails. */
+  private async ensurePrivateBucketGlobalAlias() {
+    const config = garageAdminConfig();
+    const accessKeyId = process.env.S3_ACCESS_KEY?.trim();
+    if (!config || !accessKeyId) return;
+    try {
+      const result = await ensureGarageGlobalAlias(config, this.privateBucket, accessKeyId);
+      if (result === "aliased") this.logger.log(`Bucket ${this.privateBucket}: alias global criado no Garage.`);
+      if (result === "not-found") {
+        this.logger.warn(`Bucket ${this.privateBucket} não encontrado na API de administração do Garage.`);
+      }
+    } catch (error) {
+      this.logger.warn(`Alias global do bucket ${this.privateBucket} falhou: ${String(error)}`);
     }
   }
 

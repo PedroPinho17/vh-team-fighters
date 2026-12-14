@@ -46,6 +46,7 @@ describe("nonce CSP", () => {
     );
     // Nothing from local development in production.
     expect(d["img-src"].join(" ")).not.toContain("127.0.0.1");
+    expect(d["connect-src"].join(" ")).not.toContain("localhost");
     expect(d["connect-src"]).not.toContain("ws:");
     expect(d["script-src"]).not.toContain("'unsafe-eval'");
   });
@@ -55,6 +56,7 @@ describe("nonce CSP", () => {
     expect(d["script-src"]).toContain("'unsafe-eval'");
     expect(d["connect-src"]).toContain("ws:");
     expect(d["img-src"]).toContain("http://127.0.0.1:3902");
+    expect(d["connect-src"]).toEqual(expect.arrayContaining(["http://127.0.0.1:3900", "http://localhost:3900"]));
   });
 
   it("takes extra origins from CSP_IMG_SRC / CSP_CONNECT_SRC and ignores junk", () => {
