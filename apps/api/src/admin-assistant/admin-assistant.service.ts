@@ -1,3 +1,4 @@
+import { RELATIVE_DATES_RULE, todayLine } from "../common/today-line";
 import {
   ForbiddenException,
   HttpException,
@@ -68,15 +69,18 @@ export const SQL_PROMPT = `Tens também a ferramenta ${SQL_TOOL_NAME} (consulta 
 Prefere as outras ferramentas quando respondem à pergunta; usa ${SQL_TOOL_NAME} para o resto.
 Se a consulta devolver um erro, corrige-a e tenta outra vez (no máximo ${SQL_CALLS_PER_QUESTION} consultas por pergunta).
 Nos números da resposta usa só valores que aparecem nos resultados: faz as contas na própria consulta (COUNT, SUM, AVG), nunca de cabeça.
+Para datas relativas filtra na própria consulta com current_date ou now() (por exemplo «próximos eventos»: data >= current_date).
 Não repitas a tabela nem o SQL na resposta; o ecrã já os mostra.`;
 
 export const SQL_LIMIT_REACHED = "Limite de consultas desta pergunta atingido. Responde com o que já tens.";
 
 export const DOCS_LIMIT_REACHED = "Limite de pesquisas nos documentos atingido. Responde com o que já tens.";
 
-export function systemPromptFor(role: string, withSql = false, withDocs = false): string {
+export function systemPromptFor(role: string, withSql = false, withDocs = false, now: Date = new Date()): string {
   const base = baseSystemPromptFor(role);
-  return [base, withSql ? SQL_PROMPT : null, withDocs ? DOCS_PROMPT : null].filter(Boolean).join("\n");
+  return [base, todayLine(now), RELATIVE_DATES_RULE, withSql ? SQL_PROMPT : null, withDocs ? DOCS_PROMPT : null]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function baseSystemPromptFor(role: string): string {

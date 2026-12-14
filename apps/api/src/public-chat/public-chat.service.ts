@@ -1,3 +1,4 @@
+import { RELATIVE_DATES_RULE, todayLine } from "../common/today-line";
 import {
   HttpException,
   HttpStatus,
@@ -156,6 +157,7 @@ export class PublicChatService implements OnModuleInit {
     const [access, withDocs] = await Promise.all([this.sqlAccess(), this.documents.hasDocuments("public")]);
     const system = [
       `${SYSTEM_PROMPT.replace("{{LOCALE}}", LOCALE_LINE[locale])}`,
+      `${todayLine()} ${RELATIVE_DATES_RULE}`,
       withDocs ? `${DOCS_PROMPT}\nNunca escrevas endereços: os documentos citados aparecem por baixo da resposta.` : null,
       `\nContexto público do clube (JSON):\n${contextJson}`,
     ]
