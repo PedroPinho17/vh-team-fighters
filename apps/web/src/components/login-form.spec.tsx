@@ -34,6 +34,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+const sendOtp = vi.fn();
+
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => useSession(),
@@ -46,6 +48,7 @@ vi.mock("@/lib/auth-client", () => ({
     twoFactor: {
       verifyTotp: (...args: unknown[]) => verifyTotp(...args),
       verifyBackupCode: (...args: unknown[]) => verifyBackupCode(...args),
+      sendOtp: (...args: unknown[]) => sendOtp(...args),
     },
   },
 }));
@@ -187,6 +190,16 @@ describe("LoginForm — second factor", () => {
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("login-two-factor")).toBeTruthy());
   }
+
+  it("an account set up by email gets the code by email, not the app", async () => {
+    sendOtp.mockResolvedValue({ data: { status: true }, error: null });
+    signInEmail.mockResolvedValue({ data: { twoFactorRedirect: true, twoFactorMethods: ["otp"] }, error: null });
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("login-submit"));
+    await waitFor(() => expect(screen.getByTestId("login-two-factor").getAttribute("data-mode")).toBe("email"));
+    await waitFor(() => expect(sendOtp).toHaveBeenCalledTimes(1));
+  });
 
   it("asks for the 6-digit code after the password and opens the backoffice once it is accepted", async () => {
     await signInToCodeStep();

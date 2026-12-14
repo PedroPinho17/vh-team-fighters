@@ -18,7 +18,7 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 
-import { LoginTwoFactorStep } from "./login-two-factor-step";
+import { LoginTwoFactorStep, initialSecondFactorMode } from "./login-two-factor-step";
 
 const onVerified = vi.fn();
 const onCancel = vi.fn();
@@ -107,5 +107,37 @@ describe("LoginTwoFactorStep — code by email", () => {
     fireEvent.click(screen.getByRole("button", { name: "Usar a aplicação de autenticação" }));
     expect(form().getAttribute("data-mode")).toBe("app");
     expect(screen.getByLabelText(/Código de 6 dígitos/)).toBeTruthy();
+  });
+});
+
+describe("LoginTwoFactorStep — follows the account's methods", () => {
+  it("picks the starting mode from the sign-in methods", () => {
+    expect(initialSecondFactorMode(undefined)).toBe("app");
+    expect(initialSecondFactorMode(["totp", "otp"])).toBe("app");
+    expect(initialSecondFactorMode(["otp"])).toBe("email");
+    expect(initialSecondFactorMode([])).toBe("backup");
+  });
+
+  it("an account set up by email gets the code by email at once, with no app option", async () => {
+    render(<LoginTwoFactorStep methods={["otp"]} onVerified={onVerified} onCancel={onCancel} />);
+    expect(form().getAttribute("data-mode")).toBe("email");
+    await waitFor(() => expect(sendOtp).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText(/Código do email/)).toBeTruthy();
+    expect(screen.queryByText("Usar a aplicação de autenticação")).toBeNull();
+    expect(screen.queryByTestId("login-two-factor-toggle")).toBeNull();
+    expect(screen.queryByTestId("login-two-factor-notice")).toBeNull();
+    expect(screen.getByTestId("login-two-factor-resend")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Código do email/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByTestId("login-two-factor-submit"));
+    await waitFor(() => expect(verifyOtp).toHaveBeenCalledWith({ code: "123456" }));
+    expect(verifyTotp).not.toHaveBeenCalled();
+  });
+
+  it("an account with the app starts on the app and sends nothing by itself", () => {
+    render(<LoginTwoFactorStep methods={["totp", "otp"]} onVerified={onVerified} onCancel={onCancel} />);
+    expect(form().getAttribute("data-mode")).toBe("app");
+    expect(sendOtp).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Receber código por email" })).toBeTruthy();
   });
 });
