@@ -154,6 +154,8 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [twoFactorStep, setTwoFactorStep] = useState(false);
+  /** Methods Better Auth offers for this account («totp» only once the app was confirmed). */
+  const [twoFactorMethods, setTwoFactorMethods] = useState<string[] | null>(null);
   const { data: session, isPending } = authClient.useSession();
   const sessionUser = session?.user as SessionUserLike;
   const deactivatedSession = Boolean(session) && sessionUser?.active === false;
@@ -228,8 +230,10 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
     }
     setHideSignal((n) => n + 1);
     setPassword("");
-    if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
-      // No session yet: the code from the authenticator app (or a backup code) completes it.
+    const redirect = data as { twoFactorRedirect?: boolean; twoFactorMethods?: string[] } | null;
+    if (redirect?.twoFactorRedirect) {
+      // No session yet: a code from the app, the email or a backup code completes it.
+      setTwoFactorMethods(Array.isArray(redirect.twoFactorMethods) ? redirect.twoFactorMethods : null);
       setTwoFactorStep(true);
       setLoading(false);
       return;
@@ -272,6 +276,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
   if (twoFactorStep && !session) {
     return (
       <LoginTwoFactorStep
+        methods={twoFactorMethods}
         onVerified={async () => {
           setTwoFactorStep(false);
           await goAdmin();

@@ -22,6 +22,11 @@ type AuthErrorLike = { message?: string | null; status?: number; statusCode?: nu
 export type SecondFactorMode = "app" | "email" | "backup";
 
 type Props = {
+  /**
+   * Methods from the sign-in response: «totp» only when the authenticator app was confirmed,
+   * «otp» when codes can be emailed. Null/absent = unknown (old behaviour: app first).
+   */
+  methods?: readonly string[] | null;
   /** Called once the code is accepted and the session exists. */
   onVerified: () => Promise<void> | void;
   /** Back to email and password (the pending sign-in is dropped). */
@@ -69,8 +74,19 @@ const COPY: Record<SecondFactorMode, { intro: string; label: string; hint: strin
 
 const LINK = "inline-flex min-h-11 items-center text-left text-accent-bright hover:text-cream disabled:opacity-60";
 
-export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
-  const [mode, setMode] = useState<SecondFactorMode>("app");
+/** Starting mode: the app when the account has one, else the email code. */
+export function initialSecondFactorMode(methods: readonly string[] | null | undefined): SecondFactorMode {
+  if (!methods) return "app";
+  if (methods.includes("totp")) return "app";
+  return methods.includes("otp") ? "email" : "backup";
+}
+
+export function LoginTwoFactorStep({ methods, onVerified, onCancel }: Props) {
+  const hasApp = !methods || methods.includes("totp");
+  const canEmail = !methods || methods.includes("otp");
+  // Backup codes come with the app setup: an account set up by email never got any.
+  const hasBackup = hasApp || !canEmail;
+  const [mode, setMode] = useState<SecondFactorMode>(() => initialSecondFactorMode(methods));
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -84,6 +100,15 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
     inputRef.current?.focus();
   }, [mode]);
 
+  // Account without the app: email the code straight away (once, also under StrictMode).
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (autoSent.current || initialSecondFactorMode(methods) !== "email") return;
+    autoSent.current = true;
+    void sendEmailCode(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function switchTo(next: SecondFactorMode) {
     setMode(next);
     setCode("");
@@ -92,7 +117,7 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
   }
 
   /** Emails a new code; switches to the email mode when it was sent. */
-  async function sendEmailCode() {
+  async function sendEmailCode(initial = false) {
     if (sending) return;
     setSending(true);
     setError("");
@@ -104,7 +129,7 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
       return;
     }
     if (mode !== "email") switchTo("email");
-    setNotice(mode === "email" ? "Enviámos um código novo. Usa o mais recente." : "");
+    setNotice(mode === "email" && !initial ? "Enviámos um código novo. Usa o mais recente." : "");
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -211,7 +236,7 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
         <span className="sr-only">{loading ? "A confirmar..." : null}</span>
       </Button>
 
-      {mode === "app" ? (
+      {mode === "app" && canEmail ? (
         <Button
           type="button"
           variant="secondary"
@@ -226,7 +251,7 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
       ) : null}
 
       <div className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:justify-between sm:gap-x-4">
-        {mode === "email" ? (
+        {mode === "email" && canEmail ? (
           <button
             type="button"
             className={LINK}
@@ -237,12 +262,12 @@ export function LoginTwoFactorStep({ onVerified, onCancel }: Props) {
             {sending ? "A enviar..." : "Enviar outro código"}
           </button>
         ) : null}
-        {mode !== "app" ? (
+        {mode !== "app" && hasApp ? (
           <button type="button" className={LINK} onClick={() => switchTo("app")}>
             Usar a aplicação de autenticação
           </button>
         ) : null}
-        {mode !== "backup" ? (
+        {mode !== "backup" && hasBackup ? (
           <button
             type="button"
             className={LINK}
