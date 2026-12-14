@@ -361,7 +361,7 @@ export default function AdminHomeContentPage() {
             />
             <div className="md:col-span-2">
               <KrajeeFileInput
-                label="Imagem do login do backoffice"
+                label="Imagem da página de entrada do backoffice"
                 folder="branding"
                 value={loginImageKey}
                 onChange={setLoginImageKey}
