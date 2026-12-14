@@ -22,6 +22,13 @@ export function numberReadings(token: string): number[] {
   return [...out].filter((n) => Number.isFinite(n));
 }
 
+/** Every numeric reading of the numbers written in `text` (used by the assistant eval). */
+export function numbersInText(text: string): number[] {
+  const out: number[] = [];
+  for (const match of text.matchAll(NUMBER_RE)) out.push(...numberReadings(match[0]));
+  return out;
+}
+
 function collect(value: unknown, into: number[]): void {
   if (typeof value === "number" && Number.isFinite(value)) {
     into.push(value);
