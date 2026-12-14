@@ -39,7 +39,9 @@ export function PersonModalityFilter({
 
   return (
     <nav className="mt-8" aria-label={filterLabel}>
-      <ul className="flex flex-wrap gap-2">
+      {/* One scrolling row on every screen. Wrapped chips change lines when the web font
+          arrives (uppercase + tracking differ from the fallback) and push the page down (CLS). */}
+      <ul className="-mx-6 flex snap-x gap-2 overflow-x-auto px-6 pb-2 [scrollbar-width:thin] [&>li]:shrink-0 [&>li]:snap-start">
         <li>
           <Link
             href={peopleFilterHref(path, { lang, modality: null })}
