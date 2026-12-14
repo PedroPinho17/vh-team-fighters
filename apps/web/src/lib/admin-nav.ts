@@ -6,8 +6,8 @@ export type AdminNavGroup = "club" | "site" | "system";
 
 /** Sidebar groups, in display order, with their pt-PT headings. */
 export const ADMIN_NAV_GROUPS: ReadonlyArray<{ key: AdminNavGroup; label: string }> = [
-  { key: "club", label: "Gestão do Clube" },
-  { key: "site", label: "Site & Conteúdos" },
+  { key: "club", label: "Gestão do clube" },
+  { key: "site", label: "Site e conteúdos" },
   { key: "system", label: "Sistema" },
 ];
 
@@ -44,7 +44,7 @@ export function canSeeBillingNav(
 
 /**
  * Visible sections split into the sidebar groups (empty groups are dropped, so an
- * editor never sees an empty "Gestão do Clube" heading). Ungrouped items go to "site".
+ * editor never sees an empty "Gestão do clube" heading). Ungrouped items go to "site".
  */
 export function groupAdminSections<T extends AdminNavSection>(
   visible: T[],

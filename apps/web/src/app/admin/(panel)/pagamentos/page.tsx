@@ -41,6 +41,7 @@ import {
   CHARGE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
 } from "@/lib/billing";
+import { paymentsFiltersFromSearch } from "@/lib/payments-filters";
 import {
   buildChargeOverrideBody,
   buildChargeUpdateBody,
@@ -116,6 +117,15 @@ export default function AdminPagamentosPage() {
   const [status, setStatus] = useState<"" | ChargeStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [search, setSearch] = useState("");
+
+  // Filters from the link (e.g. the assistant's «Abrir em Pagamentos»).
+  useEffect(() => {
+    const filters = paymentsFiltersFromSearch(window.location.search);
+    if (filters.period !== undefined) setPeriod(filters.period);
+    if (filters.status) setStatus(filters.status);
+    if (filters.overdueOnly) setOverdueOnly(true);
+    if (filters.search) setSearch(filters.search);
+  }, []);
   const [items, setItems] = useState<ChargeRow[]>([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<Summary | null>(null);

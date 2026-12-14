@@ -204,6 +204,14 @@ describe("EnrollmentsService", () => {
     expect(queue.add).toHaveBeenCalled();
   });
 
+  it("counts the requests still to handle (not erased, not handled)", async () => {
+    const qb = mockQb({ getCount: 3 });
+    enrollments.createQueryBuilder.mockReturnValue(qb);
+    await expect(service.pendingCount()).resolves.toEqual({ count: 3 });
+    expect(qb.where).toHaveBeenCalledWith("e.erasedAt IS NULL");
+    expect(qb.andWhere).toHaveBeenCalledWith("e.status <> :handled", { handled: "HANDLED" });
+  });
+
   it("lists one page of non-erased enrollments, newest first, with the total", async () => {
     const qb = mockQb({ getRawAndEntities: { entities: [], raw: [] }, getCount: 42 });
     enrollments.createQueryBuilder.mockReturnValue(qb);

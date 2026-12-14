@@ -86,6 +86,16 @@ export class EnrollmentsService implements OnModuleInit {
    * Member.enrollmentId), so the admin never has to scan the members list for it.
    */
   /** One page of non-erased requests, newest first (`?page=&limit=`, at most 100 per page). */
+  /** Requests still to handle (new, sent or failed email; not erased): the backoffice menu badge. */
+  async pendingCount(): Promise<{ count: number }> {
+    const count = await this.enrollments
+      .createQueryBuilder("e")
+      .where("e.erasedAt IS NULL")
+      .andWhere("e.status <> :handled", { handled: EnrollmentStatus.HANDLED })
+      .getCount();
+    return { count };
+  }
+
   async listAdmin(rawPage?: string, rawLimit?: string) {
     const { page, limit, skip } = parsePagination(rawPage, rawLimit);
     const base = this.enrollments.createQueryBuilder("e").where("e.erasedAt IS NULL");
