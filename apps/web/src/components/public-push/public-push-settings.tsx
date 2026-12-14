@@ -43,7 +43,8 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
     if (push.subscribed) setChoice(push.saved);
   }, [push.subscribed, push.saved]);
 
-  const blocked = supportMessage(push.support, locale);
+  // The worker registers after load (first visit): saving waits for it, so it blocks nothing.
+  const blocked = push.support === "no-worker" ? null : supportMessage(push.support, locale);
   const labels: Record<PublicPushTopic, { title: string; help: string }> = {
     events: { title: copy.topicEvents, help: copy.topicEventsHelp },
     news: { title: copy.topicNews, help: copy.topicNewsHelp },

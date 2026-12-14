@@ -66,6 +66,24 @@ export async function appRegistration(): Promise<ServiceWorkerRegistration | nul
   return (await navigator.serviceWorker.getRegistration("/")) ?? null;
 }
 
+/**
+ * The registration, waiting briefly for it when the page has just loaded: the app registers
+ * /sw.js only after the load event, so a click right after a first visit must not fail.
+ */
+export async function waitForRegistration(timeoutMs = 4000): Promise<ServiceWorkerRegistration | null> {
+  const reg = await appRegistration();
+  if (reg || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return reg;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function currentSubscription(): Promise<PushSubscription | null> {
   const reg = await appRegistration();
   return reg ? reg.pushManager.getSubscription() : null;
@@ -98,7 +116,7 @@ export class PushPermissionError extends Error {
  * `publicKey`, creating it (or replacing one made with an older key) when needed.
  */
 export async function subscribeBrowser(publicKey: string): Promise<PushSubscription> {
-  const reg = await appRegistration();
+  const reg = await waitForRegistration();
   if (!reg) throw new PushPermissionError("no-worker");
   const permission = await Notification.requestPermission();
   if (permission === "denied") throw new PushPermissionError("denied");

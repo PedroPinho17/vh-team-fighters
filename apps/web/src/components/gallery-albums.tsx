@@ -144,7 +144,7 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
       </div>
 
       <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {visibleAlbums.map((album) => {
+        {visibleAlbums.map((album, index) => {
           const cover = mediaUrl(album.coverKey);
           const countLabel =
             album.items.length === 1
@@ -164,6 +164,8 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
                     src={cover}
                     alt=""
                     fill
+                    // First cover is the LCP on phones: load it straight away.
+                    priority={index === 0}
                     sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
                     className="object-cover"
                   />
@@ -175,7 +177,7 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
                 </span>
               </div>
               <div className="p-4">
-                <h3 className="font-display text-2xl tracking-wide text-cream">{album.name}</h3>
+                <h2 className="font-display text-2xl tracking-wide text-cream">{album.name}</h2>
                 {album.latestDate ? (
                   <p className="mt-1 text-sm text-muted">{formatDate(album.latestDate)}</p>
                 ) : null}
