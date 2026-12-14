@@ -10,8 +10,6 @@ import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
 import { getSiteContent } from "@/lib/site-content";
 import { lisbonTodayYmd } from "@/lib/schedule-week";
-import { PublicPushPrompt } from "@/components/public-push/public-push-prompt";
-import { getPublicPushStatus } from "@/lib/public-push-server";
 import { splitEventsByDate } from "@vh/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -76,11 +74,10 @@ export default async function EventosPage() {
   const locale = await getRequestLocale();
   const { formatDate } = getFormat(locale);
   const copy = t(locale);
-  const [events, counts, content, pushStatus] = await Promise.all([
+  const [events, counts, content] = await Promise.all([
     publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
     getNovidadesCounts(),
     getSiteContent(),
-    getPublicPushStatus(),
   ]);
   // Same rule as the homepage «Eventos» block (shared with the API).
   const { upcoming, past } = splitEventsByDate(events, lisbonTodayYmd());
@@ -95,7 +92,6 @@ export default async function EventosPage() {
     <div className="bg-ink pt-10 md:pt-14">
       <div className="mx-auto max-w-[1200px] px-6 pb-20">
         <NovidadesHeader locale={locale} active="eventos" counts={counts} />
-        <PublicPushPrompt status={pushStatus} locale={locale} topic="events" className="mb-8" />
 
         <section>
           <h2 className="font-display text-3xl tracking-wide text-cream md:text-4xl">

@@ -20,13 +20,16 @@ type Props = {
   locale: PublicLocale;
   /** Topic ticked by default for a new subscriber (?tema=…), when it is on offer. */
   initialTopic?: PublicPushTopic | null;
+  /** "panel": inside the header bell popover (no card chrome, smaller). */
+  variant?: "page" | "panel";
 };
 
 /**
  * The visitor's notification settings: one checkbox per topic on offer, save, turn all off.
  * Shown on /notificacoes; the per-page «Avisar-me» buttons link here to manage.
  */
-export function PublicPushSettings({ status, locale, initialTopic }: Props) {
+export function PublicPushSettings({ status, locale, initialTopic, variant = "page" }: Props) {
+  const panel = variant === "panel";
   const copy = t(locale).publicPush;
   const push = usePublicPush(status, locale);
   const offered = status.topics;
@@ -65,7 +68,7 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-xl border border-line bg-panel p-5 md:p-8"
+      className={panel ? "" : "rounded-xl border border-line bg-panel p-5 md:p-8"}
       data-testid="public-push-settings"
       noValidate
     >
@@ -78,17 +81,19 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
         ) : (
           <>
             <BellOff aria-hidden className="h-4 w-4 text-muted" />
-            {copy.intro}
+            {copy.statusOff}
           </>
         )}
       </p>
 
-      <fieldset className="mt-6" disabled={push.busy || Boolean(blocked)}>
+      <fieldset className={panel ? "mt-4" : "mt-6"} disabled={push.busy || Boolean(blocked)}>
         <legend className="text-xs font-semibold uppercase tracking-widest text-muted">{copy.topicsLegend}</legend>
         <ul className="mt-3 space-y-3">
           {PUBLIC_PUSH_TOPICS.filter((topic) => offered[topic]).map((topic) => (
             <li key={topic}>
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line p-4 transition hover:border-line-strong">
+              <label
+                className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line transition hover:border-line-strong ${panel ? "p-3" : "p-4"}`}
+              >
                 <input
                   type="checkbox"
                   name={topic}
@@ -99,7 +104,7 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
                 />
                 <span>
                   <span className="block font-semibold text-cream">{labels[topic].title}</span>
-                  <span className="mt-0.5 block text-sm text-muted">{labels[topic].help}</span>
+                  {panel ? null : <span className="mt-0.5 block text-sm text-muted">{labels[topic].help}</span>}
                 </span>
               </label>
             </li>
@@ -127,15 +132,15 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
         </p>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Button type="submit" size="lg" disabled={push.busy || Boolean(blocked)} data-testid="public-push-save">
+      <div className={`${panel ? "mt-4" : "mt-6"} flex flex-wrap gap-3`}>
+        <Button type="submit" size={panel ? "default" : "lg"} disabled={push.busy || Boolean(blocked)} data-testid="public-push-save">
           {push.busy ? copy.working : push.subscribed ? copy.save : copy.enable}
         </Button>
         {push.subscribed ? (
           <Button
             type="button"
             variant="outline"
-            size="lg"
+            size={panel ? "default" : "lg"}
             disabled={push.busy}
             onClick={() => void push.disable()}
             data-testid="public-push-disable"
@@ -145,7 +150,7 @@ export function PublicPushSettings({ status, locale, initialTopic }: Props) {
         ) : null}
       </div>
 
-      <p className="mt-6 text-xs leading-relaxed text-muted">{copy.privacyNote}</p>
+      <p className={`${panel ? "mt-4" : "mt-6"} text-xs leading-relaxed text-muted`}>{copy.privacyNote}</p>
     </form>
   );
 }

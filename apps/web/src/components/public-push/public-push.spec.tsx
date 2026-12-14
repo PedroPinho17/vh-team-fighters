@@ -9,11 +9,15 @@ import {
   disablePublicPush,
   NO_TOPICS,
   offeredTopics,
+  PUBLIC_PUSH_ON_KEY,
   readPublicPushPreferences,
   type PublicPushStatus,
   type PublicPushTopics,
 } from "@/lib/public-push";
-import { PublicPushPrompt } from "./public-push-prompt";
+import { PublicPushBell, topicForPath } from "./public-push-bell";
+
+let pathname = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 import { PublicPushSettings } from "./public-push-settings";
 
 const PUBLIC_KEY = "BCRMBM4DPhpNEZgNee6YMScjB_W-uPWRJ-rsRw_YntSf5K7OR172tJV8YB5s80ClceFXk2mmTA03ejDiiAMe1aY";
@@ -106,6 +110,8 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
+  pathname = "/";
   current = null;
   serverTopics = null;
   setBrowser();
@@ -139,114 +145,121 @@ describe("public push helpers", () => {
   });
 });
 
-describe("PublicPushPrompt", () => {
-  it("renders nothing when notifications are off or the topic is not on offer", async () => {
-    const off = render(
-      <PublicPushPrompt status={{ enabled: false, publicKey: null, topics: NO_TOPICS }} locale="pt" topic="events" />,
+describe("PublicPushBell (header)", () => {
+  const bell = () => screen.getByTestId("public-push-bell");
+
+  it("is not shown when notifications are off", () => {
+    const { container } = render(
+      <PublicPushBell status={{ enabled: false, publicKey: null, topics: NO_TOPICS }} locale="pt" />,
     );
-    expect(off.container.innerHTML).toBe("");
-    off.unmount();
-    const noNews = render(<PublicPushPrompt status={{ ...ON, topics: { ...ALL, news: false } }} locale="pt" topic="news" />);
-    expect(noNews.container.innerHTML).toBe("");
+    expect(container.innerHTML).toBe("");
   });
 
-  it("asks permission only on click, then adds the topic to the ones already followed", async () => {
-    current = fakeSub();
-    serverTopics = { events: false, news: true, association: false };
-    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
-    const button = await screen.findByRole("button", { name: copy.promptEvents });
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith("/api/public/push/preferences", expect.anything()),
-    );
+  it("asks nothing on page load; opening it shows the settings with this page's topic ticked", async () => {
+    pathname = "/eventos";
+    render(<PublicPushBell status={ON} locale="pt" />);
+    expect(bell().getAttribute("aria-label")).toBe(copy.bellLabel);
+    expect(bell().getAttribute("aria-expanded")).toBe("false");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(navigator.serviceWorker.getRegistration).not.toHaveBeenCalled();
+
+    fireEvent.click(bell());
+    expect(screen.getByRole("dialog", { name: copy.title })).toBeTruthy();
+    expect(bell().getAttribute("aria-expanded")).toBe("true");
+    expect((screen.getByTestId("public-push-topic-events") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByTestId("public-push-topic-news") as HTMLInputElement).checked).toBe(false);
+    await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
     expect(requestPermission).not.toHaveBeenCalled();
 
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    await screen.findByText(copy.promptOn);
-    expect(requestPermission).toHaveBeenCalledTimes(1);
-    expect(subscribeBodies()).toEqual([
-      {
-        subscription: { endpoint: ENDPOINT, keys: { p256dh: "p256", auth: "auth" } },
-        topics: { events: true, news: true, association: false },
-        locale: "pt",
-      },
-    ]);
-    expect(screen.getByRole("link", { name: copy.manage }).getAttribute("href")).toBe("/notificacoes?tema=events");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(bell());
   });
 
-  it("subscribes a new browser with the page's language", async () => {
-    render(<PublicPushPrompt status={ON} locale="fr" topic="association" />);
-    const button = await screen.findByRole("button", { name: t("fr").publicPush.promptAssociation });
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    await screen.findByText(t("fr").publicPush.promptOn);
-    expect(pushManager.subscribe).toHaveBeenCalledWith({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(PUBLIC_KEY),
-    });
-    expect(subscribeBodies()[0]).toMatchObject({ topics: { events: false, news: false, association: true }, locale: "fr" });
+  it("closes on a click outside", () => {
+    render(
+      <div>
+        <PublicPushBell status={ON} locale="pt" />
+        <p data-testid="outside">x</p>
+      </div>,
+    );
+    fireEvent.click(bell());
+    fireEvent.pointerDown(screen.getByTestId("outside"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("explains a refused permission", async () => {
-    requestPermission.mockResolvedValueOnce("denied");
-    render(<PublicPushPrompt status={ON} locale="pt" topic="news" />);
-    const button = await screen.findByRole("button", { name: copy.promptNews });
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect((await screen.findAllByText(copy.denied)).length).toBeGreaterThan(0);
-    expect(pushManager.subscribe).not.toHaveBeenCalled();
-  });
-
-  it("first visit, worker not registered yet: keeps the button and waits for the worker on click", async () => {
-    setBrowser({ registration: false, ready: true });
-    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
+  it("turning them on asks permission on the click, subscribes and shows the dot", async () => {
+    pathname = "/noticias";
+    render(<PublicPushBell status={ON} locale="fr" />);
+    expect(screen.queryByTestId("public-push-bell-dot")).toBeNull();
+    fireEvent.click(bell());
     await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
-    const button = screen.getByRole("button", { name: copy.promptEvents }) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
-    expect(screen.queryByRole("status")).toBeNull();
     await act(async () => {
-      fireEvent.click(button);
+      fireEvent.click(screen.getByTestId("public-push-save"));
     });
-    await screen.findByText(copy.promptOn);
-    expect(pushManager.subscribe).toHaveBeenCalled();
+    await screen.findByTestId("public-push-bell-dot");
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(subscribeBodies()[0]).toEqual({
+      subscription: { endpoint: ENDPOINT, keys: { p256dh: "p256", auth: "auth" } },
+      topics: { events: false, news: true, association: false },
+      locale: "fr",
+    });
+    expect(bell().getAttribute("aria-label")).toBe(t("fr").publicPush.bellOnLabel);
   });
 
-  it("without any worker (local dev) the click explains it after a short wait", async () => {
+  it("shows the dot from an earlier visit without asking the API", () => {
+    window.localStorage.setItem(PUBLIC_PUSH_ON_KEY, "1");
+    render(<PublicPushBell status={ON} locale="pt" />);
+    expect(screen.getByTestId("public-push-bell-dot")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("first visit, worker not registered yet: saving waits for it", async () => {
+    setBrowser({ registration: false, ready: true });
+    pathname = "/associacao";
+    render(<PublicPushBell status={ON} locale="pt" />);
+    fireEvent.click(bell());
+    await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
+    expect(screen.queryByTestId("public-push-blocked")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("public-push-save"));
+    });
+    expect((await screen.findByTestId("public-push-notice")).textContent).toBe(copy.saved);
+    expect(subscribeBodies()[0].topics).toEqual({ events: false, news: false, association: true });
+  });
+
+  it("without any worker (local dev) saving explains it after a short wait", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       setBrowser({ registration: false });
-      render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
-      const button = await screen.findByRole("button", { name: copy.promptEvents });
+      render(<PublicPushBell status={ON} locale="pt" />);
+      fireEvent.click(bell());
       await act(async () => {
-        fireEvent.click(button);
+        fireEvent.click(screen.getByTestId("public-push-save"));
         await vi.advanceTimersByTimeAsync(4100);
       });
-      expect(await screen.findByText(copy.unsupported)).toBeTruthy();
+      expect((await screen.findByTestId("public-push-notice")).textContent).toBe(copy.unsupported);
       expect(requestPermission).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("a browser without Web Push keeps the space (no layout shift) but hides the prompt", async () => {
-    setBrowser({ pushManager: false });
-    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
-    const box = screen.getByTestId("public-push-prompt-events");
-    await waitFor(() => expect(box.className).toContain("invisible"));
-    expect(box.getAttribute("aria-hidden")).toBe("true");
+  it("iPhone Safari outside the home-screen app: the panel says to add it first", async () => {
+    setBrowser({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Version/17.0 Mobile Safari/604.1" });
+    render(<PublicPushBell status={ON} locale="pt" />);
+    fireEvent.click(bell());
+    expect((await screen.findByTestId("public-push-blocked")).textContent).toBe(copy.iosInstall);
+    expect((screen.getByTestId("public-push-save") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("iPhone Safari outside the home-screen app: no message on load, explains on click", async () => {
-    setBrowser({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Version/17.0 Mobile Safari/604.1" });
-    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
-    await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
-    expect(screen.queryByText(copy.iosInstall)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: copy.promptEvents }));
-    expect(await screen.findByText(copy.iosInstall)).toBeTruthy();
-    expect(requestPermission).not.toHaveBeenCalled();
+  it("picks the topic of the page it is opened on", () => {
+    expect(topicForPath("/eventos")).toBe("events");
+    expect(topicForPath("/eventos/abc")).toBe("events");
+    expect(topicForPath("/noticias/um-titulo")).toBe("news");
+    expect(topicForPath("/associacao")).toBe("association");
+    expect(topicForPath("/")).toBeNull();
+    expect(topicForPath(null)).toBeNull();
   });
 });
 
