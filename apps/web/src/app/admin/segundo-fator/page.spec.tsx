@@ -177,9 +177,34 @@ describe("/admin/segundo-fator", () => {
     expect(screen.queryByLabelText(/Palavra-passe atual/)).toBeNull();
   });
 
-  it("leaves when nothing is pending", async () => {
-    useSession.mockReturnValue(sessionFor("ADMIN", "passkey"));
+  it("leaves when the second factor is already on and nothing is pending", async () => {
+    useSession.mockReturnValue(sessionFor("ADMIN", "passkey", true));
     render(<SecondFactorPage />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
+  });
+
+  it("lets an optional role turn it on by choice, without passkey nor sign out, and returns to Perfil", async () => {
+    useSession.mockReturnValue(sessionFor("EDITOR", "password"));
+    render(<SecondFactorPage />);
+    expect(screen.getByText(/Podes desativá-lo no perfil/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Registar uma chave de acesso/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terminar sessão" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Voltar ao perfil" }).getAttribute("href")).toBe("/admin/perfil");
+    expect(replace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("second-factor-email-start"));
+    await waitFor(() => expect(screen.getByTestId("second-factor-email")).toBeTruthy());
+    // The session now reports the second factor on: the flow must still end at Perfil.
+    useSession.mockReturnValue(sessionFor("EDITOR", "password", true));
+    fireEvent.change(screen.getByLabelText(/Código do email/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ativar segundo fator" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/perfil"));
+  });
+
+  it("lets a management account that came in by passkey add an app or email code", () => {
+    useSession.mockReturnValue(sessionFor("ADMIN", "passkey"));
+    render(<SecondFactorPage />);
+    expect(screen.getByLabelText(/Palavra-passe atual/)).toBeTruthy();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

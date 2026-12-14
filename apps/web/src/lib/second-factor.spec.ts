@@ -6,10 +6,19 @@ import {
   sendEmailCodeErrorText,
   normalizeBackupCode,
   normalizeTotpCode,
+  secondFactorOptionalSetup,
   secondFactorPending,
 } from "./second-factor";
 
 describe("second factor helpers", () => {
+  it("allows turning it on by choice only when nothing is pending and it is still off", () => {
+    expect(secondFactorOptionalSetup({ user: { role: "EDITOR" }, session: { authMethod: "password" } })).toBe(true);
+    expect(secondFactorOptionalSetup({ user: { role: "ADMIN" }, session: { authMethod: "passkey" } })).toBe(true);
+    expect(secondFactorOptionalSetup({ user: { role: "ADMIN" }, session: { authMethod: "password" } })).toBe(false);
+    expect(secondFactorOptionalSetup({ user: { role: "EDITOR", twoFactorEnabled: true }, session: {} })).toBe(false);
+    expect(secondFactorOptionalSetup(null)).toBe(false);
+  });
+
   it("knows when a management session still needs the second factor", () => {
     expect(secondFactorPending({ user: { role: "ADMIN" }, session: { authMethod: "password" } })).toBe("setup");
     expect(secondFactorPending({ user: { role: "ADMIN", twoFactorEnabled: true }, session: {} })).toBe("verify");

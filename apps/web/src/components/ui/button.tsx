@@ -39,3 +39,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ),
 );
 Button.displayName = "Button";
+
+/** Button look for a Next.js `<Link>` that navigates (a link must stay a link). */
+export { buttonVariants };

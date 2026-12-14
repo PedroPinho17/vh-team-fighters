@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { KeyRound, Mail } from "lucide-react";
@@ -19,9 +20,12 @@ import {
   emailCodeErrorText,
   manualKeyFrom,
   normalizeTotpCode,
+  secondFactorOptionalSetup,
   secondFactorPending,
   sendEmailCodeErrorText,
 } from "@/lib/second-factor";
+
+const PROFILE_PATH = "/admin/perfil";
 
 type Step = "password" | "scan" | "codes" | "email" | "passkey-done";
 
@@ -48,6 +52,9 @@ export default function SecondFactorPage() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const pending = secondFactorPending(session);
+  /** Turned on by choice from Perfil (not required for this session): back to Perfil at the end. */
+  const optional = secondFactorOptionalSetup(session);
+  const optionalFlow = useRef(false);
   const [step, setStep] = useState<Step>("password");
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
@@ -71,8 +78,18 @@ export default function SecondFactorPage() {
   }, [isPending, session, step, router]);
 
   useEffect(() => {
-    if (!isPending && session && !pending && !inFlow) router.replace("/admin");
-  }, [isPending, session, pending, inFlow, router]);
+    if (!isPending && session && !pending && !optional && !inFlow) router.replace("/admin");
+  }, [isPending, session, pending, optional, inFlow, router]);
+
+  /** Where the flow ends: Perfil when it was started by choice, else the panel. */
+  function doneHref(): string {
+    return optionalFlow.current ? PROFILE_PATH : "/admin";
+  }
+
+  /** Remembered when the flow starts: the session changes once the second factor is on. */
+  function markStart() {
+    if (step === "password") optionalFlow.current = optional;
+  }
 
   useEffect(() => {
     if (!totpURI) return;
@@ -103,6 +120,7 @@ export default function SecondFactorPage() {
       requestAnimationFrame(() => focusFirstInvalidField(form));
       return;
     }
+    markStart();
     setHideSignal((n) => n + 1);
     setPassword("");
     setTotpURI(data.totpURI);
@@ -151,7 +169,10 @@ export default function SecondFactorPage() {
       return;
     }
     if (step === "email") setEmailNotice("Enviámos um código novo. Usa o mais recente.");
-    else setStep("email");
+    else {
+      markStart();
+      setStep("email");
+    }
   }
 
   async function onVerifyEmailCode(e: FormEvent<HTMLFormElement>) {
@@ -185,7 +206,7 @@ export default function SecondFactorPage() {
       // The panel reloads the session itself.
     }
     setBusy(false);
-    router.replace("/admin");
+    router.replace(doneHref());
     router.refresh();
   }
 
@@ -228,7 +249,7 @@ export default function SecondFactorPage() {
     } catch {
       // The panel reloads the session itself.
     }
-    router.replace("/admin");
+    router.replace(doneHref());
     router.refresh();
   }
 
@@ -256,7 +277,7 @@ export default function SecondFactorPage() {
     );
   }
 
-  if (isPending || !session || (!pending && !inFlow)) {
+  if (isPending || !session || (!pending && !optional && !inFlow)) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-ink px-4 text-muted">
         A verificar sessão...
@@ -465,9 +486,9 @@ export default function SecondFactorPage() {
         <form onSubmit={onPassword} className="space-y-4" noValidate>
           <h1 className="font-display text-3xl text-cream">Ativar segundo fator</h1>
           <p className="text-sm text-muted">
-            As contas de gestão do backoffice precisam de um segundo fator. Só tens de o configurar
-            uma vez; depois, ao entrar com a palavra-passe, é pedido um código (da aplicação ou por
-            email).
+            {optional
+              ? "Protege a tua conta: depois de o ativares, ao entrar com a palavra-passe é pedido também um código (da aplicação ou por email). Podes desativá-lo no perfil."
+              : "As contas de gestão do backoffice precisam de um segundo fator. Só tens de o configurar uma vez; depois, ao entrar com a palavra-passe, é pedido um código (da aplicação ou por email)."}
           </p>
           <div className="space-y-2">
             <FieldLabel htmlFor="password" required>
@@ -499,27 +520,29 @@ export default function SecondFactorPage() {
           <span className="relative bg-panel px-3 text-xs uppercase tracking-widest text-muted">ou</span>
         </div>
 
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full gap-2"
-            disabled={busy}
-            onClick={() => void onPasskey()}
-          >
-            <KeyRound className="h-4 w-4" aria-hidden />
-            Registar uma chave de acesso neste dispositivo
-          </Button>
-          <p className="text-xs text-muted">
-            Uma chave de acesso (impressão digital, rosto ou PIN do dispositivo) também conta como segundo
-            fator. Depois de a registar, entra com ela no início de sessão.
-          </p>
-          {passkeyError ? (
-            <p className="text-sm text-red-300" role="alert">
-              {passkeyError}
+        {optional ? null : (
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full gap-2"
+              disabled={busy}
+              onClick={() => void onPasskey()}
+            >
+              <KeyRound className="h-4 w-4" aria-hidden />
+              Registar uma chave de acesso neste dispositivo
+            </Button>
+            <p className="text-xs text-muted">
+              Uma chave de acesso (impressão digital, rosto ou PIN do dispositivo) também conta como segundo
+              fator. Depois de a registar, entra com ela no início de sessão.
             </p>
-          ) : null}
-        </div>
+            {passkeyError ? (
+              <p className="text-sm text-red-300" role="alert">
+                {passkeyError}
+              </p>
+            ) : null}
+          </div>
+        )}
 
         <div className="space-y-2">
           <Button
@@ -549,13 +572,22 @@ export default function SecondFactorPage() {
             Perdeste o acesso à aplicação e aos códigos de recuperação? Pede a um Super Admin para
             repor o segundo fator em Utilizadores.
           </p>
-          <button
-            type="button"
-            className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
-            onClick={() => void onSignOut()}
-          >
-            Terminar sessão
-          </button>
+          {optional ? (
+            <Link
+              href={PROFILE_PATH}
+              className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+            >
+              Voltar ao perfil
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+              onClick={() => void onSignOut()}
+            >
+              Terminar sessão
+            </button>
+          )}
         </div>
       </div>
     </main>
