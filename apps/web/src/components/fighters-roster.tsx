@@ -37,12 +37,15 @@ function FighterCard({
   clubName,
   onOpen,
   buttonRef,
+  priority = false,
 }: {
   person: PublicPerson;
   copy: FightersRosterCopy;
   clubName?: string | null;
   onOpen: (id: string, trigger: HTMLButtonElement) => void;
   buttonRef?: (el: HTMLButtonElement | null) => void;
+  /** First card: its photo is the LCP on phones, so it loads straight away. */
+  priority?: boolean;
 }) {
   const photo = mediaUrl(person.photoKey);
   const modalities = displayPersonModalities(person);
@@ -64,6 +67,7 @@ function FighterCard({
           clubName={clubName}
           className="md:h-auto"
           imageClassName="object-[center_20%]"
+          priority={priority}
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
           {primary ? (
@@ -205,9 +209,10 @@ export function FightersRoster({ people, copy, clubName, initialAtletaId = null 
         data-testid="person-roster"
         data-layout="fighters"
       >
-        {people.map((person) => (
+        {people.map((person, index) => (
           <FighterCard
             key={person.id}
+            priority={index === 0}
             person={person}
             copy={copy}
             clubName={clubName}

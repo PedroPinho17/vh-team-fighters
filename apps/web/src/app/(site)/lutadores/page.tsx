@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { publicGet } from "@/lib/api";
 import type { Metadata } from "next";
@@ -40,11 +39,15 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
     ),
     getSiteContent(),
   ]);
-  const catalog = content.modalities.filter((m) => m.published !== false && m.slug);
+  const catalog = content.modalities.filter(
+    (m) => m.published !== false && m.slug,
+  );
   const localizedPeople = withLocalizedModalities(allPeople, catalog);
   const filterOptions = modalitiesWithPeople(localizedPeople, catalog);
   const people = modalitySlug
-    ? localizedPeople.filter((p) => p.modalities?.some((m) => m.slug === modalitySlug))
+    ? localizedPeople.filter((p) =>
+        p.modalities?.some((m) => m.slug === modalitySlug),
+      )
     : localizedPeople;
   const activeModalityName = modalitySlug
     ? (filterOptions.find((m) => m.slug === modalitySlug)?.name ??
@@ -60,7 +63,8 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
       : null;
   const showKpis = athleteCount > 0 || worldTitlesCount != null;
   const titlesLabel =
-    content.settings?.fightersWorldTitlesLabel?.trim() || fightersCopy.titlesStat;
+    content.settings?.fightersWorldTitlesLabel?.trim() ||
+    fightersCopy.titlesStat;
   const athletesLabel =
     athleteCount === 1 ? fightersCopy.athleteStat : fightersCopy.athletesStat;
 
@@ -86,7 +90,9 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
             >
               {athleteCount > 0 ? (
                 <div>
-                  <dd className="font-display text-4xl text-cream md:text-5xl">{athleteCount}</dd>
+                  <dd className="font-display text-4xl text-cream md:text-5xl">
+                    {athleteCount}
+                  </dd>
                   <dt className="text-sm text-muted">{athletesLabel}</dt>
                 </div>
               ) : null}
@@ -112,32 +118,36 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
           peopleCount={localizedPeople.length}
         />
 
+        {/* No Suspense here: React streams a large boundary as a later segment and reveals it
+            after the CTA below has painted, which then jumps (CLS). The page is dynamic, so
+            the roster's useSearchParams needs no boundary. */}
         {people.length ? (
-          <Suspense fallback={null}>
-            <FightersRoster
-              people={people}
-              clubName={content.settings?.clubName}
-              initialAtletaId={atletaId}
-              copy={{
-                modalitiesLabel: fightersCopy.modalitiesLabel,
-                modalitiesHeading: fightersCopy.modalitiesHeading,
-                titlesHeading: fightersCopy.titlesHeading,
-                alsoTrains: fightersCopy.alsoTrains,
-                viewProfile: fightersCopy.viewProfile,
-                competeTitle: fightersCopy.competeTitle,
-                competeBody: fightersCopy.competeBody,
-                competeCta: fightersCopy.competeCta,
-                closeProfile: fightersCopy.closeProfile,
-                previous: fightersCopy.previous,
-                next: fightersCopy.next,
-                of: fightersCopy.of,
-              }}
-            />
-          </Suspense>
+          <FightersRoster
+            people={people}
+            clubName={content.settings?.clubName}
+            initialAtletaId={atletaId}
+            copy={{
+              modalitiesLabel: fightersCopy.modalitiesLabel,
+              modalitiesHeading: fightersCopy.modalitiesHeading,
+              titlesHeading: fightersCopy.titlesHeading,
+              alsoTrains: fightersCopy.alsoTrains,
+              viewProfile: fightersCopy.viewProfile,
+              competeTitle: fightersCopy.competeTitle,
+              competeBody: fightersCopy.competeBody,
+              competeCta: fightersCopy.competeCta,
+              closeProfile: fightersCopy.closeProfile,
+              previous: fightersCopy.previous,
+              next: fightersCopy.next,
+              of: fightersCopy.of,
+            }}
+          />
         ) : (
           <p className="mt-12 rounded-xl border border-line bg-panel p-6 text-muted">
             {activeModalityName
-              ? peopleEmptyFiltered(fightersCopy.emptyFiltered, activeModalityName)
+              ? peopleEmptyFiltered(
+                  fightersCopy.emptyFiltered,
+                  activeModalityName,
+                )
               : fightersCopy.empty}
           </p>
         )}
