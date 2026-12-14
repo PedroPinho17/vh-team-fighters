@@ -18,6 +18,17 @@ import {
   MEDIA_MAX_BYTES,
   MEDIA_SIZE_MESSAGE,
   PERSON_CAREER_COACH_ONLY,
+  VIDEO_CONTENT_TYPES,
+  VIDEO_EXT_BY_TYPE,
+  VIDEO_FOLDERS,
+  VIDEO_FOLDER_MESSAGE,
+  VIDEO_FORMAT_MESSAGE,
+  VIDEO_KEY_INVALID_MESSAGE,
+  VIDEO_MAX_BYTES,
+  VIDEO_SIZE_MESSAGE,
+  isVideoKey,
+  sniffVideoType,
+  type VideoContentType,
   isBrandingKey,
   isCvKey,
   isMediaKey,
@@ -46,6 +57,10 @@ import sharp from "sharp";
 const ALLOWED_CONTENT_TYPES = new Set<string>(MEDIA_CONTENT_TYPES);
 
 const ALLOWED_FOLDERS = new Set<string>(MEDIA_FOLDERS);
+
+const VIDEO_TYPES = new Set<string>(VIDEO_CONTENT_TYPES);
+
+const VIDEO_FOLDER_SET = new Set<string>(VIDEO_FOLDERS);
 
 /** Example / placeholder credentials that must never ship to real production. */
 export const FORBIDDEN_S3_ACCESS_KEYS = new Set([
@@ -243,7 +258,10 @@ export class MediaService implements OnModuleInit {
     }
 
     const isCvFolder = safeFolder === "cvs";
-    if (isCvFolder) {
+    const isVideo = VIDEO_TYPES.has(type);
+    if (isVideo) {
+      if (!VIDEO_FOLDER_SET.has(safeFolder)) throw new BadRequestException(VIDEO_FOLDER_MESSAGE);
+    } else if (isCvFolder) {
       if (type !== CV_CONTENT_TYPE) {
         throw new BadRequestException(CV_IMAGE_IN_CVS_MESSAGE);
       }
@@ -253,8 +271,8 @@ export class MediaService implements OnModuleInit {
       throw new BadRequestException(MEDIA_CONTENT_TYPE_MESSAGE);
     }
 
-    const maxBytes = isCvFolder ? CV_MAX_BYTES : MEDIA_MAX_BYTES;
-    const sizeMessage = isCvFolder ? CV_SIZE_MESSAGE : MEDIA_SIZE_MESSAGE;
+    const maxBytes = isVideo ? VIDEO_MAX_BYTES : isCvFolder ? CV_MAX_BYTES : MEDIA_MAX_BYTES;
+    const sizeMessage = isVideo ? VIDEO_SIZE_MESSAGE : isCvFolder ? CV_SIZE_MESSAGE : MEDIA_SIZE_MESSAGE;
     if (
       typeof contentLength !== "number" ||
       !Number.isInteger(contentLength) ||
@@ -281,6 +299,8 @@ export class MediaService implements OnModuleInit {
       }
       // Person-scoped: confirmCv rejects keys that are not `cvs/{personId}_…`.
       key = `cvs/${owner}_${randomUUID()}.${CV_EXT}`;
+    } else if (isVideo) {
+      key = `${safeFolder}/${randomUUID()}.${VIDEO_EXT_BY_TYPE[type as VideoContentType]}`;
     } else {
       const ext = MEDIA_EXT_BY_TYPE[type as MediaContentType];
       key = `${safeFolder}/${randomUUID()}.${ext}`;
@@ -420,6 +440,51 @@ export class MediaService implements OnModuleInit {
       );
     } catch (error) {
       this.logger.warn(`Falha ao apagar branding ${trimmed}: ${String(error)}`);
+    }
+  }
+
+  /**
+   * After the browser PUT a gallery video: the object must exist, fit the size limit and
+   * really be mp4/webm (first bytes), matching its extension. Anything else is deleted and
+   * refused (pt-PT), so the public bucket never serves a disguised file.
+   */
+  async assertVideoObjectValid(key: string): Promise<void> {
+    const trimmed = key.trim();
+    if (!isVideoKey(trimmed)) throw new BadRequestException(VIDEO_KEY_INVALID_MESSAGE);
+    let size = 0;
+    try {
+      const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: trimmed }));
+      size = head.ContentLength ?? 0;
+    } catch {
+      throw new BadRequestException(VIDEO_KEY_INVALID_MESSAGE);
+    }
+    if (!Number.isInteger(size) || size < 1 || size > VIDEO_MAX_BYTES) {
+      await this.tryDeleteVideo(trimmed);
+      throw new BadRequestException(VIDEO_SIZE_MESSAGE);
+    }
+    let header: Uint8Array = new Uint8Array();
+    try {
+      const out = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: trimmed, Range: "bytes=0-15" }),
+      );
+      header = (await out.Body?.transformToByteArray()) ?? new Uint8Array();
+    } catch (error) {
+      this.logger.warn(`GetObject falhou para o vídeo ${trimmed}: ${String(error)}`);
+    }
+    const expected: VideoContentType = trimmed.endsWith(".webm") ? "video/webm" : "video/mp4";
+    if (sniffVideoType(header) !== expected) {
+      await this.tryDeleteVideo(trimmed);
+      throw new BadRequestException(VIDEO_FORMAT_MESSAGE);
+    }
+  }
+
+  /** Best-effort delete of a gallery video (`gallery/….mp4|webm` only). */
+  async tryDeleteVideo(key: string | null | undefined): Promise<void> {
+    if (!key || !isVideoKey(key.trim())) return;
+    try {
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key.trim() }));
+    } catch (error) {
+      this.logger.warn(`Falha ao apagar vídeo ${key}: ${String(error)}`);
     }
   }
 

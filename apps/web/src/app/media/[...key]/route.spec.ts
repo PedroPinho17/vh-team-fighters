@@ -7,12 +7,33 @@ import { GET } from "./route";
 let server: Server;
 let port: number;
 const seenHosts: string[] = [];
+const seenRanges: Array<string | undefined> = [];
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     seenHosts.push(req.headers.host ?? "");
+    seenRanges.push(req.headers.range);
     if (req.headers.host !== "vh-media.web.garage.localhost") {
       res.writeHead(404).end();
+      return;
+    }
+    if (req.url === "/gallery/clip.mp4") {
+      const body = "0123456789";
+      const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+      if (!match) {
+        res.writeHead(200, { "content-type": "video/mp4", "accept-ranges": "bytes" }).end(body);
+        return;
+      }
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : body.length - 1;
+      res
+        .writeHead(206, {
+          "content-type": "video/mp4",
+          "accept-ranges": "bytes",
+          "content-range": `bytes ${start}-${end}/${body.length}`,
+          "content-length": String(end - start + 1),
+        })
+        .end(body.slice(start, end + 1));
       return;
     }
     if (req.url === "/home/hero.webp") {
@@ -32,10 +53,11 @@ afterAll(async () => {
 afterEach(() => {
   vi.unstubAllEnvs();
   seenHosts.length = 0;
+  seenRanges.length = 0;
 });
 
-function call(key: string[]) {
-  return GET(new Request(`http://127.0.0.1:3000/media/${key.join("/")}`), {
+function call(key: string[], headers: Record<string, string> = {}) {
+  return GET(new Request(`http://127.0.0.1:3000/media/${key.join("/")}`, { headers }), {
     params: Promise.resolve({ key }),
   });
 }
@@ -50,6 +72,25 @@ describe("GET /media/[...key]", () => {
     expect(res.headers.get("etag")).toBe('"abc"');
     expect(await res.text()).toBe("WEBP");
     expect(seenHosts).toEqual(["vh-media.web.garage.localhost"]);
+  });
+
+  it("forwards a byte range for videos and answers 206 with Content-Range", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_S3_PUBLIC_URL", `http://vh-media.web.garage.localhost:${port}`);
+    const res = await call(["gallery", "clip.mp4"], { range: "bytes=2-5" });
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(await res.text()).toBe("2345");
+    expect(seenRanges).toEqual(["bytes=2-5"]);
+  });
+
+  it("drops a malformed range header", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_S3_PUBLIC_URL", `http://vh-media.web.garage.localhost:${port}`);
+    const res = await call(["gallery", "clip.mp4"], { range: "bytes=0-1, 4-5" });
+    expect(res.status).toBe(200);
+    expect(seenRanges).toEqual([undefined]);
   });
 
   it("passes Garage's 404 through without a body", async () => {

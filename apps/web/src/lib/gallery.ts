@@ -9,6 +9,8 @@ export type GalleryAlbumRef = {
 export type PublicGalleryItem = {
   id: string;
   imageKey: string;
+  /** Gallery video (mp4/webm); `imageKey` is then its cover. */
+  videoKey?: string | null;
   alt?: string | null;
   album?: GalleryAlbumRef | null;
   createdAt?: string | null;

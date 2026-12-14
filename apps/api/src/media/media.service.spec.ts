@@ -62,6 +62,9 @@ import {
   PERSON_CAREER_COACH_ONLY,
   isCvKey,
   isMediaKey,
+  isVideoKey,
+  sniffVideoType,
+  VIDEO_MAX_BYTES,
 } from "./media-folders";
 import { CreateBucketCommand, HeadBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 
@@ -242,6 +245,81 @@ describe("MediaService", () => {
         }),
       }),
     );
+  });
+
+  describe("gallery videos", () => {
+    const MP4 = Uint8Array.from([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+    const WEBM = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+    const KEY = "gallery/00000000-0000-4000-8000-000000000001.mp4";
+    const body = (bytes: Uint8Array) => ({ Body: { transformToByteArray: async () => bytes } });
+
+    it("presigns mp4 and webm in gallery/ up to 100 MB", async () => {
+      getSignedUrl.mockResolvedValue("https://signed/upload");
+      const service = new MediaService();
+      const mp4 = await service.createPresignedUpload("video/mp4", "gallery", VIDEO_MAX_BYTES);
+      expect(mp4.key).toBe(KEY);
+      expect(isVideoKey(mp4.key)).toBe(true);
+      const webm = await service.createPresignedUpload("video/webm", "gallery", 5_000_000);
+      expect(webm.key).toMatch(/^gallery\/.+\.webm$/);
+    });
+
+    it("refuses videos outside the gallery and over 100 MB; images stay at 10 MB", async () => {
+      const service = new MediaService();
+      await expect(service.createPresignedUpload("video/mp4", "posts", 2048)).rejects.toThrow(/galeria/);
+      await expect(service.createPresignedUpload("video/mp4", "cvs", 2048, "p1")).rejects.toThrow(/galeria/);
+      await expect(
+        service.createPresignedUpload("video/mp4", "gallery", VIDEO_MAX_BYTES + 1),
+      ).rejects.toThrow(/100 MB/);
+      await expect(
+        service.createPresignedUpload("image/png", "gallery", MEDIA_MAX_BYTES + 1),
+      ).rejects.toThrow(/10 MB/);
+      expect(getSignedUrl).not.toHaveBeenCalled();
+    });
+
+    it("recognises mp4 (ftyp) and webm (EBML) by their first bytes", () => {
+      expect(sniffVideoType(MP4)).toBe("video/mp4");
+      expect(sniffVideoType(WEBM)).toBe("video/webm");
+      expect(sniffVideoType(new TextEncoder().encode("<html><script>"))).toBeNull();
+      expect(sniffVideoType(new Uint8Array())).toBeNull();
+    });
+
+    it("assertVideoObjectValid accepts a real mp4", async () => {
+      send.mockResolvedValueOnce({ ContentLength: 5_000_000 }).mockResolvedValueOnce(body(MP4));
+      await expect(new MediaService().assertVideoObjectValid(KEY)).resolves.toBeUndefined();
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "GetObject", input: expect.objectContaining({ Range: "bytes=0-15" }) }),
+      );
+    });
+
+    it("assertVideoObjectValid deletes a disguised file (HTML, or webm named .mp4)", async () => {
+      for (const bytes of [new TextEncoder().encode("<html>"), WEBM]) {
+        send.mockReset();
+        send.mockResolvedValueOnce({ ContentLength: 100 }).mockResolvedValueOnce(body(bytes)).mockResolvedValueOnce({});
+        await expect(new MediaService().assertVideoObjectValid(KEY)).rejects.toThrow(/MP4 ou WebM/);
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "DeleteObject", input: expect.objectContaining({ Key: KEY }) }),
+        );
+      }
+    });
+
+    it("assertVideoObjectValid refuses missing, oversized and non-video keys", async () => {
+      const service = new MediaService();
+      await expect(service.assertVideoObjectValid("gallery/a.png")).rejects.toThrow(/vídeo inválida/);
+      await expect(service.assertVideoObjectValid("posts/a.mp4")).rejects.toThrow(/vídeo inválida/);
+      send.mockRejectedValueOnce(new Error("NotFound"));
+      await expect(service.assertVideoObjectValid(KEY)).rejects.toThrow(/vídeo inválida/);
+      send.mockResolvedValueOnce({ ContentLength: VIDEO_MAX_BYTES + 1 }).mockResolvedValueOnce({});
+      await expect(service.assertVideoObjectValid(KEY)).rejects.toThrow(/100 MB/);
+    });
+
+    it("tryDeleteVideo only touches gallery videos and swallows failures", async () => {
+      const service = new MediaService();
+      await service.tryDeleteVideo(null);
+      await service.tryDeleteVideo("gallery/photo.webp");
+      expect(send).not.toHaveBeenCalled();
+      send.mockRejectedValueOnce(new Error("down"));
+      await expect(service.tryDeleteVideo(KEY)).resolves.toBeUndefined();
+    });
   });
 
   it("tryDeleteCv ignores keys outside cvs/", async () => {

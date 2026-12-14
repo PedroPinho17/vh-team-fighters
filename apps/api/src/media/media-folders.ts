@@ -58,10 +58,46 @@ export const CV_EXT = "pdf";
 export const CV_MAX_BYTES = 10 * 1024 * 1024;
 export const CV_MAGIC = Buffer.from("%PDF-");
 
-export const PRESIGN_CONTENT_TYPES = [...MEDIA_CONTENT_TYPES, CV_CONTENT_TYPE] as const;
+/**
+ * Gallery videos (folder `gallery/` only): mp4 or webm, checked by their first bytes after
+ * the upload (see MediaService.assertVideoObjectValid), never transcoded.
+ */
+export const VIDEO_CONTENT_TYPES = ["video/mp4", "video/webm"] as const;
+export type VideoContentType = (typeof VIDEO_CONTENT_TYPES)[number];
+export const VIDEO_EXT_BY_TYPE: Record<VideoContentType, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+};
+export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const VIDEO_FOLDERS = ["gallery"] as const;
+export const VIDEO_FOLDER_MESSAGE = "Vídeos só são permitidos na galeria.";
+export const VIDEO_SIZE_MESSAGE = "O vídeo tem de ter entre 1 byte e 100 MB.";
+export const VIDEO_FORMAT_MESSAGE = "O ficheiro não é um vídeo MP4 ou WebM válido.";
+export const VIDEO_KEY_INVALID_MESSAGE = "Chave de vídeo inválida — carrega o vídeo outra vez.";
+
+/** `gallery/<uuid>.mp4|webm`, as presign issues them. */
+export function isVideoKey(value: string): boolean {
+  return isMediaKey(value) && /^gallery\/[A-Za-z0-9-]+\.(mp4|webm)$/.test(value);
+}
+
+/**
+ * Container type from the first bytes: ISO BMFF (`ftyp` box at offset 4) for mp4,
+ * EBML header 1A 45 DF A3 for webm; null for anything else.
+ */
+export function sniffVideoType(header: Uint8Array): VideoContentType | null {
+  if (header.length >= 8 && Buffer.from(header.subarray(4, 8)).toString("latin1") === "ftyp") {
+    return "video/mp4";
+  }
+  if (header.length >= 4 && header[0] === 0x1a && header[1] === 0x45 && header[2] === 0xdf && header[3] === 0xa3) {
+    return "video/webm";
+  }
+  return null;
+}
+
+export const PRESIGN_CONTENT_TYPES = [...MEDIA_CONTENT_TYPES, CV_CONTENT_TYPE, ...VIDEO_CONTENT_TYPES] as const;
 
 export const PRESIGN_CONTENT_TYPE_MESSAGE =
-  "contentType inválido — use image/jpeg, image/png, image/webp, image/avif ou application/pdf.";
+  "contentType inválido — use image/jpeg, image/png, image/webp, image/avif, application/pdf, video/mp4 ou video/webm.";
 
 export const CV_PDF_FOLDER_MESSAGE = "PDF só é permitido na pasta cvs.";
 export const CV_IMAGE_IN_CVS_MESSAGE = "A pasta cvs só aceita ficheiros PDF.";

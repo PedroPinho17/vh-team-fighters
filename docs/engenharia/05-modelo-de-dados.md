@@ -116,6 +116,7 @@ erDiagram
   GalleryItem {
     text id PK
     text albumId FK
+    text videoKey
   }
   GalleryAlbum {
     text id PK
@@ -351,7 +352,7 @@ Excepção pontual ao horário semanal recorrente (feriado, encerramento, horár
 
 ### Event, Post, GalleryItem, FaqItem
 
-CMS clássico; Post.slug único; índices published/order. `GalleryItem.albumId` → GalleryAlbum (opcional, SET NULL ao apagar o álbum).
+CMS clássico; Post.slug único; índices published/order. `GalleryItem.albumId` → GalleryAlbum (opcional, SET NULL ao apagar o álbum). `GalleryItem.videoKey` (opcional): vídeo mp4/webm em `gallery/`; nesse caso `imageKey` é a imagem de capa.
 
 ### GalleryAlbum (`GalleryAlbum`)
 
@@ -602,6 +603,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770100000000-MemberLeftAt.ts` | 1770100000000 | Data de saída: `Member.leftAt` DATE e índice `Member_isAthlete_leftAt_idx`. Preenchida nas fichas suspensas ou que saíram com a última mudança de ativo para suspenso/saiu registada na auditoria (dia de Lisboa); sem registo, usa o dia de Lisboa de `updatedAt`. Fichas ativas ficam a nulo. O `down` remove índice e coluna |
 | `1770200000000-TwoFactorEmailCode.ts` | 1770200000000 | Valor `two_factor_code` em `EmailTemplateKey` (email «Código de acesso por email» do segundo fator; obrigatório, por isso o CHECK de emails opcionais não muda); corre fora de transação; o `down` não remove o valor do enum |
 | `1770300000000-PublicPush.ts` | 1770300000000 | Notificações públicas (Web Push para visitantes): tabelas `public_push_subscription` (UK `endpoint`, tópicos `events`/`news`/`association`, `locale`) e `public_push_delivery` (UK `kind` + `contentId`: cada conteúdo é anunciado no máximo uma vez). Só cria tabelas; o `down` remove-as |
+| `1770400000000-GalleryVideo.ts` | 1770400000000 | Vídeos na galeria: coluna `GalleryItem.videoKey` TEXT NULL (mp4/webm em `gallery/`; `imageKey` passa a ser a capa). Só acrescenta a coluna; o `down` remove-a |
 
 ---
 

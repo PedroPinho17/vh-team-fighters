@@ -13,6 +13,8 @@ const labels = {
   previous: "Anterior",
   next: "Seguinte",
   position: "{current} de {total}",
+  video: "Vídeo",
+  playVideo: "Ver vídeo",
 };
 const albumCopy = {
   photoCount: "{count} photos",

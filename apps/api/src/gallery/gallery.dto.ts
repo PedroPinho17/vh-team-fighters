@@ -3,13 +3,22 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   ValidateIf,
 } from "class-validator";
+import { VIDEO_KEY_INVALID_MESSAGE } from "../media/media-folders";
 
 export class UpsertGalleryDto {
   @IsString()
   imageKey!: string;
+
+  /** Gallery video (`gallery/<uuid>.mp4|webm` from presign); null = a photo. imageKey is its cover. */
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsString()
+  @Matches(/^gallery\/[A-Za-z0-9-]+\.(mp4|webm)$/, { message: VIDEO_KEY_INVALID_MESSAGE })
+  videoKey?: string | null;
 
   @IsOptional()
   @ValidateIf((_, v) => v != null)

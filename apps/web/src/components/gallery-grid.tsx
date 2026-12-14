@@ -2,11 +2,11 @@
 
 import { MediaImage } from "@/components/ui/media-image";
 import { useCallback, useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Play, X } from "lucide-react";
 import { mediaUrl } from "@/lib/utils";
 import { galleryAlbumName, type PublicGalleryItem } from "@/lib/gallery";
 
-type Item = Pick<PublicGalleryItem, "id" | "imageKey" | "alt" | "album">;
+type Item = Pick<PublicGalleryItem, "id" | "imageKey" | "alt" | "album" | "videoKey">;
 
 export type GalleryLabels = {
   empty: string;
@@ -16,6 +16,9 @@ export type GalleryLabels = {
   previous: string;
   next: string;
   position: string;
+  /** Badge / accessible name of a video tile, and of the player. */
+  video: string;
+  playVideo: string;
 };
 
 function formatPosition(template: string, current: number, total: number): string {
@@ -37,6 +40,8 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
     if (active == null) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") close();
+      // On the player the arrows seek (native controls): do not change item.
+      if (e.target instanceof HTMLVideoElement) return;
       if (e.key === "ArrowLeft") prev();
       if (e.key === "ArrowRight") next();
     }
@@ -52,6 +57,7 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
 
   const current = active != null ? items[active] : null;
   const currentSrc = current ? mediaUrl(current.imageKey) : null;
+  const currentVideo = current ? mediaUrl(current.videoKey) : null;
   const currentIndex = active ?? 0;
 
   return (
@@ -62,12 +68,15 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
           if (!src) return null;
           const caption = item.alt?.trim();
           const album = galleryAlbumName(item);
+          const isVideo = Boolean(item.videoKey && mediaUrl(item.videoKey));
           return (
             <button
               key={item.id}
               type="button"
               className="group relative mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
               onClick={() => setActive(index)}
+              aria-label={isVideo ? `${labels.playVideo}: ${caption || labels.video}` : undefined}
+              data-gallery-kind={isVideo ? "video" : "photo"}
             >
               {/* Masonry: h-auto lets each photo keep its own shape once loaded. */}
               <MediaImage
@@ -78,6 +87,16 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
                 sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
                 className="h-auto w-full object-cover"
               />
+              {isVideo ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                >
+                  <span className="inline-flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-lg backdrop-blur-sm transition group-hover:scale-105 group-hover:bg-accent">
+                    <Play className="ml-1 h-7 w-7" fill="currentColor" />
+                  </span>
+                </span>
+              ) : null}
               {(caption || album) && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-3 pb-2 pt-10">
                   {caption ? (
@@ -144,15 +163,30 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
             className="flex max-h-[85vh] w-full max-w-5xl flex-col items-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <MediaImage
-              src={currentSrc}
-              alt={current.alt ?? labels.photoAlt}
-              width={1600}
-              height={1200}
-              sizes="(min-width: 1024px) 1024px, 100vw"
-              loading="eager"
-              className="h-auto max-h-[min(72vh,800px)] w-full object-contain"
-            />
+            {currentVideo ? (
+              <video
+                key={current.id}
+                src={currentVideo}
+                poster={currentSrc}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                aria-label={current.alt?.trim() || labels.video}
+                className="max-h-[min(72vh,800px)] w-full bg-black object-contain"
+                data-testid="gallery-video-player"
+              />
+            ) : (
+              <MediaImage
+                src={currentSrc}
+                alt={current.alt ?? labels.photoAlt}
+                width={1600}
+                height={1200}
+                sizes="(min-width: 1024px) 1024px, 100vw"
+                loading="eager"
+                className="h-auto max-h-[min(72vh,800px)] w-full object-contain"
+              />
+            )}
             <div className="mt-4 flex w-full max-w-3xl flex-col items-center gap-2 px-2 text-center">
               {current.alt?.trim() ? (
                 <p className="text-sm leading-relaxed text-cream/85">{current.alt.trim()}</p>

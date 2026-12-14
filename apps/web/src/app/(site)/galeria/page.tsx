@@ -41,6 +41,8 @@ export default async function GaleriaPage() {
             previous: copy.gallery.previous,
             next: copy.gallery.next,
             position: copy.gallery.position,
+            video: copy.gallery.video,
+            playVideo: copy.gallery.playVideo,
           }}
           albumCopy={{
             photoCount: copy.novidades.photoCount,

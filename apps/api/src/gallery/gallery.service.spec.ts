@@ -31,6 +31,7 @@ describe("GalleryService", () => {
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   const albums = { resolveForPhoto: vi.fn() };
+  const media = { assertVideoObjectValid: vi.fn(), tryDeleteVideo: vi.fn() };
   let service: GalleryService;
 
   beforeEach(() => {
@@ -49,6 +50,7 @@ describe("GalleryService", () => {
       redis as never,
       translations as never,
       albums as never,
+      media as never,
     );
   });
 
@@ -171,6 +173,59 @@ describe("GalleryService", () => {
     expect(items.remove).toHaveBeenCalledWith({ id: "g1" });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
     expect(translations.deleteForEntity).toHaveBeenCalledWith("gallery_item", "g1");
+  });
+
+  it("create checks an uploaded video before saving; a refused file saves nothing", async () => {
+    items.save.mockImplementation(async (entity) => ({ id: "g9", ...entity }));
+    await service.create({ imageKey: "gallery/c.webp", videoKey: "gallery/v.mp4" } as never);
+    expect(media.assertVideoObjectValid).toHaveBeenCalledWith("gallery/v.mp4");
+    expect(items.create.mock.calls[0][0]).toMatchObject({ videoKey: "gallery/v.mp4" });
+
+    vi.clearAllMocks();
+    media.assertVideoObjectValid.mockRejectedValueOnce(new Error("O ficheiro não é um vídeo"));
+    await expect(
+      service.create({ imageKey: "gallery/c.webp", videoKey: "gallery/x.mp4" } as never),
+    ).rejects.toThrow(/vídeo/);
+    expect(items.save).not.toHaveBeenCalled();
+  });
+
+  it("create of a photo checks no video", async () => {
+    items.save.mockImplementation(async (entity) => ({ id: "g9", ...entity }));
+    await service.create({ imageKey: "gallery/c.webp" } as never);
+    expect(media.assertVideoObjectValid).not.toHaveBeenCalled();
+  });
+
+  it("update replacing the video checks the new one and deletes the old file", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", videoKey: "gallery/old.mp4" });
+    items.save.mockImplementation(async (entity) => entity);
+    await service.update("g1", { imageKey: "k", videoKey: "gallery/new.webm" } as never);
+    expect(media.assertVideoObjectValid).toHaveBeenCalledWith("gallery/new.webm");
+    expect(media.tryDeleteVideo).toHaveBeenCalledWith("gallery/old.mp4");
+  });
+
+  it("update keeping the same video neither rechecks nor deletes it", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", videoKey: "gallery/v.mp4" });
+    items.save.mockImplementation(async (entity) => entity);
+    await service.update("g1", { imageKey: "k2", videoKey: "gallery/v.mp4" } as never);
+    await service.update("g1", { imageKey: "k3" } as never);
+    expect(media.assertVideoObjectValid).not.toHaveBeenCalled();
+    expect(media.tryDeleteVideo).not.toHaveBeenCalled();
+  });
+
+  it("update turning a video into a photo deletes the video file", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", imageKey: "k", videoKey: "gallery/v.mp4" });
+    items.save.mockImplementation(async (entity) => entity);
+    await service.update("g1", { imageKey: "k", videoKey: null } as never);
+    expect(items.save).toHaveBeenCalledWith(expect.objectContaining({ videoKey: null }));
+    expect(media.assertVideoObjectValid).not.toHaveBeenCalled();
+    expect(media.tryDeleteVideo).toHaveBeenCalledWith("gallery/v.mp4");
+  });
+
+  it("remove deletes the video file too", async () => {
+    items.findOneBy.mockResolvedValue({ id: "g1", videoKey: "gallery/v.mp4" });
+    items.remove.mockResolvedValue({});
+    await service.remove("g1");
+    expect(media.tryDeleteVideo).toHaveBeenCalledWith("gallery/v.mp4");
   });
 
   it("remove throws NotFound for unknown id", async () => {

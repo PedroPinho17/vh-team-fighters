@@ -67,7 +67,8 @@ describe("DTO validation", () => {
     ).toHaveLength(0);
   });
 
-  it.each([undefined, 0, 10 * 1024 * 1024 + 1, "1024", 1.5])(
+  // Upper bound here is the video cap (100 MB); MediaService keeps images and PDFs at 10 MB.
+  it.each([undefined, 0, 100 * 1024 * 1024 + 1, "1024", 1.5])(
     "PresignDto rejects contentLength %j",
     async (contentLength) => {
       expect(
