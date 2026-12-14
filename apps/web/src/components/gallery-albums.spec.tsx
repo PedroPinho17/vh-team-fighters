@@ -83,23 +83,11 @@ describe("GalleryAlbums", () => {
     expect(screen.queryByRole("heading", { name: "Torneios" })).toBeNull();
   });
 
-  it("opens an album and shows its translated name", () => {
+  it("each album card links to its own page", () => {
     render(<GalleryAlbums items={photos("en")} labels={labels} albumCopy={albumCopy} locale="en" />);
-    fireEvent.click(screen.getByRole("heading", { name: "Training" }).closest("button")!);
-    expect(screen.getByRole("heading", { level: 2, name: "Training" })).toBeTruthy();
-  });
-
-  it("opens an album with its cover, the photo count and the site's button back to the albums", () => {
-    render(<GalleryAlbums items={photos("pt")} labels={labels} albumCopy={albumCopy} locale="pt" />);
-    fireEvent.click(screen.getByRole("heading", { name: "Treinos" }).closest("button")!);
-    const cover = screen.getByTestId("album-cover");
-    expect(decodeURIComponent(cover.querySelector("img")?.getAttribute("src") ?? "")).toContain("gallery/1.jpg");
-    expect(cover.textContent).toContain("2 photos");
-    const back = screen.getByTestId("album-back");
-    expect(back.className).toContain("border-line-strong");
-    fireEvent.click(back);
-    expect(screen.queryByTestId("album-cover")).toBeNull();
-    expect(screen.getByRole("group", { name: "Albums" })).toBeTruthy();
+    const card = screen.getByRole("heading", { name: "Training" }).closest("a");
+    expect(card?.getAttribute("href")).toBe("/galeria/treinos");
+    expect(screen.getByRole("heading", { name: "Torneios" }).closest("a")?.getAttribute("href")).toBe("/galeria/torneios");
   });
 
   it("without albums keeps the plain grid", () => {

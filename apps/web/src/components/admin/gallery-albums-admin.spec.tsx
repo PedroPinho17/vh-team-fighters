@@ -154,7 +154,7 @@ describe("GalleryAlbumsAdmin", () => {
     await waitFor(() =>
       expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums", {
         method: "POST",
-        body: JSON.stringify({ name: "Gala", sortOrder: 3 }),
+        body: JSON.stringify({ name: "Gala", sortOrder: 3, category: null }),
       }),
     );
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
@@ -183,7 +183,24 @@ describe("GalleryAlbumsAdmin", () => {
     await waitFor(() =>
       expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al2", {
         method: "PUT",
-        body: JSON.stringify({ name: "Torneios 2026", sortOrder: 2, coverItemId: null }),
+        body: JSON.stringify({ name: "Torneios 2026", sortOrder: 2, category: null, coverItemId: null }),
+      }),
+    );
+  });
+
+  it("chooses a category from the fixed list and saves it", async () => {
+    renderAdmin([{ ...ALBUMS[1], category: "COMPETITION" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const group = screen.getByRole("group", { name: "Categoria" });
+    expect((within(group).getByLabelText("Competição") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("button", { name: "Guardar alterações" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(group).getByLabelText("Graduação"));
+    fireEvent.submit(screen.getByLabelText(/Nome do álbum/).closest("form")!);
+    await waitFor(() =>
+      expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al1", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Treinos", sortOrder: 1, category: "GRADUATION", coverItemId: null }),
       }),
     );
   });
@@ -202,7 +219,7 @@ describe("GalleryAlbumsAdmin", () => {
     await waitFor(() =>
       expect(adminFetch).toHaveBeenCalledWith("/api/admin/gallery-albums/al1", {
         method: "PUT",
-        body: JSON.stringify({ name: "Treinos", sortOrder: 1, coverItemId: "p1" }),
+        body: JSON.stringify({ name: "Treinos", sortOrder: 1, category: null, coverItemId: "p1" }),
       }),
     );
   });
