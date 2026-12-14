@@ -2,7 +2,9 @@
 
 import { MediaImage } from "@/components/ui/media-image";
 import { useMemo, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { BrandCover } from "@/components/brand-cover";
+import { SEE_MORE_CLASS } from "@/components/see-more-link";
 import { GalleryGrid, type GalleryLabels } from "@/components/gallery-grid";
 import { getFormat } from "@/lib/format";
 import type { PublicLocale } from "@/lib/locale";
@@ -95,20 +97,44 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
     return <GalleryGrid items={items} labels={labels} />;
   }
 
+  const countLabel = (count: number) =>
+    count === 1
+      ? albumCopy.photoCountOne.replace("{count}", "1")
+      : albumCopy.photoCount.replace("{count}", String(count));
   const visibleAlbums = filter ? albums.filter((a) => a.id === filter) : albums;
   const opened = activeAlbum ? albums.find((a) => a.id === activeAlbum) : null;
 
   if (opened) {
+    const cover = mediaUrl(opened.coverKey);
     return (
       <div className="mt-8">
         <button
           type="button"
           onClick={() => setActiveAlbum(null)}
-          className="inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+          className={SEE_MORE_CLASS}
+          data-testid="album-back"
         >
-          ← {albumCopy.albumsLabel}
+          <ArrowLeft className="h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
+          {albumCopy.albumsLabel}
         </button>
-        <h2 className="mt-4 font-display text-4xl tracking-wide text-cream">{opened.name}</h2>
+        <header
+          className="relative mt-6 aspect-[16/9] max-h-[420px] w-full overflow-hidden rounded-xl border border-line bg-panel-2 sm:aspect-[21/9]"
+          data-testid="album-cover"
+        >
+          {cover ? (
+            <MediaImage src={cover} alt="" fill priority sizes="(min-width: 1200px) 1152px, 100vw" className="object-cover" />
+          ) : (
+            <BrandCover clubName={clubName} subtitle={opened.name} />
+          )}
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-ink/90 via-ink/30 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7">
+            <h2 className="font-display text-4xl tracking-wide text-cream sm:text-5xl">{opened.name}</h2>
+            <p className="mt-1 text-sm text-cream/80">
+              {countLabel(opened.items.length)}
+              {opened.latestDate ? ` · ${formatDate(opened.latestDate)}` : ""}
+            </p>
+          </div>
+        </header>
         <GalleryGrid items={opened.items} labels={labels} />
       </div>
     );
@@ -146,10 +172,6 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
       <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {visibleAlbums.map((album, index) => {
           const cover = mediaUrl(album.coverKey);
-          const countLabel =
-            album.items.length === 1
-              ? albumCopy.photoCountOne.replace("{count}", "1")
-              : albumCopy.photoCount.replace("{count}", String(album.items.length));
           return (
             <button
               key={album.id}
@@ -173,7 +195,7 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
                   <BrandCover clubName={clubName} subtitle={album.name} />
                 )}
                 <span className="absolute bottom-3 left-3 rounded-sm bg-ink/90 px-2 py-1 text-[11px] font-semibold uppercase tracking-widest text-cream">
-                  {countLabel}
+                  {countLabel(album.items.length)}
                 </span>
               </div>
               <div className="p-4">

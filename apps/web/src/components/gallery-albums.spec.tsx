@@ -78,6 +78,19 @@ describe("GalleryAlbums", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Training" })).toBeTruthy();
   });
 
+  it("opens an album with its cover, the photo count and the site's button back to the albums", () => {
+    render(<GalleryAlbums items={photos("pt")} labels={labels} albumCopy={albumCopy} locale="pt" />);
+    fireEvent.click(screen.getByRole("heading", { name: "Treinos" }).closest("button")!);
+    const cover = screen.getByTestId("album-cover");
+    expect(decodeURIComponent(cover.querySelector("img")?.getAttribute("src") ?? "")).toContain("gallery/1.jpg");
+    expect(cover.textContent).toContain("2 photos");
+    const back = screen.getByTestId("album-back");
+    expect(back.className).toContain("border-line-strong");
+    fireEvent.click(back);
+    expect(screen.queryByTestId("album-cover")).toBeNull();
+    expect(screen.getByRole("group", { name: "Albums" })).toBeTruthy();
+  });
+
   it("without albums keeps the plain grid", () => {
     render(
       <GalleryAlbums
