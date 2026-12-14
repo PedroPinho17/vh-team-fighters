@@ -18,12 +18,31 @@ export type NextAssociationEvent = {
   daysLeft: number;
 };
 
-/** localStorage value for smart dismissal: `${postId}:${state}`. */
+/** Dismissal value for the announcement bar: `${postId}:${state}` (a new state re-shows it). */
 export function associationAnnouncementDismissKey(
   postId: string,
   state: AssociationEventState,
 ): string {
   return `${postId}:${state}`;
+}
+
+/**
+ * Cookie holding the dismissed bar's key. A cookie (not localStorage) so the server already
+ * knows whether to render the bar: it is never inserted after hydration, which would shift
+ * the page (CLS).
+ */
+export const ASSOCIATION_DISMISS_COOKIE = "vh_assoc_dismissed";
+
+/** Keep the dismissal long enough to outlast any announcement window. */
+export const ASSOCIATION_DISMISS_MAX_AGE = 60 * 60 * 24 * 60;
+
+/** True when the cookie value dismisses this event in this state. */
+export function isAssociationAnnouncementDismissed(
+  cookieValue: string | null | undefined,
+  postId: string,
+  state: AssociationEventState,
+): boolean {
+  return Boolean(cookieValue) && cookieValue === associationAnnouncementDismissKey(postId, state);
 }
 
 /** Calendar noon UTC for a `YYYY-MM-DD` — same Lisbon calendar day in WET/WEST. */
