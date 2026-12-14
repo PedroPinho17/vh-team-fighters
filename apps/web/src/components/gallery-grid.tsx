@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { mediaUrl } from "@/lib/utils";
@@ -68,12 +69,14 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
               className="group relative mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
               onClick={() => setActive(index)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              {/* Masonry: h-auto lets each photo keep its own shape once loaded. */}
+              <MediaImage
                 src={src}
                 alt={item.alt ?? labels.photoAlt}
-                className="w-full object-cover"
-                loading="lazy"
+                width={800}
+                height={600}
+                sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+                className="h-auto w-full object-cover"
               />
               {(caption || album) && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-3 pb-2 pt-10">
@@ -141,11 +144,14 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
             className="flex max-h-[85vh] w-full max-w-5xl flex-col items-center"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <MediaImage
               src={currentSrc}
               alt={current.alt ?? labels.photoAlt}
-              className="max-h-[min(72vh,800px)] w-full object-contain"
+              width={1600}
+              height={1200}
+              sizes="(min-width: 1024px) 1024px, 100vw"
+              loading="eager"
+              className="h-auto max-h-[min(72vh,800px)] w-full object-contain"
             />
             <div className="mt-4 flex w-full max-w-3xl flex-col items-center gap-2 px-2 text-center">
               {current.alt?.trim() ? (

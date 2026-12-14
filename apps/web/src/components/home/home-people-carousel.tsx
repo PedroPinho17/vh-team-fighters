@@ -77,7 +77,8 @@ export function HomePeopleCarousel({ children, label, prevLabel, nextLabel, page
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
-    measure();
+    // First measure on the next frame, not during hydration: reading layout here forces a reflow.
+    schedule();
     el.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {

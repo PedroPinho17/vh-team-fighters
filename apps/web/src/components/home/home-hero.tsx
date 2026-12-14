@@ -242,6 +242,7 @@ export function HomeHero({
                   alt={alt}
                   fill
                   priority
+                  fetchPriority="high"
                   sizes="(max-width: 768px) 100vw, 480px"
                   unoptimized={!isConfiguredMediaUrl(heroImage)}
                   className="object-contain"
@@ -263,6 +264,7 @@ export function HomeHero({
                     alt={alt}
                     fill
                     priority
+                    fetchPriority="high"
                     sizes="(max-width: 768px) 100vw, 560px"
                     unoptimized={!isConfiguredMediaUrl(heroImage)}
                     className="object-cover"

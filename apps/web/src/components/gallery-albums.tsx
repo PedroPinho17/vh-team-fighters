@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import { useMemo, useState } from "react";
 import { BrandCover } from "@/components/brand-cover";
 import { GalleryGrid, type GalleryLabels } from "@/components/gallery-grid";
@@ -159,8 +160,13 @@ export function GalleryAlbums({ items, labels, albumCopy, clubName, locale }: Pr
             >
               <div className="relative aspect-[4/3] bg-panel-2">
                 {cover ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={cover} alt="" className="h-full w-full object-cover" />
+                  <MediaImage
+                    src={cover}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+                    className="object-cover"
+                  />
                 ) : (
                   <BrandCover clubName={clubName} subtitle={album.name} />
                 )}

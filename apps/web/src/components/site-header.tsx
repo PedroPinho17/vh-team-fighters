@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu, Phone, X } from "lucide-react";
+import { MediaImage } from "@/components/ui/media-image";
 import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicLocale } from "@/lib/locale";
@@ -167,10 +168,15 @@ export function SiteHeader({
             className="flex min-w-0 shrink items-center gap-2.5 sm:gap-3"
             aria-label={`${brandLabel}: ${copy.homeLink}`}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            {/* Optimised to its 44px box, and low priority so it never competes with the hero (LCP). */}
+            <MediaImage
               src={src}
               alt=""
+              width={44}
+              height={44}
+              sizes="44px"
+              loading="eager"
+              fetchPriority="low"
               className="h-11 w-11 shrink-0 object-contain"
               onError={() => setSrc("/logo.png")}
             />

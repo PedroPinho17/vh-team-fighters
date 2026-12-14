@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaImage } from "@/components/ui/media-image";
 import { useEffect, useRef, useState } from "react";
 import {
   associationAnnouncementDismissKey,
@@ -97,13 +98,20 @@ export function AssociationAnnouncementBar({
   useEffect(() => {
     const el = barRef.current;
     if (!visible || !el) return;
-    const update = () => setAnnouncementOffset(el.getBoundingClientRect().bottom);
+    // Read layout once per frame (never synchronously in an event or during hydration),
+    // so the read does not force a reflow.
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setAnnouncementOffset(el.getBoundingClientRect().bottom));
+    };
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(el);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       observer?.disconnect();
@@ -131,8 +139,7 @@ export function AssociationAnnouncementBar({
     >
       <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
         {imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <MediaImage
             src={imageUrl}
             alt=""
             width={40}

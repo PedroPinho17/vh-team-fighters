@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -79,10 +80,12 @@ export default async function PatrocinadoresPage() {
                     const card = (
                       <div className="flex h-full flex-col items-center justify-center gap-4 border border-line bg-panel p-8 text-center transition hover:border-accent">
                         {logo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          // Width/height only reserve space: w-auto keeps each logo's own shape.
+                          <MediaImage
                             src={logo}
                             alt={s.name}
+                            width={240}
+                            height={64}
                             className="h-16 w-auto max-w-full object-contain"
                           />
                         ) : null}

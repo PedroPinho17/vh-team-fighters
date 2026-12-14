@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { mediaUrl } from "@/lib/utils";
 import type { PublicSponsor } from "@/lib/site-content";
@@ -38,10 +39,12 @@ export function SponsorStrip({
           {sponsors.map((s) => {
             const logo = mediaUrl(s.logoUrl);
             const inner = logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              // Width/height only reserve space: w-auto keeps each logo's own shape.
+              <MediaImage
                 src={logo}
                 alt={s.name}
+                width={140}
+                height={48}
                 className="h-12 w-auto max-w-[140px] object-contain opacity-80 grayscale transition hover:opacity-100 hover:grayscale-0"
               />
             ) : (

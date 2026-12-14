@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
@@ -44,13 +45,12 @@ function MilestoneCard({
     >
       <div className="relative aspect-[4/3] w-full shrink-0 bg-panel-2 sm:aspect-auto sm:w-48 md:w-56">
         {milestone.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <MediaImage
             src={milestone.imageUrl}
             alt=""
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover"
+            fill
+            sizes="(min-width: 768px) 224px, (min-width: 640px) 192px, 100vw"
+            className="object-cover"
             data-testid={`history-milestone-image-${milestone.id}`}
           />
         ) : (

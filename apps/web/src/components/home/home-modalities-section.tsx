@@ -1,11 +1,12 @@
 import { Clock } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayShortLabel } from "@/lib/i18n";
 import { modalityScheduleSummary, type ScheduleSlot } from "@/lib/schedule-week";
 import type { Modality } from "@/lib/site-content";
-import { mediaUrl } from "@/lib/utils";
+import { isConfiguredMediaUrl, mediaUrl } from "@/lib/utils";
 
 type Props = {
   locale: PublicLocale;
@@ -59,13 +60,14 @@ export function HomeModalitiesSection({
               >
                 <div className="relative aspect-video bg-panel-2">
                   {image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    // Resized to the card (3 / 2 / 1 per row): the originals can be ~1 MB PNGs.
+                    <Image
                       src={image}
                       alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover"
+                      fill
+                      sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+                      unoptimized={!isConfiguredMediaUrl(image)}
+                      className="object-cover"
                     />
                   ) : (
                     <BrandCover clubName={clubName} subtitle={m.name} />

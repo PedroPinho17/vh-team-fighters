@@ -50,9 +50,10 @@ export function HomeContactSection({
 
   const card = (
     <div className="rounded-xl border border-line bg-panel p-5 md:p-6" data-testid="home-contact-card">
-      <dl className="space-y-4 text-sm">
+      {/* Each <dt>/<dd> pair sits in exactly one <div>: a <dl> allows no deeper nesting. */}
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
         {address && (
-          <div>
+          <div className="sm:col-span-2">
             <dt className="uppercase tracking-widest text-muted">{copy.contact.address}</dt>
             <dd className="mt-1 text-base">
               {address}
@@ -72,28 +73,24 @@ export function HomeContactSection({
             </dd>
           </div>
         )}
-        {(phone || email) && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {phone && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.contact.phone}</dt>
-                <dd className="mt-1 text-base">
-                  <a href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a>
-                </dd>
-              </div>
-            )}
-            {email && (
-              <div>
-                <dt className="uppercase tracking-widest text-muted">{copy.contact.email}</dt>
-                <dd className="mt-1 text-base break-all">
-                  <a href={`mailto:${email}`}>{email}</a>
-                </dd>
-              </div>
-            )}
+        {phone && (
+          <div>
+            <dt className="uppercase tracking-widest text-muted">{copy.contact.phone}</dt>
+            <dd className="mt-1 text-base">
+              <a href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a>
+            </dd>
+          </div>
+        )}
+        {email && (
+          <div>
+            <dt className="uppercase tracking-widest text-muted">{copy.contact.email}</dt>
+            <dd className="mt-1 text-base break-all">
+              <a href={`mailto:${email}`}>{email}</a>
+            </dd>
           </div>
         )}
         {hasSocial && (
-          <div>
+          <div className="sm:col-span-2">
             <dt className="uppercase tracking-widest text-muted">{copy.contact.social}</dt>
             <dd className="mt-1 flex flex-wrap gap-4">
               {contact?.instagramUrl && (

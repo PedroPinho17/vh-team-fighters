@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Clock, Info, MessageCircle, Share2 } from "lucide-react";
@@ -86,12 +87,15 @@ function PostCard({
     <article className="overflow-hidden rounded-xl border border-line bg-panel">
       <div className="relative aspect-square bg-ink/60 p-3">
         {image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image}
-            alt={post.title}
-            className="h-full w-full object-contain"
-          />
+          <div className="relative h-full w-full">
+            <MediaImage
+              src={image}
+              alt={post.title}
+              fill
+              sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+              className="object-contain"
+            />
+          </div>
         ) : (
           <BrandCover clubName={clubName} subtitle={categoryLabel ?? undefined} />
         )}

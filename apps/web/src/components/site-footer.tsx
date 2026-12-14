@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { BackToTop } from "@/components/back-to-top";
@@ -133,10 +134,12 @@ export function SiteFooter({
             {footerSponsors.map((s) => {
               const logo = mediaUrl(s.logoUrl);
               const node = logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                // Width/height only reserve space: w-auto keeps each logo's own shape.
+                <MediaImage
                   src={logo}
                   alt={s.name}
+                  width={100}
+                  height={32}
                   className="h-8 w-auto max-w-[100px] object-contain opacity-80 grayscale transition hover:opacity-100 hover:grayscale-0"
                 />
               ) : (
@@ -168,8 +171,13 @@ export function SiteFooter({
       >
         <div className="sm:col-span-2 lg:col-span-1">
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" className="h-[52px] w-[52px] rounded-[10px] object-contain" />
+            <MediaImage
+              src={src}
+              alt=""
+              width={52}
+              height={52}
+              className="h-[52px] w-[52px] rounded-[10px] object-contain"
+            />
             <p className="font-display text-xl tracking-wide text-cream uppercase">{clubName}</p>
           </div>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">{tagline}</p>

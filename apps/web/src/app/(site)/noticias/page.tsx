@@ -1,3 +1,4 @@
+import { MediaImage } from "@/components/ui/media-image";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getPublicModules } from "@/lib/modules";
@@ -51,11 +52,13 @@ export default async function NoticiasPage() {
             >
               <div className="relative aspect-[16/10] bg-panel-2 md:aspect-auto md:min-h-[320px]">
                 {mediaUrl(featured.coverKey) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <MediaImage
                     src={mediaUrl(featured.coverKey)!}
                     alt=""
-                    className="h-full w-full object-cover"
+                    fill
+                    priority
+                    sizes="(min-width: 1200px) 620px, (min-width: 768px) 55vw, 100vw"
+                    className="object-cover"
                   />
                 ) : (
                   <BrandCover clubName={clubName} subtitle={copy.home.brandCoverClub} />
@@ -94,8 +97,13 @@ export default async function NoticiasPage() {
                     >
                       <div className="relative aspect-video bg-panel-2">
                         {cover ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={cover} alt="" className="h-full w-full object-cover" />
+                          <MediaImage
+                            src={cover}
+                            alt=""
+                            fill
+                            sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
+                            className="object-cover"
+                          />
                         ) : (
                           <BrandCover clubName={clubName} subtitle={copy.home.brandCoverClub} />
                         )}
