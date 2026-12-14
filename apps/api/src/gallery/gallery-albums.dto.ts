@@ -16,6 +16,12 @@ export class CreateGalleryAlbumDto {
 }
 
 export class UpdateGalleryAlbumDto {
+  /** Photo of this album used as cover; null = the first photo. */
+  @IsOptional()
+  @IsString({ message: "Escolhe uma foto deste álbum para capa." })
+  @MaxLength(64, { message: "Escolhe uma foto deste álbum para capa." })
+  coverItemId?: string | null;
+
   @IsOptional()
   @IsString({ message: "Escreve o nome do álbum." })
   @IsNotEmpty({ message: "Escreve o nome do álbum." })

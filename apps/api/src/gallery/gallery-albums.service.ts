@@ -24,12 +24,27 @@ export const GALLERY_ALBUM_NAME_TAKEN = "Já existe um álbum com este nome.";
 export const GALLERY_ALBUM_NAME_REQUIRED = "Escreve o nome do álbum.";
 export const GALLERY_ALBUM_NOT_FOUND = "O álbum escolhido já não existe.";
 
+export const GALLERY_ALBUM_COVER_INVALID = "A capa tem de ser uma foto deste álbum.";
+
 /** What the site and the admin get for a photo's album. */
-export type GalleryAlbumRef = { id: string; slug: string; name: string; sortOrder: number };
+export type GalleryAlbumRef = {
+  id: string;
+  slug: string;
+  name: string;
+  sortOrder: number;
+  /** Photo chosen as cover; null = the first photo (the site also falls back when it is gone). */
+  coverItemId: string | null;
+};
 
 export function albumRef(album: GalleryAlbum | null | undefined): GalleryAlbumRef | null {
   if (!album) return null;
-  return { id: album.id, slug: album.slug, name: album.name, sortOrder: album.sortOrder };
+  return {
+    id: album.id,
+    slug: album.slug,
+    name: album.name,
+    sortOrder: album.sortOrder,
+    coverItemId: album.coverItemId ?? null,
+  };
 }
 
 function cleanName(name: unknown): string {
@@ -84,6 +99,9 @@ export class GalleryAlbumsService {
       }
     }
     if (dto.sortOrder !== undefined) existing.sortOrder = dto.sortOrder;
+    if (dto.coverItemId !== undefined) {
+      existing.coverItemId = await this.validCover(id, dto.coverItemId);
+    }
     // The slug stays: it is the stable key of links and filters.
     const album = await this.albums.save(existing);
     await this.redis.del(GALLERY_CACHE_KEY);
@@ -132,6 +150,24 @@ export class GalleryAlbumsService {
       return found.id;
     }
     return undefined;
+  }
+
+  /** Photos of the album in the site's order (published or not), for the cover picker. */
+  async photos(id: string) {
+    if (!(await this.albums.existsBy({ id }))) throw new NotFoundException();
+    return this.items.find({
+      where: { albumId: id },
+      select: { id: true, imageKey: true, videoKey: true, alt: true, published: true, sortOrder: true },
+      order: { sortOrder: "ASC", id: "ASC" },
+    });
+  }
+
+  /** Null clears the choice; otherwise the photo must belong to this album. */
+  private async validCover(albumId: string, raw: string | null): Promise<string | null> {
+    if (raw === null || raw === "") return null;
+    const found = await this.items.findOne({ where: { id: raw, albumId }, select: { id: true } });
+    if (!found) throw new BadRequestException(GALLERY_ALBUM_COVER_INVALID);
+    return found.id;
   }
 
   private requireName(raw: unknown): string {

@@ -36,6 +36,7 @@ type Album = {
   slug: string;
   name: string;
   sortOrder: number;
+  coverItemId: string | null;
   items: Item[];
   coverKey: string;
   latestDate: string | null;
@@ -55,6 +56,7 @@ export function groupAlbums(items: Item[], locale: string = "pt"): Album[] {
         slug: ref.slug,
         name,
         sortOrder: ref.sortOrder ?? 0,
+        coverItemId: ref.coverItemId ?? null,
         items: [],
         coverKey: "",
         latestDate: null,
@@ -69,9 +71,11 @@ export function groupAlbums(items: Item[], locale: string = "pt"): Album[] {
         .filter(Boolean)
         .sort()
         .reverse();
+      // The chosen cover only while it is a published photo of this album; else the first one.
+      const chosen = album.coverItemId ? album.items.find((i) => i.id === album.coverItemId) : undefined;
       return {
         ...album,
-        coverKey: album.items[0]?.imageKey ?? "",
+        coverKey: (chosen ?? album.items[0])?.imageKey ?? "",
         latestDate: dated[0] || null,
       };
     })

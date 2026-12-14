@@ -55,6 +55,7 @@ import { TwoFactorEmailCode1770200000000 } from "./1770200000000-TwoFactorEmailC
 import { PublicPush1770300000000 } from "./1770300000000-PublicPush";
 import { GalleryVideo1770400000000 } from "./1770400000000-GalleryVideo";
 import { LoginImage1770500000000 } from "./1770500000000-LoginImage";
+import { GalleryAlbumCover1770600000000 } from "./1770600000000-GalleryAlbumCover";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2174,11 +2175,39 @@ describe("LoginImage1770500000000", () => {
     expect((await run(migration, "down")).join("\n")).toContain(`DROP COLUMN IF EXISTS "loginImageKey"`);
   });
 
-  it("is registered last, after GalleryVideo", async () => {
+  it("is registered right after GalleryVideo", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("LoginImage1770500000000")).toBe(names.indexOf("GalleryVideo1770400000000") + 1);
-    expect(names.at(-1)).toBe("LoginImage1770500000000");
+  });
+});
+
+describe("GalleryAlbumCover1770600000000", () => {
+  const migration = new GalleryAlbumCover1770600000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("GalleryAlbumCover1770600000000");
+  });
+
+  it("up only adds the nullable coverItemId column and its foreign key", async () => {
+    const sql = (await run(migration, "up")).join("\n");
+    expect(sql).toContain(`ALTER TABLE "GalleryAlbum" ADD COLUMN IF NOT EXISTS "coverItemId" TEXT NULL`);
+    expect(sql).toMatch(/FOREIGN KEY \("coverItemId"\) REFERENCES "GalleryItem"\("id"\)\s+ON DELETE SET NULL/);
+    expect(sql).not.toMatch(/NOT NULL|UPDATE "|DELETE FROM|DROP/);
+  });
+
+  it("down removes the foreign key and the column", async () => {
+    const sql = (await run(migration, "down")).join("\n");
+    expect(sql).toContain(`DROP CONSTRAINT IF EXISTS "GalleryAlbum_coverItemId_fkey"`);
+    expect(sql).toContain(`DROP COLUMN IF EXISTS "coverItemId"`);
+  });
+
+  it("is registered last, after LoginImage", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("GalleryAlbumCover1770600000000")).toBe(names.indexOf("LoginImage1770500000000") + 1);
+    expect(names.at(-1)).toBe("GalleryAlbumCover1770600000000");
   });
 });

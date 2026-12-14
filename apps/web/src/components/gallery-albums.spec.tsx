@@ -52,6 +52,17 @@ describe("GalleryAlbums", () => {
     ]);
   });
 
+  it("uses the cover chosen in the backoffice, or the first photo when it is not in the album", () => {
+    const withCover = (coverItemId: string | null) =>
+      photos("pt").map((p) => (p.album?.id === "al1" ? { ...p, album: { ...p.album, coverItemId } } : p));
+    const coverOf = (items: PublicGalleryItem[]) => groupAlbums(items).find((g) => g.id === "al1")?.coverKey;
+    expect(coverOf(withCover("g2"))).toBe("gallery/2.jpg");
+    expect(coverOf(withCover(null))).toBe("gallery/1.jpg");
+    // Unpublished, deleted or moved to another album: not among the photos, so the first one.
+    expect(coverOf(withCover("g3"))).toBe("gallery/1.jpg");
+    expect(coverOf(withCover("gone"))).toBe("gallery/1.jpg");
+  });
+
   it("shows translated album names with the Portuguese name as fallback", () => {
     render(<GalleryAlbums items={photos("en")} labels={labels} albumCopy={albumCopy} locale="en" />);
     expect([...chips()].map((b) => b.textContent)).toEqual(["Torneios", "Training"]);

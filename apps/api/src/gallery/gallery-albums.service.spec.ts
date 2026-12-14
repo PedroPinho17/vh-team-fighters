@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import {
+  GALLERY_ALBUM_COVER_INVALID,
   GALLERY_ALBUM_NAME_TAKEN,
   GALLERY_ALBUM_NOT_FOUND,
   GalleryAlbumsService,
@@ -20,12 +21,13 @@ describe("GalleryAlbumsService", () => {
   const albums = {
     find: vi.fn(),
     findOneBy: vi.fn(),
+    existsBy: vi.fn(),
     save: vi.fn(),
     create: vi.fn((x) => x),
     remove: vi.fn(),
     createQueryBuilder: mockMaxQuery(null),
   };
-  const items = { find: vi.fn(), update: vi.fn() };
+  const items = { find: vi.fn(), update: vi.fn(), findOne: vi.fn() };
   const redis = { del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
   let service: GalleryAlbumsService;
@@ -51,8 +53,9 @@ describe("GalleryAlbumsService", () => {
     );
   });
 
-  it("albumRef keeps only id, slug, name and order", () => {
-    expect(albumRef({ ...stored[0], createdAt: new Date() } as never)).toEqual(stored[0]);
+  it("albumRef keeps only id, slug, name, order and the chosen cover", () => {
+    expect(albumRef({ ...stored[0], createdAt: new Date() } as never)).toEqual({ ...stored[0], coverItemId: null });
+    expect(albumRef({ ...stored[0], coverItemId: "g7" } as never)?.coverItemId).toBe("g7");
     expect(albumRef(null)).toBeNull();
     expect(albumRef(undefined)).toBeNull();
   });
@@ -119,6 +122,35 @@ describe("GalleryAlbumsService", () => {
     albums.save.mockImplementation(async (entity) => entity);
     await expect(service.update("al1", { name: "TREINOS" })).resolves.toMatchObject({ name: "TREINOS" });
     await expect(service.update("al1", { name: "torneios" })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("sets the cover only to a photo of the same album, and null goes back to the first photo", async () => {
+    items.findOne.mockResolvedValueOnce({ id: "g1" });
+    const saved = await service.update("al1", { coverItemId: "g1" });
+    expect(items.findOne).toHaveBeenCalledWith({ where: { id: "g1", albumId: "al1" }, select: { id: true } });
+    expect(saved).toMatchObject({ coverItemId: "g1" });
+    expect(redis.del).toHaveBeenCalledWith("public:gallery");
+
+    items.findOne.mockResolvedValueOnce(null);
+    await expect(service.update("al1", { coverItemId: "other-album-photo" })).rejects.toThrow(
+      GALLERY_ALBUM_COVER_INVALID,
+    );
+
+    items.findOne.mockClear();
+    await expect(service.update("al1", { coverItemId: null })).resolves.toMatchObject({ coverItemId: null });
+    expect(items.findOne).not.toHaveBeenCalled();
+    expect(translations.enqueueStaleDeeplRefresh).not.toHaveBeenCalled();
+  });
+
+  it("lists the album photos for the cover picker, in the site's order", async () => {
+    albums.existsBy.mockResolvedValueOnce(true);
+    items.find.mockResolvedValueOnce([{ id: "g1", imageKey: "gallery/1.jpg" }]);
+    await expect(service.photos("al1")).resolves.toEqual([{ id: "g1", imageKey: "gallery/1.jpg" }]);
+    expect(items.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { albumId: "al1" }, order: { sortOrder: "ASC", id: "ASC" } }),
+    );
+    albums.existsBy.mockResolvedValueOnce(false);
+    await expect(service.photos("x")).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("update and remove throw NotFound for unknown albums", async () => {

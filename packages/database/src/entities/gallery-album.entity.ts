@@ -17,6 +17,13 @@ export class GalleryAlbum extends BaseIdEntity {
   @Column({ type: "int", default: 0 })
   sortOrder!: number;
 
+  /**
+   * Photo of this album chosen as its cover (FK to GalleryItem, ON DELETE SET NULL). Null, or a
+   * photo that left the album or is unpublished: the site uses the first published photo.
+   */
+  @Column({ type: "text", nullable: true })
+  coverItemId!: string | null;
+
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 

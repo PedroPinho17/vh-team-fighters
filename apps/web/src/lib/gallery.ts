@@ -4,6 +4,8 @@ export type GalleryAlbumRef = {
   slug: string;
   name: string;
   sortOrder?: number | null;
+  /** Photo chosen as cover in the backoffice; null or not among the photos = the first one. */
+  coverItemId?: string | null;
 };
 
 export type PublicGalleryItem = {
