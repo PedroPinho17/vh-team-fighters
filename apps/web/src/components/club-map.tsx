@@ -87,7 +87,8 @@ function FloatingCard({
 
 function StaticPin({ logoUrl }: { logoUrl: string }) {
   return (
-    <div className="pointer-events-none absolute left-1/2 top-[38%] z-[500] -translate-x-1/2 -translate-y-1/2">
+    // In the consent column above the text: positioned on its own it sat on top of the hint.
+    <div className="pointer-events-none mb-1 shrink-0">
       <div
         className="relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-[3px] border-accent bg-ink shadow-[0_0_0_8px_rgba(217,31,38,0.18)]"
         data-testid="club-map-static-pin"
@@ -181,8 +182,8 @@ export function ClubMap({
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-b from-panel to-ink">
-          <StaticPin logoUrl={pinLogo} />
           <div className="absolute inset-0 z-[600] flex flex-col items-center justify-center gap-3 px-6 pb-24 text-center">
+            <StaticPin logoUrl={pinLogo} />
             <p className="max-w-sm text-sm text-muted">{copy.privacyHint}</p>
             <button
               type="button"
