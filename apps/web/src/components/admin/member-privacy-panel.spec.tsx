@@ -37,14 +37,14 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MemberPrivacyPanel", () => {
-  it("a minor can only be authorised by the guardian, prefilled", async () => {
+  it("a minor is authorised by the guardian on the record, with no fields to fill", async () => {
     adminFetch.mockResolvedValueOnce({});
     const onChanged = vi.fn();
     render(<MemberPrivacyPanel member={minor} onChanged={onChanged} onAnonymise={() => undefined} today="2026-05-01" />);
     expect(screen.getByText(/Sem autorização registada/)).toBeTruthy();
-    expect(screen.getByLabelText("O próprio atleta")).toHaveProperty("disabled", true);
-    expect(screen.getByLabelText("O encarregado de educação")).toHaveProperty("checked", true);
-    expect(screen.getByLabelText(/Nome de quem autorizou/)).toHaveProperty("value", "Marta Silva");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText(/em nome de Marta Silva \(o encarregado de educação\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Registar autorização" }));
     await waitFor(() =>
       expect(adminFetch).toHaveBeenCalledWith("/api/admin/members/m1/publication-consent", {
@@ -56,25 +56,8 @@ describe("MemberPrivacyPanel", () => {
     expect(screen.getByRole("status").textContent).toMatch(/registada/);
   });
 
-  it("an empty name is a field error with aria-invalid, nothing is sent", async () => {
-    render(
-      <MemberPrivacyPanel
-        member={{ ...minor, guardianName: null }}
-        onChanged={() => undefined}
-        onAnonymise={() => undefined}
-        today="2026-05-01"
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Registar autorização" }));
-    const input = screen.getByLabelText(/Nome de quem autorizou/);
-    await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
-    expect(screen.getByRole("alert").textContent).toMatch(/quem deu a autorização/);
-    expect(adminFetch).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: "M" } });
-    expect(input.getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it("an adult switching to the guardian swaps the default name", () => {
+  it("an adult is authorised by themself", async () => {
+    adminFetch.mockResolvedValueOnce({});
     render(
       <MemberPrivacyPanel
         member={{ ...minor, birthDate: "1990-01-01" }}
@@ -83,13 +66,28 @@ describe("MemberPrivacyPanel", () => {
         today="2026-05-01"
       />,
     );
-    const input = screen.getByLabelText(/Nome de quem autorizou/);
-    expect(input).toHaveProperty("value", "Rui Silva");
-    fireEvent.click(screen.getByLabelText("O encarregado de educação"));
-    expect(input).toHaveProperty("value", "Marta Silva");
-    fireEvent.change(input, { target: { value: "Outro" } });
-    fireEvent.click(screen.getByLabelText("O próprio atleta"));
-    expect(input).toHaveProperty("value", "Outro");
+    expect(screen.getByText(/em nome de Rui Silva \(o próprio atleta\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Registar autorização" }));
+    await waitFor(() =>
+      expect(adminFetch).toHaveBeenCalledWith("/api/admin/members/m1/publication-consent", {
+        method: "PUT",
+        body: JSON.stringify({ granted: true, role: "SELF", by: "Rui Silva" }),
+      }),
+    );
+  });
+
+  it("a minor without a guardian name cannot be authorised until the record has one", () => {
+    render(
+      <MemberPrivacyPanel
+        member={{ ...minor, guardianName: null }}
+        onChanged={() => undefined}
+        onAnonymise={() => undefined}
+        today="2026-05-01"
+      />,
+    );
+    expect(screen.getByText(/Preenche o nome do encarregado na ficha/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Registar autorização" })).toHaveProperty("disabled", true);
+    expect(adminFetch).not.toHaveBeenCalled();
   });
 
   it("withdraws a recorded consent after confirmation and shows API errors", async () => {
