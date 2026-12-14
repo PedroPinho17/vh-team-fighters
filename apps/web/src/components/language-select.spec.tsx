@@ -86,7 +86,8 @@ describe("language selector markup", () => {
     const html = renderToStaticMarkup(<LanguageSelect locale="fr" label="Langue" />);
     expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-label="Langue: Français"');
+    // The accessible name contains the visible code (label-in-name).
+    expect(html).toContain('aria-label="Langue: FR Français"');
     expect(html).toContain('data-flag="fr"');
     expect(html).toMatch(/>fr</);
     expect(html).toContain("focus-visible:ring-accent");

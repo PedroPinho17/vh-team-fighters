@@ -282,7 +282,12 @@ export function WeeklySchedule({
                   {copy.weekdays[col.day] ?? col.day}
                 </span>
                 {isToday ? (
-                  <span className="ml-1.5 text-[10px] uppercase tracking-widest text-accent-bright">
+                  // Cream on the selected (red-tinted) tab: bright red there is only 4.45:1.
+                  <span
+                    className={`ml-1.5 text-[10px] uppercase tracking-widest ${
+                      selected ? "text-cream" : "text-accent-bright"
+                    }`}
+                  >
                     {copy.todayLabel}
                   </span>
                 ) : null}

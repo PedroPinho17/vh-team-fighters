@@ -171,7 +171,7 @@ export function AssociationAnnouncementBar({
 
         <p className="min-w-0 flex-1 truncate text-sm sm:text-[15px]">
           <span className="font-semibold">{title}</span>
-          <span className="hidden font-normal text-white/90 sm:inline" data-testid="association-announcement-date">
+          <span className="hidden font-normal text-white sm:inline" data-testid="association-announcement-date">
             {" · "}
             {dateSegment}
           </span>

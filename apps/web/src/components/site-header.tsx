@@ -191,6 +191,8 @@ export function SiteHeader({
               <span className="font-display text-[1.05rem] tracking-[0.06em] text-cream sm:text-xl sm:tracking-[0.08em]">
                 {wordmark.line1}
               </span>
+              {/* Space between the lines so the visible text reads «VH TEAM FIGHTERS», as the link's name. */}
+              {wordmark.line2 ? " " : null}
               {wordmark.line2 ? (
                 <span className="mt-0.5 font-display text-[0.95rem] tracking-[0.08em] text-cream sm:text-lg sm:tracking-[0.1em]">
                   {wordmark.line2}
