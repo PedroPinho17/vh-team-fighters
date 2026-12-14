@@ -26,6 +26,7 @@ import { ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { Pager } from "@/components/admin/pager";
 import { ADMIN_LIST_PAGE_SIZE, fetchAdminPage, type AdminPage } from "@/lib/admin-page";
 import { KrajeeFileInput } from "@/components/krajee-file-input";
+import { GalleryVideoField } from "@/components/admin/gallery-video-field";
 import { cn, mediaUrl } from "@/lib/utils";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 import { can } from "@vh/shared";
@@ -47,6 +48,8 @@ type GalleryPage = AdminPage<Item> & { nextSortOrder: number };
 type Item = {
   id: string;
   imageKey: string;
+  /** Gallery video; imageKey is then its cover. */
+  videoKey?: string | null;
   alt?: string | null;
   albumId?: string | null;
   album?: { id: string; name: string; slug?: string } | null;
@@ -56,8 +59,10 @@ type Item = {
 
 type GalleryTab = "photos" | "albums";
 
+type ItemKind = "photo" | "video";
+
 const GALLERY_TABS: ReadonlyArray<{ id: GalleryTab; label: string }> = [
-  { id: "photos", label: "Fotos" },
+  { id: "photos", label: "Fotos e vídeos" },
   { id: "albums", label: "Álbuns" },
 ];
 
@@ -85,16 +90,20 @@ export default function AdminGalleryPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [imageKey, setImageKey] = useState<string | null>(null);
+  const [kind, setKind] = useState<ItemKind>("photo");
+  const [videoKey, setVideoKey] = useState<string | null>(null);
   const [alt, setAlt] = useState("");
   const [albumId, setAlbumId] = useState<string | null>(null);
   const [newAlbumName, setNewAlbumName] = useState("");
   const [sortOrder, setSortOrder] = useState("1");
   const [published, setPublished] = useState(true);
-  const [fieldErrors, setFieldErrors] = useState<{ image?: string; order?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ image?: string; video?: string; order?: string }>({});
   const { toast, dismiss, saving, run, showError, showSuccess } = useAdminSave();
   const [translating, setTranslating] = useState(false);
   const { dirty, markClean } = useDirtyState({
     imageKey,
+    kind,
+    videoKey,
     alt,
     albumId,
     newAlbumName,
@@ -107,10 +116,12 @@ export default function AdminGalleryPage() {
   useAdminFormDraft({
     screen: "gallery",
     draftId: modalOpen ? (editingId ?? "new") : null,
-    value: { imageKey, alt, albumId, newAlbumName, sortOrder, published },
+    value: { imageKey, kind, videoKey, alt, albumId, newAlbumName, sortOrder, published },
     dirty,
     onRestore: (draft) => {
       setImageKey(draft.imageKey);
+      setKind(draft.kind === "video" ? "video" : "photo");
+      setVideoKey(draft.videoKey ?? null);
       setAlt(draft.alt);
       setAlbumId(draft.albumId ?? null);
       setNewAlbumName(draft.newAlbumName ?? "");
@@ -141,8 +152,9 @@ export default function AdminGalleryPage() {
   });
 
   function buildGalleryPayload(formEl: HTMLFormElement | null): Record<string, unknown> | null {
-    const nextErrors: { image?: string; order?: string } = {};
-    if (!imageKey) nextErrors.image = "Escolhe uma imagem.";
+    const nextErrors: { image?: string; video?: string; order?: string } = {};
+    if (kind === "video" && !videoKey) nextErrors.video = "Carrega um vídeo.";
+    if (!imageKey) nextErrors.image = kind === "video" ? "Escolhe uma imagem de capa." : "Escolhe uma imagem.";
     if (sortOrder.trim() === "" || !Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 0) {
       nextErrors.order = "Indica uma ordem inteira igual ou superior a zero.";
     }
@@ -157,6 +169,7 @@ export default function AdminGalleryPage() {
     }
     return {
       imageKey,
+      videoKey: kind === "video" ? videoKey : null,
       alt: normalizeTextInput(alt) || null,
       ...photoAlbumPayload(albums, albumId, newAlbumName),
       sortOrder: Number(sortOrder) || 0,
@@ -230,6 +243,8 @@ export default function AdminGalleryPage() {
   function emptyCreateState(order: number) {
     return {
       imageKey: null as string | null,
+      kind: "photo" as ItemKind,
+      videoKey: null as string | null,
       alt: "",
       albumId: null as string | null,
       newAlbumName: "",
@@ -251,6 +266,8 @@ export default function AdminGalleryPage() {
 
   function applyForm(next: {
     imageKey: string | null;
+    kind: ItemKind;
+    videoKey: string | null;
     alt: string;
     albumId: string | null;
     newAlbumName: string;
@@ -258,6 +275,8 @@ export default function AdminGalleryPage() {
     published: boolean;
   }) {
     setImageKey(next.imageKey);
+    setKind(next.kind);
+    setVideoKey(next.videoKey);
     setAlt(next.alt);
     setAlbumId(next.albumId);
     setNewAlbumName(next.newAlbumName);
@@ -302,6 +321,8 @@ export default function AdminGalleryPage() {
     setFieldErrors({});
     applyForm({
       imageKey: item.imageKey,
+      kind: item.videoKey ? "video" : "photo",
+      videoKey: item.videoKey ?? null,
       alt: item.alt ?? "",
       albumId: item.album?.id ?? item.albumId ?? null,
       newAlbumName: "",
@@ -341,7 +362,8 @@ export default function AdminGalleryPage() {
   }
 
   async function remove(id: string, label: string) {
-    if (!(await confirmDanger({ text: buildDeleteConfirm(label, "esta imagem") }))) return;
+    const what = items.find((i) => i.id === id)?.videoKey ? "este vídeo" : "esta imagem";
+    if (!(await confirmDanger({ text: buildDeleteConfirm(label, what) }))) return;
     const ok = await run(() => adminFetch(`/api/admin/gallery/${id}`, { method: "DELETE" }), {
       tags: ADMIN_AREA_TAGS.gallery,
       kind: "delete",
@@ -362,7 +384,7 @@ export default function AdminGalleryPage() {
         <h1 className="font-display text-4xl sm:text-5xl">Galeria</h1>
         {tab === "photos" ? (
           <Button type="button" onClick={openNew}>
-            Nova imagem
+            Nova imagem ou vídeo
           </Button>
         ) : null}
       </div>
@@ -417,8 +439,8 @@ export default function AdminGalleryPage() {
         loading={loading}
         empty={!loading && items.length === 0}
         emptyTitle="Ainda sem imagens"
-        emptyDescription="Adiciona a primeira imagem à galeria."
-        actionLabel="Nova imagem"
+        emptyDescription="Adiciona a primeira imagem ou vídeo à galeria."
+        actionLabel="Nova imagem ou vídeo"
         onAction={openNew}
         skeletonCols={4}
       >
@@ -445,6 +467,11 @@ export default function AdminGalleryPage() {
                 <div className="min-w-0">
                   <p className="truncate font-medium">
                     {item.alt || item.imageKey}
+                    {item.videoKey ? (
+                      <span className="ml-2 rounded bg-accent/20 px-1.5 py-0.5 text-xs font-normal text-cream">
+                        vídeo
+                      </span>
+                    ) : null}
                     {item.published === false && (
                       <span className="ml-2 text-xs font-normal text-muted">rascunho</span>
                     )}
@@ -495,7 +522,15 @@ export default function AdminGalleryPage() {
 
       {modalOpen ? (
         <AdminModal
-          title={editingId ? "Editar imagem" : "Nova imagem"}
+          title={
+            editingId
+              ? kind === "video"
+                ? "Editar vídeo"
+                : "Editar imagem"
+              : kind === "video"
+                ? "Novo vídeo"
+                : "Nova imagem"
+          }
           onClose={() => {
             void closeModal();
           }}
@@ -508,9 +543,54 @@ export default function AdminGalleryPage() {
             className="grid gap-3"
             noValidate
           >
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-cream">Tipo</legend>
+          <div className="flex flex-wrap gap-4">
+            {(
+              [
+                ["photo", "Foto"],
+                ["video", "Vídeo"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="gallery-kind"
+                  value={value}
+                  checked={kind === value}
+                  onChange={() => {
+                    setKind(value);
+                    setFieldErrors((prev) => ({ ...prev, video: undefined, image: undefined }));
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {kind === "video" ? (
+          <>
+            <GalleryVideoField
+              videoKey={videoKey}
+              onUploaded={({ videoKey: key, posterKey }) => {
+                setVideoKey(key);
+                if (posterKey) setImageKey(posterKey);
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  video: undefined,
+                  image: posterKey ? undefined : prev.image,
+                }));
+              }}
+              onRemove={() => setVideoKey(null)}
+              invalid={Boolean(fieldErrors.video)}
+              describedBy={fieldErrors.video ? "gallery-video-err" : undefined}
+            />
+            <FieldError id="gallery-video-err">{fieldErrors.video}</FieldError>
+          </>
+        ) : null}
         <KrajeeFileInput
           key={editingId ?? "new"}
-          label="Imagem"
+          label={kind === "video" ? "Imagem de capa" : "Imagem"}
           folder="gallery"
           value={imageKey}
           onChange={(key) => {
@@ -523,7 +603,7 @@ export default function AdminGalleryPage() {
           describedBy={fieldErrors.image ? "gallery-image-err" : undefined}
         />
         <FieldError id="gallery-image-err">{fieldErrors.image}</FieldError>
-        <FieldLabel htmlFor="gallery-alt">Descrição da foto</FieldLabel>
+        <FieldLabel htmlFor="gallery-alt">{kind === "video" ? "Descrição do vídeo" : "Descrição da foto"}</FieldLabel>
         <Input id="gallery-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
         <GalleryAlbumPicker
           albums={albums}

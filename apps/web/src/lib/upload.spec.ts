@@ -6,7 +6,27 @@ import {
   UPLOAD_MAX_BYTES,
   imageUploadError,
   pdfUploadError,
+  VIDEO_ACCEPT,
+  VIDEO_MAX_BYTES,
+  videoUploadError,
 } from "./upload";
+
+describe("videoUploadError", () => {
+  it.each(["video/mp4", "video/webm"])("accepts %s up to 100 MB", (type) => {
+    expect(videoUploadError({ type, size: VIDEO_MAX_BYTES })).toBeNull();
+  });
+
+  it("rejects other formats, empty and oversized files", () => {
+    expect(videoUploadError({ type: "video/quicktime", size: 10 })).toMatch(/MP4 ou WebM/);
+    expect(videoUploadError({ type: "text/html", size: 10 })).toMatch(/MP4 ou WebM/);
+    expect(videoUploadError({ type: "video/mp4", size: 0 })).toMatch(/vazio/);
+    expect(videoUploadError({ type: "video/mp4", size: VIDEO_MAX_BYTES + 1 })).toMatch(/100 MB/);
+  });
+
+  it("file picker offers only mp4 and webm", () => {
+    expect(VIDEO_ACCEPT).toBe("video/mp4,video/webm");
+  });
+});
 
 describe("imageUploadError", () => {
   it.each(["image/jpeg", "image/png", "image/webp", "image/avif"])("accepts %s", (type) => {

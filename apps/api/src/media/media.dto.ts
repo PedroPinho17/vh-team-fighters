@@ -1,10 +1,10 @@
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
 import {
-  CV_MAX_BYTES,
   MEDIA_FOLDERS,
   MEDIA_SIZE_MESSAGE,
   PRESIGN_CONTENT_TYPES,
   PRESIGN_CONTENT_TYPE_MESSAGE,
+  VIDEO_MAX_BYTES,
 } from "./media-folders";
 
 export class PresignDto {
@@ -12,10 +12,13 @@ export class PresignDto {
   @IsIn([...PRESIGN_CONTENT_TYPES], { message: PRESIGN_CONTENT_TYPE_MESSAGE })
   contentType!: string;
 
-  /** Exact file size in bytes; signed into the upload URL so S3 rejects any other size. */
+  /**
+   * Exact file size in bytes; signed into the upload URL so S3 rejects any other size.
+   * The cap here is the largest type (video); MediaService applies the per-type limit.
+   */
   @IsInt({ message: MEDIA_SIZE_MESSAGE })
   @Min(1, { message: MEDIA_SIZE_MESSAGE })
-  @Max(CV_MAX_BYTES, { message: MEDIA_SIZE_MESSAGE })
+  @Max(VIDEO_MAX_BYTES, { message: MEDIA_SIZE_MESSAGE })
   contentLength!: number;
 
   @IsOptional()

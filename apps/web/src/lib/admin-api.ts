@@ -1,6 +1,6 @@
 import { apiErrorMessage } from "@vh/shared";
 import { getApiBase } from "@/lib/api";
-import { imageUploadError, pdfUploadError } from "@/lib/upload";
+import { imageUploadError, pdfUploadError, videoUploadError } from "@/lib/upload";
 
 /**
  * API error with the HTTP status and the pt-PT message sent by the API. `body` is the
@@ -64,6 +64,44 @@ export async function uploadImage(file: File, folder = "uploads") {
     body: file,
   });
   if (!put.ok) throw new Error("Não foi possível enviar a imagem. Tenta novamente.");
+  return { key, publicUrl };
+}
+
+/**
+ * Presign + PUT a gallery video (mp4/webm, up to 100 MB) with upload progress (0–1). The API
+ * checks the file's real format when the gallery item is saved.
+ */
+export async function uploadVideo(
+  file: File,
+  onProgress?: (fraction: number) => void,
+  folder = "gallery",
+): Promise<{ key: string; publicUrl: string | null }> {
+  const invalid = videoUploadError(file);
+  if (invalid) throw new Error(invalid);
+  const { key, uploadUrl, publicUrl } = await adminFetch<{
+    key: string;
+    uploadUrl: string;
+    publicUrl: string | null;
+  }>("/api/admin/media/presign", {
+    method: "POST",
+    body: JSON.stringify({ contentType: file.type, folder, contentLength: file.size }),
+  });
+  // XHR, not fetch: fetch has no upload progress, and a 100 MB upload needs feedback.
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl);
+    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new Error("Não foi possível enviar o vídeo. Tenta novamente."));
+    xhr.onerror = () => reject(new Error("Não foi possível enviar o vídeo. Verifica a ligação e tenta novamente."));
+    xhr.send(file);
+  });
+  onProgress?.(1);
   return { key, publicUrl };
 }
 

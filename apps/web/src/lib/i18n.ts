@@ -1075,6 +1075,8 @@ export const UI_COPY = {
       "{current} / {total}",
       "{current} / {total}",
     ),
+    video: pack("Vídeo", "Video", "Vídeo", "Vidéo"),
+    playVideo: pack("Ver vídeo", "Play video", "Ver vídeo", "Lire la vidéo"),
   },
   association: {
     fallbackTitle: pack(

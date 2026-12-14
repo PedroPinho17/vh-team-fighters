@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 import { GalleryItem } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { RedisService } from "../redis/redis.service";
+import { MediaService } from "../media/media.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertGalleryDto } from "./gallery.dto";
@@ -25,6 +26,7 @@ export class GalleryService {
     private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
     @Inject(GalleryAlbumsService) private readonly albums: GalleryAlbumsService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
 
   async listPublic() {
@@ -67,6 +69,8 @@ export class GalleryService {
 
   async create(dto: UpsertGalleryDto) {
     const { albumName, albumId: albumIdInput, ...rest } = dto;
+    // A video must really be the mp4/webm the browser uploaded (checked before anything is saved).
+    if (rest.videoKey) await this.media.assertVideoObjectValid(rest.videoKey);
     const albumId = await this.albums.resolveForPhoto({ albumId: albumIdInput, albumName });
     const sortOrder = rest.sortOrder ?? (await nextSortOrder(this.items, "sortOrder"));
     const item = await this.items.save(
@@ -80,11 +84,16 @@ export class GalleryService {
     const existing = await this.items.findOneBy({ id });
     if (!existing) throw new NotFoundException();
     const { albumName, albumId: albumIdInput, ...rest } = dto;
+    const previousVideo = existing.videoKey;
+    const videoChanged = rest.videoKey !== undefined && (rest.videoKey ?? null) !== previousVideo;
+    if (videoChanged && rest.videoKey) await this.media.assertVideoObjectValid(rest.videoKey);
     const albumId = await this.albums.resolveForPhoto({ albumId: albumIdInput, albumName });
     const item = await this.items.save(
       Object.assign(existing, stripUndefined({ ...rest, albumId })),
     );
     await this.redis.del(CACHE_KEY);
+    // The replaced (or removed) video is not used anywhere else: free the storage.
+    if (videoChanged) await this.media.tryDeleteVideo(previousVideo);
     await this.translations.enqueueStaleDeeplRefresh("gallery_item", item.id);
     return this.getAdmin(item.id);
   }
@@ -92,7 +101,9 @@ export class GalleryService {
   async remove(id: string) {
     const existing = await this.items.findOneBy({ id });
     if (!existing) throw new NotFoundException();
+    const videoKey = existing.videoKey;
     await this.items.remove(existing);
+    await this.media.tryDeleteVideo(videoKey);
     await this.translations.deleteForEntity("gallery_item", id);
     await this.redis.del(CACHE_KEY);
     return { ok: true };

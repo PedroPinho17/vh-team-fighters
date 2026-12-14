@@ -69,6 +69,7 @@ export { PublicationConsent1770000000000 } from "./migrations/1770000000000-Publ
 export { MemberLeftAt1770100000000 } from "./migrations/1770100000000-MemberLeftAt";
 export { TwoFactorEmailCode1770200000000 } from "./migrations/1770200000000-TwoFactorEmailCode";
 export { PublicPush1770300000000 } from "./migrations/1770300000000-PublicPush";
+export { GalleryVideo1770400000000 } from "./migrations/1770400000000-GalleryVideo";
 export { EmailTemplates1767000000000 } from "./migrations/1767000000000-EmailTemplates";
 export {
   normalizePersonNameForMatch,

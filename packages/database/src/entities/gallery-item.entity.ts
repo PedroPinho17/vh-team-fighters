@@ -17,6 +17,10 @@ export class GalleryItem extends BaseIdEntity {
   @Column({ type: "text" })
   imageKey!: string;
 
+  /** Gallery video (`gallery/….mp4|webm`); `imageKey` is then its cover image. */
+  @Column({ type: "text", nullable: true })
+  videoKey!: string | null;
+
   @Column({ type: "text", nullable: true })
   alt!: string | null;
 

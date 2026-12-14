@@ -8,9 +8,27 @@ import { mediaUpstream, type MediaUpstream } from "@/lib/media-dev-proxy";
  */
 export const dynamic = "force-dynamic";
 
-const FORWARDED_HEADERS = ["content-type", "content-length", "etag", "last-modified"] as const;
+const FORWARDED_HEADERS = [
+  "content-type",
+  "content-length",
+  "etag",
+  "last-modified",
+  // Videos: the browser asks for byte ranges to seek (Safari will not play without them).
+  "accept-ranges",
+  "content-range",
+] as const;
 
-function fetchUpstream(target: MediaUpstream, signal: AbortSignal): Promise<IncomingMessage> {
+/** A single `bytes=…` range, forwarded as is; anything else is dropped. */
+function rangeHeader(request: Request): string | null {
+  const range = request.headers.get("range");
+  return range && /^bytes=\d*-\d*$/.test(range.trim()) ? range.trim() : null;
+}
+
+function fetchUpstream(
+  target: MediaUpstream,
+  signal: AbortSignal,
+  range: string | null = null,
+): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       {
@@ -18,7 +36,7 @@ function fetchUpstream(target: MediaUpstream, signal: AbortSignal): Promise<Inco
         port: target.port,
         path: target.path,
         method: "GET",
-        headers: { host: target.hostHeader },
+        headers: range ? { host: target.hostHeader, range } : { host: target.hostHeader },
         signal,
         timeout: 15_000,
       },
@@ -40,7 +58,7 @@ export async function GET(
 
   let upstream: IncomingMessage;
   try {
-    upstream = await fetchUpstream(target, request.signal);
+    upstream = await fetchUpstream(target, request.signal, rangeHeader(request));
   } catch {
     return new Response(
       "Armazenamento local indisponível. Confirma que o Garage está a correr (pnpm docker:up).",

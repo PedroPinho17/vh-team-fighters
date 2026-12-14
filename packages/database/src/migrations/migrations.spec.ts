@@ -53,6 +53,7 @@ import { AssociationPostCategoryVarchar1768100000000 } from "./1768100000000-Ass
 import { AthleteWelcomeEmail1768200000000 } from "./1768200000000-AthleteWelcomeEmail";
 import { TwoFactorEmailCode1770200000000 } from "./1770200000000-TwoFactorEmailCode";
 import { PublicPush1770300000000 } from "./1770300000000-PublicPush";
+import { GalleryVideo1770400000000 } from "./1770400000000-GalleryVideo";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2118,13 +2119,39 @@ describe("PublicPush1770300000000", () => {
     expect(joined).toContain('DROP TABLE IF EXISTS "public_push_subscription"');
   });
 
-  it("is registered last, after TwoFactorEmailCode", async () => {
+  it("is registered after TwoFactorEmailCode", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("PublicPush1770300000000")).toBe(
       names.indexOf("TwoFactorEmailCode1770200000000") + 1,
     );
-    expect(names.at(-1)).toBe("PublicPush1770300000000");
+  });
+});
+
+describe("GalleryVideo1770400000000", () => {
+  const migration = new GalleryVideo1770400000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("GalleryVideo1770400000000");
+  });
+
+  it("up only adds the nullable videoKey column", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(1);
+    expect(sql[0]).toContain(`ALTER TABLE "GalleryItem" ADD COLUMN IF NOT EXISTS "videoKey" TEXT`);
+    expect(sql[0]).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
+  });
+
+  it("down removes the column", async () => {
+    expect((await run(migration, "down")).join("\n")).toContain(`DROP COLUMN IF EXISTS "videoKey"`);
+  });
+
+  it("is registered last, after PublicPush", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("GalleryVideo1770400000000")).toBe(names.indexOf("PublicPush1770300000000") + 1);
+    expect(names.at(-1)).toBe("GalleryVideo1770400000000");
   });
 });
