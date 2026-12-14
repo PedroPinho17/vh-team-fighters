@@ -3,6 +3,7 @@ import {
   displayPersonModalities,
   peopleLayoutMode,
   peopleRosterClass,
+  personAnchorId,
   type PublicPerson,
 } from "@/lib/people-public";
 import { CoachCareer, type CoachCareerCopy } from "@/components/coach-career";
@@ -122,7 +123,8 @@ function ProfilePersonCard({
   return (
     <div>
       <article
-        className="grid overflow-hidden rounded-2xl border border-line bg-panel md:grid-cols-[minmax(280px,0.9fr)_1.1fr] md:min-h-[520px]"
+        id={personAnchorId(person.id)}
+        className="grid scroll-mt-28 overflow-hidden rounded-2xl border border-line bg-panel md:grid-cols-[minmax(280px,0.9fr)_1.1fr] md:min-h-[520px]"
         data-testid="person-card-profile"
       >
         <PersonPhoto

@@ -80,6 +80,7 @@ describe("PersonRoster", () => {
     );
     expect(screen.getByTestId("person-roster").getAttribute("data-layout")).toBe("profile");
     expect(screen.getByTestId("person-card-profile")).toBeTruthy();
+    expect(screen.getByTestId("person-card-profile").id).toMatch(/^pessoa-/);
     expect(screen.getByText("Head coach")).toBeTruthy();
     expect(screen.getByText("Kickboxing")).toBeTruthy();
     expect(screen.getByText("MMA")).toBeTruthy();
