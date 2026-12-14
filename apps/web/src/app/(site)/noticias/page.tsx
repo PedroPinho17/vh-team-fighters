@@ -1,6 +1,7 @@
 import { MediaImage } from "@/components/ui/media-image";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { SeeMoreLabel } from "@/components/see-more-link";
 import { getPublicModules } from "@/lib/modules";
 import { publicGet } from "@/lib/api";
 import { mediaUrl } from "@/lib/utils";
@@ -48,7 +49,7 @@ export default async function NoticiasPage() {
           <div className="space-y-8">
             <Link
               href={`/noticias/${featured.slug}`}
-              className="grid overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-accent md:grid-cols-[1.1fr_0.9fr]"
+              className="group grid overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-accent md:grid-cols-[1.1fr_0.9fr]"
             >
               <div className="relative aspect-[16/10] bg-panel-2 md:aspect-auto md:min-h-[320px]">
                 {mediaUrl(featured.coverKey) ? (
@@ -76,12 +77,7 @@ export default async function NoticiasPage() {
                     {featured.excerpt}
                   </p>
                 ) : null}
-                <span className="mt-6 inline-flex min-h-11 items-center text-sm text-accent-bright">
-                  {copy.news.readMore}
-                  <span aria-hidden className="ml-2">
-                    →
-                  </span>
-                </span>
+                <SeeMoreLabel className="mt-6 self-start">{copy.news.readMore}</SeeMoreLabel>
               </div>
             </Link>
 

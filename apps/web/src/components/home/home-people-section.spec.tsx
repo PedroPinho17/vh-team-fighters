@@ -125,7 +125,7 @@ describe("HomePeopleSection", () => {
     expect(screen.queryByTestId("home-people-see-all")).toBeNull();
   });
 
-  it("links the see-all card to /coaches when available", () => {
+  it("has one button per team page: coaches and fighters", () => {
     render(
       <HomePeopleSection
         locale="pt"
@@ -133,7 +133,25 @@ describe("HomePeopleSection", () => {
         fighters={[]}
       />,
     );
-    expect(screen.getByTestId("home-people-see-all").getAttribute("href")).toBe("/coaches");
+    const coaches = screen.getByTestId("home-people-see-coaches");
+    expect(coaches.getAttribute("href")).toBe("/coaches");
+    expect(coaches.textContent).toContain("Ver treinadores");
+    const fighters = screen.getByTestId("home-people-see-fighters");
+    expect(fighters.getAttribute("href")).toBe("/lutadores");
+    expect(fighters.textContent).toContain("Ver lutadores");
+  });
+
+  it("shows only the button of the team page that is in the menu", () => {
+    render(
+      <HomePeopleSection
+        locale="pt"
+        coaches={[]}
+        fighters={pickHomeFeatured([person("f1", "Eva", { role: "FIGHTER" })])}
+        publicNavPaths={new Set(["/lutadores"])}
+      />,
+    );
+    expect(screen.getByTestId("home-people-see-fighters").getAttribute("href")).toBe("/lutadores");
+    expect(screen.queryByTestId("home-people-see-coaches")).toBeNull();
   });
 
   const many = (n: number, role = "FIGHTER") =>
@@ -223,6 +241,7 @@ describe("HomePeopleSection", () => {
     const [coach, athlete] = screen.getAllByTestId("home-person-card");
     expect(coach.className).toContain("border-[#4A2328]");
     expect(athlete.className).not.toContain("border-[#4A2328]");
-    expect(screen.getByTestId("home-people-see-all-mobile").getAttribute("href")).toBe("/coaches");
+    expect(screen.getByTestId("home-people-see-coaches-mobile").getAttribute("href")).toBe("/coaches");
+    expect(screen.getByTestId("home-people-see-fighters-mobile").getAttribute("href")).toBe("/lutadores");
   });
 });

@@ -10,6 +10,7 @@ import { markdownToHtml } from "@/lib/markdown";
 import { mediaUrl } from "@/lib/utils";
 import { getSiteContent } from "@/lib/site-content";
 import { personAnchorId } from "@/lib/people-public";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { HistoryPageHeader } from "@/components/history-page-header";
 import { HistoryTimeline } from "@/components/history-timeline";
 import { PersonPhoto } from "@/components/person-photo";
@@ -141,15 +142,12 @@ export default async function HistoriaPage() {
                     {historyCopy.founderBadge}
                   </span>
                   <p className="mt-3 font-display text-3xl tracking-wide">{founderName}</p>
-                  <Link
+                  <SeeMoreLink
                     href={founder?.id ? `/coaches#${personAnchorId(founder.id)}` : "/coaches"}
-                    className="mt-4 inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
+                    className="mt-4"
                   >
                     {historyCopy.meetCoach}
-                    <span aria-hidden className="ml-2">
-                      →
-                    </span>
-                  </Link>
+                  </SeeMoreLink>
                 </div>
               </aside>
             ) : null}

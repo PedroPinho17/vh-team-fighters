@@ -1,6 +1,7 @@
 import { Clock } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayShortLabel } from "@/lib/i18n";
@@ -40,12 +41,7 @@ export function HomeModalitiesSection({
             </h2>
             <p className="mt-3 max-w-2xl text-muted">{copy.modalities.intro}</p>
           </div>
-          <Link
-            href="/modalidades"
-            className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
-          >
-            {seeAll}
-          </Link>
+          <SeeMoreLink href="/modalidades">{seeAll}</SeeMoreLink>
         </div>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {modalities.map((m) => {

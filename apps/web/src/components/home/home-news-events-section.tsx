@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import type { PublicLocale } from "@/lib/locale";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -40,9 +41,7 @@ export function HomeNewsEventsSection({
               <h2 className="font-display text-4xl tracking-wide md:text-5xl">
                 {eventsPage?.title ?? copy.home.events}
               </h2>
-              <Link href="/eventos" className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright">
-                {copy.footer.seeAll}
-              </Link>
+              <SeeMoreLink href="/eventos">{copy.footer.seeAll}</SeeMoreLink>
             </div>
             <div className="space-y-3">
               {events.slice(0, eventsCount).map((e) => (
@@ -70,9 +69,7 @@ export function HomeNewsEventsSection({
           <div>
             <div className="mb-6 flex items-end justify-between gap-4">
               <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.home.news}</h2>
-              <Link href="/noticias" className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright">
-                {copy.footer.seeAll}
-              </Link>
+              <SeeMoreLink href="/noticias">{copy.footer.seeAll}</SeeMoreLink>
             </div>
             <div className="space-y-3">
               {posts.slice(0, newsCount).map((p) => (

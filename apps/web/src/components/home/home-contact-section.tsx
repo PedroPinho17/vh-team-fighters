@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { PublicContactMap } from "@/components/public-contact-map";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel } from "@/lib/i18n";
@@ -58,17 +59,9 @@ export function HomeContactSection({
             <dd className="mt-1 text-base">
               {address}
               <div>
-                <a
-                  href={mapsSearchUrl(address)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
-                >
+                <SeeMoreLink href={mapsSearchUrl(address)} external className="mt-3">
                   {copy.howToGet}
-                  <span aria-hidden className="ml-1">
-                    →
-                  </span>
-                </a>
+                </SeeMoreLink>
               </div>
             </dd>
           </div>

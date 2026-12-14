@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { Mail, MessageCircle, Phone } from "lucide-react";
 import { publicGet } from "@/lib/api";
 import { EnrollmentForm } from "@/components/enrollment-form";
@@ -219,21 +220,17 @@ export default async function ContactosPage() {
                   <div className="mt-5 rounded-xl border border-line bg-panel p-5">
                     <p className="text-xs uppercase tracking-widest text-muted">{copy.address}</p>
                     <p className="mt-2 text-base">{address}</p>
-                    <a
+                    <SeeMoreLink
                       href={
                         gymCoords
                           ? mapsDirectionsUrl(gymCoords.lat, gymCoords.lng)
                           : mapsSearchUrl(address)
                       }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
+                      external
+                      className="mt-3"
                     >
                       {messages.howToGet}
-                      <span aria-hidden className="ml-1">
-                        →
-                      </span>
-                    </a>
+                    </SeeMoreLink>
                   </div>
                 ) : null}
               </div>
@@ -252,15 +249,9 @@ export default async function ContactosPage() {
                     </li>
                   ))}
                 </ul>
-                <Link
-                  href="/horarios"
-                  className="mt-4 inline-flex min-h-11 items-center text-sm text-accent-bright hover:text-cream"
-                >
+                <SeeMoreLink href="/horarios" className="mt-4">
                   {copy.classScheduleLink}
-                  <span aria-hidden className="ml-1">
-                    →
-                  </span>
-                </Link>
+                </SeeMoreLink>
               </div>
             )}
           </div>

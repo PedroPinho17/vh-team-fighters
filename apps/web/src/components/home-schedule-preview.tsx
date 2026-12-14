@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import type { PublicLocale } from "@/lib/locale";
 import { WeeklySchedule, type WeeklyScheduleCopy } from "@/components/weekly-schedule";
 import type {
@@ -54,15 +54,7 @@ export function HomeSchedulePreview({
       <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-display text-5xl tracking-wide md:text-6xl">{title}</h2>
-          <Link
-            href="/horarios"
-            className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
-          >
-            {fullLink}
-            <span aria-hidden className="ml-2">
-              →
-            </span>
-          </Link>
+          <SeeMoreLink href="/horarios">{fullLink}</SeeMoreLink>
         </div>
 
         <WeeklySchedule
