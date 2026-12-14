@@ -1,10 +1,10 @@
-import { ArrowRight, Star, Trophy } from "lucide-react";
-import Link from "next/link";
+import { Star, Trophy } from "lucide-react";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { cn, mediaUrl } from "@/lib/utils";
 import { homeCardHighlight, homeCardModalities } from "@/lib/people-public";
 import { PersonPhoto } from "@/components/person-photo";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { HomePeopleCarousel } from "./home-people-carousel";
 import type { HomePerson } from "./types";
 
@@ -132,27 +132,6 @@ function PersonCard({
   );
 }
 
-function SeeFullTeamLink({ href, label, className, testId }: {
-  href: string;
-  label: string;
-  className?: string;
-  testId: string;
-}) {
-  return (
-    <Link
-      href={href}
-      data-testid={testId}
-      className={cn(
-        "min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-panel/40 px-5 text-sm font-semibold text-cream transition hover:border-accent",
-        className,
-      )}
-    >
-      {label}
-      <ArrowRight className="h-4 w-4 text-accent-bright" aria-hidden />
-    </Link>
-  );
-}
-
 export function HomePeopleSection({
   locale,
   coaches,
@@ -169,7 +148,11 @@ export function HomePeopleSection({
 
   const showCoachesLink = pathInNav(publicNavPaths, "/coaches");
   const showFightersLink = pathInNav(publicNavPaths, "/lutadores");
-  const teamHref = showCoachesLink ? "/coaches" : showFightersLink ? "/lutadores" : null;
+  // The section mixes coaches and athletes: one button per team page in the menu.
+  const teamLinks = [
+    showCoachesLink ? { key: "coaches", href: "/coaches", label: copy.home.seeCoaches } : null,
+    showFightersLink ? { key: "fighters", href: "/lutadores", label: copy.home.seeFighters } : null,
+  ].filter((l): l is { key: string; href: string; label: string } => l !== null);
 
   return (
     <section className="border-b border-line bg-ink">
@@ -181,13 +164,14 @@ export function HomePeopleSection({
             </h2>
             <p className="mt-3 text-muted">{copy.home.teamIntro}</p>
           </div>
-          {teamHref ? (
-            <SeeFullTeamLink
-              href={teamHref}
-              label={copy.home.seeFullTeam}
-              className="hidden md:inline-flex"
-              testId="home-people-see-all"
-            />
+          {teamLinks.length ? (
+            <div className="hidden flex-wrap gap-3 md:flex" data-testid="home-people-see-all">
+              {teamLinks.map((l) => (
+                <SeeMoreLink key={l.key} href={l.href} testId={`home-people-see-${l.key}`}>
+                  {l.label}
+                </SeeMoreLink>
+              ))}
+            </div>
           ) : null}
         </div>
         <HomePeopleCarousel
@@ -207,13 +191,14 @@ export function HomePeopleSection({
             />
           ))}
         </HomePeopleCarousel>
-        {teamHref ? (
-          <SeeFullTeamLink
-            href={teamHref}
-            label={copy.home.seeFullTeam}
-            className="mt-8 flex w-full md:hidden"
-            testId="home-people-see-all-mobile"
-          />
+        {teamLinks.length ? (
+          <div className="mt-8 flex flex-col gap-3 md:hidden" data-testid="home-people-see-all-mobile">
+            {teamLinks.map((l) => (
+              <SeeMoreLink key={l.key} href={l.href} className="w-full" testId={`home-people-see-${l.key}-mobile`}>
+                {l.label}
+              </SeeMoreLink>
+            ))}
+          </div>
         ) : null}
       </div>
     </section>

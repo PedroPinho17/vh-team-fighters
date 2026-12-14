@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trophy } from "lucide-react";
 import { FighterProfileModal, type FighterProfileCopy } from "@/components/fighter-profile-modal";
@@ -233,15 +234,7 @@ export function FightersRoster({ people, copy, clubName, initialAtletaId = null 
             {copy.competeTitle}
           </h3>
           <p className="max-w-sm text-sm leading-relaxed text-muted">{copy.competeBody}</p>
-          <Link
-            href="/contactos"
-            className="inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
-          >
-            {copy.competeCta}
-            <span aria-hidden className="ml-2">
-              →
-            </span>
-          </Link>
+          <SeeMoreLink href="/contactos">{copy.competeCta}</SeeMoreLink>
         </div>
       </div>
 

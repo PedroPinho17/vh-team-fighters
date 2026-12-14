@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { ClubPillarIconView } from "@/lib/club-pillar-icons";
@@ -82,15 +82,9 @@ export function HomeClubSection({
             <h2 className="font-display text-5xl tracking-wide md:text-6xl">{sectionHeading}</h2>
             <p className="mt-6 text-lg leading-relaxed text-cream/85 md:text-xl">{intro}</p>
             {showHistoryLink ? (
-              <Link
-                href="/historia"
-                className="mt-6 inline-flex min-h-11 items-center text-sm uppercase tracking-widest text-accent-bright hover:text-cream"
-              >
+              <SeeMoreLink href="/historia" className="mt-6">
                 {historyLinkLabel}
-                <span aria-hidden className="ml-2">
-                  →
-                </span>
-              </Link>
+              </SeeMoreLink>
             ) : null}
           </div>
 
