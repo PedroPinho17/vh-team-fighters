@@ -62,7 +62,7 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
 
   return (
     <>
-      <div className="mt-12 columns-1 gap-4 sm:columns-2 lg:columns-3">
+      <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item, index) => {
           const src = mediaUrl(item.imageKey);
           if (!src) return null;
@@ -73,19 +73,20 @@ export function GalleryGrid({ items, labels }: { items: Item[]; labels: GalleryL
             <button
               key={item.id}
               type="button"
-              className="group relative mb-4 block w-full break-inside-avoid overflow-hidden border border-line text-left transition hover:border-accent"
+              className="group relative block w-full overflow-hidden border border-line text-left transition hover:border-accent"
               onClick={() => setActive(index)}
               aria-label={isVideo ? `${labels.playVideo}: ${caption || labels.video}` : undefined}
               data-gallery-kind={isVideo ? "video" : "photo"}
             >
-              {/* Masonry: h-auto lets each photo keep its own shape once loaded. */}
+              {/* Every tile is 4:3 (a portrait phone video would otherwise tower over the photos);
+                  the lightbox shows the whole photo or video. */}
               <MediaImage
                 src={src}
                 alt={item.alt ?? labels.photoAlt}
                 width={800}
                 height={600}
                 sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw"
-                className="h-auto w-full object-cover"
+                className="aspect-[4/3] h-auto w-full object-cover"
               />
               {isVideo ? (
                 <span
