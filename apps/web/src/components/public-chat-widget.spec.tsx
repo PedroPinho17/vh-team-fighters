@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -39,7 +39,7 @@ describe("PublicChatWidget", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Que modalidades existem?" })).toBeNull();
     });
-    expect(screen.getByRole("button", { name: /nova conversa/i })).toBeTruthy();
+    expect((screen.getByRole("button", { name: /nova conversa/i }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("resets the conversation and restores suggestions", async () => {
@@ -47,13 +47,12 @@ describe("PublicChatWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /nova conversa/i })).toBeTruthy();
-    });
-
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: /nova conversa/i }) as HTMLButtonElement).disabled).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /nova conversa/i }));
     expect(screen.getByRole("button", { name: "Que modalidades existem?" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /nova conversa/i })).toBeNull();
+    expect((screen.getByRole("button", { name: /nova conversa/i }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows a friendly alert with «Tentar outra vez» and resends the same question without duplicating it", async () => {
@@ -123,21 +122,128 @@ describe("PublicChatWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
     fireEvent.click(screen.getByRole("button", { name: "Que modalidades existem?" }));
     await screen.findByText("Muay Thai");
-    expect(container.querySelector("ul")).toBeNull();
+    expect(screen.getByTestId("chat-messages").querySelector("ul")).toBeNull();
     expect(container.textContent).not.toContain("- Na quarta");
 
     fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "E mais?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
     await screen.findByText("Kickboxing");
-    expect(container.querySelectorAll("ul li")).toHaveLength(2);
+    expect(screen.getByTestId("chat-messages").querySelectorAll("ul li")).toHaveLength(2);
     expect(container.querySelector("b")).toBeNull();
     expect(container.textContent).toContain("<b>x</b>");
   });
 
-  it("exposes a labelled close control with ×", () => {
+  it("opens a labelled dialog with the welcome message, focuses the input and closes with Esc", async () => {
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+    const launcher = screen.getByRole("button", { name: "Dúvidas? Pergunta aqui" });
+    fireEvent.click(launcher);
+    const dialog = screen.getByRole("dialog", { name: "Assistente VH Team Fighters" });
+    expect(document.activeElement).toBe(screen.getByLabelText("Mensagem"));
+    expect(dialog.textContent).toContain("Olá! Sou o assistente do clube.");
+    expect(dialog.querySelector("strong")?.textContent).toBe("horários");
+    expect(screen.getByTestId("chat-messages").getAttribute("aria-live")).toBe("polite");
+    expect(screen.getByRole("button", { name: "Fechar chat" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Dúvidas? Pergunta aqui"));
+  });
+
+  it("each quick question pill sends that question", async () => {
     render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
-    const close = screen.getByRole("button", { name: /fechar chat/i });
-    expect(close.textContent).toBe("×");
+    expect(screen.getByText("Perguntas rápidas")).toBeTruthy();
+    const pills = t("pt").chatQuestions;
+    expect(pills).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Quanto custa?" }));
+    await waitFor(() =>
+      expect(postPublicChat).toHaveBeenCalledWith({ message: "Quanto custa?", history: [], locale: "pt" }),
+    );
+  });
+
+  it("keeps the send button disabled without text and enables it when there is text", () => {
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+    fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
+    const send = screen.getByRole("button", { name: "Enviar" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "   " } });
+    expect(send.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "Quanto custa?" } });
+    expect(send.disabled).toBe(false);
+    expect(send.className).toContain("bg-accent");
+  });
+
+  it("shows the typing dots while waiting for the reply", async () => {
+    let resolve!: (v: { ok: true; reply: string }) => void;
+    vi.mocked(postPublicChat).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+    fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
+    const dots = await screen.findByTestId("chat-typing");
+    expect(dots.querySelectorAll("span")[0].className).toContain("motion-reduce:animate-none");
+    resolve({ ok: true, reply: "Na Rua X." });
+    await waitFor(() => expect(screen.queryByTestId("chat-typing")).toBeNull());
+  });
+
+  it("renders markdown links safely: site paths and https only", async () => {
+    vi.mocked(postPublicChat).mockResolvedValueOnce({
+      ok: true,
+      reply: "Vê os [horários](/horarios), o [mapa](https://maps.example/x) ou [isto](javascript:alert(1)).",
+    });
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+    fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
+    const internal = await screen.findByRole("link", { name: "horários" });
+    expect(internal.getAttribute("href")).toBe("/horarios");
+    const external = screen.getByRole("link", { name: "mapa" });
+    expect(external.getAttribute("target")).toBe("_blank");
+    expect(screen.queryByRole("link", { name: "isto" })).toBeNull();
+    expect(screen.getByText("isto")).toBeTruthy();
+  });
+
+  it("shows the modalities a reply lists as links grouped by category, with the trial actions", async () => {
+    vi.mocked(postPublicChat).mockResolvedValueOnce({
+      ok: true,
+      reply: "Temos:\n- Kickboxing\n- Boxe\n- Musculação\n\nTodas têm a **primeira aula grátis**.",
+    });
+    const copy = publicChatCopy(t("pt"));
+    render(
+      <PublicChatWidget
+        enabled
+        locale="pt"
+        copy={copy}
+        modalities={[
+          { slug: "kickboxing", name: "Kickboxing", category: "MARTIAL_ARTS" },
+          { slug: "boxe", name: "Boxe", category: "MARTIAL_ARTS" },
+          { slug: "musculacao", name: "Musculação", category: "FITNESS" },
+          { slug: "yoga", name: "Yoga", category: null },
+        ]}
+        modalityCategories={["MARTIAL_ARTS", "FITNESS"]}
+        whatsappHref="https://wa.me/351900000000"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Que modalidades existem?" }));
+    const pills = await screen.findByTestId("chat-modalities");
+    expect(pills.textContent).toContain("Artes marciais");
+    expect(pills.textContent).toContain("Fitness");
+    expect(screen.getByRole("link", { name: "Musculação" }).getAttribute("href")).toBe("/modalidades/musculacao");
+    expect(screen.queryByRole("link", { name: "Yoga" })).toBeNull();
+    // The plain list would repeat the pills.
+    expect(screen.getByTestId("chat-messages").querySelector("ul.list-disc")).toBeNull();
+    const actions = screen.getByTestId("chat-actions");
+    expect(within(actions).getByRole("link", { name: "Ver horários" }).getAttribute("href")).toBe("/horarios");
+    expect(within(actions).getByRole("link", { name: "Marcar aula grátis" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "fala connosco no WhatsApp" }).getAttribute("href")).toBe(
+      "https://wa.me/351900000000",
+    );
+  });
+
+  it("leaves the trial actions out of replies on other subjects", async () => {
+    vi.mocked(postPublicChat).mockResolvedValueOnce({ ok: true, reply: "Ficamos na Rua X, 10." });
+    render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+    fireEvent.click(screen.getByRole("button", { name: /dúvidas/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Onde fica o ginásio?" }));
+    await screen.findByText("Ficamos na Rua X, 10.");
+    expect(screen.queryByTestId("chat-actions")).toBeNull();
   });
 });

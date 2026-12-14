@@ -1,13 +1,21 @@
 "use client";
 
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ArrowRight, MessageSquare, RotateCcw, X } from "lucide-react";
 import {
   postPublicChat,
   shouldShowPublicChatWidget,
   type PublicChatErrorKind,
   type PublicChatTurn,
 } from "@/lib/public-chat";
+import {
+  groupModalities,
+  isTrialTopic,
+  mentionedModalities,
+  type ChatModality,
+} from "@/lib/public-chat-rich";
 import type { PublicLocale } from "@/lib/locale";
 import type { PublicChatCopy } from "@/lib/public-ui-labels";
 import { PublicChatMessage } from "./public-chat-message";
@@ -18,15 +26,64 @@ type Props = {
   locale?: PublicLocale;
   /** Texts in the page language, from publicChatCopy(t(locale)) on the server. */
   copy: PublicChatCopy;
+  /** Club logo for the avatar; null = the club's initials. */
+  logoUrl?: string | null;
+  /** Published modalities, to show the ones a reply names as links grouped by category. */
+  modalities?: readonly ChatModality[];
+  /** Category keys in display order (MODALITY_CATEGORIES). */
+  modalityCategories?: readonly string[];
+  /** wa.me link of the club; null = the footnote without the link. */
+  whatsappHref?: string | null;
 };
 
-export function PublicChatWidget({ enabled, locale = "pt", copy }: Props) {
+const MESSAGE_MAX = 400;
+/** «Marcar aula grátis» goes where the rest of the site sends it (the home CTA band). */
+export const CHAT_TRIAL_HREF = "/contactos";
+
+export function PublicChatWidget({ enabled, ...rest }: Props) {
   const pathname = usePathname();
   if (!shouldShowPublicChatWidget(enabled, pathname)) return null;
-  return <PublicChatWidgetPanel locale={locale} texts={copy} />;
+  return <PublicChatWidgetPanel {...rest} />;
 }
 
-function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts: PublicChatCopy }) {
+function Avatar({ logoUrl, size }: { logoUrl?: string | null; size: "lg" | "sm" }) {
+  const box = size === "lg" ? "h-10 w-10 border-2 border-accent" : "h-7 w-7 border border-line-strong";
+  return (
+    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink ${box}`}>
+      {logoUrl ? (
+        // Club logo from branding (any host/format): a plain <img> keeps it simple and small.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoUrl} alt="" className="h-full w-full object-contain p-0.5" />
+      ) : (
+        <span className="text-[10px] font-bold text-accent-bright">VH</span>
+      )}
+    </span>
+  );
+}
+
+function TypingDots({ label }: { label: string }) {
+  return (
+    <span role="status" aria-label={label} className="inline-flex items-center gap-1 px-1 py-2" data-testid="chat-typing">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          aria-hidden
+          className="h-2 w-2 animate-bounce rounded-full bg-muted motion-reduce:animate-none"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function PublicChatWidgetPanel({
+  locale = "pt",
+  copy: texts,
+  logoUrl,
+  modalities = [],
+  modalityCategories = [],
+  whatsappHref,
+}: Omit<Props, "enabled">) {
   const copy = texts.chat;
   const title = texts.title;
   const questions = texts.questions;
@@ -43,7 +100,9 @@ function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts:
   const [messages, setMessages] = useState<PublicChatTurn[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const started = messages.length > 0;
+  const canSend = input.trim().length >= 2 && !loading;
 
   useEffect(() => {
     if (!open) return;
@@ -57,10 +116,16 @@ function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts:
     inputRef.current?.focus();
   }, [open]);
 
+  function close() {
+    setOpen(false);
+    // Back to the button that opened the panel.
+    requestAnimationFrame(() => launcherRef.current?.focus());
+  }
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") close();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -71,6 +136,7 @@ function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts:
     setFailure(null);
     setInput("");
     setLoading(false);
+    inputRef.current?.focus();
   }
 
   function errorText(kind: PublicChatErrorKind, serverMessage: string): string {
@@ -117,100 +183,106 @@ function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts:
       setLoading(false);
     }
   }
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     void send(input);
   }
 
   return (
-    <div className="pointer-events-none fixed bottom-safe left-safe right-safe z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:left-auto sm:right-6">
+    <>
       {open ? (
         <section
           id={panelId}
           role="dialog"
           aria-label={title}
-          className="pointer-events-auto flex max-h-[calc(100dvh-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl shadow-black/40 sm:w-[22rem]"
+          className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-panel pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(620px,calc(100dvh-3rem))] sm:w-[380px] sm:rounded-2xl sm:border sm:border-line-strong sm:p-0 sm:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
         >
-          <header className="flex items-start justify-between gap-3 border-b border-line bg-ink px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-cream">{title}</p>
-              <p className="mt-1 text-xs leading-snug text-muted">{copy.intro}</p>
+          <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+            <Avatar logoUrl={logoUrl} size="lg" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold text-cream">{title}</p>
+              <p className="flex items-center gap-1.5 text-xs leading-snug text-muted">
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <span className="truncate">{copy.status}</span>
+              </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {started ? (
-                <button
-                  type="button"
-                  onClick={resetConversation}
-                  className="inline-flex min-h-11 items-center rounded-md px-2 text-xs text-muted transition hover:bg-panel-2 hover:text-cream sm:pointer-fine:min-h-9"
-                >
-                  {copy.newConversation}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="-mr-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xl leading-none text-muted transition hover:bg-panel-2 hover:text-cream sm:pointer-fine:h-9 sm:pointer-fine:w-9"
-                aria-label={copy.close}
-              >
-                {copy.closeShort}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={resetConversation}
+              disabled={!started && !failure}
+              aria-label={copy.newConversation}
+              title={copy.newConversation}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-panel-2 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+            >
+              <RotateCcw className="h-[18px] w-[18px]" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              aria-label={copy.close}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-panel-2 hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </button>
           </header>
-
-          {!started ? (
-            <div className="flex flex-wrap gap-2 border-b border-line px-3 py-2">
-              {questions.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void send(q)}
-                  className="min-h-11 rounded-md border border-line bg-ink px-2.5 py-1.5 text-left text-xs leading-snug text-cream transition hover:border-accent/60 disabled:opacity-50 sm:pointer-fine:min-h-9"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          ) : null}
 
           <div
             ref={listRef}
-            className="chat-scrollbar flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3 sm:max-h-72"
+            className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
             aria-live="polite"
+            data-testid="chat-messages"
           >
-            {messages.length === 0 && !failure ? (
-              <p className="text-xs text-muted">{copy.empty}</p>
-            ) : null}
-            {messages.map((m, i) => (
-              <div
-                key={`${m.role}-${i}-${m.content.slice(0, 12)}`}
-                className={
-                  m.role === "user"
-                    ? "ml-8 self-end rounded-lg bg-accent px-3 py-2 text-sm text-cream"
-                    : "mr-6 break-words rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-snug text-cream"
-                }
-              >
-                {m.role === "assistant" ? (
-                  <>
-                    <PublicChatMessage text={m.content} />
-                    <AssistantSources
-                      sources={m.sources ?? []}
-                      title={copy.sources}
-                      pageShort={copy.pageShort}
-                      opensNewWindow={copy.opensNewWindow}
-                    />
-                  </>
-                ) : (
-                  m.content
-                )}
+            <AssistantBubble logoUrl={logoUrl}>
+              <PublicChatMessage text={copy.welcome} />
+            </AssistantBubble>
+
+            {!started ? (
+              <div className="pl-9">
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">{copy.quickTitle}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {questions.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void send(q)}
+                      className="inline-flex h-10 items-center rounded-full border border-line-strong px-4 text-sm text-cream transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
-            {loading ? <p className="text-xs text-muted">{copy.writing}</p> : null}
+            ) : null}
+
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div
+                  key={`u-${i}`}
+                  className="ml-10 self-end break-words rounded-[14px_14px_4px_14px] bg-accent px-3.5 py-2 text-sm text-white"
+                >
+                  {m.content}
+                </div>
+              ) : (
+                <AssistantReply
+                  key={`a-${i}`}
+                  reply={m}
+                  question={messages[i - 1]?.role === "user" ? messages[i - 1].content : ""}
+                  logoUrl={logoUrl}
+                  modalities={modalities}
+                  modalityCategories={modalityCategories}
+                  copy={copy}
+                />
+              ),
+            )}
+            {loading ? (
+              <AssistantBubble logoUrl={logoUrl}>
+                <TypingDots label={copy.writing} />
+              </AssistantBubble>
+            ) : null}
             {failure ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream"
-              >
+              <div role="alert" className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs text-cream">
                 <p>{failure.message}</p>
                 {failure.retryable ? (
                   <button
@@ -226,59 +298,142 @@ function PublicChatWidgetPanel({ locale, texts }: { locale: PublicLocale; texts:
             ) : null}
           </div>
 
-          <form onSubmit={onSubmit} className="flex gap-2 border-t border-line bg-ink p-3">
-            <input
-              ref={inputRef}
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              maxLength={400}
-              disabled={loading}
-              placeholder={copy.placeholder}
-              className="h-11 min-w-0 flex-1 rounded-md border border-line-strong/70 bg-field px-3 text-base text-cream placeholder:text-muted outline-none transition focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/50 sm:text-sm"
-              aria-label={copy.message}
-            />
-            <button
-              type="submit"
-              disabled={loading || input.trim().length < 2}
-              className="h-11 shrink-0 rounded-md bg-accent px-4 text-sm font-semibold text-cream transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {copy.send}
-            </button>
-          </form>
+          <div className="border-t border-line px-4 pb-3 pt-3">
+            <form onSubmit={onSubmit} className="flex items-center gap-2">
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                maxLength={MESSAGE_MAX}
+                disabled={loading}
+                placeholder={copy.placeholder}
+                className="h-[46px] min-w-0 flex-1 rounded-full border border-line-strong bg-ink px-4 text-base text-cream outline-none transition placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/50 sm:text-sm"
+                aria-label={copy.message}
+              />
+              <button
+                type="submit"
+                disabled={!canSend}
+                aria-label={copy.send}
+                className={`inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel disabled:cursor-not-allowed ${
+                  canSend ? "bg-accent text-white hover:bg-accent-strong" : "bg-line-strong text-muted"
+                }`}
+              >
+                <ArrowRight className="h-5 w-5" aria-hidden />
+              </button>
+            </form>
+            <p className="mt-2 text-center text-xs leading-snug text-muted">
+              {copy.footnote}{" "}
+              {whatsappHref ? (
+                <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-cream">
+                  {copy.footnoteLink}
+                </a>
+              ) : (
+                copy.footnoteLink
+              )}
+              .
+            </p>
+          </div>
         </section>
       ) : null}
 
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((v) => !v)}
-        className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full border border-line bg-ink px-4 text-sm font-medium text-cream shadow-lg shadow-black/40 transition hover:border-accent hover:bg-panel"
-      >
-        <ChatIcon />
-        <span>{copy.title}</span>
-      </button>
+      {!open ? (
+        <button
+          ref={launcherRef}
+          type="button"
+          aria-expanded={false}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--mobile-action-bar,0px))] right-[max(1rem,env(safe-area-inset-right))] z-40 inline-flex h-14 items-center gap-3 rounded-full border border-line-strong bg-panel py-1.5 pl-1.5 pr-5 text-sm font-semibold text-cream shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:bottom-6 sm:right-6"
+        >
+          <span aria-hidden className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white">
+            <MessageSquare className="h-5 w-5" />
+          </span>
+          {copy.launcher}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function AssistantBubble({ logoUrl, children }: { logoUrl?: string | null; children: React.ReactNode }) {
+  return (
+    <div className="mr-4 flex items-end gap-2">
+      <Avatar logoUrl={logoUrl} size="sm" />
+      <div className="min-w-0 flex-1 rounded-[14px_14px_14px_4px] border border-line border-l-2 border-l-accent bg-panel-2 px-3.5 py-2.5 text-sm leading-relaxed text-cream">
+        {children}
+      </div>
     </div>
   );
 }
 
-function ChatIcon() {
+function AssistantReply({
+  reply,
+  question,
+  logoUrl,
+  modalities,
+  modalityCategories,
+  copy,
+}: {
+  reply: PublicChatTurn;
+  question: string;
+  logoUrl?: string | null;
+  modalities: readonly ChatModality[];
+  modalityCategories: readonly string[];
+  copy: PublicChatCopy["chat"];
+}) {
+  const named = useMemo(() => mentionedModalities(reply.content, modalities), [reply.content, modalities]);
+  const groups = useMemo(
+    () => groupModalities(named, modalityCategories, copy.modalityCategories, copy.otherModalities),
+    [named, modalityCategories, copy.modalityCategories, copy.otherModalities],
+  );
+  const showActions = named.length > 0 || isTrialTopic(question, reply.content);
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="text-accent-bright"
-    >
-      <path
-        d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinejoin="round"
+    <AssistantBubble logoUrl={logoUrl}>
+      {groups.length ? (
+        <div className="mb-3 space-y-3" data-testid="chat-modalities">
+          {groups.map((group) => (
+            <div key={group.key || "other"}>
+              {groups.length > 1 || group.key ? <p className="mb-1.5 font-semibold text-cream">{group.label}</p> : null}
+              <ul className="flex flex-wrap gap-1.5">
+                {group.items.map((m) => (
+                  <li key={m.slug}>
+                    <Link
+                      href={`/modalidades/${encodeURIComponent(m.slug)}`}
+                      className="inline-flex h-9 items-center rounded-full border border-line-strong bg-ink px-3 text-sm text-cream transition hover:border-accent"
+                    >
+                      {m.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <PublicChatMessage text={reply.content} pillModalities={named} />
+      <AssistantSources
+        sources={reply.sources ?? []}
+        title={copy.sources}
+        pageShort={copy.pageShort}
+        opensNewWindow={copy.opensNewWindow}
       />
-    </svg>
+      {showActions ? (
+        <div className="mt-3 flex flex-wrap gap-2" data-testid="chat-actions">
+          <Link
+            href="/horarios"
+            className="inline-flex h-10 items-center rounded-md border border-line-strong px-3.5 text-sm font-semibold text-cream transition hover:bg-white/5"
+          >
+            {copy.seeSchedule}
+          </Link>
+          <Link
+            href={CHAT_TRIAL_HREF}
+            className="inline-flex h-10 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white transition hover:bg-accent-strong"
+          >
+            {copy.bookTrial}
+          </Link>
+        </div>
+      ) : null}
+    </AssistantBubble>
   );
 }

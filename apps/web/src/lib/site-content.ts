@@ -81,6 +81,8 @@ export type Modality = {
   published: boolean;
   /** «Mostrar na página inicial» (at most 3, by order). */
   featuredOnHome?: boolean;
+  /** Fixed category (MODALITY_CATEGORIES); null = none. */
+  category?: string | null;
 };
 
 export type FaqItem = {

@@ -1,24 +1,58 @@
+import Link from "next/link";
 import { parseChatBlocks, type ChatSegment } from "@/lib/public-chat";
+import { isExternalHref, isModalityOnlyItem, type ChatModality } from "@/lib/public-chat-rich";
+
+const LINK_CLASS = "font-semibold text-accent-bright underline underline-offset-2 hover:text-cream";
 
 function Inline({ segments }: { segments: ChatSegment[] }) {
   return (
     <>
-      {segments.map((seg, i) =>
-        seg.bold ? (
+      {segments.map((seg, i) => {
+        if (seg.href) {
+          return isExternalHref(seg.href) ? (
+            <a key={i} href={seg.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+              {seg.text}
+            </a>
+          ) : seg.href.startsWith("/") ? (
+            <Link key={i} href={seg.href} className={LINK_CLASS}>
+              {seg.text}
+            </Link>
+          ) : (
+            <a key={i} href={seg.href} className={LINK_CLASS}>
+              {seg.text}
+            </a>
+          );
+        }
+        return seg.bold ? (
           <strong key={i} className="font-semibold text-cream">
             {seg.text}
           </strong>
         ) : (
           <span key={i}>{seg.text}</span>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
 
-/** Assistant reply: paragraphs, lists and **bold** rendered by React elements (never HTML). */
-export function PublicChatMessage({ text }: { text: string }) {
-  const blocks = parseChatBlocks(text);
+const plain = (segments: ChatSegment[]) => segments.map((s) => s.text).join("");
+
+type Props = {
+  text: string;
+  /** Modalities already shown as pills: a list that only names them is left out. */
+  pillModalities?: readonly ChatModality[];
+};
+
+/** Assistant reply: paragraphs, lists, **bold** and safe links rendered by React elements (never HTML). */
+export function PublicChatMessage({ text, pillModalities = [] }: Props) {
+  const blocks = parseChatBlocks(text).filter(
+    (block) =>
+      !(
+        pillModalities.length &&
+        block.type === "list" &&
+        block.items.every((item) => isModalityOnlyItem(plain(item), pillModalities))
+      ),
+  );
   return (
     <div className="space-y-2 break-words">
       {blocks.map((block, bi) => {

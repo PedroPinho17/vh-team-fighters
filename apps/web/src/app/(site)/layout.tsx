@@ -28,6 +28,7 @@ import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
 import { headerLabels, publicChatCopy } from "@/lib/public-ui-labels";
 import { mediaUrl } from "@/lib/utils";
+import { MODALITY_CATEGORIES } from "@vh/shared";
 
 /** Avoid prerender/fetch against API during Docker/CI image builds. */
 export const dynamic = "force-dynamic";
@@ -52,6 +53,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   ]);
   const hasContent = { ...contentFlags, sponsors: sponsorsFlag(modules, sponsors.length) };
   const settings = siteContent.settings;
+  // Same number as the footer's WhatsApp link.
+  const chatWaDigits = whatsappDigits(settings?.associationWhatsapp) || whatsappDigits(contact?.phone);
 
   const nextEvent = associacao
     ? getNextAssociationEvent(
@@ -141,7 +144,17 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         locale={locale}
         notificationsLink={pushStatus.enabled}
       />
-      <PublicChatWidget enabled={modules.public_chat} locale={locale} copy={publicChatCopy(copy)} />
+      <PublicChatWidget
+        enabled={modules.public_chat}
+        locale={locale}
+        copy={publicChatCopy(copy)}
+        logoUrl={logoUrl}
+        modalities={(siteContent.modalities ?? [])
+          .filter((m) => m.published !== false)
+          .map((m) => ({ slug: m.slug, name: m.name, category: m.category ?? null }))}
+        modalityCategories={MODALITY_CATEGORIES}
+        whatsappHref={chatWaDigits ? `https://wa.me/${chatWaDigits}` : null}
+      />
     </>
   );
 }

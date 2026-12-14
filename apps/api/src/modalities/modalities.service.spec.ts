@@ -355,3 +355,19 @@ describe("UpsertModalityDto.slug", () => {
     },
   );
 });
+
+describe("UpsertModalityDto.category", () => {
+  const errorsFor = async (category: unknown) =>
+    validate(plainToInstance(UpsertModalityDto, { slug: "boxe", name: "Boxe", category }));
+
+  it("accepts the fixed list, null (clears it) and no value", async () => {
+    for (const category of ["MARTIAL_ARTS", "FITNESS", "OTHER", null, undefined]) {
+      expect(await errorsFor(category)).toHaveLength(0);
+    }
+  });
+
+  it("refuses anything else with a Portuguese message", async () => {
+    const errors = await errorsFor("YOGA");
+    expect(errors[0]?.constraints?.isIn).toBe("Escolhe uma categoria da lista.");
+  });
+});

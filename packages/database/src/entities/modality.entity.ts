@@ -39,6 +39,10 @@ export class Modality extends BaseIdEntity {
   @Column({ type: "boolean", default: false })
   featuredOnHome!: boolean;
 
+  /** Fixed category (MODALITY_CATEGORIES in @vh/shared); null = none («Outras» in the assistant). */
+  @Column({ type: "text", nullable: true })
+  category!: string | null;
+
   /** Price group for monthly fee calculation; null → 0 € + admin warning. */
   @Column({ type: "text", nullable: true })
   priceGroupId!: string | null;
