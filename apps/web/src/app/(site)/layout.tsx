@@ -126,6 +126,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         phone={contact?.phone}
         email={contact?.email}
         enrollmentsOpen={modules.enrollments}
+        pushStatus={pushStatus}
       />
       <main id="conteudo" tabIndex={-1} className="min-h-dvh focus:outline-none">
         {children}

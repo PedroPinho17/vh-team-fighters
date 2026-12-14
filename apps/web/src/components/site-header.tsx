@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicLocale } from "@/lib/locale";
 import { LanguageSelect } from "@/components/language-select";
+import { PublicPushBell } from "@/components/public-push/public-push-bell";
+import type { PublicPushStatus } from "@/lib/public-push";
 import { NavAnchor } from "@/components/nav-anchor";
 import { NavDropdown } from "@/components/nav-dropdown";
 import type { HeaderLabels } from "@/lib/public-ui-labels";
@@ -48,6 +50,8 @@ type Props = {
   phone?: string | null;
   email?: string | null;
   enrollmentsOpen?: boolean;
+  /** Visitor notifications (bell); hidden when off. */
+  pushStatus?: PublicPushStatus | null;
   /**
    * The header is always fixed, so pages need an 80px spacer under it. Default: on every
    * page except the home page, whose hero runs underneath the header.
@@ -68,6 +72,7 @@ export function SiteHeader({
   phone,
   email,
   enrollmentsOpen = true,
+  pushStatus = null,
   showSpacer,
 }: Props) {
   const copy = labels;
@@ -242,6 +247,7 @@ export function SiteHeader({
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
+            {pushStatus?.enabled ? <PublicPushBell status={pushStatus} locale={locale} /> : null}
             <div className="hidden min-[1200px]:block">
               <LanguageSelect locale={locale} label={copy.language} />
             </div>

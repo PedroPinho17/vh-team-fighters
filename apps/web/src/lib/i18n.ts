@@ -1872,16 +1872,19 @@ export const UI_COPY = {
       "No se pudo guardar. Inténtalo de nuevo en un momento.",
       "Impossible d'enregistrer. Réessayez dans un instant.",
     ),
-    promptEvents: pack("Avisar-me de novos eventos", "Notify me of new events", "Avisarme de nuevos eventos", "Me prévenir des nouveaux événements"),
-    promptNews: pack("Avisar-me de novas notícias", "Notify me of new news", "Avisarme de nuevas noticias", "Me prévenir des nouvelles actualités"),
-    promptAssociation: pack(
-      "Avisar-me das noites da associação",
-      "Notify me of association nights",
-      "Avisarme de las noches de la asociación",
-      "Me prévenir des soirées de l'association",
+    bellLabel: pack("Notificações", "Notifications", "Notificaciones", "Notifications"),
+    bellOnLabel: pack(
+      "Notificações (ligadas)",
+      "Notifications (on)",
+      "Notificaciones (activadas)",
+      "Notifications (activées)",
     ),
-    promptOn: pack("Recebes avisos neste dispositivo.", "You get notices on this device.", "Recibes avisos en este dispositivo.", "Vous recevez des alertes sur cet appareil."),
-    manage: pack("Gerir notificações", "Manage notifications", "Gestionar notificaciones", "Gérer les notifications"),
+    statusOff: pack(
+      "Desligadas neste dispositivo.",
+      "Off on this device.",
+      "Desactivadas en este dispositivo.",
+      "Désactivées sur cet appareil.",
+    ),
     privacyNote: pack(
       "Guardamos só o endereço técnico que o navegador nos dá para entregar os avisos, os temas e a língua. Desligar apaga-o.",
       "We only keep the technical address your browser gives us to deliver the notices, the topics and the language. Turning off deletes it.",

@@ -9,6 +9,7 @@ import {
   NO_TOPICS,
   PublicPushApiError,
   readPublicPushPreferences,
+  rememberPublicPushOn,
   savePublicPushPreferences,
   type PublicPushStatus,
   type PublicPushTopics,
@@ -73,6 +74,7 @@ export function usePublicPush(status: PublicPushStatus, locale: PublicLocale): P
       if (s !== "ready") return;
       const prefs = await readPublicPushPreferences().catch(() => null);
       if (cancelled || !prefs) return;
+      rememberPublicPushOn(prefs.subscribed);
       setSubscribed(prefs.subscribed);
       setSaved(prefs.subscribed ? prefs.topics : NO_TOPICS);
     })();
@@ -88,6 +90,7 @@ export function usePublicPush(status: PublicPushStatus, locale: PublicLocale): P
       setNotice(null);
       try {
         const prefs = await savePublicPushPreferences(status.publicKey, topics, locale);
+        rememberPublicPushOn(prefs.subscribed);
         setSubscribed(prefs.subscribed);
         setSaved(prefs.subscribed ? prefs.topics : NO_TOPICS);
         setNotice({ kind: "ok", text: prefs.subscribed ? copy.saved : copy.disabled });
@@ -108,6 +111,7 @@ export function usePublicPush(status: PublicPushStatus, locale: PublicLocale): P
     setNotice(null);
     try {
       await disablePublicPush();
+      rememberPublicPushOn(false);
       setSubscribed(false);
       setSaved(NO_TOPICS);
       setNotice({ kind: "ok", text: copy.disabled });

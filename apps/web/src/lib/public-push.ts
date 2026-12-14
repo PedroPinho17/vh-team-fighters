@@ -86,3 +86,26 @@ export async function disablePublicPush(): Promise<void> {
   if (!sub) return;
   await post("/api/public/push/unsubscribe", { endpoint: sub.endpoint });
 }
+
+/** Remembered on this browser so the header bell can show it is on without asking the API. */
+export const PUBLIC_PUSH_ON_KEY = "vh_public_push_on";
+/** Fired on window when this browser's notifications are turned on or off. */
+export const PUBLIC_PUSH_CHANGE_EVENT = "vh-public-push-change";
+
+export function rememberPublicPushOn(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(PUBLIC_PUSH_ON_KEY, "1");
+    else window.localStorage.removeItem(PUBLIC_PUSH_ON_KEY);
+    window.dispatchEvent(new Event(PUBLIC_PUSH_CHANGE_EVENT));
+  } catch {
+    // Private mode / storage blocked: the bell just shows no dot.
+  }
+}
+
+export function publicPushRememberedOn(): boolean {
+  try {
+    return window.localStorage.getItem(PUBLIC_PUSH_ON_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
