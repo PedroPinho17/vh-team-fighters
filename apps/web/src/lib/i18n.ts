@@ -123,6 +123,7 @@ export const UI_COPY = {
     ),
     breadcrumbClub: pack("O Clube", "The Club", "El Club", "Le Club"),
     meetTeam: pack("Conhecer equipa", "Meet the team", "Conocer al equipo", "Découvrir l'équipe"),
+    meetCoach: pack("Conhecer o treinador", "Meet the coach", "Conocer al entrenador", "Découvrir l'entraîneur"),
     talkNow: pack("Falar agora", "Talk now", "Hablar ahora", "Parler maintenant"),
     nextChapterCta: pack(
       "Escreve o próximo capítulo connosco",
