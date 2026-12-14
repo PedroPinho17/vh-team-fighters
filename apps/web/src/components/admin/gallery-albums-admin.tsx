@@ -24,6 +24,7 @@ import { focusFirstInvalidField } from "@/lib/form-ux";
 import { nextListOrder, ORDER_FIELD_HINT } from "@/lib/next-list-order";
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { cn, mediaUrl } from "@/lib/utils";
+import { GALLERY_ALBUM_CATEGORIES, GALLERY_ALBUM_CATEGORY_LABELS, type GalleryAlbumCategory } from "@vh/shared";
 
 export type AdminGalleryAlbum = {
   id: string;
@@ -35,7 +36,52 @@ export type AdminGalleryAlbum = {
   coverItemId?: string | null;
   /** Cover the site shows (chosen or first published photo); null = the club's brand cover. */
   coverKey?: string | null;
+  /** Fixed category shown as a pill on the site; null = none. */
+  category?: GalleryAlbumCategory | null;
 };
+
+/** Category pills of the album form: «Sem categoria» plus the fixed list. */
+export function AlbumCategoryPicker({
+  value,
+  onChange,
+}: {
+  value: GalleryAlbumCategory | null;
+  onChange: (value: GalleryAlbumCategory | null) => void;
+}) {
+  const options: { value: GalleryAlbumCategory | null; label: string }[] = [
+    { value: null, label: "Sem categoria" },
+    ...GALLERY_ALBUM_CATEGORIES.map((c) => ({ value: c, label: GALLERY_ALBUM_CATEGORY_LABELS[c] })),
+  ];
+  return (
+    <fieldset className="space-y-2" aria-describedby="gallery-album-category-hint">
+      <legend className="text-sm font-medium text-cream">Categoria</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => {
+          const checked = value === option.value;
+          return (
+            <label
+              key={option.value ?? "none"}
+              className={cn(
+                "inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition focus-within:ring-2 focus-within:ring-accent",
+                checked ? "border-accent bg-accent-soft text-cream" : "border-line text-muted hover:border-line-strong",
+              )}
+            >
+              <input
+                type="radio"
+                name="gallery-album-category"
+                className="sr-only"
+                checked={checked}
+                onChange={() => onChange(option.value)}
+              />
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+      <FieldHint id="gallery-album-category-hint">Aparece no site como etiqueta por cima do nome do álbum.</FieldHint>
+    </fieldset>
+  );
+}
 
 /** Album row thumbnail: the cover the site shows, or a plain tile when there is none yet. */
 function AlbumListCover({ coverKey }: { coverKey?: string | null }) {
@@ -302,13 +348,14 @@ export function GalleryAlbumsAdmin({
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState("1");
   const [coverItemId, setCoverItemId] = useState<string | null>(null);
+  const [category, setCategory] = useState<GalleryAlbumCategory | null>(null);
   const [coverPhotos, setCoverPhotos] = useState<AlbumCoverPhoto[] | null>(null);
   const [errors, setErrors] = useState<{ name?: string; order?: string; cover?: string }>({});
   const [translating, setTranslating] = useState(false);
   const [translationDirty, setTranslationDirty] = useState(false);
   /** Album whose photos are loading: a late answer for another album is ignored. */
   const loadingPhotosFor = useRef<string | null>(null);
-  const { dirty, markClean } = useDirtyState({ name, sortOrder, coverItemId });
+  const { dirty, markClean } = useDirtyState({ name, sortOrder, coverItemId, category });
   useUnsavedChangesWarning(modalOpen && (dirty || translationDirty), saving);
 
   const button = saveButtonState({
@@ -332,11 +379,18 @@ export function GalleryAlbumsAdmin({
     },
   });
 
-  function applyForm(next: { name: string; sortOrder: string; coverItemId: string | null }) {
+  function applyForm(next: {
+    name: string;
+    sortOrder: string;
+    coverItemId: string | null;
+    category: GalleryAlbumCategory | null;
+  }) {
     setName(next.name);
     setSortOrder(next.sortOrder);
     setCoverItemId(next.coverItemId);
-    markClean(next);
+    setCategory(next.category);
+    // Same key order as useDirtyState above: the comparison is by value, key by key in order.
+    markClean({ name: next.name, sortOrder: next.sortOrder, coverItemId: next.coverItemId, category: next.category });
   }
 
   function openNew() {
@@ -344,11 +398,14 @@ export function GalleryAlbumsAdmin({
     setEditingId(null);
     setErrors({});
     setCoverPhotos(null);
-    applyForm({ name: "", sortOrder: String(nextListOrder(albums.map((a) => a.sortOrder))), coverItemId: null });
+    applyForm({ name: "", sortOrder: String(nextListOrder(albums.map((a) => a.sortOrder))), coverItemId: null, category: null });
     setModalOpen(true);
   }
 
-  async function loadCoverPhotos(album: AdminGalleryAlbum, form: { name: string; sortOrder: string }) {
+  async function loadCoverPhotos(
+    album: AdminGalleryAlbum,
+    form: { name: string; sortOrder: string; category: GalleryAlbumCategory | null },
+  ) {
     loadingPhotosFor.current = album.id;
     setCoverPhotos(null);
     try {
@@ -371,7 +428,7 @@ export function GalleryAlbumsAdmin({
     }
     setEditingId(album.id);
     setErrors({});
-    const form = { name: album.name, sortOrder: String(album.sortOrder ?? 0) };
+    const form = { name: album.name, sortOrder: String(album.sortOrder ?? 0), category: album.category ?? null };
     applyForm({ ...form, coverItemId: album.coverItemId ?? null });
     setModalOpen(true);
     void loadCoverPhotos(album, form);
@@ -385,7 +442,9 @@ export function GalleryAlbumsAdmin({
     setErrors({});
   }
 
-  function buildPayload(formEl: HTMLFormElement | null): { name: string; sortOrder: number } | null {
+  function buildPayload(
+    formEl: HTMLFormElement | null,
+  ): { name: string; sortOrder: number; category: GalleryAlbumCategory | null } | null {
     const cleanName = cleanAlbumName(name);
     const next: { name?: string; order?: string } = {};
     if (!cleanName) next.name = ALBUM_NAME_REQUIRED;
@@ -402,10 +461,14 @@ export function GalleryAlbumsAdmin({
       if (formEl) requestAnimationFrame(() => focusFirstInvalidField(formEl));
       return null;
     }
-    return { name: cleanName, sortOrder: Number(sortOrder) };
+    return { name: cleanName, sortOrder: Number(sortOrder), category };
   }
 
-  async function persist(payload: { name: string; sortOrder: number }): Promise<string> {
+  async function persist(payload: {
+    name: string;
+    sortOrder: number;
+    category: GalleryAlbumCategory | null;
+  }): Promise<string> {
     if (editingId) {
       await adminFetch(`/api/admin/gallery-albums/${editingId}`, {
         method: "PUT",
@@ -584,6 +647,7 @@ export function GalleryAlbumsAdmin({
             />
             <FieldError id="gallery-album-order-err">{errors.order}</FieldError>
             <FieldHint id="gallery-album-order-hint">{ORDER_FIELD_HINT}</FieldHint>
+            <AlbumCategoryPicker value={category} onChange={setCategory} />
             {editingId ? (
               <AlbumCoverPicker
                 photos={coverPhotos}

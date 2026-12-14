@@ -53,8 +53,9 @@ describe("GalleryAlbumsService", () => {
     );
   });
 
-  it("albumRef keeps only id, slug, name, order and the chosen cover", () => {
-    expect(albumRef({ ...stored[0], createdAt: new Date() } as never)).toEqual({ ...stored[0], coverItemId: null });
+  it("albumRef keeps only id, slug, name, order, the chosen cover and the category", () => {
+    expect(albumRef({ ...stored[0], createdAt: new Date() } as never)).toEqual({ ...stored[0], coverItemId: null, category: null });
+    expect(albumRef({ ...stored[0], category: "TRAINING" } as never)?.category).toBe("TRAINING");
     expect(albumRef({ ...stored[0], coverItemId: "g7" } as never)?.coverItemId).toBe("g7");
     expect(albumRef(null)).toBeNull();
     expect(albumRef(undefined)).toBeNull();
@@ -106,7 +107,7 @@ describe("GalleryAlbumsService", () => {
 
   it("creates an album with a trimmed name, a slug and the next order", async () => {
     const created = await service.create({ name: "  Gala   anual " });
-    expect(albums.create).toHaveBeenCalledWith({ name: "Gala anual", slug: "gala-anual", sortOrder: 3 });
+    expect(albums.create).toHaveBeenCalledWith({ name: "Gala anual", slug: "gala-anual", sortOrder: 3, category: null });
     expect(created).toMatchObject({ name: "Gala anual", photoCount: 0 });
     expect(redis.del).toHaveBeenCalledWith("public:gallery");
   });
@@ -180,6 +181,13 @@ describe("GalleryAlbumsService", () => {
     );
     albums.existsBy.mockResolvedValueOnce(false);
     await expect(service.photos("x")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("sets and clears the category without touching the translations", async () => {
+    await expect(service.create({ name: "Gala", category: "EVENT" })).resolves.toMatchObject({ category: "EVENT" });
+    await expect(service.update("al1", { category: "COMPETITION" })).resolves.toMatchObject({ category: "COMPETITION" });
+    await expect(service.update("al1", { category: null })).resolves.toMatchObject({ category: null });
+    expect(translations.enqueueStaleDeeplRefresh).not.toHaveBeenCalled();
   });
 
   it("update and remove throw NotFound for unknown albums", async () => {

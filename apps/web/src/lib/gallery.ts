@@ -6,6 +6,8 @@ export type GalleryAlbumRef = {
   sortOrder?: number | null;
   /** Photo chosen as cover in the backoffice; null or not among the photos = the first one. */
   coverItemId?: string | null;
+  /** Fixed category chosen in the backoffice (GALLERY_ALBUM_CATEGORIES), or null. */
+  category?: string | null;
 };
 
 export type PublicGalleryItem = {

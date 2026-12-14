@@ -322,3 +322,10 @@ export {
   type EmailVariable,
   type InlineNode,
 } from "./email-templates";
+
+export {
+  GALLERY_ALBUM_CATEGORIES,
+  GALLERY_ALBUM_CATEGORY_LABELS,
+  isGalleryAlbumCategory,
+  type GalleryAlbumCategory,
+} from "./gallery-albums";

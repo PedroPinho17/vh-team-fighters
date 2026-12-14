@@ -24,6 +24,10 @@ export class GalleryAlbum extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   coverItemId!: string | null;
 
+  /** One of `@vh/shared` GALLERY_ALBUM_CATEGORIES (CHECK in the migration); null = no pill. */
+  @Column({ type: "text", nullable: true })
+  category!: string | null;
+
   @CreateDateColumn({ type: "timestamp", precision: 3, default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 

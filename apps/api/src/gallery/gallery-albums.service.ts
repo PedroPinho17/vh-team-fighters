@@ -34,6 +34,8 @@ export type GalleryAlbumRef = {
   sortOrder: number;
   /** Photo chosen as cover; null = the first photo (the site also falls back when it is gone). */
   coverItemId: string | null;
+  /** GALLERY_ALBUM_CATEGORIES value; null = no category. */
+  category: string | null;
 };
 
 export function albumRef(album: GalleryAlbum | null | undefined): GalleryAlbumRef | null {
@@ -44,6 +46,7 @@ export function albumRef(album: GalleryAlbum | null | undefined): GalleryAlbumRe
     name: album.name,
     sortOrder: album.sortOrder,
     coverItemId: album.coverItemId ?? null,
+    category: album.category ?? null,
   };
 }
 
@@ -98,7 +101,7 @@ export class GalleryAlbumsService {
     this.assertNameFree(all, name);
     const slug = uniqueGalleryAlbumSlug(name, all.map((a) => a.slug));
     const sortOrder = dto.sortOrder ?? (await nextSortOrder(this.albums, "sortOrder"));
-    const album = await this.albums.save(this.albums.create({ name, slug, sortOrder }));
+    const album = await this.albums.save(this.albums.create({ name, slug, sortOrder, category: dto.category ?? null }));
     await this.redis.del(GALLERY_CACHE_KEY);
     return { ...album, photoCount: 0 };
   }
@@ -116,6 +119,7 @@ export class GalleryAlbumsService {
       }
     }
     if (dto.sortOrder !== undefined) existing.sortOrder = dto.sortOrder;
+    if (dto.category !== undefined) existing.category = dto.category;
     if (dto.coverItemId !== undefined) {
       existing.coverItemId = await this.validCover(id, dto.coverItemId);
     }
