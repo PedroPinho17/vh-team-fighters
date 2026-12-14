@@ -441,6 +441,14 @@ Email editado. PK `key` (`EmailTemplateKey`); `subject`, `preheader`, `blocks` J
 
 Um dispositivo de um utilizador do backoffice com «Notificações no dispositivo» ligadas (Web Push / VAPID): FK `userId` → `user` CASCADE, `endpoint` (UK `push_subscription_endpoint_key`; só serviços de push conhecidos), chaves `p256dh` e `auth`, `userAgent` (para o nome do dispositivo), `createdAt`, `lastUsedAt`; índice por `userId`. No máximo 10 por utilizador (os mais antigos saem). Linhas apagadas quando o serviço de push responde 404/410. Os atletas não entram no backoffice: só recebem «Notificação na app» se o email de contacto for o de um utilizador com dispositivo.
 
+### PublicPushSubscription (`public_push_subscription`)
+
+Um navegador de um visitante do site que pediu notificações (Web Push / VAPID), sem conta nem dados pessoais: `endpoint` (UK `public_push_subscription_endpoint_key`; só serviços de push conhecidos), chaves `p256dh` e `auth`, tópicos `events`, `news` e `association` (booleanos), `locale` (língua das notificações), `createdAt`, `updatedAt`, `lastUsedAt`. Separada de `push_subscription`: o mesmo navegador pode estar nas duas. A linha é apagada quando o visitante desliga todos os tópicos ou quando o serviço de push responde 404/410.
+
+### PublicPushDelivery (`public_push_delivery`)
+
+Um anúncio aos subscritores públicos: `kind` (`event`, `news`, `association`), `contentId` (sem FK: sobrevive ao conteúdo apagado), contagens `sent`, `failed` e `removed`, `createdAt`, `finishedAt`. A UK `kind` + `contentId` garante que cada conteúdo notifica no máximo uma vez, mesmo que seja guardado de novo ou despublicado e republicado.
+
 ### ContentTranslation (`ContentTranslation`)
 
 UK (entityType, entityId, field, locale); CHECK `locale` IN (`'en'`,`'es'`,`'fr'`) e `source` IN (`'deepl'`,`'manual'`) (migração `1765600000000-ContentTranslations.ts`); `sourceHash` derivado do texto PT fonte; FK `updatedBy` → `user` SET NULL (`1765700000000-ContentTranslationUpdatedByFk.ts`).
@@ -463,7 +471,7 @@ Não são tabelas: são vistas `security_barrier` sobre as tabelas acima, com no
 | `assistant_admin` (dados pessoais) | `atletas_identificacao`, `atletas_contactos`, `atletas_notas`, `cobrancas_notas`, `pagamentos_detalhes`, `inscricoes_contactos`, `graduacoes_atletas_notas`, `exames_graduacao_notas`, `patrocinios_contrapartidas`, `instrucoes_pagamento_texto`, `utilizadores_contactos` | Só as colunas sensíveis (NIF, cartão de cidadão, data de nascimento, contactos, morada, encarregado de educação, notas, referências de pagamento, contrapartidas, email das contas) e a chave para juntar à vista base (`id`; `atleta_id` + `modalidade_id`; `patrocinador_id`). Desligadas por omissão; só `vh_assistant_admin_pii` as lê. |
 | `assistant_public` | `modalidades`, `horarios`, `horario_modalidades`, `excecoes_horario`, `planos`, `precos`, `pessoas`, `pessoa_modalidades`, `percursos`, `eventos`, `noticias`, `galeria_albuns`, `galeria_fotos`, `faq`, `historia`, `associacao` | Só linhas publicadas (pessoas: publicadas e com consentimento), sem dados pessoais nem valores pagos. |
 
-Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), segundo fator (`twoFactor`), `push_subscription`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
+Nunca em nenhuma vista: palavras-passe e resumos (`account`), sessões e verificações, chaves de acesso (`passkey`), segundo fator (`twoFactor`), `push_subscription`, `public_push_subscription`, `public_push_delivery`, a palavra-passe cifrada do `SmtpSettings`, `AuditLog`, `ReminderLog`, traduções. Dados de saúde não existem no modelo.
 
 ### AssistantDocument (`AssistantDocument`)
 
@@ -593,6 +601,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770000000000-PublicationConsent.ts` | 1770000000000 | Autorização de publicação com data e autor: `Member.publicationConsentAt` TIMESTAMP(3), `publicationConsentBy` VARCHAR(200), `publicationConsentRole` VARCHAR(20) (CHECK `SELF`/`GUARDIAN`; CHECK todos nulos ou todos preenchidos), `Member.anonymisedAt` TIMESTAMP(3); as mesmas três colunas em `Person`, com `publicationConsentAt` = `updatedAt` nos perfis que já tinham autorização e CHECK (sem autorização ⇒ tudo nulo; com autorização ⇒ data preenchida). Atletas existentes começam sem autorização. O `down` remove restrições e colunas |
 | `1770100000000-MemberLeftAt.ts` | 1770100000000 | Data de saída: `Member.leftAt` DATE e índice `Member_isAthlete_leftAt_idx`. Preenchida nas fichas suspensas ou que saíram com a última mudança de ativo para suspenso/saiu registada na auditoria (dia de Lisboa); sem registo, usa o dia de Lisboa de `updatedAt`. Fichas ativas ficam a nulo. O `down` remove índice e coluna |
 | `1770200000000-TwoFactorEmailCode.ts` | 1770200000000 | Valor `two_factor_code` em `EmailTemplateKey` (email «Código de acesso por email» do segundo fator; obrigatório, por isso o CHECK de emails opcionais não muda); corre fora de transação; o `down` não remove o valor do enum |
+| `1770300000000-PublicPush.ts` | 1770300000000 | Notificações públicas (Web Push para visitantes): tabelas `public_push_subscription` (UK `endpoint`, tópicos `events`/`news`/`association`, `locale`) e `public_push_delivery` (UK `kind` + `contentId`: cada conteúdo é anunciado no máximo uma vez). Só cria tabelas; o `down` remove-as |
 
 ---
 

@@ -33,6 +33,8 @@ import {
   type AssociationPost,
 } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
+import { PublicPushPrompt } from "@/components/public-push/public-push-prompt";
+import { getPublicPushStatus } from "@/lib/public-push-server";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
@@ -139,10 +141,11 @@ export default async function AssociacaoPage() {
   const messages = t(locale);
   const copy = messages.association;
 
-  const [payload, content, contact] = await Promise.all([
+  const [payload, content, contact, pushStatus] = await Promise.all([
     getPublicAssociacao(),
     getSiteContent(),
     publicGet<{ address?: string | null }>("/api/public/contact").catch(() => null),
+    getPublicPushStatus(),
   ]);
   const page = pageOf(content, "associacao");
   const association = payload?.association;
@@ -401,6 +404,12 @@ export default async function AssociacaoPage() {
 
         <section id="eventos" className="mt-16 scroll-mt-28">
           <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.upcomingEvents}</h2>
+          <PublicPushPrompt
+            status={pushStatus}
+            locale={locale}
+            topic="association"
+            className="mt-4"
+          />
           {upcoming.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
               <p className="text-muted">{copy.upcomingEmpty}</p>

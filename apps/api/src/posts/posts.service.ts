@@ -9,6 +9,7 @@ import { stripUndefined } from "../common/strip-undefined";
 import { RedisService } from "../redis/redis.service";
 import { UpsertPostDto } from "./posts.dto";
 import { parsePagination } from "../billing/pagination";
+import { PublicPushService } from "../push/public-push.service";
 
 const CACHE_KEY = "public:posts";
 
@@ -21,6 +22,7 @@ export class PostsService {
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
     @InjectRepository(SlugRedirect)
     private readonly slugRedirects: Repository<SlugRedirect>,
+    @Inject(PublicPushService) private readonly publicPush: PublicPushService,
   ) {}
 
   async listPublic() {
@@ -70,6 +72,7 @@ export class PostsService {
     );
     await this.redis.del(CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("post", post.id);
+    if (post.published) await this.publicPush.announce("news", post.id);
     return post;
   }
 
@@ -86,6 +89,8 @@ export class PostsService {
     await rememberSlugChange(this.slugRedirects, "post", post.id, previousSlug, post.slug);
     await this.redis.del(CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("post", post.id);
+    // Announced once ever (first time it is published); see PublicPushProcessor.
+    if (post.published) await this.publicPush.announce("news", post.id);
     return post;
   }
 

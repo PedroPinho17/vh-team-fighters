@@ -12,6 +12,8 @@ import { BrandCover } from "@/components/brand-cover";
 import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
 import { getSiteContent } from "@/lib/site-content";
+import { PublicPushPrompt } from "@/components/public-push/public-push-prompt";
+import { getPublicPushStatus } from "@/lib/public-push-server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const copy = t(await getRequestLocale()).news;
@@ -32,10 +34,11 @@ export default async function NoticiasPage() {
   const locale = await getRequestLocale();
   const { formatDate } = getFormat(locale);
   const copy = t(locale);
-  const [posts, counts, content] = await Promise.all([
+  const [posts, counts, content, pushStatus] = await Promise.all([
     publicGet<Post[]>("/api/public/posts").catch(() => [] as Post[]),
     getNovidadesCounts(),
     getSiteContent(),
+    getPublicPushStatus(),
   ]);
   const clubName = content.settings?.clubName ?? null;
   const [featured, ...rest] = posts;
@@ -44,6 +47,7 @@ export default async function NoticiasPage() {
     <div className="bg-ink pt-10 text-cream md:pt-14">
       <div className="mx-auto max-w-[1200px] px-6 pb-20">
         <NovidadesHeader locale={locale} active="noticias" counts={counts} />
+        <PublicPushPrompt status={pushStatus} locale={locale} topic="news" className="mb-8" />
         {featured ? (
           <div className="space-y-8">
             <Link

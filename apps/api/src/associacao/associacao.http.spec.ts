@@ -18,6 +18,7 @@ import { ModulesService } from "../modules/modules.service";
 import { RedisService } from "../redis/redis.service";
 import { AssociacaoController } from "./associacao.controller";
 import { AssociacaoService } from "./associacao.service";
+import { PublicPushService } from "../push/public-push.service";
 import { UpsertAssociationPostDto } from "./associacao.dto";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 
@@ -77,6 +78,7 @@ describe("associacao HTTP", () => {
           provide: ContentTranslationsService,
           useValue: { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() },
         },
+        { provide: PublicPushService, useValue: { announce: vi.fn() } },
       ],
     }).compile();
 

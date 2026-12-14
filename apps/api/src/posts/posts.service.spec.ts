@@ -25,13 +25,20 @@ describe("PostsService", () => {
   };
   const redis = { getJson: vi.fn(), setJson: vi.fn(), del: vi.fn() };
   const translations = { deleteForEntity: vi.fn(), enqueueStaleDeeplRefresh: vi.fn() };
+  const publicPush = { announce: vi.fn() };
   let service: PostsService;
   let slugRedirects: ReturnType<typeof fakeSlugRedirects>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     slugRedirects = fakeSlugRedirects();
-    service = new PostsService(posts as never, redis as never, translations as never, slugRedirects as never);
+    service = new PostsService(
+      posts as never,
+      redis as never,
+      translations as never,
+      slugRedirects as never,
+      publicPush as never,
+    );
   });
 
   it("a slug change keeps the old link: getBySlug(old) returns the post under its new slug", async () => {
@@ -75,6 +82,17 @@ describe("PostsService", () => {
     expect(posts.create).toHaveBeenCalledWith(
       expect.objectContaining({ publishedAt: expect.any(Date) }),
     );
+  });
+
+  it("announces published news to the public subscribers, never a draft", async () => {
+    posts.save.mockResolvedValueOnce({ id: "p1", published: true });
+    await service.create({ title: "T", slug: "t", body: "b", published: true } as never);
+    expect(publicPush.announce).toHaveBeenCalledWith("news", "p1");
+
+    publicPush.announce.mockClear();
+    posts.save.mockResolvedValueOnce({ id: "p2", published: false });
+    await service.create({ title: "R", slug: "r", body: "b", published: false } as never);
+    expect(publicPush.announce).not.toHaveBeenCalled();
   });
 
   it("create invalidates cache", async () => {

@@ -9,6 +9,7 @@ import { stripUndefined } from "../common/strip-undefined";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import { PUBLIC_ASSOCIACAO_CACHE_KEY } from "../common/cache-keys";
 import { UpsertAssociationPostDto } from "./associacao.dto";
+import { PublicPushService } from "../push/public-push.service";
 
 const CACHE_KEY = PUBLIC_ASSOCIACAO_CACHE_KEY;
 const CACHE_TTL = 120;
@@ -24,6 +25,7 @@ export class AssociacaoService {
     private readonly settings: Repository<SiteSettings>,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(PublicPushService) private readonly publicPush: PublicPushService,
   ) {}
 
   async getPublic() {
@@ -75,6 +77,7 @@ export class AssociacaoService {
       }),
     );
     await this.invalidate();
+    if (saved.published) await this.publicPush.announce("association", saved.id);
     return saved;
   }
 
@@ -90,6 +93,8 @@ export class AssociacaoService {
     const saved = await this.posts.save(Object.assign(existing, data));
     await this.invalidate();
     await this.translations.enqueueStaleDeeplRefresh("association_post", saved.id);
+    // Announced once ever (first time it is published); see PublicPushProcessor.
+    if (saved.published) await this.publicPush.announce("association", saved.id);
     return saved;
   }
 

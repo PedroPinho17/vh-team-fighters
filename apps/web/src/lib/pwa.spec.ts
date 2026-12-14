@@ -302,6 +302,19 @@ describe("service worker lifecycle and push (public/sw.js)", () => {
     });
   });
 
+  it("shows a visitor push in its language; an odd lang falls back to pt-PT", async () => {
+    const { listeners, self } = loadServiceWorker();
+    const waits: Promise<unknown>[] = [];
+    const send = (payload: Record<string, unknown>) =>
+      fire(listeners, "push", { data: { json: () => payload, text: () => "" }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    send({ title: "Nouvel événement: Gala", url: "/eventos/e1", lang: "fr-FR" });
+    send({ title: "x", url: "/eventos/e1", lang: "<script>" });
+    await Promise.all(waits);
+    const calls = self.registration.showNotification.mock.calls as unknown as Array<[string, { lang: string; data: unknown }]>;
+    expect(calls[0][1]).toMatchObject({ lang: "fr-FR", data: { url: "/eventos/e1" } });
+    expect(calls[1][1].lang).toBe("pt-PT");
+  });
+
   it("falls back to the club name and plain text when the payload is not JSON", async () => {
     const { listeners, self } = loadServiceWorker();
     const waits: Promise<unknown>[] = [];

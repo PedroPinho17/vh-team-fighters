@@ -15,6 +15,7 @@ import {
 } from "@/lib/association-public";
 import { getPublicModules } from "@/lib/modules";
 import { getPublicNav } from "@/lib/nav-api";
+import { getPublicPushStatus } from "@/lib/public-push-server";
 import { getNavContentFlags, sponsorsFlag } from "@/lib/nav-content";
 import {
   getPublicAssociacao,
@@ -43,10 +44,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     getPublicNav(),
   ]);
   // Module-gated: only what the nav can show is fetched, all in parallel.
-  const [sponsors, contentFlags, associacao] = await Promise.all([
+  const [sponsors, contentFlags, associacao, pushStatus] = await Promise.all([
     modules.sponsors ? getPublicSponsors() : Promise.resolve([]),
     getNavContentFlags(modules),
     modules.association ? getPublicAssociacao() : Promise.resolve(null),
+    getPublicPushStatus(),
   ]);
   const hasContent = { ...contentFlags, sponsors: sponsorsFlag(modules, sponsors.length) };
   const settings = siteContent.settings;
@@ -136,6 +138,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         hasContent={hasContent}
         sponsors={sponsors}
         locale={locale}
+        notificationsLink={pushStatus.enabled}
       />
       <PublicChatWidget enabled={modules.public_chat} locale={locale} copy={publicChatCopy(copy)} />
     </>

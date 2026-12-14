@@ -64,7 +64,13 @@ describe("AssociacaoService.remove", () => {
   let service: AssociacaoService;
 
   beforeEach(() => {
-    service = new AssociacaoService(posts as never, {} as never, redis as never, translations as never);
+    service = new AssociacaoService(
+      posts as never,
+      {} as never,
+      redis as never,
+      translations as never,
+      { announce: vi.fn() } as never,
+    );
   });
 
   it("drops the translations of the removed publication", async () => {

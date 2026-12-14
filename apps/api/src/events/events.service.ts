@@ -7,6 +7,7 @@ import { ContentTranslationsService } from "../content-translations/content-tran
 import { RedisService } from "../redis/redis.service";
 import { stripUndefined } from "../common/strip-undefined";
 import { UpsertEventDto } from "./events.dto";
+import { PublicPushService } from "../push/public-push.service";
 
 const CACHE_KEY = "public:events";
 
@@ -27,6 +28,7 @@ export class EventsService {
     private readonly events: Repository<Event>,
     private readonly redis: RedisService,
     @Inject(ContentTranslationsService) private readonly translations: ContentTranslationsService,
+    @Inject(PublicPushService) private readonly publicPush: PublicPushService,
   ) {}
 
   async listPublic(query: PublicEventsQuery = {}) {
@@ -68,6 +70,7 @@ export class EventsService {
       this.events.create({ ...dto, date: new Date(dto.date) }),
     );
     await this.redis.del(CACHE_KEY);
+    if (event.published) await this.publicPush.announce("event", event.id);
     return event;
   }
 
@@ -79,6 +82,8 @@ export class EventsService {
     );
     await this.redis.del(CACHE_KEY);
     await this.translations.enqueueStaleDeeplRefresh("event", event.id);
+    // Announced once ever (first time it is published); see PublicPushProcessor.
+    if (event.published) await this.publicPush.announce("event", event.id);
     return event;
   }
 

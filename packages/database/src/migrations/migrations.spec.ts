@@ -52,6 +52,7 @@ import { Graduations1768000000000 } from "./1768000000000-Graduations";
 import { AssociationPostCategoryVarchar1768100000000 } from "./1768100000000-AssociationPostCategoryVarchar";
 import { AthleteWelcomeEmail1768200000000 } from "./1768200000000-AthleteWelcomeEmail";
 import { TwoFactorEmailCode1770200000000 } from "./1770200000000-TwoFactorEmailCode";
+import { PublicPush1770300000000 } from "./1770300000000-PublicPush";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2011,11 +2012,10 @@ describe("TwoFactorEmailCode1770200000000", () => {
     expect(joined).not.toContain("EmailTemplate_enabled_optional_check");
   });
 
-  it("is registered last, after MemberLeftAt", async () => {
+  it("is registered after MemberLeftAt", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const names = ((createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>).map((m) => m.name);
     expect(names.indexOf("TwoFactorEmailCode1770200000000")).toBe(names.indexOf("MemberLeftAt1770100000000") + 1);
-    expect(names.at(-1)).toBe("TwoFactorEmailCode1770200000000");
   });
 });
 
@@ -2087,5 +2087,44 @@ describe("AssistantSqlViews1769600000000", () => {
     expect(names.indexOf("AssistantSqlViews1769600000000")).toBe(
       names.indexOf("PersonMilestoneOrder1769500000000") + 1,
     );
+  });
+});
+
+describe("PublicPush1770300000000", () => {
+  const migration = new PublicPush1770300000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("PublicPush1770300000000");
+  });
+
+  it("up only creates the two tables and their unique keys, touching no rows", async () => {
+    const sql = await run(migration, "up");
+    expect(sql.some((s) => /^\s*(DROP|DELETE|UPDATE|INSERT|ALTER)\b/.test(s))).toBe(false);
+    const subscription = sql[find(sql, 'CREATE TABLE "public_push_subscription"')];
+    for (const column of ['"endpoint" TEXT NOT NULL', '"events" BOOLEAN', '"news" BOOLEAN', '"association" BOOLEAN', '"locale" VARCHAR(5)']) {
+      expect(subscription).toContain(column);
+    }
+    // No account, no personal data: nothing ties a visitor's browser to a person.
+    expect(subscription).not.toMatch(/userId|email|phone|userAgent/);
+    expect(sql[find(sql, "public_push_subscription_endpoint_key")]).toContain("UNIQUE");
+    expect(sql[find(sql, 'CREATE TABLE "public_push_delivery"')]).toContain('"contentId" TEXT NOT NULL');
+    expect(sql[find(sql, "public_push_delivery_kind_contentId_key")]).toContain('UNIQUE INDEX');
+    expect(sql[find(sql, "public_push_delivery_kind_contentId_key")]).toContain('("kind", "contentId")');
+  });
+
+  it("down drops both tables", async () => {
+    const joined = (await run(migration, "down")).join("\n");
+    expect(joined).toContain('DROP TABLE IF EXISTS "public_push_delivery"');
+    expect(joined).toContain('DROP TABLE IF EXISTS "public_push_subscription"');
+  });
+
+  it("is registered last, after TwoFactorEmailCode", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("PublicPush1770300000000")).toBe(
+      names.indexOf("TwoFactorEmailCode1770200000000") + 1,
+    );
+    expect(names.at(-1)).toBe("PublicPush1770300000000");
   });
 });
