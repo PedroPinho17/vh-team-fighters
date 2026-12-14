@@ -280,7 +280,7 @@ Plugin `twoFactor` do Better Auth (TOTP + códigos de recuperação). Uma linha 
 
 ### SiteHome (`SiteHome`)
 
-Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroImageMode`** (BACKGROUND|FEATURE), `clubIntro`, `clubHeading` / `clubLinkLabel`, cartões «O clube» (`clubPillar1Icon`/`Title`/`Text` … `clubPillar3*`, ícones na allowlist partilhada; títulos/textos traduzíveis), `sectionOrder` / `sectionVisibility` jsonb.
+Conteúdo da homepage: hero*, CTA, `heroImageKey`, `heroImagePosition`, **`heroImageMode`** (BACKGROUND|FEATURE), `clubIntro`, `clubHeading` / `clubLinkLabel`, cartões «O clube» (`clubPillar1Icon`/`Title`/`Text` … `clubPillar3*`, ícones na allowlist partilhada; títulos/textos traduzíveis), `sectionOrder` / `sectionVisibility` jsonb. Marca: `logoKey`, `faviconKey` e `loginImageKey` (imagem da página de entrada do backoffice; nula = `heroImageKey`).
 
 ### SiteSettings (`SiteSettings`)
 
@@ -604,6 +604,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770200000000-TwoFactorEmailCode.ts` | 1770200000000 | Valor `two_factor_code` em `EmailTemplateKey` (email «Código de acesso por email» do segundo fator; obrigatório, por isso o CHECK de emails opcionais não muda); corre fora de transação; o `down` não remove o valor do enum |
 | `1770300000000-PublicPush.ts` | 1770300000000 | Notificações públicas (Web Push para visitantes): tabelas `public_push_subscription` (UK `endpoint`, tópicos `events`/`news`/`association`, `locale`) e `public_push_delivery` (UK `kind` + `contentId`: cada conteúdo é anunciado no máximo uma vez). Só cria tabelas; o `down` remove-as |
 | `1770400000000-GalleryVideo.ts` | 1770400000000 | Vídeos na galeria: coluna `GalleryItem.videoKey` TEXT NULL (mp4/webm em `gallery/`; `imageKey` passa a ser a capa). Só acrescenta a coluna; o `down` remove-a |
+| `1770500000000-LoginImage.ts` | 1770500000000 | Imagem da página de entrada do backoffice: coluna `SiteHome.loginImageKey` TEXT NULL (pasta `branding/`; nula = imagem do topo da página inicial). Só acrescenta a coluna; o `down` remove-a |
 
 ---
 

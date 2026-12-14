@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { LoginForm } from "@/components/login-form";
 import { AdminDocumentTitle } from "@/components/admin/admin-document-title";
 import { getBranding } from "@/lib/branding";
@@ -7,6 +9,8 @@ import { mediaUrl } from "@/lib/utils";
 
 type HomeHero = {
   heroImageKey?: string | null;
+  /** Set in the backoffice («Marca do clube»); null = the homepage hero image. */
+  loginImageKey?: string | null;
   updatedAt?: string | Date | null;
 };
 
@@ -17,9 +21,8 @@ export default async function AdminLoginPage() {
     publicGet<HomeHero>("/api/public/home").catch(() => null),
   ]);
   const clubName = content?.settings?.clubName ?? "VH Team Fighters";
-  const heroImageUrl = home?.heroImageKey
-    ? mediaUrl(home.heroImageKey, home.updatedAt)
-    : null;
+  const brandImageKey = home?.loginImageKey || home?.heroImageKey || null;
+  const heroImageUrl = brandImageKey ? mediaUrl(brandImageKey, home?.updatedAt) : null;
 
   return (
     <main id="conteudo" className="min-h-dvh bg-ink lg:grid lg:grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
@@ -59,7 +62,15 @@ export default async function AdminLoginPage() {
         </div>
       </aside>
 
-      <div className="flex min-h-dvh items-center justify-center px-4 py-10">
+      <div className="relative flex min-h-dvh items-center justify-center px-4 pb-10 pt-24 lg:py-10">
+        <Link
+          href="/"
+          className="absolute right-4 top-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-sm font-semibold text-cream transition hover:border-accent hover:text-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:right-6 sm:top-6"
+          data-testid="login-back-to-site"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          Voltar ao site
+        </Link>
         <LoginForm clubName={clubName} logoUrl={logoUrl} />
       </div>
     </main>

@@ -27,6 +27,21 @@ const fields = {
 };
 
 describe("buildHomeUpdatePayload", () => {
+  it("sends the backoffice login image, null when none is chosen", () => {
+    const base = {
+      fields,
+      sectionOrder: DEFAULT_HOME_SECTION_ORDER,
+      sectionVisibility: DEFAULT_HOME_SECTION_VISIBILITY,
+      heroImageKey: null,
+      heroImagePosition: null,
+      heroImageMode: "BACKGROUND" as const,
+      logoKey: null,
+      faviconKey: null,
+    };
+    expect(buildHomeUpdatePayload({ ...base, loginImageKey: "branding/login.jpg" }).loginImageKey).toBe("branding/login.jpg");
+    expect(buildHomeUpdatePayload(base).loginImageKey).toBeNull();
+  });
+
   it("includes normalized heroImagePosition with the rest of the form", () => {
     const payload = buildHomeUpdatePayload({
       fields,

@@ -47,6 +47,10 @@ export class SiteHome extends BaseIdEntity {
   @Column({ type: "text", nullable: true })
   faviconKey!: string | null;
 
+  /** Backoffice login image; null = the homepage hero image. */
+  @Column({ type: "text", nullable: true })
+  loginImageKey!: string | null;
+
   /** Short “O clube” blurb under the hero (falls back to bodyText). */
   @Column({ type: "text", nullable: true })
   clubIntro!: string | null;
