@@ -396,15 +396,17 @@
         "values"
       ],
       "reference": {
-        "sql": "SELECT titulo FROM eventos WHERE data >= current_date ORDER BY data LIMIT 5",
+        "sql": "SELECT titulo FROM (SELECT titulo, data FROM eventos WHERE data >= current_date UNION ALL SELECT titulo, data_evento AS data FROM associacao WHERE data_evento >= current_date) AS proximos ORDER BY data LIMIT 5",
         "columns": [
           "titulo"
         ],
         "minShare": 0.6
       },
       "modules": {
-        "events": true
-      }
+        "events": true,
+        "association": true
+      },
+      "note": "Conta também as atividades da Associação com data (noites temáticas, etc.), que o assistente vê e pode dar como próximo evento."
     },
     {
       "id": "admin-24",
@@ -656,14 +658,16 @@
         "values"
       ],
       "reference": {
-        "sql": "SELECT titulo FROM eventos WHERE data >= current_date ORDER BY data LIMIT 1",
+        "sql": "SELECT titulo FROM (SELECT titulo, data FROM eventos WHERE data >= current_date UNION ALL SELECT titulo, data_evento AS data FROM associacao WHERE data_evento >= current_date) AS proximos ORDER BY data LIMIT 1",
         "columns": [
           "titulo"
         ]
       },
       "modules": {
-        "events": true
-      }
+        "events": true,
+        "association": true
+      },
+      "note": "Conta também as atividades da Associação com data (noites temáticas, etc.), que o assistente vê e pode dar como próximo evento."
     },
     {
       "id": "public-10",
