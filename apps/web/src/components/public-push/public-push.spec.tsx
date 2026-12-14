@@ -45,15 +45,25 @@ const pushManager = {
 const requestPermission = vi.fn(async () => "granted");
 const fetchMock = vi.fn();
 
-function setBrowser(opts: { permission?: NotificationPermission; registration?: boolean; ua?: string } = {}) {
+function setBrowser(
+  opts: { permission?: NotificationPermission; registration?: boolean; ua?: string; ready?: boolean; pushManager?: boolean } = {},
+) {
   Object.defineProperty(window, "Notification", {
     configurable: true,
     value: Object.assign(function Notification() {}, { permission: opts.permission ?? "default", requestPermission }),
   });
-  Object.defineProperty(window, "PushManager", { configurable: true, value: function PushManager() {} });
+  if (opts.pushManager === false) {
+    Reflect.deleteProperty(window, "PushManager");
+  } else {
+    Object.defineProperty(window, "PushManager", { configurable: true, value: function PushManager() {} });
+  }
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
-    value: { getRegistration: vi.fn(async () => (opts.registration === false ? undefined : { pushManager })) },
+    value: {
+      getRegistration: vi.fn(async () => (opts.registration === false ? undefined : { pushManager })),
+      // The app registers /sw.js after load: `ready` settles then (or never, in local dev).
+      ready: opts.ready ? Promise.resolve({ pushManager }) : new Promise(() => {}),
+    },
   });
   Object.defineProperty(navigator, "userAgent", {
     configurable: true,
@@ -190,17 +200,53 @@ describe("PublicPushPrompt", () => {
     expect(pushManager.subscribe).not.toHaveBeenCalled();
   });
 
-  it("disappears where the browser cannot do it (no service worker)", async () => {
-    setBrowser({ registration: false });
-    const { container } = render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
-    await waitFor(() => expect(container.innerHTML).toBe(""));
+  it("first visit, worker not registered yet: keeps the button and waits for the worker on click", async () => {
+    setBrowser({ registration: false, ready: true });
+    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
+    await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
+    const button = screen.getByRole("button", { name: copy.promptEvents }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await screen.findByText(copy.promptOn);
+    expect(pushManager.subscribe).toHaveBeenCalled();
   });
 
-  it("iPhone Safari outside the home-screen app: tells to add it first", async () => {
+  it("without any worker (local dev) the click explains it after a short wait", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      setBrowser({ registration: false });
+      render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
+      const button = await screen.findByRole("button", { name: copy.promptEvents });
+      await act(async () => {
+        fireEvent.click(button);
+        await vi.advanceTimersByTimeAsync(4100);
+      });
+      expect(await screen.findByText(copy.unsupported)).toBeTruthy();
+      expect(requestPermission).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a browser without Web Push keeps the space (no layout shift) but hides the prompt", async () => {
+    setBrowser({ pushManager: false });
+    render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
+    const box = screen.getByTestId("public-push-prompt-events");
+    await waitFor(() => expect(box.className).toContain("invisible"));
+    expect(box.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("iPhone Safari outside the home-screen app: no message on load, explains on click", async () => {
     setBrowser({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Version/17.0 Mobile Safari/604.1" });
     render(<PublicPushPrompt status={ON} locale="pt" topic="events" />);
+    await waitFor(() => expect(navigator.serviceWorker.getRegistration).toHaveBeenCalled());
+    expect(screen.queryByText(copy.iosInstall)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.promptEvents }));
     expect(await screen.findByText(copy.iosInstall)).toBeTruthy();
-    expect((screen.getByRole("button", { name: copy.promptEvents }) as HTMLButtonElement).disabled).toBe(true);
+    expect(requestPermission).not.toHaveBeenCalled();
   });
 });
 

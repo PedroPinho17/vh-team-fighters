@@ -149,7 +149,7 @@ export default async function LutadoresPage({ searchParams }: PageProps) {
             <h2 className="font-display text-4xl tracking-wide md:text-5xl">
               {fightersCopy.ctaTitle}
             </h2>
-            <p className="mt-2 text-white/90">{fightersCopy.ctaBody}</p>
+            <p className="mt-2 text-white">{fightersCopy.ctaBody}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link

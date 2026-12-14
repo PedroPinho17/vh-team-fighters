@@ -277,7 +277,7 @@ export function HorariosSchedule({
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="font-display text-4xl tracking-wide md:text-5xl">{scheduleCopy.ctaTitle}</h2>
-            <p className="mt-2 text-white/90">{scheduleCopy.ctaBody}</p>
+            <p className="mt-2 text-white">{scheduleCopy.ctaBody}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
