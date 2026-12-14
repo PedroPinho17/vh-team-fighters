@@ -122,6 +122,18 @@ describe("GalleryAlbumsAdmin", () => {
     ]);
   });
 
+  it("shows each album's cover in the list, or «Sem capa» when it has no published photo", () => {
+    renderAdmin([
+      { ...ALBUMS[1], coverKey: "gallery/p1.jpg" },
+      { ...ALBUMS[0], coverKey: null },
+    ]);
+    const [treinos, torneios] = within(screen.getByRole("list", { name: "Álbuns" })).getAllByRole("listitem");
+    const img = within(treinos).getByTestId("album-list-cover");
+    expect(img.tagName).toBe("IMG");
+    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("gallery/p1.jpg");
+    expect(within(torneios).getByTestId("album-list-cover").textContent).toBe("Sem capa");
+  });
+
   it("creates an album, with inline errors for an empty or duplicate name", async () => {
     renderAdmin();
     fireEvent.click(screen.getAllByRole("button", { name: "Novo álbum" })[0]);
