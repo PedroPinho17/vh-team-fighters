@@ -90,7 +90,6 @@ type Person = {
   credentials?: PersonCredential[];
 };
 
-const CONSENT_BY_REQUIRED = "Indica quem deu a autorização de publicação.";
 const CONSENT_REQUIRED =
   "Para publicar este perfil, marca «Autorização para publicação»: só se publicam o nome, a fotografia e a biografia de quem o autorizou.";
 
@@ -106,10 +105,7 @@ function emptyForm(nextOrder = 1) {
     sortOrder: String(nextOrder),
     published: false,
     publicationConsent: false,
-    publicationConsentBy: "",
-    publicationConsentRole: "SELF" as "SELF" | "GUARDIAN",
     consentRecordedAt: null as string | null,
-    consentHadAuthor: false,
     featuredOnHome: false,
     modalityIds: [] as string[],
     primaryModalityId: "",
@@ -149,10 +145,7 @@ function personFormFrom(p: Person) {
     sortOrder: String(p.sortOrder ?? 0),
     published: p.published,
     publicationConsent: p.publicationConsent === true,
-    publicationConsentBy: p.publicationConsentBy ?? "",
-    publicationConsentRole: (p.publicationConsentRole ?? "SELF") as "SELF" | "GUARDIAN",
     consentRecordedAt: p.publicationConsent ? (p.publicationConsentAt ?? null) : null,
-    consentHadAuthor: Boolean(p.publicationConsentBy),
     featuredOnHome: p.featuredOnHome === true,
     modalityIds,
     primaryModalityId,
@@ -230,14 +223,6 @@ export default function AdminPeoplePage() {
     if (form.published && !form.publicationConsent) {
       nextErrors.publicationConsent = CONSENT_REQUIRED;
     }
-    // A new consent (or one that already has an author) needs who gave it.
-    if (
-      form.publicationConsent &&
-      !form.publicationConsentBy.trim() &&
-      (!form.consentRecordedAt || form.consentHadAuthor)
-    ) {
-      nextErrors.publicationConsentBy = CONSENT_BY_REQUIRED;
-    }
 
     if (form.modalityIds.length > 1 && !form.primaryModalityId) {
       nextErrors.primaryModalityId = PRIMARY_REQUIRED;
@@ -291,12 +276,6 @@ export default function AdminPeoplePage() {
       sortOrder: Number(form.sortOrder) || 0,
       published: form.published,
       publicationConsent: form.publicationConsent,
-      ...(form.publicationConsent && form.publicationConsentBy.trim()
-        ? {
-            publicationConsentBy: normalizeTextInput(form.publicationConsentBy),
-            publicationConsentRole: form.publicationConsentRole,
-          }
-        : {}),
       featuredOnHome: form.featuredOnHome,
       modalityIds: form.modalityIds,
       primaryModalityId: primary,
@@ -853,60 +832,11 @@ export default function AdminPeoplePage() {
           Obrigatória para publicar: só se mostram no site perfis de pessoas que autorizaram.
         </FieldHint>
         {form.publicationConsent && (
-          <div className="grid gap-3 rounded-md border border-line bg-ink p-3 sm:grid-cols-2">
-            <div>
-              <FieldLabel htmlFor="people-consent-role">Quem autorizou</FieldLabel>
-              <select
-                id="people-consent-role"
-                className="mt-1 h-11 w-full rounded-md border border-line bg-ink px-3 text-sm text-cream sm:pointer-fine:h-9"
-                value={form.publicationConsentRole}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    publicationConsentRole: e.target.value === "GUARDIAN" ? "GUARDIAN" : "SELF",
-                  }))
-                }
-              >
-                <option value="SELF">A própria pessoa</option>
-                <option value="GUARDIAN">O encarregado de educação (menor)</option>
-              </select>
-            </div>
-            <div>
-              <FieldLabel
-                htmlFor="people-consent-by"
-                required={!form.consentRecordedAt || form.consentHadAuthor}
-              >
-                Nome de quem autorizou
-              </FieldLabel>
-              <Input
-                id="people-consent-by"
-                value={form.publicationConsentBy}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(e) => {
-                  const publicationConsentBy = e.target.value;
-                  setFieldErrors((prev) => {
-                    const next = { ...prev };
-                    delete next.publicationConsentBy;
-                    return next;
-                  });
-                  setForm((f) => ({ ...f, publicationConsentBy }));
-                }}
-                aria-invalid={fieldErrors.publicationConsentBy ? true : undefined}
-                aria-describedby={
-                  fieldErrors.publicationConsentBy
-                    ? "people-consent-by-err people-consent-by-hint"
-                    : "people-consent-by-hint"
-                }
-              />
-              <FieldError id="people-consent-by-err">{fieldErrors.publicationConsentBy}</FieldError>
-            </div>
-            <FieldHint id="people-consent-by-hint" className="sm:col-span-2">
-              {form.consentRecordedAt
-                ? `Autorização registada a ${formatDate(form.consentRecordedAt)}.`
-                : "A data de hoje fica registada com a autorização."}
-            </FieldHint>
-          </div>
+          <FieldHint id="people-consent-date-hint">
+            {form.consentRecordedAt
+              ? `Autorização registada a ${formatDate(form.consentRecordedAt)}.`
+              : "A data de hoje fica registada com a autorização."}
+          </FieldHint>
         )}
         <label className="flex items-center gap-2 text-sm">
           <input
