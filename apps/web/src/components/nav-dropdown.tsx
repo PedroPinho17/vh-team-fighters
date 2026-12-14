@@ -176,7 +176,7 @@ export function NavDropdown<T extends DropdownLink>({
           }
         }}
         className={cn(
-          "relative inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
+          "relative inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream",
           open && "bg-panel text-cream",
           !open && active && "text-cream",
           !open &&

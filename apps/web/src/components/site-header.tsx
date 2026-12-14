@@ -209,7 +209,7 @@ export function SiteHeader({
 
           {/* Desktop nav from 1200px up (drawer below). Tighter tracking/gap so 7 items fit at 1280. */}
           <nav
-            className="hidden min-w-0 items-center gap-2 min-[1200px]:flex min-[1280px]:gap-3"
+            className="hidden min-w-0 items-center gap-2 min-[1200px]:flex"
             aria-label={copy.mainNav}
           >
             {items.map((item) => {
@@ -222,7 +222,7 @@ export function SiteHeader({
                     openInNewTab={item.openInNewTab}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream min-[1280px]:text-xs min-[1280px]:tracking-[0.08em]",
+                      "relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-cream/80 transition-colors hover:text-cream",
                       active &&
                         "text-cream after:absolute after:inset-x-2.5 after:bottom-1 after:h-0.5 after:bg-accent",
                     )}
@@ -246,7 +246,7 @@ export function SiteHeader({
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 min-[1200px]:border-l min-[1200px]:border-line min-[1200px]:pl-3">
             {pushStatus?.enabled ? <PublicPushBell status={pushStatus} locale={locale} /> : null}
             <div className="hidden min-[1200px]:block">
               <LanguageSelect locale={locale} label={copy.language} />
@@ -254,7 +254,7 @@ export function SiteHeader({
             {enrollmentsOpen && (
               <Link
                 href="/contactos"
-                className="hidden h-11 min-h-11 items-center rounded-md bg-accent px-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex min-[1280px]:px-5 min-[1280px]:text-xs min-[1280px]:tracking-[0.12em]"
+                className="hidden h-11 min-h-11 items-center rounded-md bg-accent px-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition-colors hover:bg-accent-strong min-[1200px]:inline-flex"
               >
                 {copy.enroll}
               </Link>

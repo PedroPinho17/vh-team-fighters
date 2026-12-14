@@ -90,7 +90,11 @@ export function PublicPushBell({ status, locale }: Props) {
       <button
         ref={buttonRef}
         type="button"
-        className="relative inline-flex h-11 w-11 items-center justify-center rounded-md text-cream hover:bg-white/5"
+        // Same box as the language button next to it: the two read as one group of controls.
+        className={cn(
+          "relative inline-flex h-11 w-11 items-center justify-center rounded-md border bg-ink/80 text-cream transition-colors hover:border-line-strong hover:bg-panel outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink",
+          open ? "border-accent" : "border-line",
+        )}
         aria-label={on ? copy.bellOnLabel : copy.bellLabel}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -101,7 +105,7 @@ export function PublicPushBell({ status, locale }: Props) {
         {on ? (
           <span
             aria-hidden
-            className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-accent ring-2 ring-ink"
+            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-ink"
             data-testid="public-push-bell-dot"
           />
         ) : null}
