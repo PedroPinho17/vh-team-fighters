@@ -21,6 +21,16 @@ export function secondFactorPending(data: unknown): "setup" | "verify" | null {
   });
 }
 
+/**
+ * Signed in, nothing pending and no second factor yet: the user may turn one on by choice
+ * (from Perfil). Roles where it is optional, or a management account that came in by passkey.
+ */
+export function secondFactorOptionalSetup(data: unknown): boolean {
+  const session = data as SessionLike | null | undefined;
+  if (!session?.user) return false;
+  return secondFactorPending(data) === null && session.user.twoFactorEnabled !== true;
+}
+
 type AuthErrorLike = { message?: string | null; status?: number; statusCode?: number; code?: string | null };
 
 /** pt-PT message when asking for an email code fails. */

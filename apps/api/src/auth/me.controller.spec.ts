@@ -29,6 +29,7 @@ describe("MeController", () => {
     findOne: vi.fn(),
     save: vi.fn(async (u: unknown) => u),
     exists: vi.fn().mockResolvedValue(false),
+    manager: { findOne: vi.fn().mockResolvedValue(null) },
   };
   const accounts = {
     findOne: vi.fn(),
@@ -294,8 +295,10 @@ describe("MeController", () => {
       hasPassword: true,
       passkeyCount: 2,
       twoFactorEnabled: false,
+      twoFactorMethod: null,
       secondFactor: "setup",
     });
+    expect(users.manager.findOne).not.toHaveBeenCalled();
     users.findOne.mockResolvedValue({ id: "u1", role: "ADMIN", twoFactorEnabled: true });
     await expect(controller.authMethods(user, { session: { authMethod: "second-factor" } } as never)).resolves.toMatchObject({
       twoFactorEnabled: true,
@@ -305,6 +308,29 @@ describe("MeController", () => {
     await expect(controller.authMethods(user, {} as never)).resolves.toMatchObject({ secondFactor: "verify" });
     expect(accounts.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "u1", providerId: "credential" } }),
+    );
+  });
+
+  it("authMethods tells an authenticator app from a code by email", async () => {
+    accounts.findOne.mockResolvedValue({ id: "acc1" });
+    passkeys.count.mockResolvedValue(0);
+    users.findOne.mockResolvedValue({ id: "u1", role: "COACH", twoFactorEnabled: true });
+    users.manager.findOne.mockResolvedValueOnce({ id: "t1", verified: true });
+    await expect(controller.authMethods(user, {} as never)).resolves.toMatchObject({ twoFactorMethod: "app" });
+    users.manager.findOne.mockResolvedValueOnce({ id: "t1", verified: false });
+    await expect(controller.authMethods(user, {} as never)).resolves.toMatchObject({ twoFactorMethod: "email" });
+    users.manager.findOne.mockResolvedValueOnce(null);
+    await expect(controller.authMethods(user, {} as never)).resolves.toMatchObject({ twoFactorMethod: "email" });
+  });
+
+  it("twoFactorDisabled records the audit only once the second factor is off", async () => {
+    users.findOne.mockResolvedValue({ id: "u1", role: "COACH", twoFactorEnabled: true });
+    await expect(controller.twoFactorDisabled(user)).rejects.toBeInstanceOf(ConflictException);
+    expect(audit.record).not.toHaveBeenCalled();
+    users.findOne.mockResolvedValue({ id: "u1", role: "COACH", twoFactorEnabled: false });
+    await expect(controller.twoFactorDisabled(user)).resolves.toEqual({ ok: true });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "PROFILE_TWO_FACTOR_DISABLED", entityId: "u1", actorUserId: "u1" }),
     );
   });
 

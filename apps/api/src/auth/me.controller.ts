@@ -22,6 +22,7 @@ import {
   Account,
   CREDENTIAL_PROVIDER_ID,
   Passkey,
+  TwoFactor,
   User,
 } from "@vh/database";
 import { pendingSecondFactor } from "@vh/shared";
@@ -46,6 +47,18 @@ const COMMON_WEAK_PASSWORDS = new Set([
   "qwertyuiopas",
   "adminadmin12",
 ]);
+
+/**
+ * How the second factor is asked at sign-in. Better Auth marks the TOTP row `verified` only after
+ * the first app code; an account enabled through a code by email has no verified row.
+ */
+export function twoFactorMethodOf(
+  twoFactorEnabled: boolean | null | undefined,
+  totp: { verified?: boolean | null } | null | undefined,
+): "app" | "email" | null {
+  if (twoFactorEnabled !== true) return null;
+  return totp?.verified === true ? "app" : "email";
+}
 
 const AVATAR_CLAIMED_MESSAGE =
   "Esta imagem de perfil já está associada a outra conta.";
@@ -167,10 +180,18 @@ export class MeController {
       this.passkeys.count({ where: { userId: session.id } }),
     ]);
     const user = await this.requireUser(session.id);
+    const totp = user.twoFactorEnabled
+      ? await this.users.manager.findOne(TwoFactor, {
+          where: { userId: session.id },
+          select: { id: true, verified: true },
+        })
+      : null;
     return {
       hasPassword: Boolean(credential),
       passkeyCount,
       twoFactorEnabled: user.twoFactorEnabled === true,
+      /** app (code from an authenticator app, email as fallback) or email only; null when off. */
+      twoFactorMethod: twoFactorMethodOf(user.twoFactorEnabled, totp),
       /** setup / verify while a management account still lacks the second factor; null when done. */
       secondFactor: pendingSecondFactor({
         role: user.role,
@@ -216,6 +237,25 @@ export class MeController {
       actorUserId: session.id,
       actorRole: session.role ?? null,
       action: "PROFILE_TWO_FACTOR_ENABLED",
+      entityType: "User",
+      entityId: session.id,
+    });
+    return { ok: true };
+  }
+
+  /** Called by the web after Better Auth turned the second factor off (optional roles only): audit trail. */
+  @Post("two-factor/disabled")
+  @UseGuards(AdminGuard, PermissionGuard)
+  @RequireBackoffice()
+  async twoFactorDisabled(@CurrentUser() session: SessionUser) {
+    const user = await this.requireUser(session.id);
+    if (user.twoFactorEnabled) {
+      throw new ConflictException("O segundo fator continua ativo nesta conta.");
+    }
+    await this.audit.record({
+      actorUserId: session.id,
+      actorRole: session.role ?? null,
+      action: "PROFILE_TWO_FACTOR_DISABLED",
       entityType: "User",
       entityId: session.id,
     });
