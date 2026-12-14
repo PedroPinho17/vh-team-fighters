@@ -1,8 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { associationAnnouncementDismissKey } from "@/lib/association-public";
+import {
+  ASSOCIATION_DISMISS_COOKIE,
+  associationAnnouncementDismissKey,
+} from "@/lib/association-public";
 import {
   ANNOUNCEMENT_OFFSET_VAR,
   AssociationAnnouncementBar,
@@ -42,13 +46,27 @@ const base = {
   copy,
 };
 
+/** Decoded value of the dismissal cookie, or null when unset. */
+function dismissCookie(): string | null {
+  const pair = document.cookie
+    .split("; ")
+    .find((c) => c.startsWith(`${ASSOCIATION_DISMISS_COOKIE}=`));
+  return pair ? decodeURIComponent(pair.slice(ASSOCIATION_DISMISS_COOKIE.length + 1)) : null;
+}
+
+function clearDismissCookie() {
+  document.cookie = `${ASSOCIATION_DISMISS_COOKIE}=; Path=/; Max-Age=0`;
+}
+
 afterEach(() => {
   cleanup();
   store.clear();
+  clearDismissCookie();
 });
 
 beforeEach(() => {
   store.clear();
+  clearDismissCookie();
 });
 
 describe("AssociationAnnouncementBar", () => {
@@ -123,9 +141,7 @@ describe("AssociationAnnouncementBar", () => {
       />,
     );
     fireEvent.click(screen.getByTestId("association-announcement-dismiss"));
-    expect(window.localStorage.getItem("vh.associationAnnouncement.dismissed")).toBe(
-      associationAnnouncementDismissKey("evt-1", "soon"),
-    );
+    expect(dismissCookie()).toBe(associationAnnouncementDismissKey("evt-1", "soon"));
     expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
 
     rerender(
@@ -216,13 +232,46 @@ describe("AssociationAnnouncementBar header offset", () => {
     expect(offset()).toBe("0px");
   });
 
-  it("leaves no offset when the bar was already dismissed", () => {
+  it("leaves the header at the top once a legacy dismissal hides the bar", () => {
     window.localStorage.setItem(
       "vh.associationAnnouncement.dismissed",
       associationAnnouncementDismissKey(base.postId, "soon"),
     );
     render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
     expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
-    expect(offset()).toBe("");
+    expect(offset()).toBe("0px");
+  });
+});
+
+describe("AssociationAnnouncementBar dismissal cookie", () => {
+  it("is in the server markup, so it is part of the first paint (no layout shift)", () => {
+    const html = renderToStaticMarkup(
+      <AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />,
+    );
+    expect(html).toContain('data-testid="association-announcement-bar"');
+    expect(html).toContain("data-announcement-bar");
+  });
+
+  it("carries a legacy localStorage dismissal over to the cookie", () => {
+    window.localStorage.setItem(
+      "vh.associationAnnouncement.dismissed",
+      associationAnnouncementDismissKey(base.postId, "soon"),
+    );
+    render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
+    expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
+    expect(dismissCookie()).toBe("evt-1:soon");
+    expect(window.localStorage.getItem("vh.associationAnnouncement.dismissed")).toBeNull();
+  });
+
+  it("ignores a legacy dismissal of another state", () => {
+    window.localStorage.setItem(
+      "vh.associationAnnouncement.dismissed",
+      associationAnnouncementDismissKey(base.postId, "soon"),
+    );
+    render(
+      <AssociationAnnouncementBar {...base} state="tomorrow" daysLeft={1} reserveHref="/associacao" />,
+    );
+    expect(screen.getByTestId("association-announcement-bar")).toBeTruthy();
+    expect(dismissCookie()).toBeNull();
   });
 });

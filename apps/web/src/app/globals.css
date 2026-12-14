@@ -23,6 +23,20 @@
   color-scheme: dark;
 }
 
+/*
+ * Header offset under the association announcement bar from the very first paint: the bar's
+ * fixed height (h-14, sm:h-16 in association-announcement-bar.tsx). Once hydrated, the bar
+ * sets the inline value itself (shrinking it as the bar scrolls away), which wins over this.
+ */
+:root:has([data-announcement-bar]) {
+  --announcement-offset: 3.5rem;
+}
+@media (min-width: 40rem) {
+  :root:has([data-announcement-bar]) {
+    --announcement-offset: 4rem;
+  }
+}
+
 @theme inline {
   --color-ink: var(--ink);
   --color-panel: var(--panel);

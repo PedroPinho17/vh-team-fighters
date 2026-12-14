@@ -2,9 +2,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysYmd, lisbonTodayYmd } from "@/lib/schedule-week";
 
-const { getPublicAssociacao, siteSettings } = vi.hoisted(() => ({
+const { getPublicAssociacao, siteSettings, requestCookies } = vi.hoisted(() => ({
   getPublicAssociacao: vi.fn(),
   siteSettings: { current: { clubName: "VH Team Fighters" } as Record<string, unknown> },
+  requestCookies: { current: {} as Record<string, string> },
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name in requestCookies.current ? { name, value: requestCookies.current[name] } : undefined,
+  }),
 }));
 
 vi.mock("@/components/association-announcement-bar", () => ({
@@ -68,6 +76,21 @@ describe("SiteLayout announcement bar", () => {
   beforeEach(() => {
     getPublicAssociacao.mockReset();
     siteSettings.current = { clubName: "VH Team Fighters" };
+    requestCookies.current = {};
+  });
+
+  it("leaves the bar out when the cookie dismisses this event in this state", async () => {
+    getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(3)] });
+    requestCookies.current = { vh_assoc_dismissed: "evt-3:soon" };
+    const html = await renderLayout();
+    expect(html).not.toContain("association-announcement-bar");
+    expect(html.startsWith('<header data-testid="site-header"')).toBe(true);
+  });
+
+  it("shows the bar again when the event reaches a new state (tomorrow, today)", async () => {
+    getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(1)] });
+    requestCookies.current = { vh_assoc_dismissed: "evt-1:soon" };
+    expect(await renderLayout()).toContain("association-announcement-bar");
   });
 
   it("renders the bar above the header when an event is within 7 days", async () => {

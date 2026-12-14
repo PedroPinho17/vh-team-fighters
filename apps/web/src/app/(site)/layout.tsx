@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 import { AssociationAnnouncementBar } from "@/components/association-announcement-bar";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
@@ -6,9 +7,11 @@ import { PublicChatWidget } from "@/components/public-chat-widget";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import {
+  ASSOCIATION_DISMISS_COOKIE,
   fillAssociationCopy,
   formatAssociationBarDate,
   getNextAssociationEvent,
+  isAssociationAnnouncementDismissed,
 } from "@/lib/association-public";
 import { getPublicModules } from "@/lib/modules";
 import { getPublicNav } from "@/lib/nav-api";
@@ -55,8 +58,16 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         siteLimit(settings, "associationBarDaysBefore"),
       )
     : null;
+  // Dismissed bars are left out here, on the server: nothing appears or vanishes after load.
+  const dismissed = nextEvent
+    ? isAssociationAnnouncementDismissed(
+        (await cookies()).get(ASSOCIATION_DISMISS_COOKIE)?.value,
+        nextEvent.post.id,
+        nextEvent.state,
+      )
+    : false;
   let announcement: ReactNode = null;
-  if (nextEvent) {
+  if (nextEvent && !dismissed) {
     const { post, state, daysLeft } = nextEvent;
     const eventDate = post.eventDate!.trim();
     const timeLabel = post.eventTimeLabel?.trim() || null;

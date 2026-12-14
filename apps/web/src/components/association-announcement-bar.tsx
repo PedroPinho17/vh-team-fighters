@@ -3,13 +3,16 @@
 import { MediaImage } from "@/components/ui/media-image";
 import { useEffect, useRef, useState } from "react";
 import {
+  ASSOCIATION_DISMISS_COOKIE,
+  ASSOCIATION_DISMISS_MAX_AGE,
   associationAnnouncementDismissKey,
   fillAssociationCopy,
   type AssociationEventState,
 } from "@/lib/association-public";
 import type { PublicLocale } from "@/lib/locale";
 
-const STORAGE_KEY = "vh.associationAnnouncement.dismissed";
+/** Where dismissals lived before the cookie; read once to carry them over. */
+const LEGACY_STORAGE_KEY = "vh.associationAnnouncement.dismissed";
 
 /**
  * CSS custom property with the bar's visible height in px (0 when hidden or scrolled away).
@@ -43,20 +46,22 @@ export type AssociationAnnouncementBarProps = {
   copy: AssociationAnnouncementBarCopy;
 };
 
-function readDismissed(): string | null {
+function readLegacyDismissed(): string | null {
   try {
-    if (typeof window === "undefined") return null;
-    return window.localStorage.getItem(STORAGE_KEY);
+    return window.localStorage.getItem(LEGACY_STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
+/** The server reads this cookie and leaves the bar out of the page (see the site layout). */
 function writeDismissed(value: string) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ASSOCIATION_DISMISS_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${ASSOCIATION_DISMISS_MAX_AGE}; SameSite=Lax${secure}`;
   try {
-    window.localStorage.setItem(STORAGE_KEY, value);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
-    /* private browsing / quota */
+    /* private browsing */
   }
 }
 
@@ -73,8 +78,10 @@ function badgeLabel(
 }
 
 /**
- * Site-wide association event strip above the header.
- * Dismisses with localStorage key `${postId}:${state}` so state changes re-show the bar.
+ * Site-wide association event strip above the header. Rendered by the server only when not
+ * dismissed (cookie `${postId}:${state}`, so a state change re-shows it), so it is in the
+ * first paint and never shifts the page. Its height is fixed (h-14 / sm:h-16) to match the
+ * CSS fallback for the header offset in globals.css.
  */
 export function AssociationAnnouncementBar({
   postId,
@@ -87,11 +94,21 @@ export function AssociationAnnouncementBar({
   copy,
 }: AssociationAnnouncementBarProps) {
   const dismissKey = associationAnnouncementDismissKey(postId, state);
-  const [visible, setVisible] = useState(false);
+  // The key dismissed in this page view; a new key (the event changed state) shows the bar again.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const visible = dismissedKey !== dismissKey;
   const barRef = useRef<HTMLDivElement>(null);
 
+  function dismiss() {
+    writeDismissed(dismissKey);
+    setDismissedKey(dismissKey);
+  }
+
+  // Dismissed before the cookie existed: move it to the cookie and hide (one last time).
   useEffect(() => {
-    setVisible(readDismissed() !== dismissKey);
+    if (readLegacyDismissed() !== dismissKey) return;
+    writeDismissed(dismissKey);
+    setDismissedKey(dismissKey);
   }, [dismissKey]);
 
   // Push the fixed header down by the part of the bar still on screen.
@@ -130,6 +147,7 @@ export function AssociationAnnouncementBar({
       role="region"
       aria-label={title}
       data-testid="association-announcement-bar"
+      data-announcement-bar=""
       data-state={state}
       className={
         isToday
@@ -137,7 +155,7 @@ export function AssociationAnnouncementBar({
           : "bg-accent text-white"
       }
     >
-      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
         {imageUrl ? (
           <MediaImage
             src={imageUrl}
@@ -194,10 +212,7 @@ export function AssociationAnnouncementBar({
 
         <button
           type="button"
-          onClick={() => {
-            writeDismissed(dismissKey);
-            setVisible(false);
-          }}
+          onClick={dismiss}
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xl leading-none text-white/90 hover:bg-white/10 sm:h-11 sm:w-11"
           aria-label={copy.dismissAnnouncement}
           data-testid="association-announcement-dismiss"
