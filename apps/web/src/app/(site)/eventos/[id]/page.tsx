@@ -1,5 +1,5 @@
 import { MediaImage } from "@/components/ui/media-image";
-import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
@@ -64,9 +64,7 @@ export default async function EventoDetailPage({
   return (
     <div className="bg-ink pt-10 md:pt-14">
       <div className="mx-auto max-w-3xl px-5 pb-20">
-        <Link href="/eventos" className="inline-flex min-h-11 items-center gap-1.5 text-sm uppercase tracking-widest text-accent-bright">
-          <span aria-hidden>←</span> {copy.back}
-        </Link>
+        <BackLink href="/eventos" label={copy.back} />
         {img && (
           <MediaImage
             src={img}

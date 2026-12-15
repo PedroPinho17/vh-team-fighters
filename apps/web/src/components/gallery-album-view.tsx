@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Expand, Play, Share2 } from "lucide-react";
+import { Expand, Play, Share2 } from "lucide-react";
 import { MediaImage } from "@/components/ui/media-image";
 import { buttonVariants } from "@/components/ui/button";
-import { SEE_MORE_CLASS } from "@/components/see-more-link";
+import { BackLink } from "@/components/back-link";
 import { BrandCover } from "@/components/brand-cover";
 import { GalleryViewer, type ViewerLabels } from "@/components/gallery-viewer";
 import {
@@ -151,10 +151,7 @@ export function GalleryAlbumView({ album, categoryLabel, otherAlbums, copy, club
 
   return (
     <div className="mt-8">
-      <Link href="/galeria" className={SEE_MORE_CLASS} data-testid="album-back">
-        <ArrowLeft className="h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
-        {copy.allAlbums}
-      </Link>
+      <BackLink href="/galeria" label={copy.allAlbums} testId="album-back" />
 
       <header className="mt-6 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">

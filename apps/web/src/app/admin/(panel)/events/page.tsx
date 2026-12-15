@@ -324,6 +324,7 @@ export default function AdminEventsPage() {
                   </span>
                   {canTranslate ? (
                     <TranslationStatusBadges
+                      placement="inline"
                       summary={summary?.items[e.id]}
                       onClick={() => {
                         void startEdit(e);

@@ -1,5 +1,5 @@
 import { MediaImage } from "@/components/ui/media-image";
-import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { publicGet } from "@/lib/api";
@@ -67,9 +67,7 @@ export default async function NoticiaDetailPage({
   return (
     <div className="bg-ink pt-10 text-cream md:pt-14">
       <article className="mx-auto max-w-3xl px-5 pb-20">
-        <Link href="/noticias" className="inline-flex min-h-11 items-center gap-1.5 text-sm uppercase tracking-widest text-accent-bright">
-          <span aria-hidden>←</span> {copy.back}
-        </Link>
+        <BackLink href="/noticias" label={copy.back} />
         {cover && (
           <MediaImage
             src={cover}

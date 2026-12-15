@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { getRequestLocale } from "@/lib/locale-server";
 import { getFormat } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { EventCard, type PublicEvent } from "@/components/event-card";
 import { NovidadesHeader } from "@/components/novidades-header";
 import { getNovidadesCounts } from "@/lib/novidades-counts";
 import { getSiteContent } from "@/lib/site-content";
@@ -17,65 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: copy.title, description: copy.metaDescription };
 }
 
-type Event = {
-  id: string;
-  title: string;
-  date: string;
-  location?: string | null;
-  description?: string | null;
-  imageKey?: string | null;
-  result?: string | null;
-};
-
-function EventRow({
-  event,
-  formatDate,
-  resultTemplate,
-}: {
-  event: Event;
-  formatDate: (value: string) => string;
-  resultTemplate: string;
-}) {
-  const day = event.date.slice(8, 10);
-  const monthLabel = formatDate(event.date);
-  return (
-    <Link
-      href={`/eventos/${event.id}`}
-      className="flex gap-4 rounded-xl border border-line bg-panel p-4 transition hover:border-accent sm:gap-6 sm:p-5"
-    >
-      <div className="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-md border border-line bg-ink">
-        <span className="font-display text-3xl leading-none text-cream">{day}</span>
-        <span className="mt-0.5 text-[10px] uppercase tracking-widest text-accent-bright">
-          {monthLabel.split(" ").slice(1, 2).join(" ") || monthLabel}
-        </span>
-      </div>
-      <div className="min-w-0 flex-1">
-        {event.location ? (
-          <p className="text-xs uppercase tracking-widest text-muted">{event.location}</p>
-        ) : null}
-        <h2 className="mt-1 font-display text-2xl tracking-wide text-cream sm:text-3xl">
-          {event.title}
-        </h2>
-        {event.description ? (
-          <p className="mt-2 text-sm text-cream/75">{event.description}</p>
-        ) : null}
-        {event.result?.trim() ? (
-          <p className="mt-3 inline-flex rounded-sm bg-accent-soft px-2 py-1 text-xs font-semibold uppercase tracking-widest text-accent-bright">
-            {resultTemplate.replace("{result}", event.result.trim())}
-          </p>
-        ) : null}
-      </div>
-    </Link>
-  );
-}
-
 export default async function EventosPage() {
   if (!(await getPublicModules()).events) notFound();
   const locale = await getRequestLocale();
   const { formatDate } = getFormat(locale);
   const copy = t(locale);
   const [events, counts, content] = await Promise.all([
-    publicGet<Event[]>("/api/public/events").catch(() => [] as Event[]),
+    publicGet<PublicEvent[]>("/api/public/events").catch(() => [] as PublicEvent[]),
     getNovidadesCounts(),
     getSiteContent(),
   ]);
@@ -122,7 +71,7 @@ export default async function EventosPage() {
           ) : (
             <div className="mt-6 space-y-4">
               {upcoming.map((e) => (
-                <EventRow
+                <EventCard
                   key={e.id}
                   event={e}
                   formatDate={formatDate}
@@ -140,7 +89,7 @@ export default async function EventosPage() {
             </h2>
             <div className="mt-6 space-y-4">
               {past.map((e) => (
-                <EventRow
+                <EventCard
                   key={e.id}
                   event={e}
                   formatDate={formatDate}

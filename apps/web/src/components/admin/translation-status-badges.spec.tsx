@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TranslationStatusBadges } from "./translation-status-badges";
+import { TRANSLATION_BADGES_PLACEMENT_CLASS, TranslationStatusBadges } from "./translation-status-badges";
 import type { EntityTranslationSummary } from "@/lib/content-translations";
 
 const complete: EntityTranslationSummary = {
@@ -50,5 +50,42 @@ describe("TranslationStatusBadges", () => {
     expect(html).toContain('tabindex="0"');
     expect(html).not.toContain("<button");
     expect(html).toContain("Abrir traduções");
+  });
+
+  describe("spacing from the row text", () => {
+    const outerClass = (html: string) => html.match(/^<span[^>]*class="([^"]*)"/)?.[1] ?? "";
+
+    it("inline: a left gap from sm, and its own line with a top gap on narrow screens", () => {
+      for (const onClick of [undefined, vi.fn()]) {
+        const cls = outerClass(
+          renderToStaticMarkup(<TranslationStatusBadges summary={complete} placement="inline" onClick={onClick} />),
+        );
+        for (const c of ["sm:ml-2", "sm:align-middle", "sm:inline-flex", "mt-1", "sm:mt-0", "flex"]) {
+          expect(cls.split(" ")).toContain(c);
+        }
+      }
+    });
+
+    it("below (default): own line with a small top gap, no left gap", () => {
+      for (const onClick of [undefined, vi.fn()]) {
+        const cls = outerClass(renderToStaticMarkup(<TranslationStatusBadges summary={complete} onClick={onClick} />));
+        expect(cls.split(" ")).toContain("mt-1");
+        expect(cls).not.toMatch(/\bml-2\b/);
+      }
+    });
+
+    it("bare: no spacing of its own (the parent spaces it)", () => {
+      const cls = outerClass(renderToStaticMarkup(<TranslationStatusBadges summary={complete} placement="bare" />));
+      expect(cls).toBe("inline-flex flex-wrap items-center gap-1");
+      expect(TRANSLATION_BADGES_PLACEMENT_CLASS.bare).toBe("");
+    });
+
+    it("keeps the pills and the 44px touch target on the inner element", () => {
+      const html = renderToStaticMarkup(
+        <TranslationStatusBadges summary={complete} placement="inline" onClick={vi.fn()} />,
+      );
+      expect(html).toContain("min-h-11 min-w-11");
+      expect(html).toContain("focus-visible:outline-accent");
+    });
   });
 });
