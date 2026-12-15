@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /** Where «Enviar notificação» lives: guards the wiring of the screens that are not rendered in tests. */
 const root = join(__dirname, "..", "..");
-const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+const read = (rel: string) => readFeatureSource(join(root, rel));
 
 describe("Enviar notificação wiring", () => {
   it("Pagamentos: labelled «Avisar», modal and history (no standalone WhatsApp link)", () => {

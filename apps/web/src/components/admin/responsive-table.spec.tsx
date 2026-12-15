@@ -77,9 +77,9 @@ describe("ResponsiveTable", () => {
     "src/components/admin/members-grid.tsx",
     "src/app/admin/(panel)/pagamentos/page.tsx",
   ])("%s keeps cards up to 1280 px (breakpoint xl)", async (file) => {
-    const { readFileSync } = await import("node:fs");
+    const { readFeatureSource } = await import("@/test-support/feature-source");
     const { resolve } = await import("node:path");
-    const src = readFileSync(resolve(__dirname, "../../..", file), "utf8");
+    const src = readFeatureSource(resolve(__dirname, "../../..", file));
     expect(src).toMatch(/<ResponsiveTable\s+breakpoint="xl"/);
   });
 
