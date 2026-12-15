@@ -150,7 +150,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [hideSignal, setHideSignal] = useState(0);
-  const [email, setEmail] = useState("admin@vhteamfighters.pt");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [twoFactorStep, setTwoFactorStep] = useState(false);
@@ -321,7 +321,7 @@ export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png"
           type="email"
           autoComplete="username webauthn"
           inputMode="email"
-          placeholder="admin@vhteamfighters.pt"
+          placeholder="o.teu.email@exemplo.pt"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required

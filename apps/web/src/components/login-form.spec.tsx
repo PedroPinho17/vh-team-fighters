@@ -53,6 +53,11 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 
+/** The email field starts empty: type the account like a person would. */
+function typeEmail(value = "admin@vhteamfighters.pt") {
+  fireEvent.change(screen.getByLabelText(/^Email/), { target: { value } });
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -124,6 +129,7 @@ describe("LoginForm", () => {
   it("shows the 429 rate-limit alert", async () => {
     signInEmail.mockResolvedValue({ error: { status: 429, message: "Too many requests" } });
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "x" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => {
@@ -137,6 +143,7 @@ describe("LoginForm", () => {
     expect(remember.checked).toBe(true);
     fireEvent.click(remember);
     expect(remember.checked).toBe(false);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(signInEmail).toHaveBeenCalled());
@@ -156,6 +163,7 @@ describe("LoginForm", () => {
         }),
     );
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("login-submit-spinner")).toBeTruthy());
@@ -173,12 +181,12 @@ describe("LoginForm", () => {
     expect(screen.getByRole("button", { name: "Esconder palavra-passe" })).toBeTruthy();
   });
 
-  it("uses the public .pt email placeholder, not .local", () => {
+  it("starts with an empty email field and a neutral example placeholder", () => {
     render(<LoginForm />);
-    const email = screen.getByLabelText(/Email/) as HTMLInputElement;
-    expect(email.value).toBe("admin@vhteamfighters.pt");
-    expect(email.placeholder).toBe("admin@vhteamfighters.pt");
-    expect(email.value).not.toContain(".local");
+    const email = screen.getByLabelText(/^Email/) as HTMLInputElement;
+    expect(email.value).toBe("");
+    expect(email.placeholder).toBe("o.teu.email@exemplo.pt");
+    expect(email.getAttribute("autocomplete")).toBe("username webauthn");
   });
 });
 
@@ -186,6 +194,7 @@ describe("LoginForm — second factor", () => {
   async function signInToCodeStep() {
     signInEmail.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("login-two-factor")).toBeTruthy());
@@ -195,6 +204,7 @@ describe("LoginForm — second factor", () => {
     sendOtp.mockResolvedValue({ data: { status: true }, error: null });
     signInEmail.mockResolvedValue({ data: { twoFactorRedirect: true, twoFactorMethods: ["otp"] }, error: null });
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("login-two-factor").getAttribute("data-mode")).toBe("email"));
@@ -248,6 +258,7 @@ describe("LoginForm — second factor", () => {
       data: { user: { role: "PRESIDENT", active: true }, session: { authMethod: "password" } },
     });
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/segundo-fator"));
@@ -258,6 +269,7 @@ describe("LoginForm — second factor", () => {
       data: { user: { role: "EDITOR", active: true }, session: { authMethod: "password" } },
     });
     render(<LoginForm />);
+    typeEmail();
     fireEvent.change(screen.getByLabelText(/Palavra-passe/), { target: { value: "secret" } });
     fireEvent.click(screen.getByTestId("login-submit"));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
