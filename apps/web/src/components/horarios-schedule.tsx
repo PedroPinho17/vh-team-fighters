@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { PublicLocale } from "@/lib/locale";
-import { t, weekdayLabel, weekdayShortLabel } from "@/lib/i18n";
+import { CONTACT_HOME_COPY } from "@/lib/i18n/contact-home";
+import { localize } from "@/lib/i18n/pack";
+import { SCHEDULE_COPY, weekdayLabel, weekdayShortLabel } from "@/lib/i18n/schedule";
+import { SITE_SHELL_COPY } from "@/lib/i18n/site-shell";
 import { getFormat } from "@/lib/format";
 import { mapsSearchUrl } from "@/lib/maps";
 import { compactScheduleLines } from "@/lib/schedule-grouping";
@@ -74,7 +77,15 @@ export function HorariosSchedule({
   phone,
   noticeDaysAhead,
 }: Props) {
-  const copy = t(locale);
+  const copy = localize(
+    {
+      howToGet: SITE_SHELL_COPY.howToGet,
+      contact: CONTACT_HOME_COPY.contact,
+      home: CONTACT_HOME_COPY.home,
+      schedule: SCHEDULE_COPY.schedule,
+    },
+    locale,
+  );
   const scheduleCopy = copy.schedule;
   const { formatList } = getFormat(locale);
   const [filterId, setFilterId] = useState<string | null>(null);

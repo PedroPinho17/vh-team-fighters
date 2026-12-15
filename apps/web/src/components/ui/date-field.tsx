@@ -6,7 +6,8 @@ import { pt, enGB, es, fr } from "date-fns/locale";
 import type { Locale as DateFnsLocale } from "date-fns";
 import { Calendar as CalendarIcon, X } from "lucide-react";
 import { FieldError } from "@/components/ui/field";
-import { t } from "@/lib/i18n";
+import { FORM_FIELDS_COPY } from "@/lib/i18n/form-fields";
+import { localize } from "@/lib/i18n/pack";
 import type { PublicLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
@@ -200,7 +201,7 @@ export function DateField({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);
 
-  const copy = t(locale).dateField;
+  const copy = localize(FORM_FIELDS_COPY.dateField, locale);
   const parseMessages: ParseDateMessages = {
     invalid: copy.invalid,
     notFuture: copy.notFuture,

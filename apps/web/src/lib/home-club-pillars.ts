@@ -1,5 +1,6 @@
 import { DEFAULT_CLUB_PILLAR_ICONS, type ClubPillarIcon } from "@vh/shared";
-import { t } from "@/lib/i18n";
+import { CONTACT_HOME_COPY } from "@/lib/i18n/contact-home";
+import { localize } from "@/lib/i18n/pack";
 
 export type ClubPillarFormSlot = {
   icon: ClubPillarIcon;
@@ -9,7 +10,7 @@ export type ClubPillarFormSlot = {
 
 /** Portuguese UI_COPY defaults used by «Repor textos originais» and empty admin fields. */
 export function defaultClubPillarsPt(): ClubPillarFormSlot[] {
-  const copy = t("pt").home;
+  const copy = localize(CONTACT_HOME_COPY.home, "pt");
   return [
     {
       icon: DEFAULT_CLUB_PILLAR_ICONS[0],
@@ -30,11 +31,11 @@ export function defaultClubPillarsPt(): ClubPillarFormSlot[] {
 }
 
 export function defaultClubHeadingPt(): string {
-  return t("pt").home.club;
+  return localize(CONTACT_HOME_COPY.home.club, "pt");
 }
 
 export function defaultClubLinkLabelPt(): string {
-  return t("pt").home.clubLink;
+  return localize(CONTACT_HOME_COPY.home.clubLink, "pt");
 }
 
 export const CLUB_PILLAR_SLOTS = [1, 2, 3] as const satisfies ReadonlyArray<1 | 2 | 3>;

@@ -22,7 +22,8 @@ import {
 import { AssistantTableCard } from "@/components/admin/assistant-table-card";
 import { AssistantSources } from "@/components/assistant-sources";
 import { safeSources } from "@/lib/assistant-sources";
-import { t } from "@/lib/i18n";
+import { BACKOFFICE_COPY } from "@/lib/i18n/backoffice";
+import { localize } from "@/lib/i18n/pack";
 import { PublicChatMessage } from "@/components/public-chat-message";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +54,7 @@ import { fieldA11y } from "@/hooks/use-field-errors";
 
 const MAX_QUESTION = ASSISTANT_QUESTION_MAX;
 const QUESTION_ERROR_ID = "assistant-question-err";
-const DOCS_COPY = t("pt").assistantDocuments;
+const DOCS_COPY = localize(BACKOFFICE_COPY.assistantDocuments, "pt");
 const CONVERSATION_ID_KEY = `${ASSISTANT_SESSION_KEY}:id`;
 
 function newId() {

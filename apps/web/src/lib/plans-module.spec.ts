@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { ADMIN_SECTIONS, filterAdminSections } from "./admin-nav";
 import {
   PLANS_MODULE_DESCRIPTION,
@@ -95,7 +96,7 @@ describe("new athlete with a plan", () => {
 
 describe("public price list copy works for plans and price groups", () => {
   it("does not promise «planos» in the intro / empty state", () => {
-    const i18n = read("lib/i18n.ts");
+    const i18n = readFeatureSource(join(__dirname, "i18n.ts"));
     expect(i18n).toContain("Os preços ainda não estão publicados. Contacta-nos para saberes as mensalidades.");
     expect(i18n).not.toContain("Escolhe o plano que se adequa");
   });

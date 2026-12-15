@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { t } from "@/lib/i18n";
+import { localize } from "@/lib/i18n/pack";
+import { PUSH_COPY } from "@/lib/i18n/push";
 import type { PublicLocale } from "@/lib/locale";
 import {
   anyTopic,
@@ -30,7 +31,7 @@ type Props = {
  */
 export function PublicPushSettings({ status, locale, initialTopic, variant = "page" }: Props) {
   const panel = variant === "panel";
-  const copy = t(locale).publicPush;
+  const copy = localize(PUSH_COPY.publicPush, locale);
   const push = usePublicPush(status, locale);
   const offered = status.topics;
   const [choice, setChoice] = useState<PublicPushTopics>(() => {

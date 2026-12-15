@@ -8,7 +8,8 @@ import { ImagePlus, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { uploadImage } from "@/lib/admin-api";
 import { imageUploadError, UPLOAD_ACCEPT } from "@/lib/upload";
 import { getFormat } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { FORM_FIELDS_COPY } from "@/lib/i18n/form-fields";
+import { localize } from "@/lib/i18n/pack";
 import type { PublicLocale } from "@/lib/locale";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -143,7 +144,7 @@ export function FileUpload({
 }: FileUploadProps) {
   const inputId = useId();
   const errorId = `${inputId}-err`;
-  const copy = t(locale).fileUpload;
+  const copy = localize(FORM_FIELDS_COPY.fileUpload, locale);
   const { formatNumber } = getFormat(locale);
   const uploadErrors = {
     unsupported: copy.unsupported,

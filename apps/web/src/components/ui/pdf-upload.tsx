@@ -4,7 +4,8 @@ import { useCallback, useId, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { ExternalLink, FileText, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { CV_ACCEPT, pdfUploadError } from "@/lib/upload";
-import { t } from "@/lib/i18n";
+import { FORM_FIELDS_COPY } from "@/lib/i18n/form-fields";
+import { localize } from "@/lib/i18n/pack";
 import type { PublicLocale } from "@/lib/locale";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ export function PdfUpload({
   const inputId = id ?? generatedId;
   const errorId = `${inputId}-err`;
   const hintId = `${inputId}-hint`;
-  const copy = t(locale).fileUpload;
+  const copy = localize(FORM_FIELDS_COPY.fileUpload, locale);
   const [clientError, setClientError] = useState("");
   const openingRef = useRef(false);
   const error = clientError || externalError || "";
