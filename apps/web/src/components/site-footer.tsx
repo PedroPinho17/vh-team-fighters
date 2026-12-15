@@ -1,5 +1,6 @@
 import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
+import { SeeMoreLink } from "@/components/see-more-link";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { BackToTop } from "@/components/back-to-top";
 import { LanguageSelect } from "@/components/language-select";
@@ -261,14 +262,9 @@ export function SiteFooter({
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
                   <div>
                     <p className="text-cream/85 whitespace-pre-line">{address}</p>
-                    <a
-                      href={mapsSearchUrl(address)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1 inline-flex min-h-11 items-center text-accent-bright hover:text-cream"
-                    >
-                      {footer.map} →
-                    </a>
+                    <SeeMoreLink href={mapsSearchUrl(address)} external className="mt-3">
+                      {footer.map}
+                    </SeeMoreLink>
                   </div>
                 </li>
               ) : null}
@@ -277,7 +273,7 @@ export function SiteFooter({
                   <Phone className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
                   <a
                     href={`tel:${phone.replace(/\s/g, "")}`}
-                    className="inline-flex min-h-11 items-center text-cream/85 hover:text-cream"
+                    className="inline-flex min-h-11 items-start text-cream/85 hover:text-cream"
                   >
                     {phone}
                   </a>
@@ -288,7 +284,7 @@ export function SiteFooter({
                   <Mail className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" aria-hidden />
                   <a
                     href={`mailto:${email}`}
-                    className="inline-flex min-h-11 min-w-0 items-center text-cream/85 [overflow-wrap:anywhere] hover:text-cream"
+                    className="inline-flex min-h-11 min-w-0 items-start text-cream/85 [overflow-wrap:anywhere] hover:text-cream"
                   >
                     {email}
                   </a>
