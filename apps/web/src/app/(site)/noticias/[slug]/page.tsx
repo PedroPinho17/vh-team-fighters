@@ -21,7 +21,8 @@ type Post = {
 
 async function loadPost(slug: string) {
   try {
-    return await publicGet<Post>(`/api/public/posts/${slug}`);
+    // No timeout: a failure here answers 404, never for a post that exists.
+    return await publicGet<Post>(`/api/public/posts/${slug}`, { timeoutMs: 0 });
   } catch {
     return null;
   }

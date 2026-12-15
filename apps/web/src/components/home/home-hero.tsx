@@ -16,6 +16,19 @@ import { getFormat } from "@/lib/format";
 import { cn, isConfiguredMediaUrl } from "@/lib/utils";
 import type { HomeData } from "./types";
 
+/**
+ * `sizes` for the hero image, matched to the box it really fills (px-6 = 24px each side):
+ * - FEATURE: under md the box is max-w-md (448px), so `100vw - 48px` up to a 496px screen;
+ *   from md up it is the right grid column, never wider than 480px.
+ * - BACKGROUND: full width minus the padding under md; the right column from md up.
+ * A 412px phone at DPR 1.75 then asks for the 640w variant, not the 750w one `100vw` picked.
+ */
+export const HERO_FEATURE_SIZES =
+  "(max-width: 495px) calc(100vw - 48px), (max-width: 767px) 448px, 480px";
+export const HERO_BACKGROUND_SIZES = "(max-width: 767px) calc(100vw - 48px), 560px";
+/** Same as the Next.js default, written out so a config change cannot raise it silently. */
+export const HERO_IMAGE_QUALITY = 75;
+
 export type HomeHeroStats = {
   modalityCount: number;
   foundedYear: number | null;
@@ -243,7 +256,8 @@ export function HomeHero({
                   fill
                   priority
                   fetchPriority="high"
-                  sizes="(max-width: 768px) 100vw, 480px"
+                  sizes={HERO_FEATURE_SIZES}
+                  quality={HERO_IMAGE_QUALITY}
                   unoptimized={!isConfiguredMediaUrl(heroImage)}
                   className="object-contain"
                   style={{ objectPosition: position }}
@@ -265,7 +279,8 @@ export function HomeHero({
                     fill
                     priority
                     fetchPriority="high"
-                    sizes="(max-width: 768px) 100vw, 560px"
+                    sizes={HERO_BACKGROUND_SIZES}
+                    quality={HERO_IMAGE_QUALITY}
                     unoptimized={!isConfiguredMediaUrl(heroImage)}
                     className="object-cover"
                     style={{ objectPosition: position }}

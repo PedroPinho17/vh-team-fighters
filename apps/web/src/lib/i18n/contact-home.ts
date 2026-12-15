@@ -51,6 +51,12 @@ export const CONTACT_HOME_COPY = {
     associationCard: pack("Associação", "Association", "Asociación", "Association"),
   },
   home: {
+    sectionsLoading: pack(
+      "A carregar o resto da página…",
+      "Loading the rest of the page…",
+      "Cargando el resto de la página…",
+      "Chargement du reste de la page…",
+    ),
     heroCrestAlt: pack(
       "Emblema de {clubName}",
       "{clubName} crest",

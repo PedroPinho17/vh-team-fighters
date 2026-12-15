@@ -52,6 +52,9 @@ export function HeroCrest({
         width={400}
         height={400}
         sizes="(max-width: 768px) 260px, 400px"
+        // Always a page hero (above the fold, usually the LCP): fetch it first.
+        priority
+        fetchPriority="high"
         className={cn("h-auto w-full object-contain", blendLighten && "mix-blend-lighten")}
         unoptimized={!isConfiguredMediaUrl(src)}
         data-testid={logoTestId}

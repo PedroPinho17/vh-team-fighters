@@ -29,7 +29,8 @@ async function loadPublishedPage(slug: string): Promise<CustomPagePayload | null
   try {
     return await publicGet<CustomPagePayload>(
       `/api/public/custom-pages/${encodeURIComponent(slug)}`,
-      { tags: ["pages"] },
+      // No timeout: a failure here answers 404, never for a page that exists.
+      { tags: ["pages"], timeoutMs: 0 },
     );
   } catch {
     return null;

@@ -12,6 +12,8 @@ vi.mock("next/image", () => ({
     width?: number;
     height?: number;
     sizes?: string;
+    priority?: boolean;
+    fetchPriority?: string;
     "data-testid"?: string;
   }) => (
     // eslint-disable-next-line @next/next/no-img-element
@@ -22,6 +24,8 @@ vi.mock("next/image", () => ({
       width={props.width}
       height={props.height}
       data-sizes={props.sizes}
+      data-priority={props.priority ? "true" : undefined}
+      data-fetch-priority={props.fetchPriority}
       data-testid={props["data-testid"]}
     />
   ),
@@ -70,5 +74,20 @@ describe("HeroCrest", () => {
     expect(img.className).toContain("mix-blend-lighten");
     expect(img.className).toContain("object-contain");
     expect(img.getAttribute("alt")).toBe("Logótipo da Associação VH Team Fighters");
+  });
+
+  it("is fetched first: it is always a page hero, usually the LCP", () => {
+    render(
+      <HeroCrest
+        src="https://media.example.com/branding/assoc.jpg"
+        alt="Emblema"
+        crestTestId="association-hero-crest"
+        logoTestId="association-hero-logo"
+      />,
+    );
+    const img = screen.getByTestId("association-hero-logo");
+    expect(img.getAttribute("data-priority")).toBe("true");
+    expect(img.getAttribute("data-fetch-priority")).toBe("high");
+    expect(img.getAttribute("data-sizes")).toBe("(max-width: 768px) 260px, 400px");
   });
 });

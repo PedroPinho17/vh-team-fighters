@@ -21,7 +21,8 @@ type Event = {
 
 async function loadEvent(id: string) {
   try {
-    return await publicGet<Event>(`/api/public/events/${id}`);
+    // No timeout: a failure here answers 404, never for an event that exists.
+    return await publicGet<Event>(`/api/public/events/${id}`, { timeoutMs: 0 });
   } catch {
     return null;
   }
