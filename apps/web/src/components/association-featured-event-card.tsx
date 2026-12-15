@@ -72,9 +72,10 @@ export function AssociationFeaturedEventCard({
       data-state={state}
     >
       <div className="grid h-full md:grid-cols-[44fr_56fr]">
-        <div className="flex items-center justify-center bg-[#120A0C] p-4">
+        {/* The poster fills the whole column (as tall as the text beside it), 12px inside. */}
+        <div className="relative flex min-h-[360px] items-center justify-center bg-[#120A0C]">
           {imageUrl ? (
-            <div className="relative h-[360px] w-full md:h-[440px]">
+            <div className="absolute inset-3">
               <MediaImage
                 src={imageUrl}
                 alt={title}
