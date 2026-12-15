@@ -278,7 +278,10 @@ export function SidebarSearchButton({ collapsed, onOpen }: { collapsed: boolean;
   );
 }
 
-/** Footer: only «Ver site» and «Perfil · Sair». */
+/** «Sair» in red: ends the session, apart from the navigation. */
+const SIGN_OUT_ITEM = "text-accent-bright hover:bg-accent-soft hover:text-accent-bright";
+
+/** Footer: «Ver site», «Perfil» and, below them, «Sair» in red. */
 export function SidebarFooter({
   collapsed,
   profileHref,
@@ -308,8 +311,8 @@ export function SidebarFooter({
         >
           <UserCog className="h-[18px] w-[18px] text-muted" aria-hidden />
         </Link>
-        <button type="button" onClick={onSignOut} aria-label="Sair" className={cn(ITEM_BASE, ITEM_IDLE, "h-10 w-11 justify-center")} {...bind("Sair")}>
-          <LogOut className="h-[18px] w-[18px] text-muted" aria-hidden />
+        <button type="button" onClick={onSignOut} aria-label="Sair" className={cn(ITEM_BASE, SIGN_OUT_ITEM, "h-10 w-11 justify-center")} {...bind("Sair")}>
+          <LogOut className="h-[18px] w-[18px]" aria-hidden />
         </button>
         {node}
       </div>
@@ -321,27 +324,19 @@ export function SidebarFooter({
         <ExternalLink className="h-4 w-4 text-muted" aria-hidden />
         Ver site
       </Link>
-      <div className="flex min-h-11 items-center gap-3 px-3 text-sm text-cream/75 lg:pointer-fine:min-h-9">
-        <UserCog className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-        <Link
-          href={profileHref}
-          onClick={onNavigate}
-          aria-current={profileActive ? "page" : undefined}
-          className="rounded-sm hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          Perfil
-        </Link>
-        <span aria-hidden className="text-muted">
-          ·
-        </span>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="rounded-sm hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          Sair
-        </button>
-      </div>
+      <Link
+        href={profileHref}
+        onClick={onNavigate}
+        aria-current={profileActive ? "page" : undefined}
+        className={cn(FOOTER_ITEM, profileActive && "bg-accent-soft text-cream")}
+      >
+        <UserCog className="h-4 w-4 text-muted" aria-hidden />
+        Perfil
+      </Link>
+      <button type="button" onClick={onSignOut} className={cn(FOOTER_ITEM, "w-full", SIGN_OUT_ITEM)}>
+        <LogOut className="h-4 w-4" aria-hidden />
+        Sair
+      </button>
     </div>
   );
 }

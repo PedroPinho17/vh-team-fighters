@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Bot, ExternalLink, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch } from "@/lib/admin-api";
-import { cn, mediaUrl } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { PROFILE_PATH } from "@/lib/admin-profile";
 import { isBackofficeRole, normalizeRole, roleLabel } from "@/lib/roles";
 import { SECOND_FACTOR_PATH, secondFactorPending } from "@/lib/second-factor";
@@ -44,32 +44,7 @@ import {
   SidebarSearchButton,
 } from "@/components/admin/admin-sidebar";
 import { AdminCommandPalette, paletteItems } from "@/components/admin/admin-command-palette";
-
-function ProfileAvatar({
-  image,
-  name,
-  version,
-}: {
-  image?: string | null;
-  name?: string | null;
-  version?: string | number | Date | null;
-}) {
-  const src = mediaUrl(image, version);
-  if (src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={src} alt="" className="h-8 w-8 shrink-0 rounded-full border border-line object-cover" />
-    );
-  }
-  return (
-    <span
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-panel text-xs font-semibold text-muted"
-      aria-hidden
-    >
-      {(name ?? "?").charAt(0).toUpperCase()}
-    </span>
-  );
-}
+import { AdminUserMenu, UserAvatar } from "@/components/admin/admin-user-menu";
 
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
@@ -366,25 +341,27 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
                 </nav>
               ) : null}
             </div>
-            <Link
-              href={PROFILE_PATH}
-              className="hidden min-w-0 items-center gap-3 text-sm text-muted hover:text-cream lg:flex"
-            >
-              <span>
-                Olá, <span className="font-semibold text-cream">{session.user.name}</span>
-                <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-[11px] uppercase tracking-widest text-cream/80">
-                  {roleLabel(role)}
-                </span>
-              </span>
-              <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
-            </Link>
-            <Link
-              href="/"
-              target="_blank"
-              className="inline-flex min-h-11 shrink-0 items-center text-xs uppercase tracking-widest text-muted hover:text-cream lg:hidden"
-            >
-              Ver site
-            </Link>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                href="/"
+                target="_blank"
+                aria-label="Ver site (abre noutra janela)"
+                className="hidden h-[46px] items-center gap-2 rounded-[10px] border border-[#2A303C] px-3.5 text-sm text-cream/85 transition-colors hover:border-[#3A4150] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:inline-flex"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden />
+                Ver site
+              </Link>
+              <span aria-hidden className="hidden h-7 w-px bg-[#2A303C] md:block" />
+              <AdminUserMenu
+                name={session.user.name}
+                email={session.user.email}
+                role={role}
+                image={user?.image}
+                version={user?.updatedAt}
+                profileHref={PROFILE_PATH}
+                onSignOut={signOut}
+              />
+            </div>
           </header>
 
           <main
@@ -409,7 +386,7 @@ export default function AdminPanelLayout({ children }: { children: React.ReactNo
             onClick={() => setMobileOpen(false)}
             className="flex min-h-11 items-center gap-3 border-b border-line px-5 py-3 text-sm text-muted hover:text-cream"
           >
-            <ProfileAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} />
+            <UserAvatar image={user?.image} name={session.user.name} version={user?.updatedAt} size={34} />
             <span className="min-w-0 break-words">
               {session.user.name}
               <span className="ml-2 text-[11px] uppercase tracking-widest text-cream/80">
