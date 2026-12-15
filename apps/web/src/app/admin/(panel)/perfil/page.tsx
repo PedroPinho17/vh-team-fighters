@@ -1,5 +1,6 @@
 "use client";
 
+import { PROFILE_PASSWORD_ANCHOR } from "@/components/admin/admin-user-menu";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { adminFetch, ApiError } from "@/lib/admin-api";
@@ -400,7 +401,7 @@ export default function AdminProfilePage() {
         </form>
       </section>
 
-      <section className={SECTION} aria-labelledby="perfil-password">
+      <section id={PROFILE_PASSWORD_ANCHOR} className={`${SECTION} scroll-mt-24`} aria-labelledby="perfil-password">
         <h2 id="perfil-password" className="font-display text-2xl">
           Palavra-passe
         </h2>
