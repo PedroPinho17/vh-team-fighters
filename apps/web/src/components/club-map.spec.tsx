@@ -52,6 +52,25 @@ describe("ClubMap", () => {
     expect(screen.getByTestId("club-map-load")).toBeTruthy();
   });
 
+  // The pin, the card and Leaflet's panes use z-index 400–1100; the fixed site header is
+  // z-40. Without its own stacking context the map would scroll over the header.
+  it("keeps its layers inside the map box, under the fixed header", () => {
+    render(
+      <ClubMap
+        latitude={41.0}
+        longitude={-8.5}
+        address="R. Principal n.º 104"
+        clubName="VH Team Fighters"
+        logoUrl="/logo.png"
+        copy={copy}
+      />,
+    );
+    const map = screen.getByTestId("club-map");
+    expect(map.className).toMatch(/\bisolate\b/);
+    fireEvent.click(screen.getByTestId("club-map-load"));
+    expect(screen.getByTestId("club-map").className).toMatch(/\bisolate\b/);
+  });
+
   it("uses the club logo on the static pin and after load", () => {
     render(
       <ClubMap

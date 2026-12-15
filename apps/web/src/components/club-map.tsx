@@ -165,7 +165,7 @@ export function ClubMap({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-[14px] border border-line bg-panel-2 ${heightClass}`}
+      className={`relative isolate overflow-hidden rounded-[14px] border border-line bg-panel-2 ${heightClass}`}
       data-testid="club-map"
       data-mode={accepted ? "live" : "consent"}
       data-lat={String(resolvedLat)}
