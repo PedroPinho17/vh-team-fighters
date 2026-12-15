@@ -69,12 +69,25 @@ afterEach(cleanup);
 
 const nifBox = () => screen.getByRole("checkbox", { name: "nif" });
 
+/**
+ * The page shows the views as soon as the map arrives and applies the saved choices (the draft)
+ * in an effect right after. In between, every view looks switched off: no shortcuts group and
+ * disabled column checkboxes. Wait for the heading and then for the draft («nome» is saved as
+ * on in every scope these tests open), so nothing acts on that in-between render.
+ */
+async function waitForLoadedDraft() {
+  await screen.findByRole("heading", { name: "Atletas e sócios" });
+  await waitFor(() =>
+    expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(true),
+  );
+}
+
 describe("Acessos do assistente", () => {
   it("shows every scope, the columns with personal data marked, what is never available and the limits", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
     expect(screen.getByRole("status").textContent).toContain("A carregar");
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
     expect(adminFetch).toHaveBeenCalledWith("/api/admin/assistant/access");
     for (const label of ["Site público", "Super administrador", "Administrador", "Presidente", "Membro", "Sem acesso"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
@@ -91,7 +104,7 @@ describe("Acessos do assistente", () => {
   it("asks for confirmation before switching on personal data, and saves it with the confirmation", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
 
     fireEvent.click(nifBox());
     const dialog = await screen.findByRole("dialog");
@@ -130,8 +143,8 @@ describe("Acessos do assistente", () => {
   it("«Selecionar todas» never switches on personal data; undo restores what is saved", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
-    const group = screen.getByRole("group", { name: "Atalhos para colunas de atletas" });
+    await waitForLoadedDraft();
+    const group = await screen.findByRole("group", { name: "Atalhos para colunas de atletas" });
     fireEvent.click(within(group).getByRole("button", { name: "Selecionar todas" }));
     expect((screen.getByRole("checkbox", { name: "estado" }) as HTMLInputElement).checked).toBe(true);
     expect((nifBox() as HTMLInputElement).checked).toBe(false);
@@ -145,7 +158,7 @@ describe("Acessos do assistente", () => {
   it("switching a whole view off and saving sends it switched off, without confirmation of personal data", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Disponível para o assistente" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Guardar alterações" }));
     adminFetch.mockRejectedValueOnce(new ApiError(400, "A vista «x» não pode ser usada por este perfil."));
@@ -157,7 +170,7 @@ describe("Acessos do assistente", () => {
   it("shows a generic message when saving fails on the server", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
     fireEvent.click(screen.getByRole("checkbox", { name: "estado" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar alterações" }));
     adminFetch.mockRejectedValueOnce(new ApiError(500, "Internal"));
@@ -169,7 +182,7 @@ describe("Acessos do assistente", () => {
     useSession.mockReturnValue({ data: { user: { id: "u2", role: "ADMIN" } }, isPending: false });
     adminFetch.mockResolvedValueOnce(makeMap(false));
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
     expect(screen.getByText(/Só o Super administrador pode alterar/)).toBeTruthy();
     expect((nifBox() as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Guardar alterações" })).toBeNull();
@@ -179,7 +192,7 @@ describe("Acessos do assistente", () => {
   it("explains the public, member and no-access scopes", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
-    await screen.findByRole("heading", { name: "Atletas e sócios" });
+    await waitForLoadedDraft();
     fireEvent.click(screen.getByRole("button", { name: "Site público" }));
     expect(screen.getByText(/só pode ler o que o site público já mostra/)).toBeTruthy();
     expect(screen.queryByText("Dado pessoal")).toBeNull();
