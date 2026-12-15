@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { AssociationAnnouncementBar } from "@/components/association-announcement-bar";
+import { ASSOCIATION_FEATURED_ANCHOR } from "@/components/association-featured-event-card";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
 import { PublicChatWidget } from "@/components/public-chat-widget";
@@ -10,6 +11,7 @@ import {
   ASSOCIATION_DISMISS_COOKIE,
   fillAssociationCopy,
   formatAssociationBarDate,
+  ASSOCIATION_COUNTDOWN_MAX_DAYS,
   getNextAssociationEvent,
   isAssociationAnnouncementDismissed,
 } from "@/lib/association-public";
@@ -68,8 +70,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     ? isAssociationAnnouncementDismissed(
         (await cookies()).get(ASSOCIATION_DISMISS_COOKIE)?.value,
         nextEvent.post.id,
-        nextEvent.state,
       )
+    : false;
+  // Red dot next to «Associação» in the menu while an event is 14 days away or less.
+  const associationSoon = associacao
+    ? getNextAssociationEvent(associacao.posts ?? [], undefined, ASSOCIATION_COUNTDOWN_MAX_DAYS) !== null
     : false;
   let announcement: ReactNode = null;
   if (nextEvent && !dismissed) {
@@ -90,7 +95,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             data: dateSegment,
           }),
         )}`
-      : "/associacao#eventos";
+      : `/associacao#${ASSOCIATION_FEATURED_ANCHOR}`;
 
     announcement = (
       <AssociationAnnouncementBar
@@ -130,6 +135,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         email={contact?.email}
         enrollmentsOpen={modules.enrollments}
         pushStatus={pushStatus}
+        associationSoon={associationSoon}
       />
       <main id="conteudo" tabIndex={-1} className="min-h-dvh focus:outline-none">
         {children}

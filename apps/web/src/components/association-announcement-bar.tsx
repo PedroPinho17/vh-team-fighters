@@ -1,12 +1,14 @@
 "use client";
 
+import { MessageCircle } from "lucide-react";
 import { MediaImage } from "@/components/ui/media-image";
 import { useEffect, useRef, useState } from "react";
 import {
   ASSOCIATION_DISMISS_COOKIE,
   ASSOCIATION_DISMISS_MAX_AGE,
   associationAnnouncementDismissKey,
-  fillAssociationCopy,
+  associationCountdownText,
+  isAssociationAnnouncementDismissed,
   type AssociationEventState,
 } from "@/lib/association-public";
 import type { PublicLocale } from "@/lib/locale";
@@ -65,21 +67,9 @@ function writeDismissed(value: string) {
   }
 }
 
-function badgeLabel(
-  state: AssociationEventState,
-  daysLeft: number,
-  copy: AssociationAnnouncementBarCopy,
-): string {
-  if (state === "today") return copy.badgeToday;
-  if (state === "tomorrow") return copy.badgeTomorrow;
-  // Never show "NaN dias": without a valid count there is no badge text.
-  if (!Number.isFinite(daysLeft)) return "";
-  return fillAssociationCopy(copy.badgeSoon, { n: daysLeft });
-}
-
 /**
  * Site-wide association event strip above the header. Rendered by the server only when not
- * dismissed (cookie `${postId}:${state}`, so a state change re-shows it), so it is in the
+ * dismissed (cookie with the event id: closed stays closed for this event, the next event shows it), so it is in the
  * first paint and never shifts the page. Its height is fixed (h-14 / sm:h-16) to match the
  * CSS fallback for the header offset in globals.css.
  */
@@ -93,8 +83,8 @@ export function AssociationAnnouncementBar({
   reserveHref,
   copy,
 }: AssociationAnnouncementBarProps) {
-  const dismissKey = associationAnnouncementDismissKey(postId, state);
-  // The key dismissed in this page view; a new key (the event changed state) shows the bar again.
+  const dismissKey = associationAnnouncementDismissKey(postId);
+  // The key dismissed in this page view; another event shows the bar again.
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const visible = dismissedKey !== dismissKey;
   const barRef = useRef<HTMLDivElement>(null);
@@ -106,10 +96,10 @@ export function AssociationAnnouncementBar({
 
   // Dismissed before the cookie existed: move it to the cookie and hide (one last time).
   useEffect(() => {
-    if (readLegacyDismissed() !== dismissKey) return;
+    if (!isAssociationAnnouncementDismissed(readLegacyDismissed(), postId)) return;
     writeDismissed(dismissKey);
     setDismissedKey(dismissKey);
-  }, [dismissKey]);
+  }, [dismissKey, postId]);
 
   // Push the fixed header down by the part of the bar still on screen.
   useEffect(() => {
@@ -139,7 +129,7 @@ export function AssociationAnnouncementBar({
   if (!visible) return null;
 
   const isToday = state === "today";
-  const badgeText = badgeLabel(state, daysLeft, copy);
+  const badgeText = associationCountdownText(daysLeft, copy);
 
   return (
     <div
@@ -152,7 +142,7 @@ export function AssociationAnnouncementBar({
       className={
         isToday
           ? "bg-gradient-to-r from-accent-strong to-accent text-white"
-          : "bg-accent text-white"
+          : "bg-[#D91F26] text-white"
       }
     >
       <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
@@ -162,7 +152,7 @@ export function AssociationAnnouncementBar({
             alt=""
             width={40}
             height={40}
-            className="hidden h-10 w-10 shrink-0 rounded-[6px] border border-white/50 object-cover sm:block"
+            className="hidden h-10 w-10 shrink-0 rounded-[6px] border border-white/50 object-cover object-top md:block"
             data-testid="association-announcement-thumb"
           />
         ) : null}
@@ -189,7 +179,7 @@ export function AssociationAnnouncementBar({
 
         <p className="min-w-0 flex-1 truncate text-sm sm:text-[15px]">
           <span className="font-semibold">{title}</span>
-          <span className="hidden font-normal text-white sm:inline" data-testid="association-announcement-date">
+          <span className="hidden font-normal text-white md:inline" data-testid="association-announcement-date">
             {" · "}
             {dateSegment}
           </span>
@@ -199,14 +189,15 @@ export function AssociationAnnouncementBar({
           href={reserveHref}
           className={
             isToday
-              ? "inline-flex min-h-9 shrink-0 items-center rounded-md bg-white px-3 text-xs font-semibold text-accent-strong sm:min-h-10 sm:px-4 sm:text-sm"
-              : "inline-flex min-h-9 shrink-0 items-center rounded-md border border-white px-3 text-xs font-semibold text-white sm:min-h-10 sm:px-4 sm:text-sm"
+              ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-3 text-xs font-semibold text-accent-strong sm:min-h-10 sm:px-4 sm:text-sm"
+              : "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-white px-3 text-xs font-semibold text-white transition-colors hover:bg-white/10 sm:min-h-10 sm:px-4 sm:text-sm"
           }
           data-testid="association-announcement-cta"
           {...(reserveHref.startsWith("http")
             ? { target: "_blank", rel: "noopener noreferrer" }
             : {})}
         >
+          <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
           {copy.reservePlace}
         </a>
 

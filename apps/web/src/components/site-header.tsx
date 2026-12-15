@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Phone, X } from "lucide-react";
 import { MediaImage } from "@/components/ui/media-image";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,8 @@ type Props = {
    * page except the home page, whose hero runs underneath the header.
    */
   showSpacer?: boolean;
+  /** An association event is 14 days away or less: red dot next to «Associação». */
+  associationSoon?: boolean;
 };
 
 export function SiteHeader({
@@ -74,6 +76,7 @@ export function SiteHeader({
   enrollmentsOpen = true,
   pushStatus = null,
   showSpacer,
+  associationSoon = false,
 }: Props) {
   const copy = labels;
   const brand = clubName?.trim() || "VH Team Fighters";
@@ -153,7 +156,20 @@ export function SiteHeader({
     };
   }, [open]);
 
-  const navLabelFor = (link: HeaderLink) => link.label;
+  const navLabelFor = (link: HeaderLink): ReactNode =>
+    associationSoon && link.href.split(/[?#]/)[0] === "/associacao" ? (
+      <>
+        {link.label}
+        <span
+          aria-hidden
+          data-testid="nav-association-dot"
+          className="ml-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent align-middle"
+        />
+        <span className="sr-only"> ({copy.associationSoon})</span>
+      </>
+    ) : (
+      link.label
+    );
 
   const solid = !onHome || scrolled || open;
 

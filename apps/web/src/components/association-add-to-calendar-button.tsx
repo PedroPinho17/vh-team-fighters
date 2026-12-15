@@ -39,7 +39,7 @@ export function AssociationAddToCalendarButton({
     <button
       type="button"
       data-testid="association-add-to-calendar"
-      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-line-strong px-5 text-sm font-semibold text-cream transition hover:border-accent"
+      className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md border border-[#2A303C] px-5 text-sm font-semibold text-cream transition hover:border-accent"
       onClick={() => {
         const ics = buildAssociationEventIcs({
           id,

@@ -18,6 +18,8 @@ export type HeaderLabels = {
   menuClose: string;
   mobileMenu: string;
   language: string;
+  /** Hidden text for the red dot next to «Associação» («evento em breve»). */
+  associationSoon: string;
 };
 
 export function headerLabels(copy: Messages): HeaderLabels {
@@ -31,6 +33,7 @@ export function headerLabels(copy: Messages): HeaderLabels {
     menuClose: copy.menuClose,
     mobileMenu: copy.mobileMenu,
     language: copy.language,
+    associationSoon: copy.association.eventSoon,
   };
 }
 

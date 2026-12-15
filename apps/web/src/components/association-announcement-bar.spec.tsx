@@ -33,7 +33,7 @@ const copy: AssociationAnnouncementBarCopy = {
   badgeTomorrow: "Amanhã",
   badgeSoon: "Faltam {n} dias",
   reservePlace: "Reservar lugar",
-  dismissAnnouncement: "Fechar anúncio",
+  dismissAnnouncement: "Fechar aviso",
 };
 
 const base = {
@@ -132,7 +132,7 @@ describe("AssociationAnnouncementBar", () => {
     );
   });
 
-  it("stores dismiss key as postId:state and reappears when state advances", () => {
+  it("stays closed for the event when its state advances, and shows the next event", () => {
     const { rerender } = render(
       <AssociationAnnouncementBar
         {...base}
@@ -141,12 +141,23 @@ describe("AssociationAnnouncementBar", () => {
       />,
     );
     fireEvent.click(screen.getByTestId("association-announcement-dismiss"));
-    expect(dismissCookie()).toBe(associationAnnouncementDismissKey("evt-1", "soon"));
+    expect(dismissCookie()).toBe(associationAnnouncementDismissKey("evt-1"));
     expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
 
     rerender(
       <AssociationAnnouncementBar
         {...base}
+        state="tomorrow"
+        daysLeft={1}
+        reserveHref="/associacao#eventos"
+      />,
+    );
+    expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
+
+    rerender(
+      <AssociationAnnouncementBar
+        {...base}
+        postId="evt-2"
         state="tomorrow"
         daysLeft={1}
         reserveHref="/associacao#eventos"
@@ -191,7 +202,7 @@ describe("AssociationAnnouncementBar", () => {
       />,
     );
     expect(screen.getByTestId("association-announcement-dismiss").getAttribute("aria-label")).toBe(
-      "Fechar anúncio",
+      "Fechar aviso",
     );
   });
 });
@@ -235,7 +246,7 @@ describe("AssociationAnnouncementBar header offset", () => {
   it("leaves the header at the top once a legacy dismissal hides the bar", () => {
     window.localStorage.setItem(
       "vh.associationAnnouncement.dismissed",
-      associationAnnouncementDismissKey(base.postId, "soon"),
+      `${base.postId}:soon`,
     );
     render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
     expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
@@ -255,21 +266,21 @@ describe("AssociationAnnouncementBar dismissal cookie", () => {
   it("carries a legacy localStorage dismissal over to the cookie", () => {
     window.localStorage.setItem(
       "vh.associationAnnouncement.dismissed",
-      associationAnnouncementDismissKey(base.postId, "soon"),
+      `${base.postId}:soon`,
     );
     render(<AssociationAnnouncementBar {...base} state="soon" reserveHref="/associacao#eventos" />);
     expect(screen.queryByTestId("association-announcement-bar")).toBeNull();
-    expect(dismissCookie()).toBe("evt-1:soon");
+    expect(dismissCookie()).toBe("evt-1");
     expect(window.localStorage.getItem("vh.associationAnnouncement.dismissed")).toBeNull();
   });
 
-  it("ignores a legacy dismissal of another state", () => {
+  it("ignores a legacy dismissal of another event", () => {
     window.localStorage.setItem(
       "vh.associationAnnouncement.dismissed",
-      associationAnnouncementDismissKey(base.postId, "soon"),
+      `${base.postId}:soon`,
     );
     render(
-      <AssociationAnnouncementBar {...base} state="tomorrow" daysLeft={1} reserveHref="/associacao" />,
+      <AssociationAnnouncementBar {...base} postId="evt-9" state="tomorrow" daysLeft={1} reserveHref="/associacao" />,
     );
     expect(screen.getByTestId("association-announcement-bar")).toBeTruthy();
     expect(dismissCookie()).toBeNull();

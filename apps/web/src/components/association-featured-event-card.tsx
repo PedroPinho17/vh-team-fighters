@@ -1,7 +1,8 @@
+import { MessageCircle } from "lucide-react";
 import { MediaImage } from "@/components/ui/media-image";
 import {
+  associationCountdownText,
   associationEventDateBox,
-  fillAssociationCopy,
   formatAssociationWeekday,
   type AssociationEventState,
 } from "@/lib/association-public";
@@ -33,19 +34,14 @@ type Props = {
   copy: AssociationFeaturedEventCardCopy;
 };
 
-function badgeText(
-  state: AssociationEventState,
-  daysLeft: number,
-  copy: AssociationFeaturedEventCardCopy,
-): string {
-  if (state === "today") return copy.badgeToday;
-  if (state === "tomorrow") return copy.badgeTomorrow;
-  // Never show "NaN dias": without a valid count there is no badge text.
-  if (!Number.isFinite(daysLeft)) return "";
-  return fillAssociationCopy(copy.badgeSoon, { n: daysLeft });
-}
+/** Id of the card, for links to the featured event (the top bar falls back to it). */
+export const ASSOCIATION_FEATURED_ANCHOR = "proximo-evento";
 
-/** Hero replacement when an association event falls in the next 7 Lisbon days. */
+/**
+ * Hero replacement when an association event falls in the next days (SiteSettings window).
+ * Poster alone on the left (nothing over it); countdown, category, title, date and actions
+ * on the right. Weekday and month always come from `eventDate`.
+ */
 export function AssociationFeaturedEventCard({
   locale,
   postId,
@@ -62,68 +58,74 @@ export function AssociationFeaturedEventCard({
   copy,
 }: Props) {
   const box = associationEventDateBox(eventDate, locale);
-  const weekday = formatAssociationWeekday(eventDate, locale);
-  const badge = badgeText(state, daysLeft, copy);
-  const eyebrow = categoryLabel
-    ? `${copy.nextEventEyebrow} · ${categoryLabel}`
-    : copy.nextEventEyebrow;
+  // «Segunda-feira», not «Segunda-Feira» (CSS capitalize would raise every word).
+  const weekdayRaw = formatAssociationWeekday(eventDate, locale);
+  const weekday = weekdayRaw.charAt(0).toLocaleUpperCase(locale) + weekdayRaw.slice(1);
+  const badge = associationCountdownText(daysLeft, copy);
+  const eyebrow = categoryLabel || copy.nextEventEyebrow;
 
   return (
     <article
-      className="relative overflow-hidden rounded-2xl border border-accent/70 bg-panel shadow-[0_0_48px_rgba(217,31,38,0.28)]"
+      id={ASSOCIATION_FEATURED_ANCHOR}
+      className="relative scroll-mt-28 overflow-hidden rounded-2xl border border-accent/70 bg-panel shadow-[0_0_48px_rgba(217,31,38,0.28)]"
       data-testid="association-featured-event"
       data-state={state}
     >
-      <div className="grid h-full md:grid-cols-2">
-        <div className="relative min-h-[240px] bg-ink/80 p-4 md:min-h-[320px]">
+      <div className="grid h-full md:grid-cols-[44fr_56fr]">
+        <div className="flex items-center justify-center bg-[#120A0C] p-4">
           {imageUrl ? (
-            <div className="absolute inset-4">
+            <div className="relative h-[360px] w-full md:h-[440px]">
               <MediaImage
                 src={imageUrl}
                 alt={title}
                 fill
-                sizes="(min-width: 768px) 560px, 100vw"
-                className="object-contain"
+                sizes="(min-width: 768px) 480px, 100vw"
+                className="rounded-[6px] object-contain"
                 data-testid="association-featured-poster"
               />
             </div>
           ) : (
-            <div className="flex h-full items-center justify-center font-display text-3xl text-cream/40">
+            <div className="flex min-h-[240px] items-center justify-center p-4 text-center font-display text-3xl text-cream/40">
               {title}
             </div>
           )}
-          {badge ? (
-            <span
-              className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
-              data-testid="association-featured-badge"
-            >
-              <span
-                aria-hidden
-                className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
-              />
-              {badge}
-            </span>
-          ) : null}
         </div>
 
-        <div className="flex flex-col justify-center gap-4 p-5 md:p-7">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-bright">
-            {eyebrow}
-          </p>
-          <h2 className="font-display text-4xl tracking-wide text-cream md:text-5xl">{title}</h2>
+        <div className="flex min-w-0 flex-col justify-center gap-4 p-5 md:p-7">
+          <div className="flex flex-col items-start gap-2">
+            {badge ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#D91F26] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
+                data-testid="association-featured-badge"
+              >
+                <span
+                  aria-hidden
+                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
+                />
+                {badge}
+              </span>
+            ) : null}
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-bright">
+              {eyebrow}
+            </p>
+          </div>
+          {/* Whole words only: a long title shrinks instead of breaking «SARRABU-LHO». */}
+          <h2 className="hyphens-manual break-normal font-display text-[clamp(28px,2.6vw,38px)] leading-[1.05] tracking-wide text-cream [overflow-wrap:normal]">
+            {title}
+          </h2>
 
           <div className="flex items-center gap-3">
             <div
-              className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md border border-line bg-ink"
+              className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-[#D91F26]"
               data-testid="association-featured-datebox"
             >
-              <span className="font-display text-2xl leading-none text-cream">{box.day}</span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-accent-bright">
+              <span className="font-display text-2xl leading-none text-white">{box.day}</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/90">
                 {box.month}
               </span>
             </div>
             <div className="min-w-0 text-sm">
-              <p className="font-semibold capitalize text-cream">{weekday}</p>
+              <p className="font-semibold text-cream">{weekday}</p>
               {eventTimeLabel ? (
                 <p className="mt-0.5 text-muted" data-testid="association-featured-time">
                   {eventTimeLabel}
@@ -142,9 +144,10 @@ export function AssociationFeaturedEventCard({
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-[#25D366] px-5 text-sm font-semibold text-white transition hover:brightness-110"
+                className="inline-flex h-[50px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[#25D366] px-5 text-sm font-semibold text-[#0B2414] transition hover:brightness-110"
                 data-testid="association-featured-whatsapp"
               >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
                 {copy.reserveWhatsapp}
               </a>
             ) : null}

@@ -43,7 +43,18 @@ describe("AssociationFeaturedEventCard", () => {
     expect(html).toContain('data-testid="association-featured-event"');
     expect(html).toContain('data-testid="association-featured-poster"');
     expect(html).toContain("Faltam 3 dias");
-    expect(html).toContain("Próximo evento · Noite temática");
+    expect(html).toContain(">Noite temática<");
+    expect(html).not.toContain("Próximo evento");
+    // Countdown in the text column, before the category; nothing over the poster.
+    expect(html.indexOf("Faltam 3 dias")).toBeLessThan(html.indexOf(">Noite temática<"));
+    expect(html.indexOf("association-featured-poster")).toBeLessThan(html.indexOf("association-featured-badge"));
+    // Date box: day and short month in words, weekday from eventDate (27 Nov 2026 is a Friday).
+    expect(html).toMatch(/>27<\/span><span[^>]*>NOV</);
+    expect(html).toContain(">Sexta-feira<");
+    // Whole words in the title, never «FRANCESI-NHA».
+    expect(html).toContain("break-normal");
+    expect(html).toContain("hyphens-manual");
+    expect(html).toContain('id="proximo-evento"');
     expect(html).toContain("a partir das 20h");
     expect(html).toContain("Reservar por WhatsApp");
     expect(html).toContain("Adicionar ao calendário");
