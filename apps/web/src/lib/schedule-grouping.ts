@@ -1,5 +1,6 @@
 import type { PublicLocale } from "@/lib/locale";
-import { t } from "@/lib/i18n";
+import { localize } from "@/lib/i18n/pack";
+import { SCHEDULE_COPY } from "@/lib/i18n/schedule";
 import {
   WEEK_DAY_ORDER,
   type ScheduleSlot,
@@ -47,8 +48,8 @@ export function formatCollapsedDays(days: WeekDayCode[], locale: PublicLocale): 
     .sort((a, b) => dayIndex(a) - dayIndex(b));
   if (!unique.length) return "";
 
-  const short = t(locale).weekdaysShort;
-  const rangeJoiner = t(locale).schedule.dayRangeJoiner;
+  const short: Record<string, string> = localize(SCHEDULE_COPY.weekdaysShort, locale);
+  const rangeJoiner = localize(SCHEDULE_COPY.schedule.dayRangeJoiner, locale);
   const label = (d: WeekDayCode) => short[d] ?? d;
 
   const runs: WeekDayCode[][] = [];
@@ -127,7 +128,7 @@ export function formatGroupedScheduleLine(
   const level =
     row.level ||
     fallbackLevel ||
-    t(locale).schedule.allLevels;
+    localize(SCHEDULE_COPY.schedule.allLevels, locale);
   return `${daysLabel} · ${time} · ${level}`;
 }
 

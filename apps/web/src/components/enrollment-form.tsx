@@ -7,12 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import type { PublicLocale } from "@/lib/locale";
-import { t } from "@/lib/i18n";
+import { ENROLLMENT_COPY } from "@/lib/i18n/enrollment";
+import { localize } from "@/lib/i18n/pack";
 import { INVALID_PHONE_MESSAGE, isValidPhone, normalizePhone } from "@vh/shared";
 import { focusFirstInvalidField, normalizeTextInput } from "@/lib/form-ux";
 
 export function EnrollmentForm({ locale = "pt" }: { locale?: PublicLocale }) {
-  const copy = t(locale).enrollment;
+  const copy = localize(ENROLLMENT_COPY.enrollment, locale);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [error, setError] = useState("");
   const [name, setName] = useState("");

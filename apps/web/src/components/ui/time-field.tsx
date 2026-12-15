@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { FieldError } from "@/components/ui/field";
-import { t } from "@/lib/i18n";
+import { FORM_FIELDS_COPY } from "@/lib/i18n/form-fields";
+import { localize } from "@/lib/i18n/pack";
 import type { PublicLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
@@ -121,7 +122,7 @@ export const TimeField = React.forwardRef<HTMLInputElement, TimeFieldProps>(
     },
     ref,
   ) => {
-    const copy = t(locale).timeField;
+    const copy = localize(FORM_FIELDS_COPY.timeField, locale);
     const messages: TimeFieldMessages = {
       placeholder: messagesProp?.placeholder ?? copy.placeholder,
       invalid: messagesProp?.invalid ?? copy.invalid,

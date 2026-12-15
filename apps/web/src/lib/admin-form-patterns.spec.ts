@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
 
 function read(rel: string) {
-  return readFileSync(join(ROOT, rel), "utf8");
+  return readFeatureSource(join(ROOT, rel));
 }
 
 /** Smoke: each touched form type uses the shared UX primitives. */

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -56,7 +56,7 @@ describe("MemberAvatar", () => {
   });
 
   it("is used in the Atletas name column and the detail", () => {
-    const grid = readFileSync(join(__dirname, "members-grid.tsx"), "utf8");
+    const grid = readFeatureSource(join(__dirname, "members-grid.tsx"));
     expect(grid).toContain("<MemberAvatar fullName={m.fullName} photoKey={m.photoKey} />");
     expect(grid).toContain("<MemberAvatar fullName={detail.fullName} photoKey={detail.photoKey} size={96} />");
   });

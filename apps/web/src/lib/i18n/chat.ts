@@ -1,0 +1,125 @@
+import { pack } from "./pack";
+
+/** Public chat widget, its suggested questions and the offline page. */
+export const CHAT_COPY = {
+  chat: {
+    title: pack("Dúvidas", "Questions", "Dudas", "Questions"),
+    sources: pack("Fontes", "Sources", "Fuentes", "Sources"),
+    pageShort: pack("p.", "p.", "p.", "p."),
+    opensNewWindow: pack("(abre noutra janela)", "(opens in a new window)", "(se abre en otra ventana)", "(s'ouvre dans une nouvelle fenêtre)"),
+    close: pack("Fechar chat", "Close chat", "Cerrar chat", "Fermer le chat"),
+    newConversation: pack(
+      "Nova conversa",
+      "New chat",
+      "Nueva conversación",
+      "Nouvelle conversation",
+    ),
+    status: pack(
+      "Responde na hora · horários, modalidades e contactos",
+      "Answers straight away · schedule, classes and contact",
+      "Responde al momento · horarios, modalidades y contacto",
+      "Répond tout de suite · horaires, disciplines et contact",
+    ),
+    welcome: pack(
+      "Olá! Sou o assistente do clube. Posso ajudar com **horários**, **modalidades**, **preços** e **como começar**.",
+      "Hi! I'm the club's assistant. I can help with the **schedule**, **classes**, **prices** and **how to get started**.",
+      "¡Hola! Soy el asistente del club. Puedo ayudarte con **horarios**, **modalidades**, **precios** y **cómo empezar**.",
+      "Bonjour ! Je suis l'assistant du club. Je peux t'aider pour les **horaires**, les **disciplines**, les **prix** et **comment commencer**.",
+    ),
+    quickTitle: pack("Perguntas rápidas", "Quick questions", "Preguntas rápidas", "Questions rapides"),
+    launcher: pack("Dúvidas? Pergunta aqui", "Questions? Ask here", "¿Dudas? Pregunta aquí", "Des questions ? Demande ici"),
+    seeSchedule: pack("Ver horários", "See schedule", "Ver horarios", "Voir les horaires"),
+    bookTrial: pack("Marcar aula grátis", "Book a free class", "Reservar clase gratis", "Réserver un cours gratuit"),
+    footnote: pack(
+      "Respostas automáticas. Para casos específicos,",
+      "Automatic answers. For specific cases,",
+      "Respuestas automáticas. Para casos concretos,",
+      "Réponses automatiques. Pour les cas particuliers,",
+    ),
+    footnoteLink: pack(
+      "fala connosco no WhatsApp",
+      "talk to us on WhatsApp",
+      "habla con nosotros por WhatsApp",
+      "écris-nous sur WhatsApp",
+    ),
+    modalityCategories: {
+      MARTIAL_ARTS: pack("Artes marciais", "Martial arts", "Artes marciales", "Arts martiaux"),
+      FITNESS: pack("Fitness", "Fitness", "Fitness", "Fitness"),
+      OTHER: pack("Outras", "Other", "Otras", "Autres"),
+    },
+    otherModalities: pack("Outras", "Other", "Otras", "Autres"),
+    writing: pack("A escrever resposta…", "Writing a reply…", "Escribiendo la respuesta…", "Rédaction de la réponse…"),
+    unavailable: pack(
+      "O assistente está temporariamente indisponível. Contacta o clube em /contactos.",
+      "The assistant is temporarily unavailable. Contact the club at /contactos.",
+      "El asistente no está disponible por ahora. Contacta con el club en /contactos.",
+      "L'assistant est momentanément indisponible. Contacte le club sur /contactos.",
+    ),
+    errorGeneric: pack(
+      "Não consegui responder agora. Tenta outra vez daqui a pouco.",
+      "I couldn't answer just now. Please try again in a moment.",
+      "No he podido responder ahora. Inténtalo de nuevo en un momento.",
+      "Je n'ai pas pu répondre pour le moment. Réessaie dans un instant.",
+    ),
+    errorBusy: pack(
+      "Há demasiados pedidos neste momento. Espera um pouco e tenta outra vez.",
+      "There are too many requests right now. Wait a little and try again.",
+      "Hay demasiadas peticiones ahora mismo. Espera un poco e inténtalo de nuevo.",
+      "Il y a trop de demandes en ce moment. Patiente un peu et réessaie.",
+    ),
+    errorDaily: pack(
+      "O assistente atingiu o limite de hoje. Volta amanhã ou contacta o clube em /contactos.",
+      "The assistant has reached today's limit. Come back tomorrow or contact the club at /contactos.",
+      "El asistente ha llegado al límite de hoy. Vuelve mañana o contacta con el club en /contactos.",
+      "L'assistant a atteint sa limite du jour. Reviens demain ou contacte le club sur /contactos.",
+    ),
+    retry: pack("Tentar outra vez", "Try again", "Intentarlo de nuevo", "Réessayer"),
+    placeholder: pack(
+      "Escreve a tua dúvida…",
+      "Type your question…",
+      "Escribe tu duda…",
+      "Écris ta question…",
+    ),
+    message: pack("Mensagem", "Message", "Mensaje", "Message"),
+    send: pack("Enviar", "Send", "Enviar", "Envoyer"),
+  },
+  chatQuestions: [
+    pack("Que treinos há hoje?", "What training is on today?", "¿Qué entrenamientos hay hoy?", "Quels entraînements aujourd'hui ?"),
+    pack(
+      "Que modalidades existem?",
+      "Which classes do you offer?",
+      "¿Qué modalidades hay?",
+      "Quelles disciplines proposez-vous ?",
+    ),
+    pack("Quanto custa?", "How much does it cost?", "¿Cuánto cuesta?", "Combien ça coûte ?"),
+    pack(
+      "Onde fica o ginásio?",
+      "Where is the gym?",
+      "¿Dónde está el gimnasio?",
+      "Où se trouve la salle ?",
+    ),
+    pack("Quero uma aula grátis", "I want a free class", "Quiero una clase gratis", "Je veux un cours gratuit"),
+  ],
+  offline: {
+    metaTitle: pack("Sem ligação", "Offline", "Sin conexión", "Hors ligne"),
+    heading: pack(
+      "Sem ligação à internet",
+      "No internet connection",
+      "Sin conexión a internet",
+      "Pas de connexion internet",
+    ),
+    body: pack(
+      "Não foi possível carregar esta página. Verifica a tua ligação e tenta novamente.",
+      "This page could not be loaded. Check your connection and try again.",
+      "No se pudo cargar esta página. Comprueba tu conexión e inténtalo de nuevo.",
+      "Impossible de charger cette page. Vérifie ta connexion et réessaie.",
+    ),
+    hint: pack(
+      "Os horários e contactos voltam a estar disponíveis assim que estiveres online.",
+      "The schedule and contact details will be back as soon as you are online.",
+      "Los horarios y el contacto vuelven a estar disponibles cuando tengas conexión.",
+      "Les horaires et les contacts reviendront dès que tu seras en ligne.",
+    ),
+    retry: pack("Tentar novamente", "Try again", "Reintentar", "Réessayer"),
+  },
+} as const;

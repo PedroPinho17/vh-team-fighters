@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { KrajeeFileInput } from "./krajee-file-input";
 
 vi.mock("@/lib/admin-api", () => ({
@@ -133,7 +133,7 @@ describe("admin forms with an image upload", () => {
   it.each(["modalidades", "events", "gallery", "historia", "patrocinadores", "people", "posts", "associacao"])(
     "%s keys the upload field by the edited item",
     (page) => {
-      const src = readFileSync(join(process.cwd(), `src/app/admin/(panel)/${page}/page.tsx`), "utf8");
+      const src = readFeatureSource(join(process.cwd(), `src/app/admin/(panel)/${page}/page.tsx`));
       expect(src).toMatch(/<KrajeeFileInput\s+key=\{editingId \?\? "new"\}/);
     },
   );

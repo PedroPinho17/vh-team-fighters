@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@/lib/i18n";
+import { localize } from "@/lib/i18n/pack";
+import { PUSH_COPY } from "@/lib/i18n/push";
 import type { PublicLocale } from "@/lib/locale";
 import { browserPushSupport, PushPermissionError, type PushSupport } from "@/lib/push-browser";
 import {
@@ -31,7 +32,7 @@ export type PublicPushState = {
 
 /** Message, in the visitor's language, for a browser state that blocks subscribing. */
 export function supportMessage(support: PushSupport | null, locale: PublicLocale): string | null {
-  const copy = t(locale).publicPush;
+  const copy = localize(PUSH_COPY.publicPush, locale);
   if (support === "unsupported" || support === "no-worker") return copy.unsupported;
   if (support === "ios-install") return copy.iosInstall;
   if (support === "denied") return copy.denied;
@@ -39,7 +40,7 @@ export function supportMessage(support: PushSupport | null, locale: PublicLocale
 }
 
 function errorMessage(error: unknown, locale: PublicLocale): string {
-  const copy = t(locale).publicPush;
+  const copy = localize(PUSH_COPY.publicPush, locale);
   if (error instanceof PushPermissionError) {
     if (error.reason === "denied") return copy.denied;
     if (error.reason === "no-worker") return copy.unsupported;
@@ -62,7 +63,7 @@ export function usePublicPush(status: PublicPushStatus, locale: PublicLocale): P
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<PublicPushNotice>(null);
-  const copy = t(locale).publicPush;
+  const copy = localize(PUSH_COPY.publicPush, locale);
 
   useEffect(() => {
     if (!status.enabled) return;

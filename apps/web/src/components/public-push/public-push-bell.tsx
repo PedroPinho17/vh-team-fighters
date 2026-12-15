@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Bell, X } from "lucide-react";
-import { t } from "@/lib/i18n";
+import { CLUB_COPY } from "@/lib/i18n/club";
+import { localize } from "@/lib/i18n/pack";
+import { PUSH_COPY } from "@/lib/i18n/push";
 import type { PublicLocale } from "@/lib/locale";
 import {
   PUBLIC_PUSH_CHANGE_EVENT,
@@ -34,7 +36,7 @@ type Props = {
  * a dot shows when this browser has them on (remembered locally).
  */
 export function PublicPushBell({ status, locale }: Props) {
-  const copy = t(locale).publicPush;
+  const copy = localize(PUSH_COPY.publicPush, locale);
   const pathname = usePathname();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -129,7 +131,7 @@ export function PublicPushBell({ status, locale }: Props) {
               type="button"
               className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-cream/80 hover:bg-white/5 hover:text-cream"
               onClick={() => close()}
-              aria-label={t(locale).gallery.close}
+              aria-label={localize(CLUB_COPY.gallery.close, locale)}
             >
               <X className="h-5 w-5" aria-hidden />
             </button>

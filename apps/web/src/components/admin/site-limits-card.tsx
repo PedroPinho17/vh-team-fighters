@@ -8,13 +8,14 @@ import { FieldError, FieldLabel } from "@/components/ui/field";
 import { AdminToast } from "@/components/admin/admin-toast";
 import { adminFetch } from "@/lib/admin-api";
 import { ADMIN_AREA_TAGS } from "@/lib/cache-tags";
-import { t } from "@/lib/i18n";
+import { BACKOFFICE_COPY } from "@/lib/i18n/backoffice";
+import { localize } from "@/lib/i18n/pack";
 import { useAdminSave } from "@/hooks/use-admin-save";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { useSiteLimits, type SiteLimits } from "@/hooks/use-site-limits";
 
 /** Backoffice copy (pt-PT) for the site limits fields, from UI_COPY. */
-export const SITE_LIMITS_COPY = t("pt").siteLimits;
+export const SITE_LIMITS_COPY = localize(BACKOFFICE_COPY.siteLimits, "pt");
 
 /** Limits each area edits from its own page (associationBarDaysBefore lives in Definições). */
 export type EditableSiteLimit = Exclude<SiteLimitKey, "associationBarDaysBefore">;

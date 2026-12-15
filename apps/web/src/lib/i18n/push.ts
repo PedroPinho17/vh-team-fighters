@@ -1,0 +1,120 @@
+import { pack } from "./pack";
+
+/** Public push notifications (bell and settings). */
+export const PUSH_COPY = {
+  publicPush: {
+    title: pack("Notificações", "Notifications", "Notificaciones", "Notifications"),
+    intro: pack(
+      "Recebe um aviso neste dispositivo quando publicarmos novidades. Sem conta e sem email: escolhe o que te interessa e muda quando quiseres.",
+      "Get a notice on this device when we publish something new. No account and no email: choose what interests you and change it whenever you like.",
+      "Recibe un aviso en este dispositivo cuando publiquemos novedades. Sin cuenta y sin email: elige lo que te interesa y cámbialo cuando quieras.",
+      "Recevez une alerte sur cet appareil quand nous publions du nouveau. Sans compte ni e-mail : choisissez ce qui vous intéresse et modifiez-le quand vous voulez.",
+    ),
+    topicsLegend: pack("Quero receber avisos de", "Notify me about", "Quiero recibir avisos de", "Me prévenir pour"),
+    topicEvents: pack("Eventos", "Events", "Eventos", "Événements"),
+    topicEventsHelp: pack(
+      "Galas, combates e provas do clube.",
+      "Galas, fights and club competitions.",
+      "Galas, combates y competiciones del club.",
+      "Galas, combats et compétitions du club.",
+    ),
+    topicNews: pack("Notícias", "News", "Noticias", "Actualités"),
+    topicNewsHelp: pack(
+      "Resultados, novidades e anúncios.",
+      "Results, updates and announcements.",
+      "Resultados, novedades y anuncios.",
+      "Résultats, nouveautés et annonces.",
+    ),
+    topicAssociation: pack("Noites da associação", "Association nights", "Noches de la asociación", "Soirées de l'association"),
+    topicAssociationHelp: pack(
+      "Noites temáticas, ementas e atividades.",
+      "Themed nights, menus and activities.",
+      "Noches temáticas, menús y actividades.",
+      "Soirées à thème, menus et activités.",
+    ),
+    enable: pack("Ativar notificações", "Turn on notifications", "Activar notificaciones", "Activer les notifications"),
+    save: pack("Guardar preferências", "Save preferences", "Guardar preferencias", "Enregistrer"),
+    disable: pack("Desligar todas", "Turn all off", "Desactivar todas", "Tout désactiver"),
+    working: pack("A guardar…", "Saving…", "Guardando…", "Enregistrement…"),
+    saved: pack("Preferências guardadas.", "Preferences saved.", "Preferencias guardadas.", "Préférences enregistrées."),
+    disabled: pack(
+      "Notificações desligadas neste dispositivo.",
+      "Notifications turned off on this device.",
+      "Notificaciones desactivadas en este dispositivo.",
+      "Notifications désactivées sur cet appareil.",
+    ),
+    statusOn: pack(
+      "Este dispositivo recebe notificações.",
+      "This device receives notifications.",
+      "Este dispositivo recibe notificaciones.",
+      "Cet appareil reçoit des notifications.",
+    ),
+    pickOne: pack(
+      "Escolhe pelo menos um tema.",
+      "Choose at least one topic.",
+      "Elige al menos un tema.",
+      "Choisissez au moins un sujet.",
+    ),
+    unavailable: pack(
+      "As notificações não estão disponíveis de momento.",
+      "Notifications are not available right now.",
+      "Las notificaciones no están disponibles en este momento.",
+      "Les notifications ne sont pas disponibles pour le moment.",
+    ),
+    unsupported: pack(
+      "Este navegador não suporta notificações.",
+      "This browser does not support notifications.",
+      "Este navegador no admite notificaciones.",
+      "Ce navigateur ne prend pas en charge les notifications.",
+    ),
+    iosInstall: pack(
+      "No iPhone e no iPad, adiciona primeiro o site ao ecrã principal (Partilhar → Adicionar ao ecrã principal) e abre-o a partir do ícone.",
+      "On iPhone and iPad, first add the site to your Home Screen (Share → Add to Home Screen) and open it from the icon.",
+      "En iPhone y iPad, añade primero el sitio a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrelo desde el icono.",
+      "Sur iPhone et iPad, ajoutez d'abord le site à l'écran d'accueil (Partager → Sur l'écran d'accueil) et ouvrez-le depuis l'icône.",
+    ),
+    denied: pack(
+      "Bloqueaste as notificações deste site. Para as permitir, abre as definições do site no navegador (ícone junto ao endereço).",
+      "You blocked notifications for this site. To allow them, open the site settings in your browser (icon next to the address).",
+      "Has bloqueado las notificaciones de este sitio. Para permitirlas, abre la configuración del sitio en el navegador (icono junto a la dirección).",
+      "Vous avez bloqué les notifications de ce site. Pour les autoriser, ouvrez les paramètres du site dans le navigateur (icône près de l'adresse).",
+    ),
+    noPermission: pack(
+      "Sem autorização do navegador, as notificações ficam desligadas.",
+      "Without the browser's permission, notifications stay off.",
+      "Sin el permiso del navegador, las notificaciones siguen desactivadas.",
+      "Sans l'autorisation du navigateur, les notifications restent désactivées.",
+    ),
+    failed: pack(
+      "Não foi possível guardar. Tenta outra vez daqui a pouco.",
+      "Could not save. Please try again shortly.",
+      "No se pudo guardar. Inténtalo de nuevo en un momento.",
+      "Impossible d'enregistrer. Réessayez dans un instant.",
+    ),
+    bellLabel: pack("Notificações", "Notifications", "Notificaciones", "Notifications"),
+    bellOnLabel: pack(
+      "Notificações (ligadas)",
+      "Notifications (on)",
+      "Notificaciones (activadas)",
+      "Notifications (activées)",
+    ),
+    statusOff: pack(
+      "Desligadas neste dispositivo.",
+      "Off on this device.",
+      "Desactivadas en este dispositivo.",
+      "Désactivées sur cet appareil.",
+    ),
+    privacyNote: pack(
+      "Guardamos só o endereço técnico que o navegador nos dá para entregar os avisos, os temas e a língua. Desligar apaga-o.",
+      "We only keep the technical address your browser gives us to deliver the notices, the topics and the language. Turning off deletes it.",
+      "Solo guardamos la dirección técnica que el navegador nos da para entregar los avisos, los temas y el idioma. Desactivar la borra.",
+      "Nous ne gardons que l'adresse technique fournie par le navigateur pour livrer les alertes, les sujets et la langue. Désactiver la supprime.",
+    ),
+    metaDescription: pack(
+      "Escolhe os avisos que queres receber: eventos, notícias e noites da associação.",
+      "Choose the notices you want: events, news and association nights.",
+      "Elige los avisos que quieres recibir: eventos, noticias y noches de la asociación.",
+      "Choisissez les alertes souhaitées : événements, actualités et soirées de l'association.",
+    ),
+  },
+} as const;

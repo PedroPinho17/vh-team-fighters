@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFeatureSource } from "@/test-support/feature-source";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
  * native browser bubbles (noValidate, no reportValidity) so the pt-PT message is the one read.
  */
 const root = join(__dirname, "..", "..");
-const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+const read = (rel: string) => readFeatureSource(join(root, rel));
 
 const FORMS: Array<[label: string, file: string, fields: string[]]> = [
   ["Utilizadores", "app/admin/(panel)/utilizadores/page.tsx", ["name", "email", "role"]],

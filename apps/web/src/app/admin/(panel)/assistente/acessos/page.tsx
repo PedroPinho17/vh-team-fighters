@@ -9,7 +9,8 @@ import { SelectAllNone } from "@/components/admin/select-all-none";
 import { Button } from "@/components/ui/button";
 import { adminFetch, ApiError } from "@/lib/admin-api";
 import { authClient } from "@/lib/auth-client";
-import { t } from "@/lib/i18n";
+import { BACKOFFICE_COPY } from "@/lib/i18n/backoffice";
+import { localize } from "@/lib/i18n/pack";
 import { normalizeRole } from "@/lib/roles";
 import {
   ASSISTANT_ACCESS_ENDPOINT,
@@ -28,7 +29,7 @@ import {
   type DraftView,
 } from "@/lib/assistant-access";
 
-const ASSISTANT_ACCESS_COPY = t("pt").assistantAccess;
+const ASSISTANT_ACCESS_COPY = localize(BACKOFFICE_COPY.assistantAccess, "pt");
 
 const SCOPE_LABEL: Record<AccessScopeKey, string> = {
   public: ASSISTANT_ACCESS_COPY.scopePublic,

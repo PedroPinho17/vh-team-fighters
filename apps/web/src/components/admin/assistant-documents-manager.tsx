@@ -25,10 +25,11 @@ import {
 } from "@/lib/assistant-documents";
 import { authClient } from "@/lib/auth-client";
 import { formatDate } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { BACKOFFICE_COPY } from "@/lib/i18n/backoffice";
+import { localize } from "@/lib/i18n/pack";
 import { normalizeRole } from "@/lib/roles";
 
-const COPY = t("pt").assistantDocuments;
+const COPY = localize(BACKOFFICE_COPY.assistantDocuments, "pt");
 
 /** API messages are pt-PT; network failures fall back to the generic text. */
 function errorText(err: unknown): string {

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readFeatureSource } from "@/test-support/feature-source";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -54,7 +55,7 @@ describe("training plans in the admin are gated by the «plans» module", () => 
   });
 
   it("the gated places send plan fields only with the module on", () => {
-    const grid = readFileSync(join(ROOT, "components", "admin", "members-grid.tsx"), "utf8");
+    const grid = readFeatureSource(join(ROOT, "components", "admin", "members-grid.tsx"));
     expect(grid).toContain("if (form.isAthlete && withPlans) body.trainingPlanId");
     expect(grid).toContain("const withPlans = plansEnabled && paymentsEnabled;");
     const athlete = readFileSync(join(ROOT, "lib", "new-athlete.ts"), "utf8");
