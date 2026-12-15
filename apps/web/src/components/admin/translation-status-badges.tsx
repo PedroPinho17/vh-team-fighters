@@ -24,10 +24,27 @@ function pillClass(status: LocaleSummaryStatus): string {
   }
 }
 
+/**
+ * Where the pills sit next to the row text:
+ * - `below` (default): on their own line under a title paragraph, with a small top gap.
+ * - `inline`: right after inline text (e.g. «título · data»): a left gap from `sm`; on narrow
+ *   screens they move to their own line with a small top gap instead of touching the text.
+ * - `bare`: no spacing of their own, for a parent that already spaces its children (flex gap).
+ */
+export type TranslationBadgesPlacement = "below" | "inline" | "bare";
+
+export const TRANSLATION_BADGES_PLACEMENT_CLASS: Record<TranslationBadgesPlacement, string> = {
+  below: "mt-1 flex w-fit",
+  inline: "mt-1 flex w-fit sm:mt-0 sm:ml-2 sm:inline-flex sm:align-middle",
+  bare: "",
+};
+
 export type TranslationStatusBadgesProps = {
   summary: EntityTranslationSummary | null | undefined;
   /** Opens the item's edit modal scrolled to Traduções (caller stops row double-click). */
   onClick?: () => void;
+  /** Spacing from the row text; see TranslationBadgesPlacement. */
+  placement?: TranslationBadgesPlacement;
   className?: string;
 };
 
@@ -38,8 +55,10 @@ export type TranslationStatusBadgesProps = {
 export function TranslationStatusBadges({
   summary,
   onClick,
+  placement = "below",
   className,
 }: TranslationStatusBadgesProps) {
+  const spacing = TRANSLATION_BADGES_PLACEMENT_CLASS[placement];
   if (!summary) return null;
   if (summary.en === "empty" && summary.es === "empty" && summary.fr === "empty") {
     return null;
@@ -50,7 +69,10 @@ export function TranslationStatusBadges({
   ).join("; ");
 
   const pills = (
-    <span className={cn("inline-flex flex-wrap items-center gap-1", className)} aria-label={label}>
+    <span
+      className={cn("inline-flex flex-wrap items-center gap-1", !onClick && spacing, className)}
+      aria-label={label}
+    >
       {PUBLIC_LOCALES_NON_PT.map((code) => {
         const status = summary[code];
         if (status === "empty") return null;
@@ -70,7 +92,10 @@ export function TranslationStatusBadges({
     <span
       role="button"
       tabIndex={0}
-      className="inline-block rounded-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className={cn(
+        "inline-block rounded-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        spacing,
+      )}
       aria-label={`Abrir traduções. ${label}`}
       onClick={(e) => {
         e.stopPropagation();

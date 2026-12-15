@@ -499,6 +499,7 @@ export default function AdminPaginasPage() {
                     {p.label}
                     {canTranslate && pageId ? (
                       <TranslationStatusBadges
+                        placement="bare"
                         summary={fixedSummary?.items[pageId]}
                         onClick={() => {
                           void selectPage(p.key);
@@ -640,7 +641,7 @@ export default function AdminPaginasPage() {
                         {page.status === "PUBLISHED" ? "Publicado" : "Rascunho"}
                       </span>
                       {canTranslate ? (
-                        <TranslationStatusBadges summary={customSummary?.items[page.id]} />
+                        <TranslationStatusBadges placement="bare" summary={customSummary?.items[page.id]} />
                       ) : null}
                     </div>
                     <p className="text-xs text-muted">
