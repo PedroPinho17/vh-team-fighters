@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { HomeHero, buildHomeHeroStats } from "./home-hero";
+import {
+  HERO_BACKGROUND_SIZES,
+  HERO_FEATURE_SIZES,
+  HERO_IMAGE_QUALITY,
+  HomeHero,
+  buildHomeHeroStats,
+} from "./home-hero";
 import type { HomeData } from "./types";
 
 vi.mock("next/image", () => ({
@@ -13,8 +19,11 @@ vi.mock("next/image", () => ({
     sizes?: string;
     fill?: boolean;
     unoptimized?: boolean;
+    quality?: number;
+    fetchPriority?: string;
   }) {
-    const { src, alt, className, priority, sizes, fill, unoptimized } = props;
+    const { src, alt, className, priority, sizes, fill, unoptimized, quality, fetchPriority } =
+      props;
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -25,6 +34,8 @@ vi.mock("next/image", () => ({
         data-sizes={sizes}
         data-fill={fill ? "true" : undefined}
         data-unoptimized={unoptimized ? "true" : undefined}
+        data-quality={quality}
+        data-fetch-priority={fetchPriority}
       />
     );
   },
@@ -186,6 +197,50 @@ describe("HomeHero", () => {
     expect(html).toContain("VH Team Fighters");
     expect(html).not.toContain('data-testid="brand-cover-logo"');
     expect(html).not.toContain('data-testid="home-hero-next-training"');
+  });
+
+  describe("LCP image", () => {
+    function heroImg(mode: "FEATURE" | "BACKGROUND", heroImage: string | null) {
+      const html = renderToStaticMarkup(
+        <HomeHero
+          locale="pt"
+          home={{ ...baseHome, heroImageMode: mode }}
+          heroImage={heroImage}
+          clubName="VH Team Fighters"
+          stats={stats}
+          today="MONDAY"
+          nextSlot={null}
+        />,
+      );
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      return Array.from(doc.querySelectorAll("img"));
+    }
+
+    it.each([
+      ["FEATURE", HERO_FEATURE_SIZES],
+      ["BACKGROUND", HERO_BACKGROUND_SIZES],
+    ] as const)("%s: one image, fetched first, sized to its real box", (mode, sizes) => {
+      const imgs = heroImg(mode, "https://cdn.example/hero.jpg");
+      expect(imgs).toHaveLength(1);
+      expect(imgs[0].getAttribute("data-priority")).toBe("true");
+      expect(imgs[0].getAttribute("data-fetch-priority")).toBe("high");
+      expect(imgs[0].getAttribute("data-sizes")).toBe(sizes);
+      expect(imgs[0].getAttribute("data-quality")).toBe(String(HERO_IMAGE_QUALITY));
+    });
+
+    it("never asks a phone for a full-viewport-wide image (the box has 24px padding each side)", () => {
+      for (const sizes of [HERO_FEATURE_SIZES, HERO_BACKGROUND_SIZES]) {
+        expect(sizes).not.toMatch(/\b100vw\b(?!\s*-)/);
+        expect(sizes).toContain("calc(100vw - 48px)");
+      }
+      // FEATURE is capped at max-w-md (448px) until md.
+      expect(HERO_FEATURE_SIZES).toContain("(max-width: 767px) 448px");
+    });
+
+    it("the branded cover fallback has no image to prioritise (its wordmark is text)", () => {
+      expect(heroImg("FEATURE", null)).toHaveLength(0);
+      expect(heroImg("BACKGROUND", null)).toHaveLength(0);
+    });
   });
 });
 

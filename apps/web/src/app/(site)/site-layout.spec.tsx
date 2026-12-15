@@ -26,8 +26,8 @@ vi.mock("@/components/site-header", () => ({
 vi.mock("@/components/site-footer", () => ({
   SiteFooter: () => <footer data-testid="site-footer" />,
 }));
-vi.mock("@/components/public-chat-widget", () => ({
-  PublicChatWidget: () => null,
+vi.mock("@/components/public-chat-widget-loader", () => ({
+  PublicChatWidgetLoader: () => null,
 }));
 vi.mock("@/lib/branding", () => ({ getBranding: async () => ({ logoUrl: "/logo.png" }) }));
 vi.mock("@/lib/api", () => ({ publicGet: async () => ({ phone: "917000000" }) }));

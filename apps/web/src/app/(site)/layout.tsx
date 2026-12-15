@@ -4,7 +4,7 @@ import { AssociationAnnouncementBar } from "@/components/association-announcemen
 import { ASSOCIATION_FEATURED_ANCHOR } from "@/components/association-featured-event-card";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type FooterContact } from "@/components/site-footer";
-import { PublicChatWidget } from "@/components/public-chat-widget";
+import { PublicChatWidgetLoader } from "@/components/public-chat-widget-loader";
 import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import {
@@ -150,7 +150,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         locale={locale}
         notificationsLink={pushStatus.enabled}
       />
-      <PublicChatWidget
+      <PublicChatWidgetLoader
         enabled={modules.public_chat}
         locale={locale}
         copy={publicChatCopy(copy)}

@@ -93,6 +93,11 @@ const nextConfig: NextConfig = {
     remotePatterns: buildRemotePatterns(),
     // Local sources; media URLs keep their ?v= cache-busting (required from Next.js 16).
     localPatterns: IMAGE_LOCAL_PATTERNS,
+    // AVIF first (smaller), WebP for browsers without it; the original is never sent.
+    formats: ["image/avif", "image/webp"],
+    // Media URLs carry ?v=<updatedAt>, so a replaced image gets a new URL: optimized variants
+    // can be kept for 30 days instead of being re-encoded every 60 s (the Next.js default).
+    minimumCacheTTL: 2_592_000,
     // Dev: skip sharp /_next/image re-encoding so local media loads instantly.
     // Prod: keep full Next.js image optimization.
     unoptimized: !isProd,

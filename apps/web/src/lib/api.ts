@@ -39,6 +39,12 @@ export function getApiBase() {
 export type PublicGetOptions = {
   /** Override the tags derived from the path (see publicTagsForPath). */
   tags?: SiteTag[];
+  /**
+   * Server only: reject after this many ms (default PUBLIC_FETCH_TIMEOUT_MS); 0 = wait for the
+   * API. Pass 0 where a failure means «not found» (a detail page would answer 404 for a real
+   * post just because the API was slow).
+   */
+  timeoutMs?: number;
 };
 
 /** Header the API sets when DeepL failed and part of the payload is still Portuguese. */
@@ -88,13 +94,37 @@ export async function publicGet<T>(path: string, opts: PublicGetOptions = {}): P
   if (typeof window !== "undefined") {
     return apiFetch<T>(url, { cache: "no-store" });
   }
-  const res = await rawFetch(url, publicCacheInit(path, opts));
-  // DeepL was down when this entry was cached: never serve that Portuguese copy as the
-  // translation. Ask again (uncached) until the entry is revalidated.
-  if (res.headers?.get?.(TRANSLATION_STATUS_HEADER) === TRANSLATION_FALLBACK) {
-    return readJson<T>(await rawFetch(url, { cache: "no-store" }));
-  }
-  return readJson<T>(res);
+  const request = (async () => {
+    const res = await rawFetch(url, publicCacheInit(path, opts));
+    // DeepL was down when this entry was cached: never serve that Portuguese copy as the
+    // translation. Ask again (uncached) until the entry is revalidated.
+    if (res.headers?.get?.(TRANSLATION_STATUS_HEADER) === TRANSLATION_FALLBACK) {
+      return readJson<T>(await rawFetch(url, { cache: "no-store" }));
+    }
+    return readJson<T>(res);
+  })();
+  const timeoutMs = opts.timeoutMs ?? PUBLIC_FETCH_TIMEOUT_MS;
+  return timeoutMs > 0 ? withTimeout(request, timeoutMs, path) : request;
+}
+
+/**
+ * Longest a public page waits for one API call on the server. Past it the call rejects, and
+ * every caller already falls back (empty list, default copy) as it does when the API is down:
+ * a slow or cold API delays that part of the page, never the whole page.
+ */
+export const PUBLIC_FETCH_TIMEOUT_MS = 8_000;
+
+/**
+ * Rejects when `promise` takes longer than `ms`. A timer race, not an AbortSignal: a signal
+ * turns off Next's per-request fetch dedupe, and the layout and the page share requests.
+ * The fetch itself goes on, so a late answer still fills the Data Cache for the next visit.
+ */
+export function withTimeout<T>(promise: Promise<T>, ms: number, label = "request"): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`API timeout after ${ms} ms: ${label}`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function rawFetch(path: string, options: FetchOptions): Promise<Response> {

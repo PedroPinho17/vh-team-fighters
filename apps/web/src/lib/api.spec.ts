@@ -11,7 +11,14 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-import { publicGet, requestLocale, TRANSLATION_FALLBACK, TRANSLATION_STATUS_HEADER } from "./api";
+import {
+  PUBLIC_FETCH_TIMEOUT_MS,
+  publicGet,
+  requestLocale,
+  TRANSLATION_FALLBACK,
+  TRANSLATION_STATUS_HEADER,
+  withTimeout,
+} from "./api";
 import { isSiteTag, PUBLIC_SAFETY_REVALIDATE_SECONDS } from "./cache-tags";
 import { PUBLIC_LOCALES } from "./locale";
 
@@ -115,5 +122,59 @@ describe("publicGet (server)", () => {
     expect(await requestLocale()).toBe("es");
     cookieValue.current = "en";
     expect(await requestLocale()).toBe("en");
+  });
+});
+
+describe("public fetch timeout (server)", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetchMock.mockReset();
+    // An API that never answers.
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("withTimeout rejects after the delay and resolves when the promise is faster", async () => {
+    const slow = withTimeout(new Promise(() => {}), 50, "/x");
+    const assertion = expect(slow).rejects.toThrow(/timeout after 50 ms: \/x/);
+    await vi.advanceTimersByTimeAsync(50);
+    await assertion;
+    await expect(withTimeout(Promise.resolve(7), 50)).resolves.toBe(7);
+  });
+
+  it("publicGet gives up after PUBLIC_FETCH_TIMEOUT_MS, so the caller's fallback renders", async () => {
+    const result = publicGet("/api/public/people?role=FIGHTER").catch(() => "fallback");
+    await vi.advanceTimersByTimeAsync(PUBLIC_FETCH_TIMEOUT_MS - 1);
+    let settled = false;
+    void result.then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toBe("fallback");
+  });
+
+  it("timeoutMs: 0 waits for the API (detail pages, where a failure means 404)", async () => {
+    let settled = false;
+    void publicGet("/api/public/posts/x", { timeoutMs: 0 }).then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await vi.advanceTimersByTimeAsync(PUBLIC_FETCH_TIMEOUT_MS * 3);
+    expect(settled).toBe(false);
+  });
+
+  it("never passes an AbortSignal (it would turn off Next's fetch dedupe)", async () => {
+    void publicGet("/api/public/home").catch(() => null);
+    await vi.advanceTimersByTimeAsync(0);
+    const init = fetchMock.mock.calls[0][1] as { signal?: unknown };
+    expect(init.signal).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(PUBLIC_FETCH_TIMEOUT_MS);
   });
 });

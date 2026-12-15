@@ -95,6 +95,19 @@ describe("self-hosted fonts", () => {
     }
   });
 
+  it("swaps every face and preloads only the latin files the hero paints with", () => {
+    const index = readFileSync(join(FONTS_DIR, "index.ts"), "utf8");
+    const calls = index.split("localFont({").slice(1);
+    expect(calls).toHaveLength(4);
+    for (const call of calls) {
+      // Text shows at once in the fallback font, never hidden while a file downloads.
+      expect(call).toContain('display: "swap"');
+      const latinExt = call.includes("latin-ext");
+      // latin (h1 in Bebas Neue, body in DM Sans) is preloaded; latin-ext only on demand.
+      expect(call.includes("preload: false"), call.slice(0, 80)).toBe(latinExt);
+    }
+  });
+
   it("keeps the CSS variable names the rest of the app uses", () => {
     const index = readFileSync(join(FONTS_DIR, "index.ts"), "utf8");
     expect(index).toContain('variable: "--font-display"');
