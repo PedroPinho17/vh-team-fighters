@@ -1253,12 +1253,8 @@ export const UI_COPY = {
     badgeToday: pack("Hoje", "Today", "Hoy", "Aujourd'hui"),
     badgeTomorrow: pack("Amanhã", "Tomorrow", "Mañana", "Demain"),
     badgeSoon: pack("Faltam {n} dias", "{n} days left", "Faltan {n} días", "Dans {n} jours"),
-    dismissAnnouncement: pack(
-      "Fechar anúncio",
-      "Dismiss announcement",
-      "Cerrar anuncio",
-      "Fermer l'annonce",
-    ),
+    dismissAnnouncement: pack("Fechar aviso", "Close notice", "Cerrar aviso", "Fermer l'avis"),
+    eventSoon: pack("evento em breve", "event coming up", "evento próximo", "événement à venir"),
     nextEventEyebrow: pack(
       "Próximo evento",
       "Next event",

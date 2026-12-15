@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/i18n";
 import { headerLabels } from "@/lib/public-ui-labels";
+import { PUBLIC_MODULE_DEFAULTS } from "@/lib/modules";
 import { SiteHeader } from "./site-header";
 
 let pathname = "/";
@@ -62,6 +63,14 @@ describe("SiteHeader markup", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("aria-controls");
     expect(html).not.toContain('id="mobile-nav"');
+  });
+
+  it("marks «Associação» with a red dot while an event is coming up", () => {
+    const modules = { ...PUBLIC_MODULE_DEFAULTS, association: true };
+    const soon = render("/", { modules, associationSoon: true });
+    expect(soon).toContain('data-testid="nav-association-dot"');
+    expect(soon).toContain("(evento em breve)");
+    expect(render("/", { modules })).not.toContain("nav-association-dot");
   });
 
   it("hides links whose content is empty", () => {

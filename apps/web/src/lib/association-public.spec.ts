@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASSOCIATION_COUNTDOWN_MAX_DAYS,
   associationAnnouncementDismissKey,
+  associationCountdownText,
+  associationEventDateBox,
+  formatAssociationBarDate,
+  formatAssociationWeekday,
+  isAssociationAnnouncementDismissed,
   associationCategoryPublicLabel,
   associationEventYmd,
   associationPostSection,
@@ -190,9 +196,25 @@ describe("getNextAssociationEvent", () => {
     ).toMatchObject({ state: "today", daysLeft: 0 });
   });
 
-  it("builds dismiss keys as postId:state", () => {
-    expect(associationAnnouncementDismissKey("abc", "soon")).toBe("abc:soon");
-    expect(associationAnnouncementDismissKey("abc", "today")).toBe("abc:today");
+  it("dismisses per event, and still reads older postId:state cookies", () => {
+    expect(associationAnnouncementDismissKey("abc")).toBe("abc");
+    expect(isAssociationAnnouncementDismissed("abc", "abc")).toBe(true);
+    expect(isAssociationAnnouncementDismissed("abc:soon", "abc")).toBe(true);
+    expect(isAssociationAnnouncementDismissed("abcd", "abc")).toBe(false);
+    expect(isAssociationAnnouncementDismissed("xyz:soon", "abc")).toBe(false);
+    expect(isAssociationAnnouncementDismissed(null, "abc")).toBe(false);
+    expect(isAssociationAnnouncementDismissed("abc", "")).toBe(false);
+  });
+
+  it("counts down from 14 days: today, tomorrow, then «Faltam n dias»", () => {
+    const copy = { badgeToday: "Hoje", badgeTomorrow: "Amanhã", badgeSoon: "Faltam {n} dias" };
+    expect(associationCountdownText(0, copy)).toBe("Hoje");
+    expect(associationCountdownText(1, copy)).toBe("Amanhã");
+    expect(associationCountdownText(6, copy)).toBe("Faltam 6 dias");
+    expect(associationCountdownText(ASSOCIATION_COUNTDOWN_MAX_DAYS, copy)).toBe("Faltam 14 dias");
+    expect(associationCountdownText(15, copy)).toBe("");
+    expect(associationCountdownText(-1, copy)).toBe("");
+    expect(associationCountdownText(Number.NaN, copy)).toBe("");
   });
 });
 
@@ -312,5 +334,21 @@ describe("association date formatting", () => {
         new Date("2026-12-11T10:00:00Z"),
       ),
     ).toBeNull();
+  });
+});
+
+describe("association dates in words", () => {
+  it("writes the month in words in every language, never as a number", () => {
+    expect(associationEventDateBox("2026-12-21", "pt")).toEqual({ day: "21", month: "DEZ" });
+    expect(associationEventDateBox("2026-12-21", "en")).toEqual({ day: "21", month: "DEC" });
+    expect(associationEventDateBox("2026-12-21", "es")).toEqual({ day: "21", month: "DIC" });
+    expect(associationEventDateBox("2026-12-21", "fr")).toEqual({ day: "21", month: "DÉC" });
+    expect(associationEventDateBox("", "pt")).toEqual({ day: "", month: "" });
+  });
+
+  it("gives the bar the short weekday, day and month («segunda, 21 dez»)", () => {
+    expect(formatAssociationBarDate("2026-12-21", "pt")).toBe("segunda, 21 dez");
+    expect(formatAssociationBarDate("2026-12-21", "en")).toBe("mon, 21 dec");
+    expect(formatAssociationWeekday("2026-12-21", "pt")).toBe("segunda-feira");
   });
 });

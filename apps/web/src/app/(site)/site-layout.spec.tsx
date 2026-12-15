@@ -87,9 +87,11 @@ describe("SiteLayout announcement bar", () => {
     expect(html.startsWith('<header data-testid="site-header"')).toBe(true);
   });
 
-  it("shows the bar again when the event reaches a new state (tomorrow, today)", async () => {
+  it("keeps the bar closed for the event (also with an older id:state cookie), not for the next one", async () => {
     getPublicAssociacao.mockResolvedValue({ association: null, posts: [eventIn(1)] });
     requestCookies.current = { vh_assoc_dismissed: "evt-1:soon" };
+    expect(await renderLayout()).not.toContain("association-announcement-bar");
+    requestCookies.current = { vh_assoc_dismissed: "evt-0" };
     expect(await renderLayout()).toContain("association-announcement-bar");
   });
 

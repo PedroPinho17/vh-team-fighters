@@ -18,12 +18,26 @@ export type NextAssociationEvent = {
   daysLeft: number;
 };
 
-/** Dismissal value for the announcement bar: `${postId}:${state}` (a new state re-shows it). */
-export function associationAnnouncementDismissKey(
-  postId: string,
-  state: AssociationEventState,
+/** Dismissal value for the announcement bar: the event id (the next event shows it again). */
+export function associationAnnouncementDismissKey(postId: string): string {
+  return postId;
+}
+
+/** The countdown chip («Faltam X dias») shows from 14 days before the event. */
+export const ASSOCIATION_COUNTDOWN_MAX_DAYS = 14;
+
+/**
+ * «Hoje», «Amanhã» or «Faltam {n} dias» (2 to 14 days); empty when the count is invalid,
+ * past or further away. The bar and the featured card both use it, so they always agree.
+ */
+export function associationCountdownText(
+  daysLeft: number,
+  copy: { badgeToday: string; badgeTomorrow: string; badgeSoon: string },
 ): string {
-  return `${postId}:${state}`;
+  if (!Number.isFinite(daysLeft) || daysLeft < 0 || daysLeft > ASSOCIATION_COUNTDOWN_MAX_DAYS) return "";
+  if (daysLeft === 0) return copy.badgeToday;
+  if (daysLeft === 1) return copy.badgeTomorrow;
+  return fillAssociationCopy(copy.badgeSoon, { n: daysLeft });
 }
 
 /**
@@ -36,13 +50,16 @@ export const ASSOCIATION_DISMISS_COOKIE = "vh_assoc_dismissed";
 /** Keep the dismissal long enough to outlast any announcement window. */
 export const ASSOCIATION_DISMISS_MAX_AGE = 60 * 60 * 24 * 60;
 
-/** True when the cookie value dismisses this event in this state. */
+/**
+ * True when the cookie dismisses this event. Older cookies held `${postId}:${state}`;
+ * they still dismiss the same event.
+ */
 export function isAssociationAnnouncementDismissed(
   cookieValue: string | null | undefined,
   postId: string,
-  state: AssociationEventState,
 ): boolean {
-  return Boolean(cookieValue) && cookieValue === associationAnnouncementDismissKey(postId, state);
+  if (!cookieValue || !postId) return false;
+  return cookieValue === associationAnnouncementDismissKey(postId) || cookieValue.startsWith(`${postId}:`);
 }
 
 /** Calendar noon UTC for a `YYYY-MM-DD` — same Lisbon calendar day in WET/WEST. */
@@ -155,6 +172,16 @@ export function getNextAssociationEvent(
   };
 }
 
+/**
+ * Short month in words (`dez`, `dec`, `dic`, `déc`), without a final dot. Formatted on
+ * its own: pt-PT writes day + short month together as numbers («21/12»).
+ */
+export function associationShortMonth(d: Date, locale: PublicLocale): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], { timeZone: SCHEDULE_TIMEZONE, month: "short" })
+    .format(d)
+    .replace(/\.$/, "");
+}
+
 /** Compact bar date: `sexta, 27 nov` (locale-aware, Lisbon). */
 export function formatAssociationBarDate(
   eventDate: string,
@@ -166,13 +193,12 @@ export function formatAssociationBarDate(
     timeZone: SCHEDULE_TIMEZONE,
     weekday: "short",
     day: "numeric",
-    month: "short",
   }).formatToParts(d);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value?.replace(/\.$/, "") ?? "";
   const weekday = get("weekday");
   const day = get("day");
-  const month = get("month");
+  const month = associationShortMonth(d, locale);
   return `${weekday}, ${day} ${month}`.toLocaleLowerCase(DATE_LOCALE[locale]);
 }
 
@@ -220,15 +246,8 @@ export function associationEventDateBox(
 ): { day: string; month: string } {
   const d = parseAssociationEventDateInput(eventDate);
   if (!d) return { day: "", month: "" };
-  const parts = new Intl.DateTimeFormat(DATE_LOCALE[locale], {
-    timeZone: SCHEDULE_TIMEZONE,
-    day: "numeric",
-    month: "short",
-  }).formatToParts(d);
-  const day = parts.find((p) => p.type === "day")?.value ?? "";
-  const month = (parts.find((p) => p.type === "month")?.value ?? "")
-    .replace(/\.$/, "")
-    .toLocaleUpperCase(DATE_LOCALE[locale]);
+  const day = new Intl.DateTimeFormat(DATE_LOCALE[locale], { timeZone: SCHEDULE_TIMEZONE, day: "numeric" }).format(d);
+  const month = associationShortMonth(d, locale).toLocaleUpperCase(DATE_LOCALE[locale]);
   return { day, month };
 }
 

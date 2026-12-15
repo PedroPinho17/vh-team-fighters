@@ -3,7 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Clock, Info, MessageCircle, Share2 } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AssociationFeaturedEventCard } from "@/components/association-featured-event-card";
+import {
+  ASSOCIATION_FEATURED_ANCHOR,
+  AssociationFeaturedEventCard,
+} from "@/components/association-featured-event-card";
 import { BrandCover } from "@/components/brand-cover";
 import { ClubMap } from "@/components/club-map";
 import { HeroCrest } from "@/components/hero-crest";
@@ -154,6 +157,10 @@ export default async function AssociacaoPage() {
     undefined,
     siteLimit(content.settings, "associationBarDaysBefore"),
   );
+  // The featured event is already at the top: «Próximos eventos» lists the others, and is
+  // left out when there are none (with no featured event, its empty state stays).
+  const listedUpcoming = nextEvent ? upcoming.filter((p) => p.id !== nextEvent.post.id) : upcoming;
+  const showUpcoming = !nextEvent || listedUpcoming.length > 0;
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
   const brand = clubName?.trim() || "VH Team Fighters";
@@ -215,7 +222,7 @@ export default async function AssociacaoPage() {
             ) : null}
             <div className="mt-8 flex flex-wrap gap-3">
               <a
-                href="#eventos"
+                href={showUpcoming ? "#eventos" : `#${ASSOCIATION_FEATURED_ANCHOR}`}
                 className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 font-semibold text-white hover:bg-accent-strong"
               >
                 {copy.seeUpcomingEvents}
@@ -399,38 +406,40 @@ export default async function AssociacaoPage() {
           </section>
         ) : null}
 
-        <section id="eventos" className="mt-16 scroll-mt-28">
-          <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.upcomingEvents}</h2>
-          {upcoming.length === 0 ? (
-            <div className="mt-6 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
-              <p className="text-muted">{copy.upcomingEmpty}</p>
-              {instagramHref ? (
-                <a
-                  href={instagramHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-4 inline-flex min-h-11 items-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream hover:border-accent"
-                >
-                  {copy.followInstagram}
-                  {instagramLabel ? ` ${instagramLabel}` : ""}
-                </a>
-              ) : null}
-            </div>
-          ) : (
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {upcoming.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  whatsapp={association?.whatsapp}
-                  locale={locale}
-                  copy={copy}
-                  clubName={clubName}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        {showUpcoming ? (
+          <section id="eventos" className="mt-16 scroll-mt-28">
+            <h2 className="font-display text-4xl tracking-wide md:text-5xl">{copy.upcomingEvents}</h2>
+            {listedUpcoming.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
+                <p className="text-muted">{copy.upcomingEmpty}</p>
+                {instagramHref ? (
+                  <a
+                    href={instagramHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex min-h-11 items-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream hover:border-accent"
+                  >
+                    {copy.followInstagram}
+                    {instagramLabel ? ` ${instagramLabel}` : ""}
+                  </a>
+                ) : null}
+              </div>
+            ) : (
+              <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {listedUpcoming.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    whatsapp={association?.whatsapp}
+                    locale={locale}
+                    copy={copy}
+                    clubName={clubName}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         {past.length > 0 ? (
           <section className="mt-16">

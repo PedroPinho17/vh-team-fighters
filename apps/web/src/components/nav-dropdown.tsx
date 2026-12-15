@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavAnchor } from "@/components/nav-anchor";
@@ -22,7 +22,7 @@ type Props<T extends DropdownLink> = {
   label: string;
   items: T[];
   pathname: string;
-  labelFor: (link: T) => string;
+  labelFor: (link: T) => ReactNode;
   /** Accessible name for the list of links. */
   submenuLabel: string;
   active: boolean;
@@ -35,7 +35,7 @@ type ListProps<T extends DropdownLink> = {
   id: string;
   items: T[];
   pathname: string;
-  labelFor: (link: T) => string;
+  labelFor: (link: T) => ReactNode;
   submenuLabel: string;
   onLinkClick?: () => void;
 };
