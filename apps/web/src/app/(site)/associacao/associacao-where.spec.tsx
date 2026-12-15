@@ -269,6 +269,53 @@ describe("/associacao Onde estamos", () => {
     expect(screen.queryByAltText("Logótipo da Associação VH Team Fighters")).toBeNull();
   });
 
+  describe("«Reservar por WhatsApp» on the featured event", () => {
+    async function renderEvent(opts: { enabled: boolean; associationWhatsapp?: string | null; contactPhone?: string | null }) {
+      const { lisbonTodayYmd, addDaysYmd } = await import("@/lib/schedule-week");
+      publicGet.mockResolvedValue({ address: "R. Principal n.º 104, Lobão", phone: opts.contactPhone ?? null });
+      getSiteContent.mockResolvedValue({
+        settings: { id: "s1", clubName: "VH Team Fighters", navigationLinks: [], associationWhatsapp: opts.associationWhatsapp ?? null },
+        pages: {},
+        modalities: [],
+        faq: [],
+      });
+      getPublicAssociacao.mockResolvedValue({
+        association: { clubName: "VH Team Fighters", whatsapp: opts.associationWhatsapp ?? null },
+        posts: [
+          {
+            id: "p1",
+            title: "Papas de Sarrabulho",
+            eventDate: addDaysYmd(lisbonTodayYmd(), 3),
+            eventTimeLabel: "20h",
+            whatsappReservationEnabled: opts.enabled,
+            published: true,
+            order: 0,
+          },
+        ],
+      });
+      const { default: Page } = await import("./page");
+      render(await Page());
+      return screen.queryByTestId("association-featured-whatsapp");
+    }
+
+    it("appears with the association number from the settings", async () => {
+      const link = await renderEvent({ enabled: true, associationWhatsapp: "+351 912 345 678", contactPhone: "+351 937 000 000" });
+      expect(link?.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/351912345678\?text=/);
+    });
+
+    it("falls back to the contact phone, like the top bar", async () => {
+      const link = await renderEvent({ enabled: true, associationWhatsapp: null, contactPhone: "+351 937 000 000" });
+      expect(link?.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/351937000000\?text=/);
+    });
+
+    it("stays hidden when the event has reservations switched off, or there is no number", async () => {
+      expect(await renderEvent({ enabled: false, associationWhatsapp: "+351912345678" })).toBeNull();
+      cleanup();
+      vi.resetModules();
+      expect(await renderEvent({ enabled: true, associationWhatsapp: null, contactPhone: null })).toBeNull();
+    });
+  });
+
   describe("next event card follows associationBarDaysBefore", () => {
     async function renderWithEventIn(daysAhead: number, barDays?: number) {
       const { lisbonTodayYmd, addDaysYmd } = await import("@/lib/schedule-week");

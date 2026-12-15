@@ -145,7 +145,7 @@ export default async function AssociacaoPage() {
   const [payload, content, contact] = await Promise.all([
     getPublicAssociacao(),
     getSiteContent(),
-    publicGet<{ address?: string | null }>("/api/public/contact").catch(() => null),
+    publicGet<{ address?: string | null; phone?: string | null }>("/api/public/contact").catch(() => null),
   ]);
   const page = pageOf(content, "associacao");
   const association = payload?.association;
@@ -204,6 +204,9 @@ export default async function AssociacaoPage() {
       ? mapsSearchUrl(address)
       : null;
   const mapTitle = fillAssociationCopy(copy.associationMapTitle, { clubName: brand });
+  // Reservations use the same number as the top bar: the association WhatsApp from the
+  // settings, else the contact phone. Without the fallback the card hid the button the bar showed.
+  const reserveDigits = waDigits || whatsappDigits(contact?.phone);
   const showWhereWeAre = Boolean(address || hasAssocCoords || hours || instagramHref || waDigits);
 
   return (
@@ -248,8 +251,8 @@ export default async function AssociacaoPage() {
               state={nextEvent.state}
               daysLeft={nextEvent.daysLeft}
               whatsappHref={
-                nextEvent.post.whatsappReservationEnabled && waDigits
-                  ? `https://wa.me/${waDigits}?text=${encodeURIComponent(
+                nextEvent.post.whatsappReservationEnabled && reserveDigits
+                  ? `https://wa.me/${reserveDigits}?text=${encodeURIComponent(
                       fillAssociationCopy(copy.reserveWhatsappPrefill, {
                         title: nextEvent.post.title,
                         data: [
