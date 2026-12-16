@@ -132,6 +132,28 @@ export const SITE_SHELL_COPY = {
       "Aller à l'année",
     ),
     timeline: pack("Linha temporal", "Timeline", "Línea temporal", "Chronologie"),
+    leadershipTitle: pack(
+      "Quem lidera o clube",
+      "Who leads the club",
+      "Quién lidera el club",
+      "Qui dirige le club",
+    ),
+    leadershipIntro: pack(
+      "As pessoas que dão a cara pela VH Team Fighters, dentro e fora do tatami.",
+      "The people who stand up for VH Team Fighters, on and off the mat.",
+      "Las personas que dan la cara por VH Team Fighters, dentro y fuera del tatami.",
+      "Les personnes qui portent VH Team Fighters, sur le tatami et en dehors.",
+    ),
+    presidentFallbackRole: pack("Presidente", "President", "Presidente", "Président"),
+    presidentPhotoAlt: pack("Foto de {name}", "Photo of {name}", "Foto de {name}", "Photo de {name}"),
+    founderSince: pack(
+      "Fundador · desde {year}",
+      "Founder · since {year}",
+      "Fundador · desde {year}",
+      "Fondateur · depuis {year}",
+    ),
+    founderLabel: pack("Fundador", "Founder", "Fundador", "Fondateur"),
+    viewProfile: pack("Ver perfil", "View profile", "Ver perfil", "Voir le profil"),
     gallery: pack("Momentos", "Moments", "Momentos", "Moments"),
     empty: pack(
       "A história do clube está a ser preparada. Volta em breve.",
