@@ -1,75 +1,135 @@
-import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
-import { mediaUrl } from "@/lib/utils";
+import { ArrowRight } from "lucide-react";
+import { SponsorPlate, type SponsorPlateHeight } from "@/components/sponsor-plate";
 import type { PublicSponsor } from "@/lib/site-content";
+import {
+  BECOME_SPONSOR_ANCHOR,
+  groupSponsorsByTier,
+  sortSponsors,
+  sponsorLayoutMode,
+} from "@/lib/sponsors-public";
+
+export type SponsorStripCopy = {
+  /** Small red label above the title («Patrocinadores»). */
+  eyebrow: string;
+  title: string;
+  /** Title when every sponsor shares one tier. */
+  flatTitle: string;
+  intro: string;
+  seeAll: string;
+  gold: string;
+  bandTitle: string;
+  bandText: string;
+  bandCta: string;
+};
 
 type Props = {
   sponsors: PublicSponsor[];
-  title: string;
-  seeAll: string;
-  tone?: "dark" | "light";
+  copy: SponsorStripCopy;
 };
 
-export function SponsorStrip({
-  sponsors,
-  title,
-  seeAll,
-  tone = "dark",
-}: Props) {
+function PlateLink({
+  sponsor,
+  height,
+  badge,
+}: {
+  sponsor: PublicSponsor;
+  height: SponsorPlateHeight;
+  badge?: string;
+}) {
+  const plate = <SponsorPlate sponsor={sponsor} height={height} badge={badge} />;
+  if (!sponsor.websiteUrl) return plate;
+  return (
+    <a
+      href={sponsor.websiteUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={sponsor.name}
+      className="block rounded-[10px] transition hover:opacity-90"
+    >
+      {plate}
+    </a>
+  );
+}
+
+const SMALL_GRID = "grid grid-cols-2 gap-3 lg:grid-cols-4";
+
+/**
+ * Homepage «Quem nos apoia». With more than one tier: Ouro in big plates (2 per row), the
+ * rest in a grid of small plates. All in one tier: one grid of equal plates, no tier labels.
+ * Ends with the «A tua empresa pode estar aqui» band. Nothing without active sponsors.
+ */
+export function SponsorStrip({ sponsors, copy }: Props) {
   if (!sponsors.length) return null;
-  const dark = tone === "dark";
+  const mode = sponsorLayoutMode(sponsors);
+  const groups = groupSponsorsByTier(sponsors);
+  const gold = groups.find((g) => g.tier === "OURO")?.items ?? [];
+  const rest = groups.filter((g) => g.tier !== "OURO").flatMap((g) => g.items);
 
   return (
-    <section className={dark ? "border-t border-line bg-ink" : "bg-panel text-cream"}>
-      <div className="mx-auto max-w-6xl px-5 py-12">
-        <div className="mb-8 flex items-end justify-between gap-4">
-          <h2
-            className={`font-display text-3xl tracking-wide ${dark ? "text-cream" : "text-cream"}`}
-          >
-            {title}
-          </h2>
+    <section className="border-t border-line bg-ink text-cream" data-testid="home-sponsors" data-mode={mode}>
+      <div className="mx-auto max-w-6xl px-5 py-16 md:py-20">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent-bright">{copy.eyebrow}</p>
+            <h2 className="mt-2 font-display text-5xl tracking-wide text-cream md:text-6xl">
+              {mode === "tiers" ? copy.title : copy.flatTitle}
+            </h2>
+            <p className="mt-3 text-cream/75">{copy.intro}</p>
+          </div>
           <Link
             href="/patrocinadores"
-            className="text-sm uppercase tracking-widest text-accent-bright"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold uppercase tracking-widest text-accent-bright hover:text-cream"
           >
-            {seeAll}
+            {copy.seeAll}
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
           </Link>
         </div>
-        <ul className="flex flex-wrap items-center justify-start gap-8">
-          {sponsors.map((s) => {
-            const logo = mediaUrl(s.logoUrl);
-            const inner = logo ? (
-              // Width/height only reserve space: w-auto keeps each logo's own shape.
-              <MediaImage
-                src={logo}
-                alt={s.name}
-                width={140}
-                height={48}
-                className="h-12 w-auto max-w-[140px] object-contain opacity-80 grayscale transition hover:opacity-100 hover:grayscale-0"
-              />
-            ) : (
-              <span className={`text-sm font-semibold ${dark ? "text-cream/70" : "text-cream/85"}`}>
-                {s.name}
-              </span>
-            );
-            return (
+
+        {mode === "tiers" ? (
+          <div className="space-y-8">
+            {gold.length ? (
+              <ul className="grid gap-4 sm:grid-cols-2" data-testid="home-sponsors-gold">
+                {gold.map((s) => (
+                  <li key={s.id}>
+                    <PlateLink sponsor={s} height={120} badge={copy.gold} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {rest.length ? (
+              <ul className={SMALL_GRID} data-testid="home-sponsors-rest">
+                {rest.map((s) => (
+                  <li key={s.id}>
+                    <PlateLink sponsor={s} height={72} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : (
+          <ul className={SMALL_GRID} data-testid="home-sponsors-flat">
+            {sortSponsors(sponsors).map((s) => (
               <li key={s.id}>
-                {s.websiteUrl ? (
-                  <a
-                    href={s.websiteUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={s.name}
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  inner
-                )}
+                <PlateLink sponsor={s} height={72} />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-10 flex flex-col gap-4 rounded-xl border border-line bg-panel p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <p className="font-semibold text-cream">{copy.bandTitle}</p>
+            <p className="mt-1 text-sm text-muted">{copy.bandText}</p>
+          </div>
+          <Link
+            href={`/patrocinadores#${BECOME_SPONSOR_ANCHOR}`}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-line-strong px-5 text-sm font-semibold text-cream transition hover:border-accent"
+            data-testid="home-sponsors-become"
+          >
+            {copy.bandCta}
+          </Link>
+        </div>
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { publicGet } from "@/lib/api";
+import { publicSponsorFields } from "@/lib/sponsors-public";
 import { resolveSiteLimit, type SiteLimitKey } from "@vh/shared";
 
 export type NavLink = { href: string; label: string };
@@ -146,7 +147,10 @@ export type PublicSponsor = {
 };
 
 export async function getPublicSponsors(): Promise<PublicSponsor[]> {
-  return publicGet<PublicSponsor[]>("/api/public/sponsors").catch(() => []);
+  // Only the public fields, even if the API ever sent more (amounts, internal notes).
+  return publicGet<PublicSponsor[]>("/api/public/sponsors")
+    .then((rows) => (Array.isArray(rows) ? rows.map(publicSponsorFields) : []))
+    .catch(() => []);
 }
 
 export type AssociationInfo = {

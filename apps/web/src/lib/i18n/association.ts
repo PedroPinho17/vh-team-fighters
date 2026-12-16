@@ -178,6 +178,60 @@ export const ASSOCIATION_COPY = {
       PRATA: pack("Prata", "Silver", "Plata", "Argent"),
       BRONZE: pack("Bronze", "Bronze", "Bronce", "Bronze"),
     },
+    /** Homepage section. */
+    homeTitle: pack("Quem nos apoia", "Who supports us", "Quién nos apoya", "Ils nous soutiennent"),
+    homeIntro: pack(
+      "Empresas da nossa terra que ajudam os atletas a treinar, viajar e competir.",
+      "Local businesses that help our athletes train, travel and compete.",
+      "Empresas de nuestra tierra que ayudan a los atletas a entrenar, viajar y competir.",
+      "Des entreprises de chez nous qui aident les athlètes à s'entraîner, voyager et concourir.",
+    ),
+    /** Title when every sponsor shares one tier (no tier sections). */
+    flatTitle: pack("Os nossos patrocinadores", "Our sponsors", "Nuestros patrocinadores", "Nos sponsors"),
+    bandTitle: pack(
+      "A tua empresa pode estar aqui",
+      "Your business could be here",
+      "Tu empresa puede estar aquí",
+      "Votre entreprise peut être ici",
+    ),
+    bandText: pack(
+      "Apoia atletas da tua terra e ganha visibilidade no site, nas redes e nos eventos.",
+      "Support local athletes and get seen on the website, on social media and at events.",
+      "Apoya a atletas de tu tierra y gana visibilidad en la web, en las redes y en los eventos.",
+      "Soutenez des athlètes de chez vous et gagnez en visibilité sur le site, les réseaux et les événements.",
+    ),
+    bandCta: pack("Ser patrocinador", "Become a sponsor", "Ser patrocinador", "Devenir sponsor"),
+    /** /patrocinadores page. */
+    pageEyebrow: pack("O clube", "The club", "El club", "Le club"),
+    goldSubtitle: pack("Parceiros principais", "Main partners", "Socios principales", "Partenaires principaux"),
+    visitSite: pack("Visitar site", "Visit website", "Visitar web", "Visiter le site"),
+    becomeEyebrow: pack("Torna-te patrocinador", "Become a sponsor", "Hazte patrocinador", "Devenez sponsor"),
+    becomeTitle: pack(
+      "Apoia atletas da tua terra",
+      "Support local athletes",
+      "Apoya a atletas de tu tierra",
+      "Soutenez des athlètes de chez vous",
+    ),
+    becomeText: pack(
+      "Temos opções para todos os orçamentos. Fala connosco e enviamos o dossiê de patrocínio.",
+      "There are options for every budget. Get in touch and we will send you the sponsorship pack.",
+      "Tenemos opciones para todos los presupuestos. Habla con nosotros y te enviamos el dosier de patrocinio.",
+      "Nous avons des options pour tous les budgets. Contactez-nous et nous vous enverrons le dossier de sponsoring.",
+    ),
+    talkToUs: pack("Falar connosco", "Talk to us", "Hablar con nosotros", "Nous contacter"),
+    askDossier: pack("Pedir dossiê", "Request the pack", "Pedir dosier", "Demander le dossier"),
+    dossierSubject: pack(
+      "Pedido de dossiê de patrocínio",
+      "Sponsorship pack request",
+      "Solicitud de dosier de patrocinio",
+      "Demande de dossier de sponsoring",
+    ),
+    whatsappPrefill: pack(
+      "Olá! Gostava de saber mais sobre patrocinar a VH Team Fighters.",
+      "Hi! I would like to know more about sponsoring VH Team Fighters.",
+      "¡Hola! Me gustaría saber más sobre patrocinar a VH Team Fighters.",
+      "Bonjour ! J'aimerais en savoir plus sur le sponsoring de VH Team Fighters.",
+    ),
   },
   privacy: {
     portugueseOnly: pack(
