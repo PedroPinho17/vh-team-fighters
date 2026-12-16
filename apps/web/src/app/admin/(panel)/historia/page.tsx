@@ -36,6 +36,7 @@ import { useDeeplStatus } from "@/hooks/use-deepl-status";
 import { useAdminEditQuery, scrollToTranslationsSection } from "@/hooks/use-admin-edit-query";
 import { saveAndTranslate } from "@/lib/save-and-translate";
 import { normalizeRole } from "@/lib/roles";
+import { LeadershipCard, type LeadershipAdmin } from "./_historia/leadership-card";
 
 type Milestone = {
   id: string;
@@ -62,8 +63,10 @@ type HistoryAdmin = {
     name: string;
     photoKey?: string | null;
     published?: boolean;
+    publicationConsent?: boolean;
   } | null;
   milestones: Milestone[];
+  leadership?: LeadershipAdmin | null;
 };
 
 type CoachOption = {
@@ -102,6 +105,9 @@ export default function AdminHistoriaPage() {
   const [hasPage, setHasPage] = useState(false);
   const [coaches, setCoaches] = useState<CoachOption[]>([]);
   const [meta, setMeta] = useState(emptyMeta);
+  const [leadership, setLeadership] = useState<LeadershipAdmin | null>(null);
+  const [savedFounder, setSavedFounder] = useState<HistoryAdmin["founder"]>(null);
+  const [leadershipDirty, setLeadershipDirty] = useState(false);
   const [milestoneModalOpen, setMilestoneModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyMilestone);
@@ -128,7 +134,8 @@ export default function AdminHistoriaPage() {
     metaDirty.dirty ||
       milestoneDirty.dirty ||
       metaTranslationDirty ||
-      milestoneTranslationDirty,
+      milestoneTranslationDirty ||
+      leadershipDirty,
     saving,
   );
   const metaButton = saveButtonState({
@@ -298,6 +305,8 @@ export default function AdminHistoriaPage() {
       setMeta(nextMeta);
       metaDirty.markClean(nextMeta);
       setHasPage(data.page != null);
+      setLeadership(data.leadership ?? null);
+      setSavedFounder(data.founder ?? null);
       setMilestones(data.milestones);
       setCoaches(
         people
@@ -603,6 +612,19 @@ export default function AdminHistoriaPage() {
           { field: "seoTitle", ptValue: meta.seoTitle },
           { field: "seoDescription", ptValue: meta.seoDescription },
         ]}
+      />
+
+      <LeadershipCard
+        data={leadership}
+        founder={savedFounder ?? null}
+        saving={saving}
+        canTranslate={canTranslate}
+        deeplConfigured={deeplConfigured}
+        run={run}
+        showSuccess={showSuccess}
+        showError={showError}
+        onSaved={load}
+        onDirtyChange={setLeadershipDirty}
       />
 
       <div className="flex flex-wrap items-end justify-between gap-4">

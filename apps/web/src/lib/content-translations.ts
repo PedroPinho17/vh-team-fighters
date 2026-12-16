@@ -160,6 +160,11 @@ export const FIELD_LABELS_PT: Record<string, string> = {
   defaultSeoTitle: "Título para motores de pesquisa (predefinido)",
   defaultSeoDescription: "Descrição para motores de pesquisa (predefinida)",
   fightersWorldTitlesLabel: "Rótulo do indicador (Lutadores)",
+  leadershipTitle: "Quem lidera o clube: título",
+  leadershipIntro: "Quem lidera o clube: introdução",
+  presidentRoleLabel: "Presidente: cargo",
+  presidentQuote: "Presidente: citação",
+  founderBlurb: "Fundador: texto curto",
   title: "Título",
   intro: "Introdução",
   bodyMarkdown: "Texto",
@@ -192,7 +197,8 @@ export function fieldLabel(field: string): string {
 
 const ENTITY_TAGS: Record<ContentEntityType, readonly SiteTag[]> = {
   site_home: ADMIN_AREA_TAGS.home,
-  site_settings: [...ADMIN_AREA_TAGS.settings, ...ADMIN_AREA_TAGS.associacao],
+  // «Quem lidera o clube» (/historia) is stored on SiteSettings too.
+  site_settings: [...ADMIN_AREA_TAGS.settings, ...ADMIN_AREA_TAGS.associacao, ...ADMIN_AREA_TAGS.history],
   page_content: ADMIN_AREA_TAGS.pages,
   modality: [...ADMIN_AREA_TAGS.modalities, ...ADMIN_AREA_TAGS.schedule],
   person: ADMIN_AREA_TAGS.people,

@@ -32,6 +32,24 @@ import {
 const PAGE_KEY = "historia";
 const DEFAULT_CLUB_NAME = "VH Team Fighters";
 
+/**
+ * «Quem lidera o clube» as the site needs it. Field names follow SiteSettings so the
+ * content overlay translates them as `site_settings` (by `id`); presidentName never is.
+ * The founder card uses the top-level `founder` (published coach) and `foundedYear`.
+ */
+export type PublicHistoryLeadership = {
+  id: string;
+  leadershipTitle: string | null;
+  leadershipIntro: string | null;
+  presidentName: string | null;
+  presidentRoleLabel: string | null;
+  presidentQuote: string | null;
+  presidentPhotoKey: string | null;
+  /** True only when the founder card is on and a published coach is linked. */
+  showFounder: boolean;
+  founderBlurb: string | null;
+};
+
 export type PublicHistoryPayload = {
   page: PageContent | null;
   foundedYear: number | null;
@@ -40,7 +58,62 @@ export type PublicHistoryPayload = {
   /** Display name: resolved founder or legacy historyFounderName. */
   founderName: string | null;
   milestones: HistoryMilestone[];
+  /** Null when the section is off or has no card to show. */
+  leadership: PublicHistoryLeadership | null;
 };
+
+const PAGE_FIELDS = ["title", "intro", "bodyMarkdown", "seoTitle", "seoDescription"] as const;
+
+const LEADERSHIP_FIELDS = [
+  "leadershipEnabled",
+  "leadershipTitle",
+  "leadershipIntro",
+  "presidentName",
+  "presidentRoleLabel",
+  "presidentQuote",
+  "presidentPhotoKey",
+  "leadershipShowFounder",
+  "founderBlurb",
+] as const;
+
+/** Leadership copy that goes to translation (presidentName is a proper name). */
+const LEADERSHIP_TRANSLATED_FIELDS = [
+  "leadershipTitle",
+  "leadershipIntro",
+  "presidentRoleLabel",
+  "presidentQuote",
+  "founderBlurb",
+] as const;
+
+function textOrNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * Public leadership block: null when switched off or when neither card has content.
+ * The president card needs a name; the founder card needs the switch and a public coach.
+ */
+export function toPublicLeadership(
+  settings: SiteSettings | undefined,
+  founder: ResolvedHistoryFounder | null,
+): PublicHistoryLeadership | null {
+  if (!settings?.leadershipEnabled) return null;
+  const presidentName = textOrNull(settings.presidentName);
+  const showFounder = settings.leadershipShowFounder !== false && founder != null;
+  if (!presidentName && !showFounder) return null;
+  return {
+    id: settings.id,
+    leadershipTitle: textOrNull(settings.leadershipTitle),
+    leadershipIntro: textOrNull(settings.leadershipIntro),
+    presidentName,
+    presidentRoleLabel: presidentName ? textOrNull(settings.presidentRoleLabel) : null,
+    presidentQuote: presidentName ? textOrNull(settings.presidentQuote) : null,
+    presidentPhotoKey: presidentName ? textOrNull(settings.presidentPhotoKey) : null,
+    showFounder,
+    founderBlurb: showFounder ? textOrNull(settings.founderBlurb) : null,
+  };
+}
 
 @Injectable()
 export class HistoryService {
@@ -108,6 +181,7 @@ export class HistoryService {
       founder,
       founderName,
       milestones,
+      leadership: toPublicLeadership(settings[0], founder),
     };
     await cacheSet(this.redis, this.logger, PUBLIC_HISTORY_CACHE_KEY, payload, 120);
     return payload;
@@ -137,6 +211,18 @@ export class HistoryService {
       founderName: row?.historyFounderName ?? null,
       founder,
       milestones,
+      leadership: {
+        settingsId: row?.id ?? null,
+        leadershipEnabled: row?.leadershipEnabled ?? false,
+        leadershipTitle: row?.leadershipTitle ?? null,
+        leadershipIntro: row?.leadershipIntro ?? null,
+        presidentName: row?.presidentName ?? null,
+        presidentRoleLabel: row?.presidentRoleLabel ?? null,
+        presidentQuote: row?.presidentQuote ?? null,
+        presidentPhotoKey: row?.presidentPhotoKey ?? null,
+        leadershipShowFounder: row?.leadershipShowFounder ?? true,
+        founderBlurb: row?.founderBlurb ?? null,
+      },
     };
   }
 
@@ -148,60 +234,77 @@ export class HistoryService {
       }
     }
 
+    const touchesPage = PAGE_FIELDS.some((field) => dto[field] !== undefined);
+    const translatesLeadership = LEADERSHIP_TRANSLATED_FIELDS.some(
+      (field) => dto[field] !== undefined,
+    );
     // Page content and site settings commit together, or not at all.
-    await this.dataSource.transaction(async (manager) => {
+    const settingsId = await this.dataSource.transaction(async (manager) => {
       const pagesRepo = manager.getRepository(PageContent);
       const settingsRepo = manager.getRepository(SiteSettings);
 
-      let page = await pagesRepo.findOneBy({ key: PAGE_KEY });
-      if (!page) {
-        page = pagesRepo.create({
-          key: PAGE_KEY,
-          title: dto.title?.trim() || "História",
-          intro: dto.intro ?? null,
-          bodyMarkdown: dto.bodyMarkdown ?? null,
-          seoTitle: dto.seoTitle ?? null,
-          seoDescription: dto.seoDescription ?? null,
-        });
-      } else {
-        Object.assign(
-          page,
-          stripUndefined({
-            title: dto.title?.trim() || page.title,
-            intro: dto.intro,
-            bodyMarkdown: dto.bodyMarkdown,
-            seoTitle: dto.seoTitle,
-            seoDescription: dto.seoDescription,
-          }),
-        );
-      }
-      await pagesRepo.save(page);
+      if (touchesPage) await this.savePage(pagesRepo, dto);
 
       const settingsRows = await settingsRepo.find({ order: { createdAt: "ASC" }, take: 1 });
+      const leadershipFields = Object.fromEntries(
+        LEADERSHIP_FIELDS.map((field) => [field, dto[field]]),
+      ) as Partial<Pick<SiteSettings, (typeof LEADERSHIP_FIELDS)[number]>>;
       const historyFields = stripUndefined({
         historyFoundedYear: dto.foundedYear,
         historyFounderPersonId: dto.founderPersonId,
+        ...leadershipFields,
       });
       if (settingsRows[0]) {
         Object.assign(settingsRows[0], historyFields);
-        await settingsRepo.save(settingsRows[0]);
-      } else {
-        // First save on a fresh database: SiteSettings only requires clubName.
-        await settingsRepo.save(
-          settingsRepo.create({
-            clubName: DEFAULT_CLUB_NAME,
-            historyFoundedYear: null,
-            historyFounderName: null,
-            historyFounderPersonId: null,
-            ...historyFields,
-          }),
-        );
+        return (await settingsRepo.save(settingsRows[0])).id;
       }
+      // First save on a fresh database: SiteSettings only requires clubName.
+      const created = await settingsRepo.save(
+        settingsRepo.create({
+          clubName: DEFAULT_CLUB_NAME,
+          historyFoundedYear: null,
+          historyFounderName: null,
+          historyFounderPersonId: null,
+          ...historyFields,
+        }),
+      );
+      return created.id;
     });
 
     await this.invalidatePublicCache();
-    await this.translations.enqueueStaleDeeplRefresh("history_page", PAGE_KEY);
+    if (touchesPage) {
+      await this.translations.enqueueStaleDeeplRefresh("history_page", PAGE_KEY);
+    }
+    if (translatesLeadership && settingsId) {
+      await this.translations.enqueueStaleDeeplRefresh("site_settings", settingsId);
+    }
     return this.getAdmin();
+  }
+
+  private async savePage(pagesRepo: Repository<PageContent>, dto: UpdateHistoryMetaDto) {
+    let page = await pagesRepo.findOneBy({ key: PAGE_KEY });
+    if (!page) {
+      page = pagesRepo.create({
+        key: PAGE_KEY,
+        title: dto.title?.trim() || "História",
+        intro: dto.intro ?? null,
+        bodyMarkdown: dto.bodyMarkdown ?? null,
+        seoTitle: dto.seoTitle ?? null,
+        seoDescription: dto.seoDescription ?? null,
+      });
+    } else {
+      Object.assign(
+        page,
+        stripUndefined({
+          title: dto.title?.trim() || page.title,
+          intro: dto.intro,
+          bodyMarkdown: dto.bodyMarkdown,
+          seoTitle: dto.seoTitle,
+          seoDescription: dto.seoDescription,
+        }),
+      );
+    }
+    await pagesRepo.save(page);
   }
 
   async createMilestone(dto: UpsertHistoryMilestoneDto) {

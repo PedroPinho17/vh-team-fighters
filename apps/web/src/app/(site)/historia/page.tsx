@@ -13,6 +13,7 @@ import { personAnchorId } from "@/lib/people-public";
 import { SeeMoreLink } from "@/components/see-more-link";
 import { HistoryPageHeader } from "@/components/history-page-header";
 import { HistoryTimeline } from "@/components/history-timeline";
+import { HistoryLeadership, type HistoryLeadershipData } from "@/components/history-leadership";
 import { PersonPhoto } from "@/components/person-photo";
 
 type HistoryPage = {
@@ -38,6 +39,7 @@ type HistoryPayload = {
   founderName: string | null;
   founder?: { id: string; name: string; photoKey?: string | null } | null;
   milestones: Milestone[];
+  leadership?: HistoryLeadershipData | null;
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -169,6 +171,14 @@ export default async function HistoriaPage() {
             clubName={clubName}
           />
         )}
+
+        <HistoryLeadership
+          leadership={data?.leadership}
+          founder={founder}
+          foundedYear={data?.foundedYear}
+          clubName={clubName}
+          copy={historyCopy}
+        />
       </div>
 
       <section className="border-t border-line bg-panel" data-testid="history-cta">
