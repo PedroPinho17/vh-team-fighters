@@ -148,6 +148,29 @@ describe("SiteContentService", () => {
     expect(JSON.stringify(redis.setJson.mock.calls)).not.toContain("privado@clube.pt");
   });
 
+  it("leaves the «Quem lidera o clube» fields to /api/public/history", async () => {
+    redis.getJson.mockResolvedValue(null);
+    settings.find.mockResolvedValue([
+      {
+        id: "1",
+        clubName: "VH",
+        leadershipEnabled: false,
+        presidentName: "Ana Silva",
+        presidentQuote: "Rascunho",
+        presidentPhotoKey: "people/ana.jpg",
+        founderBlurb: "Texto",
+      },
+    ]);
+    pages.find.mockResolvedValue([]);
+    modalities.find.mockResolvedValue([]);
+    modules.isEnabled.mockResolvedValue(false);
+    const bundle = (await service.getPublicBundle()) as { settings: Record<string, unknown> };
+    for (const key of ["leadershipEnabled", "presidentName", "presidentQuote", "presidentPhotoKey", "founderBlurb"]) {
+      expect(bundle.settings).not.toHaveProperty(key);
+    }
+    expect(bundle.settings.clubName).toBe("VH");
+  });
+
   it("getHomeFeaturedMax reads the stored value with the default as fallback", async () => {
     settings.find.mockResolvedValue([{ homeFeaturedMax: 6 }]);
     await expect(service.getHomeFeaturedMax()).resolves.toBe(6);

@@ -167,6 +167,8 @@ export function collectContentSlots(path: string, payload: unknown): CollectedSl
       collectEntity(out, payload.page, "history_page", "historia");
     }
     collectAll(out, payload.milestones, "history_milestone");
+    // «Quem lidera o clube» copy lives on SiteSettings and is translated by its id.
+    collectAll(out, payload.leadership, "site_settings");
   } else if (pathname === "/api/public/nav") {
     collectNav(out, payload);
   } else if (

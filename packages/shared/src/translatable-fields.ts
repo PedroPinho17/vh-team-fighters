@@ -45,6 +45,8 @@ export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
  * - `contact_settings`: address, phone, email, map and socials are data; opening hours are
  *   structured. No translatable text today.
  * - `history_page`: the "historia" PageContent, edited from /admin/historia.
+ * - `site_settings`: also the «Quem lidera o clube» copy of /historia (presidentName is a
+ *   proper name and stays out).
  * - `gallery_album`: album names are copy (themes, events), so they are translated too.
  */
 export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> = {
@@ -70,6 +72,11 @@ export const TRANSLATABLE_FIELDS: Record<ContentEntityType, readonly string[]> =
     "defaultSeoTitle",
     "defaultSeoDescription",
     "fightersWorldTitlesLabel",
+    "leadershipTitle",
+    "leadershipIntro",
+    "presidentRoleLabel",
+    "presidentQuote",
+    "founderBlurb",
   ],
   page_content: ["title", "intro", "bodyMarkdown", "seoTitle", "seoDescription"],
   modality: ["name", "shortDescription", "description"],

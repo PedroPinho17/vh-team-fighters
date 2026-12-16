@@ -250,9 +250,10 @@ const LIST_WHERE: Partial<Record<ContentEntityType, FindOptionsWhere<ObjectLiter
  */
 const CACHE_MAP: Record<ContentEntityType, { keys: string[]; tags: string[] }> = {
   site_home: { keys: [PUBLIC_HOME_CACHE_KEY], tags: ["site-home"] },
+  // Also /historia: «Quem lidera o clube» copy is stored on SiteSettings.
   site_settings: {
-    keys: [PUBLIC_SITE_CONTENT_CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY],
-    tags: ["site-settings"],
+    keys: [PUBLIC_SITE_CONTENT_CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY, PUBLIC_HISTORY_CACHE_KEY],
+    tags: ["site-settings", "history"],
   },
   page_content: { keys: [PUBLIC_SITE_CONTENT_CACHE_KEY], tags: ["pages"] },
   modality: { keys: [PUBLIC_SITE_CONTENT_CACHE_KEY], tags: ["modalities"] },

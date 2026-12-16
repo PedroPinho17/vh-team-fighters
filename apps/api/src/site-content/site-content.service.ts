@@ -66,8 +66,23 @@ export function pickSiteLimits(row: Partial<SiteSettings> | null | undefined): R
   return out;
 }
 
-/** Fields stripped from the public site-content settings object. */
-const PUBLIC_SETTINGS_OMIT = ["historyFounderPersonId", "enrollmentNotifyEmail"] as const;
+/**
+ * Fields stripped from the public site-content settings object. The «Quem lidera o clube»
+ * fields are served (already filtered) by GET /api/public/history only.
+ */
+const PUBLIC_SETTINGS_OMIT = [
+  "historyFounderPersonId",
+  "enrollmentNotifyEmail",
+  "leadershipEnabled",
+  "leadershipTitle",
+  "leadershipIntro",
+  "presidentName",
+  "presidentRoleLabel",
+  "presidentQuote",
+  "presidentPhotoKey",
+  "leadershipShowFounder",
+  "founderBlurb",
+] as const;
 
 export const ENROLLMENT_NOTIFY_SUPER_ADMIN_ONLY =
   "Só um Super Administrador pode gerir o email que recebe os pedidos de inscrição.";
