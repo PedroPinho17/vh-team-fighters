@@ -251,8 +251,17 @@ export async function HomeBelowFold({ locale, content, home, slots, exceptionRan
       <SponsorStrip
         key="sponsors"
         sponsors={sponsors}
-        title={copy.footer.sponsors}
-        seeAll={copy.footer.seeAll}
+        copy={{
+          eyebrow: copy.sponsors.title,
+          title: copy.sponsors.homeTitle,
+          flatTitle: copy.sponsors.flatTitle,
+          intro: copy.sponsors.homeIntro,
+          seeAll: copy.footer.seeAll,
+          gold: copy.sponsors.tiers.OURO,
+          bandTitle: copy.sponsors.bandTitle,
+          bandText: copy.sponsors.bandText,
+          bandCta: copy.sponsors.bandCta,
+        }}
       />
     ),
     // FAQ + contact share one side-by-side section; contact alone still renders if FAQ is off.

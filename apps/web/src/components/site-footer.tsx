@@ -1,10 +1,10 @@
 import { MediaImage } from "@/components/ui/media-image";
 import Link from "next/link";
 import { SeeMoreLink } from "@/components/see-more-link";
+import { FooterSponsorsStrip } from "@/components/footer-sponsors-strip";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { BackToTop } from "@/components/back-to-top";
 import { LanguageSelect } from "@/components/language-select";
-import { mediaUrl } from "@/lib/utils";
 import { PUBLIC_MODULE_DEFAULTS, type PublicModules } from "@/lib/modules";
 import type { PublicSponsor, SiteSettings } from "@/lib/site-content";
 import { siteLimit, whatsappDigits } from "@/lib/site-content";
@@ -132,42 +132,7 @@ export function SiteFooter({
   return (
     <footer className="border-t border-line bg-ink text-cream/70">
       {showSponsorsStrip && (
-        <div className="border-b border-line">
-          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-6 px-6 py-6">
-            <p className="text-xs uppercase tracking-widest text-muted">{footer.sponsors}</p>
-            {footerSponsors.map((s) => {
-              const logo = mediaUrl(s.logoUrl);
-              const node = logo ? (
-                // Width/height only reserve space: w-auto keeps each logo's own shape.
-                <MediaImage
-                  src={logo}
-                  alt={s.name}
-                  width={100}
-                  height={32}
-                  className="h-8 w-auto max-w-[100px] object-contain opacity-80 grayscale transition hover:opacity-100 hover:grayscale-0"
-                />
-              ) : (
-                <span className="text-xs text-muted">{s.name}</span>
-              );
-              return s.websiteUrl ? (
-                <a
-                  key={s.id}
-                  href={s.websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={s.name}
-                >
-                  {node}
-                </a>
-              ) : (
-                <span key={s.id}>{node}</span>
-              );
-            })}
-            <Link href="/patrocinadores" className="text-xs uppercase tracking-widest text-accent-bright">
-              {footer.seeAll}
-            </Link>
-          </div>
-        </div>
+        <FooterSponsorsStrip sponsors={footerSponsors} label={footer.sponsors} seeAll={footer.seeAll} />
       )}
 
       <div
