@@ -119,6 +119,42 @@ export class SiteSettings extends BaseIdEntity {
   @Column({ type: "int", default: 8 })
   footerSponsorsMax!: number;
 
+  /** «Quem lidera o clube» on /historia (false = section hidden). */
+  @Column({ type: "boolean", default: false })
+  leadershipEnabled!: boolean;
+
+  /** Section title (null/empty = UI default «Quem lidera o clube»). Translated. */
+  @Column({ type: "text", nullable: true })
+  leadershipTitle!: string | null;
+
+  /** Section intro (null/empty = UI default). Translated. */
+  @Column({ type: "text", nullable: true })
+  leadershipIntro!: string | null;
+
+  /** President name (never translated); the president card needs it. Max 80. */
+  @Column({ type: "text", nullable: true })
+  presidentName!: string | null;
+
+  /** President role line, e.g. «Presidente da VH Team Fighters». Translated. Max 80. */
+  @Column({ type: "text", nullable: true })
+  presidentRoleLabel!: string | null;
+
+  /** President quote (optional). Translated. Max 280. */
+  @Column({ type: "text", nullable: true })
+  presidentQuote!: string | null;
+
+  /** Media key under `people/` for the president photo (public bucket). */
+  @Column({ type: "text", nullable: true })
+  presidentPhotoKey!: string | null;
+
+  /** Show the founder card (the coach linked by historyFounderPersonId). */
+  @Column({ type: "boolean", default: true })
+  leadershipShowFounder!: boolean;
+
+  /** Short founder text on the founder card. Translated. Max 200. */
+  @Column({ type: "text", nullable: true })
+  founderBlurb!: string | null;
+
   /** PWA short_name (max 12); null → "VHTF". */
   @Column({ type: "text", nullable: true })
   appShortName!: string | null;

@@ -58,6 +58,7 @@ import { LoginImage1770500000000 } from "./1770500000000-LoginImage";
 import { GalleryAlbumCover1770600000000 } from "./1770600000000-GalleryAlbumCover";
 import { GalleryAlbumCategory1770700000000 } from "./1770700000000-GalleryAlbumCategory";
 import { ModalityCategory1770800000000 } from "./1770800000000-ModalityCategory";
+import { HistoryLeadership1770900000000 } from "./1770900000000-HistoryLeadership";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2261,11 +2262,58 @@ describe("ModalityCategory1770800000000", () => {
     expect(sql).toContain(`DROP COLUMN IF EXISTS "category"`);
   });
 
-  it("is registered last, after GalleryAlbumCategory", async () => {
+  it("is registered right after GalleryAlbumCategory", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("ModalityCategory1770800000000")).toBe(names.indexOf("GalleryAlbumCategory1770700000000") + 1);
-    expect(names.at(-1)).toBe("ModalityCategory1770800000000");
+  });
+});
+
+describe("HistoryLeadership1770900000000", () => {
+  const migration = new HistoryLeadership1770900000000();
+  const textColumns = [
+    "leadershipTitle",
+    "leadershipIntro",
+    "presidentName",
+    "presidentRoleLabel",
+    "presidentQuote",
+    "presidentPhotoKey",
+    "founderBlurb",
+  ];
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("HistoryLeadership1770900000000");
+  });
+
+  it("up only adds SiteSettings columns: two booleans with a default and nullable texts", async () => {
+    const sql = await run(migration, "up");
+    expect(sql).toHaveLength(9);
+    for (const statement of sql) {
+      expect(statement).toMatch(/^ALTER TABLE "SiteSettings" ADD COLUMN IF NOT EXISTS /);
+      expect(statement).not.toMatch(/UPDATE|DELETE|DROP|RENAME/);
+    }
+    const joined = sql.join("\n");
+    expect(joined).toContain(`"leadershipEnabled" BOOLEAN NOT NULL DEFAULT false`);
+    expect(joined).toContain(`"leadershipShowFounder" BOOLEAN NOT NULL DEFAULT true`);
+    for (const column of textColumns) expect(joined).toContain(`"${column}" TEXT NULL`);
+  });
+
+  it("down removes every added column and nothing else", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toHaveLength(9);
+    const joined = sql.join("\n");
+    for (const column of [...textColumns, "leadershipEnabled", "leadershipShowFounder"]) {
+      expect(joined).toContain(`DROP COLUMN IF EXISTS "${column}"`);
+    }
+    expect(joined).not.toMatch(/DROP TABLE|historyFounder/);
+  });
+
+  it("is registered last, after ModalityCategory", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("HistoryLeadership1770900000000")).toBe(names.indexOf("ModalityCategory1770800000000") + 1);
+    expect(names.at(-1)).toBe("HistoryLeadership1770900000000");
   });
 });
