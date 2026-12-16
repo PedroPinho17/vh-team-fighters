@@ -133,6 +133,51 @@ describe("PublicChatWidget", () => {
     expect(container.textContent).toContain("<b>x</b>");
   });
 
+  describe("launcher on phones: icon only, text for screen readers", () => {
+    const launcherText = t("pt").chat.launcher;
+
+    it("is named by the launcher text from UI_COPY", () => {
+      render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+      expect(launcherText).toBe("Dúvidas? Pergunta aqui");
+      const launcher = screen.getByRole("button", { name: launcherText });
+      expect(launcher.getAttribute("aria-haspopup")).toBe("dialog");
+      expect(launcher.getAttribute("aria-expanded")).toBe("false");
+      expect(launcher.getAttribute("type")).toBe("button");
+    });
+
+    it("keeps the text in an sr-only (until sm) label, with no other aria-label and the icon hidden", () => {
+      render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+      const launcher = screen.getByRole("button", { name: launcherText });
+      const label = within(launcher).getByText(launcherText);
+      expect(label.tagName).toBe("SPAN");
+      expect(label.className.split(" ")).toEqual(expect.arrayContaining(["sr-only", "sm:not-sr-only"]));
+      const ariaLabel = launcher.getAttribute("aria-label");
+      expect(ariaLabel === null || ariaLabel === launcherText).toBe(true);
+      const icon = launcher.querySelector("svg");
+      expect(icon?.closest("[aria-hidden]")).not.toBeNull();
+      // Round red button on phones; the pill comes back from sm.
+      for (const cls of ["h-14", "w-14", "justify-center", "bg-accent", "sm:w-auto", "sm:bg-panel", "sm:pr-5"]) {
+        expect(launcher.className.split(" ")).toContain(cls);
+      }
+      expect(icon?.getAttribute("class")).toContain("h-6 w-6 sm:h-5 sm:w-5");
+    });
+
+    it("gives focus back to the launcher after the close button", async () => {
+      render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+      fireEvent.click(screen.getByRole("button", { name: launcherText }));
+      fireEvent.click(await screen.findByRole("button", { name: "Fechar chat" }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: launcherText })));
+    });
+
+    it("gives focus back to the launcher after Escape", async () => {
+      render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
+      fireEvent.click(screen.getByRole("button", { name: launcherText }));
+      await screen.findByRole("dialog");
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: launcherText })));
+    });
+  });
+
   it("opens a labelled dialog with the welcome message, focuses the input and closes with Esc", async () => {
     render(<PublicChatWidget enabled locale="pt" copy={publicChatCopy(t("pt"))} />);
     const launcher = screen.getByRole("button", { name: "Dúvidas? Pergunta aqui" });

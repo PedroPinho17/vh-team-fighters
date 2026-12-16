@@ -344,12 +344,17 @@ function PublicChatWidgetPanel({
           aria-expanded={false}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
-          className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--mobile-action-bar,0px))] right-[max(1rem,env(safe-area-inset-right))] z-40 inline-flex h-14 items-center gap-3 rounded-full border border-line-strong bg-panel py-1.5 pl-1.5 pr-5 text-sm font-semibold text-cream shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:bottom-6 sm:right-6"
+          // Phones (< sm): a 56px red round button with only the icon, so it covers less of the
+          // page; the text stays as its accessible name. From sm: the pill with the text, as before.
+          className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--mobile-action-bar,0px))] right-[max(1rem,env(safe-area-inset-right))] z-40 inline-flex h-14 w-14 items-center justify-center gap-0 rounded-full border border-accent bg-accent p-0 text-sm font-semibold text-cream shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition hover:border-accent-strong hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:bottom-6 sm:right-6 sm:w-auto sm:justify-start sm:gap-3 sm:border-line-strong sm:bg-panel sm:py-1.5 sm:pl-1.5 sm:pr-5 sm:hover:border-accent sm:hover:bg-panel sm:focus-visible:ring-accent sm:focus-visible:ring-offset-0"
         >
-          <span aria-hidden className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white">
-            <MessageSquare className="h-5 w-5" />
+          <span
+            aria-hidden
+            className="inline-flex items-center justify-center rounded-full text-white sm:h-11 sm:w-11 sm:bg-accent"
+          >
+            <MessageSquare className="h-6 w-6 sm:h-5 sm:w-5" />
           </span>
-          {copy.launcher}
+          <span className="sr-only sm:not-sr-only">{copy.launcher}</span>
         </button>
       ) : null}
     </>
