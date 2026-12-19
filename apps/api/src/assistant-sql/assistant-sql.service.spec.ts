@@ -53,9 +53,20 @@ describe("AssistantSqlService access", () => {
     const { service } = build({ rows: ADMIN_ROWS });
     const def = service.toolDefinition((await service.accessForRole("ADMIN"))!);
     expect(def.function.name).toBe(SQL_TOOL_NAME);
-    expect(def.function.description).toContain("- atletas:");
+    expect(def.function.description).toContain("atletas(id, nome, estado[ACTIVE, PAUSED ou LEFT]): ");
+    expect(def.function.description).toContain("cobrancas(atleta_id[atletas.id], em_falta_euros, estado[");
     expect(def.function.description).not.toContain("nif");
-    expect(def.function.description).not.toContain("pagamentos:");
+    expect(def.function.description).not.toContain("numero_socio");
+    expect(def.function.description).not.toContain("pagamentos(");
+  });
+
+  it("the whole tool stays small: rules plus one short line per view", async () => {
+    const { service } = build({ rows: ADMIN_ROWS });
+    const def = service.toolDefinition((await service.accessForRole("ADMIN"))!);
+    const lines = def.function.description.split("\n");
+    expect(lines.filter((line) => /^[a-z_]+\(/.test(line))).toHaveLength(2);
+    // Rules (functions, limits, pseudonyms), the two views and the JSON schema of the arguments.
+    expect(JSON.stringify(def).length).toBeLessThan(1_800);
   });
 });
 
@@ -165,7 +176,7 @@ describe("AssistantSqlService public chat", () => {
     const text = service.toolDefinition(access).function.description;
     expect(text).toMatch(/Nunca mostres a consulta/);
     expect(text).not.toMatch(/pseudónimos/);
-    expect(text).toContain("- eventos:");
+    expect(text).toMatch(/^eventos\(titulo\): /m);
     const admin = service.toolDefinition((await service.accessForRole("ADMIN"))!).function.description;
     expect(admin).toMatch(/pseudónimos/);
   });

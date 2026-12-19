@@ -18,6 +18,12 @@ vi.mock("@/lib/admin-api", () => {
   }
   return { adminFetch, ApiError };
 });
+/** The «Tabelas» chooser loads the profile's tables apart from the questions. */
+const fetchChatViews = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/assistant-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/assistant-access")>("@/lib/assistant-access");
+  return { ...actual, fetchChatViews };
+});
 vi.mock("@/lib/modules", async () => {
   const actual = await vi.importActual<typeof import("@/lib/modules")>("@/lib/modules");
   return {
@@ -45,6 +51,8 @@ async function ask(question: string) {
 
 beforeEach(() => {
   adminFetch.mockReset();
+  fetchChatViews.mockReset();
+  fetchChatViews.mockResolvedValue([]);
   sessionStorage.clear();
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
@@ -229,6 +237,133 @@ describe("Assistente interno", () => {
     const again = within(recentList()).getByRole("button", { name: "Quantos atletas pagaram este mês?" });
     expect(again.getAttribute("aria-current")).toBeNull();
     expect((again as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("reopening a recent conversation moves it to the top instead of listing it twice", async () => {
+    adminFetch.mockResolvedValue(reply("Feito."));
+    render(<AdminAssistentePage />);
+    const panel = await screen.findByRole("complementary", { name: "Sugestões e conversas recentes" });
+    await ask("Quem tem mensalidades em atraso?");
+    await screen.findByText("Feito.");
+    fireEvent.click(screen.getByRole("button", { name: "+ Nova conversa" }));
+    await ask("Quantos atletas pagaram este mês?");
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("vh-admin-assistant-recent:u1") ?? "[]")).toHaveLength(2));
+    const recentList = () => within(panel).getByRole("list", { name: "Conversas recentes" });
+
+    fireEvent.click(within(recentList()).getByRole("button", { name: "Quem tem mensalidades em atraso?" }));
+    await waitFor(() =>
+      expect(within(recentList()).getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Quem tem mensalidades em atraso?",
+        "Quantos atletas pagaram este mês?",
+      ]),
+    );
+    const stored = JSON.parse(localStorage.getItem("vh-admin-assistant-recent:u1") ?? "[]") as Array<{ title: string }>;
+    expect(stored.map((c) => c.title)).toEqual(["Quem tem mensalidades em atraso?", "Quantos atletas pagaram este mês?"]);
+
+    // Asking the same question again in a new conversation does not add a second entry either.
+    fireEvent.click(screen.getByRole("button", { name: "+ Nova conversa" }));
+    await ask("  quantos ATLETAS pagaram   este mês? ");
+    await waitFor(() => expect(within(recentList()).getAllByRole("button")[0]!.textContent).toBe("quantos ATLETAS pagaram este mês?"));
+    expect(within(recentList()).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("tells the AI provider's limit from ours, and a too large request (no retry)", async () => {
+    adminFetch.mockRejectedValueOnce(
+      new ApiError(429, "O fornecedor de IA está com demasiados pedidos.", { code: "LLM_RATE_LIMITED" }),
+    );
+    render(<AdminAssistentePage />);
+    await ask("Quantos atletas?");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "O serviço de IA atingiu o limite de utilização. Espera cerca de um minuto e tenta outra vez.Tentar outra vez",
+    );
+
+    cleanup();
+    sessionStorage.clear();
+    adminFetch.mockRejectedValueOnce(new ApiError(413, "x", { code: "LLM_PAYLOAD_TOO_LARGE" }));
+    render(<AdminAssistentePage />);
+    await ask("Quantos atletas?");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("A pergunta gerou um pedido demasiado grande");
+    expect(screen.queryByRole("button", { name: "Tentar outra vez" })).toBeNull();
+  });
+
+  describe("«Tabelas»", () => {
+    const VIEWS = [
+      { name: "atletas", description: "Atletas e sócios do clube" },
+      { name: "cobrancas", description: "Cobranças com o valor pago e em falta" },
+      { name: "pagamentos", description: "Pagamentos registados" },
+    ];
+    const sentBody = (call = 0) => JSON.parse(adminFetch.mock.calls[call]![1].body as string) as Record<string, unknown>;
+
+    it("is collapsed by default and leaves `views` out: every allowed table is used", async () => {
+      fetchChatViews.mockResolvedValue(VIEWS);
+      adminFetch.mockResolvedValueOnce(reply("Feito."));
+      render(<AdminAssistentePage />);
+      const trigger = await screen.findByRole("button", { name: "Tabelas: todas as permitidas" });
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(trigger.getAttribute("type")).toBe("button");
+      expect(screen.queryByRole("checkbox", { name: /Cobranças/ })).toBeNull();
+      expect(fetchChatViews).toHaveBeenCalledWith("ADMIN");
+      await ask("Quanto falta receber?");
+      await screen.findByText("Feito.");
+      expect(sentBody()).toEqual({ question: "Quanto falta receber?" });
+    });
+
+    it("sends only the chosen tables and says the filter is on", async () => {
+      fetchChatViews.mockResolvedValue(VIEWS);
+      adminFetch.mockResolvedValue(reply("Feito."));
+      render(<AdminAssistentePage />);
+      const trigger = await screen.findByRole("button", { name: "Tabelas: todas as permitidas" });
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      const region = screen.getByRole("region", { name: "Tabelas para esta pergunta" });
+      expect(trigger.getAttribute("aria-controls")).toBe(region.id);
+      fireEvent.click(within(region).getByRole("checkbox", { name: /Pagamentos registados/ }));
+      fireEvent.click(within(region).getByRole("checkbox", { name: /Cobranças/ }));
+      expect(await screen.findByRole("button", { name: "Tabelas: 2 selecionadas" })).toBeTruthy();
+      expect(screen.getByTestId("assistant-tables-active").textContent).toBe(
+        "Filtro ativo: o assistente só consulta as tabelas escolhidas.",
+      );
+      await ask("Quanto falta receber?");
+      await screen.findByText("Feito.");
+      // Catalogue order, whatever the order of the clicks.
+      expect(sentBody()).toEqual({ question: "Quanto falta receber?", views: ["cobrancas", "pagamentos"] });
+
+      fireEvent.click(within(region).getByRole("button", { name: "Limpar" }));
+      expect(await screen.findByRole("button", { name: "Tabelas: todas as permitidas" })).toBeTruthy();
+      await ask("E no total?");
+      await waitFor(() => expect(adminFetch).toHaveBeenCalledTimes(2));
+      expect(sentBody(1)).toEqual({ question: "E no total?" });
+    });
+
+    it("searches when there are more than 8 tables, and «Todas» ticks the ones shown", async () => {
+      const many = Array.from({ length: 10 }, (_, i) => ({ name: `vista_${i}`, description: `Vista número ${i}` }));
+      fetchChatViews.mockResolvedValue([...many, { name: "inscricoes", description: "Pedidos de inscrição" }]);
+      render(<AdminAssistentePage />);
+      fireEvent.click(await screen.findByRole("button", { name: "Tabelas: todas as permitidas" }));
+      const region = screen.getByRole("region", { name: "Tabelas para esta pergunta" });
+      fireEvent.change(within(region).getByLabelText("Procurar tabela"), { target: { value: "inscricao" } });
+      expect(within(region).getAllByRole("checkbox")).toHaveLength(1);
+      fireEvent.click(within(region).getByRole("button", { name: "Todas" }));
+      expect(await screen.findByRole("button", { name: "Tabelas: 1 selecionada" })).toBeTruthy();
+      fireEvent.change(within(region).getByLabelText("Procurar tabela"), { target: { value: "nada disto" } });
+      expect(within(region).getByText("Nenhuma tabela corresponde à pesquisa.")).toBeTruthy();
+    });
+
+    it("stays hidden for members and when the tables cannot be loaded", async () => {
+      render(<AdminAssistentePage />);
+      await screen.findByLabelText("Pergunta");
+      await waitFor(() => expect(fetchChatViews).toHaveBeenCalled());
+      expect(screen.queryByTestId("assistant-table-picker")).toBeNull();
+
+      cleanup();
+      fetchChatViews.mockClear();
+      useSession.mockReturnValue({ data: { user: { id: "u2", role: "EDITOR" } }, isPending: false });
+      render(<AdminAssistentePage />);
+      await screen.findByRole("heading", { name: "Assistente" });
+      expect(fetchChatViews).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("assistant-table-picker")).toBeNull();
+    });
   });
 
   it("counts the characters typed out of 500", async () => {

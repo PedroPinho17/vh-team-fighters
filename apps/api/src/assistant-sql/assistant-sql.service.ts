@@ -87,22 +87,19 @@ export class AssistantSqlService {
       type: "function",
       function: {
         name: SQL_TOOL_NAME,
+        // Sent on every tool round: kept short (Groq free tier counts tokens per minute).
         description: [
-          "Consulta só de leitura aos dados do clube, em SQL de PostgreSQL.",
+          "SQL de PostgreSQL só de leitura aos dados do clube.",
           isPublic
             ? "Usa-a quando o contexto público não chega (listas filtradas, contagens, próximas datas). Só tem o que o site público mostra. Nunca mostres a consulta ao visitante."
             : "Usa-a quando nenhuma outra ferramenta responde (contagens, somas, médias, cruzamentos, listas filtradas).",
-          "Regras: uma única instrução SELECT (pode começar por WITH), sem comentários nem ponto e vírgula;",
-          "só as vistas e colunas abaixo, sem nome de esquema; junta vistas pelos campos *_id.",
-          "Funções permitidas: count, sum, avg, min, max, string_agg, bool_and, bool_or, row_number, rank, lag, lead,",
-          "date_trunc, extract, date_part, to_char, now, age, make_date, round, abs, ceil, floor, trunc, coalesce,",
-          "nullif, greatest, least, lower, upper, initcap, length, btrim, concat, concat_ws; operadores LIKE/ILIKE, IN, BETWEEN.",
-          "Valores *_euros já estão em euros. Faz as contas (SUM, COUNT, AVG) na própria consulta.",
-          `Devolve até ${SQL_DEFAULT_LIMIT} linhas (máximo ${SQL_MAX_LIMIT} com «limite»).`,
+          "Regras: um só SELECT (pode começar por WITH), sem comentários nem ponto e vírgula; só as vistas e colunas abaixo, sem esquema; junta pelos *_id.",
+          "Funções: count, sum, avg, min, max, string_agg, bool_and, bool_or, row_number, rank, lag, lead, date_trunc, extract, date_part, to_char, now, age, make_date, round, abs, ceil, floor, trunc, coalesce, nullif, greatest, least, lower, upper, initcap, length, btrim, concat, concat_ws; LIKE/ILIKE, IN, BETWEEN.",
+          `*_euros já em euros; faz as contas na consulta. Até ${SQL_DEFAULT_LIMIT} linhas (máx. ${SQL_MAX_LIMIT} com «limite»).`,
           ...(isPublic
             ? []
-            : ["Os nomes de pessoas chegam como pseudónimos; para filtrar por uma pessoa usa o pseudónimo exatamente como o recebeste."]),
-          "Vistas disponíveis:",
+            : ["Nomes de pessoas chegam como pseudónimos; para filtrar por pessoa usa o pseudónimo tal como o recebeste."]),
+          "Vistas, vista(colunas): descrição; [..] = valores possíveis ou ligação:",
           describeSqlViews(access.views),
         ].join("\n"),
         parameters: {

@@ -68,18 +68,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const nifBox = () => screen.getByRole("checkbox", { name: "nif" });
+const card = (name: string) => screen.getByTestId(`access-view-${name}`);
+const columnsButton = (title: string) => screen.getByRole("button", { name: `Colunas de ${title}` });
 
 /**
  * The page shows the views as soon as the map arrives and applies the saved choices (the draft)
- * in an effect right after. In between, every view looks switched off: no shortcuts group and
- * disabled column checkboxes. Wait for the heading and then for the draft («nome» is saved as
- * on in every scope these tests open), so nothing acts on that in-between render.
+ * in an effect right after. In between, every view looks switched off. Wait for the heading and
+ * then for the draft (the atletas card counts «nome», saved as on in every scope these tests
+ * open), so nothing acts on that in-between render.
  */
 async function waitForLoadedDraft() {
   await screen.findByRole("heading", { name: "Atletas e sócios" });
-  await waitFor(() =>
-    expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(true),
-  );
+  await waitFor(() => expect(within(card("atletas")).getByText("1/3 colunas")).toBeTruthy());
+}
+
+/** Opens a card's columns and waits until they are on screen. */
+async function expand(title: string) {
+  const button = columnsButton(title);
+  fireEvent.click(button);
+  await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
 }
 
 describe("Acessos do assistente", () => {
@@ -93,30 +100,131 @@ describe("Acessos do assistente", () => {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
     expect(screen.getByRole("button", { name: "Super administrador" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("Dado pessoal")).toBeTruthy();
-    expect(screen.getByRole("table", { name: "Atletas e sócios." })).toBeTruthy();
     expect(screen.getByText("Não aparece agora: o módulo correspondente está desligado.")).toBeTruthy();
     expect(screen.getByText("Palavras-passe das contas e os respetivos resumos cifrados")).toBeTruthy();
     expect(screen.getByText(/até 100 linhas \(no máximo 500\).*5 segundos/)).toBeTruthy();
+    await expand("Atletas e sócios");
+    expect(await screen.findByRole("table", { name: "Atletas e sócios." })).toBeTruthy();
+    expect(within(card("atletas")).getByText("Dado pessoal")).toBeTruthy();
     expect((nifBox() as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("starts with every card collapsed, each header showing title, name, columns on and the quick switch", async () => {
+    adminFetch.mockResolvedValueOnce(makeMap());
+    render(<AssistantAccessPage />);
+    await waitForLoadedDraft();
+    for (const [name, title, count] of [
+      ["atletas", "Atletas e sócios", "1/3 colunas"],
+      ["eventos", "Eventos do clube", "1/1 colunas"],
+    ] as const) {
+      const section = card(name);
+      expect(within(section).getByRole("heading", { name: title })).toBeTruthy();
+      expect(within(section).getByText(name)).toBeTruthy();
+      expect(within(section).getByText(count)).toBeTruthy();
+      const toggle = within(section).getByRole("button", { name: `Colunas de ${title}` });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      expect(panel.hidden).toBe(true);
+      expect(within(section).getByRole("checkbox", { name: "Disponível para o assistente" })).toBeTruthy();
+    }
+    expect(screen.queryByRole("checkbox", { name: "nif" })).toBeNull();
+    expect(screen.getByTestId("access-summary").textContent).toBe("1 de 2 tabelas ativas · 1 colunas ativas");
+  });
+
+  it("switches a table on from its header, without opening it, and the counter follows", async () => {
+    adminFetch.mockResolvedValueOnce(makeMap());
+    render(<AssistantAccessPage />);
+    await waitForLoadedDraft();
+    fireEvent.click(within(card("eventos")).getByRole("checkbox", { name: "Disponível para o assistente" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("access-summary").textContent).toBe("2 de 2 tabelas ativas · 2 colunas ativas"),
+    );
+    expect(columnsButton("Eventos do clube").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("Há alterações por guardar.")).toBeTruthy();
+  });
+
+  it("expands and collapses one card, or all of them", async () => {
+    adminFetch.mockResolvedValueOnce(makeMap());
+    render(<AssistantAccessPage />);
+    await waitForLoadedDraft();
+    await expand("Atletas e sócios");
+    expect(await screen.findByRole("checkbox", { name: "nif" })).toBeTruthy();
+    fireEvent.click(columnsButton("Atletas e sócios"));
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "nif" })).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir todas" }));
+    await waitFor(() => expect(columnsButton("Eventos do clube").getAttribute("aria-expanded")).toBe("true"));
+    expect(columnsButton("Atletas e sócios").getAttribute("aria-expanded")).toBe("true");
+    expect((screen.getByRole("button", { name: "Expandir todas" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher todas" }));
+    await waitFor(() => expect(columnsButton("Eventos do clube").getAttribute("aria-expanded")).toBe("false"));
+    expect((screen.getByRole("button", { name: "Recolher todas" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("searches by title, technical name or column, and filters with counts", async () => {
+    adminFetch.mockResolvedValueOnce(makeMap());
+    render(<AssistantAccessPage />);
+    await waitForLoadedDraft();
+    const search = screen.getByLabelText("Procurar tabelas ou colunas");
+    const pill = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+    expect(pill("Todas").textContent).toBe("Todas2");
+    expect(pill("Ativas").textContent).toBe("Ativas1");
+    expect(pill("Desativadas").textContent).toBe("Desativadas1");
+    expect(pill("Com dados sensíveis").textContent).toBe("Com dados sensíveis1");
+    expect(pill("Todas").getAttribute("aria-pressed")).toBe("true");
+
+    // Column meaning, without accents.
+    fireEvent.change(search, { target: { value: "CONTRIBUINTE" } });
+    await waitFor(() => expect(screen.queryByTestId("access-view-eventos")).toBeNull());
+    expect(card("atletas")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "titulo" } });
+    await waitFor(() => expect(screen.queryByTestId("access-view-atletas")).toBeNull());
+    expect(card("eventos")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "" } });
+
+    fireEvent.click(pill("Desativadas"));
+    await waitFor(() => expect(screen.queryByTestId("access-view-atletas")).toBeNull());
+    expect(pill("Desativadas").getAttribute("aria-pressed")).toBe("true");
+    expect(card("eventos")).toBeTruthy();
+    fireEvent.click(pill("Com dados sensíveis"));
+    await waitFor(() => expect(screen.queryByTestId("access-view-eventos")).toBeNull());
+    expect(card("atletas")).toBeTruthy();
+  });
+
+  it("shows an empty state that clears the search and the filter", async () => {
+    adminFetch.mockResolvedValueOnce(makeMap());
+    render(<AssistantAccessPage />);
+    await waitForLoadedDraft();
+    fireEvent.click(screen.getByRole("button", { name: /^Ativas/ }));
+    fireEvent.change(screen.getByLabelText("Procurar tabelas ou colunas"), { target: { value: "não existe" } });
+    expect(await screen.findByText("Nenhuma tabela corresponde à pesquisa ou ao filtro.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(card("eventos")).toBeTruthy());
+    expect((screen.getByLabelText("Procurar tabelas ou colunas") as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("button", { name: /^Todas/ }).getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Procurar tabelas ou colunas")));
   });
 
   it("asks for confirmation before switching on personal data, and saves it with the confirmation", async () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
+    await expand("Atletas e sócios");
 
-    fireEvent.click(nifBox());
+    fireEvent.click(await screen.findByRole("checkbox", { name: "nif" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("serviço de inteligência artificial externo");
     expect(dialog.textContent).toContain("número de contribuinte");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((nifBox() as HTMLInputElement).checked).toBe(false);
 
     fireEvent.click(nifBox());
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ligar este dado" }));
-    expect((nifBox() as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect((nifBox() as HTMLInputElement).checked).toBe(true));
     expect(screen.getByText("Há alterações por guardar.")).toBeTruthy();
+    expect(within(card("atletas")).getByText("Dados pessoais ligados")).toBeTruthy();
+    expect(within(card("atletas")).getByText("2/3 colunas")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar alterações" }));
     const confirm = await screen.findByRole("dialog");
@@ -144,14 +252,15 @@ describe("Acessos do assistente", () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
+    await expand("Atletas e sócios");
     const group = await screen.findByRole("group", { name: "Atalhos para colunas de atletas" });
     fireEvent.click(within(group).getByRole("button", { name: "Selecionar todas" }));
-    expect((screen.getByRole("checkbox", { name: "estado" }) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "estado" }) as HTMLInputElement).checked).toBe(true));
     expect((nifBox() as HTMLInputElement).checked).toBe(false);
     fireEvent.click(within(group).getByRole("button", { name: "Nenhuma" }));
-    expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(false);
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alterações" }));
-    expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "nome" }) as HTMLInputElement).checked).toBe(true));
     expect((screen.getByRole("button", { name: "Guardar alterações" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -159,8 +268,8 @@ describe("Acessos do assistente", () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
-    fireEvent.click(screen.getAllByRole("checkbox", { name: "Disponível para o assistente" })[0]!);
-    fireEvent.click(screen.getByRole("button", { name: "Guardar alterações" }));
+    fireEvent.click(within(card("atletas")).getByRole("checkbox", { name: "Disponível para o assistente" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar alterações" }));
     adminFetch.mockRejectedValueOnce(new ApiError(400, "A vista «x» não pode ser usada por este perfil."));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirmar" }));
     expect((await screen.findByRole("alert")).textContent).toContain("A vista «x» não pode ser usada");
@@ -171,7 +280,9 @@ describe("Acessos do assistente", () => {
     adminFetch.mockResolvedValueOnce(makeMap());
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
-    fireEvent.click(screen.getByRole("checkbox", { name: "estado" }));
+    await expand("Atletas e sócios");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "estado" }));
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "estado" }) as HTMLInputElement).checked).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Guardar alterações" }));
     adminFetch.mockRejectedValueOnce(new ApiError(500, "Internal"));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirmar" }));
@@ -184,9 +295,15 @@ describe("Acessos do assistente", () => {
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
     expect(screen.getByText(/Só o Super administrador pode alterar/)).toBeTruthy();
-    expect((nifBox() as HTMLInputElement).disabled).toBe(true);
+    expect((within(card("atletas")).getByRole("checkbox", { name: "Disponível para o assistente" }) as HTMLInputElement).disabled).toBe(true);
+    await expand("Atletas e sócios");
+    expect((await screen.findByRole("checkbox", { name: "nif" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Guardar alterações" })).toBeNull();
+    expect(screen.queryByTestId("access-save-bar")).toBeNull();
     expect(screen.queryByRole("group", { name: /Atalhos/ })).toBeNull();
+    // Searching and filtering still work for reading.
+    fireEvent.change(screen.getByLabelText("Procurar tabelas ou colunas"), { target: { value: "eventos" } });
+    await waitFor(() => expect(screen.queryByTestId("access-view-atletas")).toBeNull());
   });
 
   it("explains the public, member and no-access scopes", async () => {
@@ -194,13 +311,14 @@ describe("Acessos do assistente", () => {
     render(<AssistantAccessPage />);
     await waitForLoadedDraft();
     fireEvent.click(screen.getByRole("button", { name: "Site público" }));
-    expect(screen.getByText(/só pode ler o que o site público já mostra/)).toBeTruthy();
+    expect(await screen.findByText(/só pode ler o que o site público já mostra/)).toBeTruthy();
     expect(screen.queryByText("Dado pessoal")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Membro" }));
-    expect(screen.getByText(/Os membros não usam o assistente/)).toBeTruthy();
+    expect(await screen.findByText(/Os membros não usam o assistente/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sem acesso" }));
-    expect(screen.getByText("Não há dados disponíveis para este perfil.")).toBeTruthy();
+    expect(await screen.findByText("Não há dados disponíveis para este perfil.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Guardar alterações" })).toBeNull();
+    expect(screen.queryByTestId("access-toolbar")).toBeNull();
   });
 
   it.each(["EDITOR", "NONE"])("%s cannot see the page and nothing is requested", async (role) => {
@@ -222,12 +340,12 @@ describe("Acessos do assistente", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Não foi possível carregar os acessos.");
     fireEvent.click(within(alert).getByRole("button", { name: "Tentar outra vez" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Atletas e sócios" })).toBeTruthy());
+    await waitForLoadedDraft();
   });
 
-  it("waits for the session", () => {
+  it("waits for the session", async () => {
     useSession.mockReturnValue({ data: null, isPending: true } as never);
     render(<AssistantAccessPage />);
-    expect(screen.getByText("A carregar...")).toBeTruthy();
+    expect(await screen.findByText("A carregar...")).toBeTruthy();
   });
 });
