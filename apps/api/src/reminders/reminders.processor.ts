@@ -28,11 +28,13 @@ import {
   EMAIL_REMINDERS_QUEUE,
   EMAIL_TEST_JOB,
   NOTIFICATION_EMAIL_JOB,
+  REMINDERS_DAILY_JOB,
   type EmailTestJobData,
   type NotificationEmailJobData,
   type ReminderJobData,
 } from "./reminders.constants";
 import { sendNotificationEmail } from "./notification-email";
+import { RemindersService } from "./reminders.service";
 
 @Processor(EMAIL_REMINDERS_QUEUE)
 export class EmailRemindersProcessor extends WorkerHost {
@@ -47,11 +49,27 @@ export class EmailRemindersProcessor extends WorkerHost {
     @Optional() @Inject(PaymentReceiptService) private readonly receipts?: PaymentReceiptService,
     @InjectRepository(NotificationRecipient)
     private readonly notificationRecipients?: Repository<NotificationRecipient>,
+    @Optional() @Inject(RemindersService) private readonly reminders?: RemindersService,
   ) {
     super();
   }
 
   async process(job: Job<ReminderJobData | NotificationEmailJobData | EmailTestJobData>): Promise<void> {
+    // Daily 09:00 Lisbon: queue the reminders that are due today. run() reads the days from the
+    // billing settings and the payments / membership modules; each (charge, type) is sent at
+    // most once (SENT ReminderLog row + jobId `${type}-${chargeId}`), so a repeated run is harmless.
+    if (job.name === REMINDERS_DAILY_JOB) {
+      if (!this.reminders) return;
+      if (!(await this.modules.isEnabled("email_reminders"))) {
+        this.logger.debug("Skipping daily reminders: email_reminders module disabled");
+        return;
+      }
+      const result = await this.reminders.run({}, {});
+      this.logger.log(
+        `Daily reminders: ${result.enqueued} queued (before due ${result.beforeDue}, overdue ${result.overdue})`,
+      );
+      return;
+    }
     // «Enviar teste para mim» (Emails): rendered when queued, to the admin who asked.
     if (job.name === EMAIL_TEST_JOB) {
       const { to, name, subject, html, text } = job.data as EmailTestJobData;

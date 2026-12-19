@@ -14,6 +14,7 @@ vi.mock("nodemailer", () => ({ createTransport: vi.fn(() => ({ sendMail })) }));
 
 import { setEmailRenderer } from "../emails/email-registry";
 import { EmailRemindersProcessor } from "./reminders.processor";
+import { REMINDERS_DAILY_JOB } from "./reminders.constants";
 
 function makeCharge(over: Record<string, unknown> = {}, member: Record<string, unknown> = {}) {
   return {
@@ -290,5 +291,44 @@ describe("EmailRemindersProcessor — templates from «Emails»", () => {
     expect(seen[0][0]).toBe("payment_before_due");
     expect(seen[0][1]).toMatchObject({ nome: "Ana", valor: "30,00 €", vencimento: "08/03/2026", periodo: "março de 2026" });
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Editado Ana", html: "<p>x</p>" }));
+  });
+});
+
+describe("EmailRemindersProcessor: daily reminders job", () => {
+  const modules = { isEnabled: vi.fn() };
+  const reminders = { run: vi.fn() };
+  const make = (withService = true) =>
+    new EmailRemindersProcessor(
+      {} as never,
+      {} as never,
+      {} as never,
+      modules as never,
+      {} as never,
+      undefined,
+      undefined,
+      withService ? (reminders as never) : undefined,
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    modules.isEnabled.mockResolvedValue(true);
+    reminders.run.mockResolvedValue({ enqueued: 2, beforeDue: 1, overdue: 1 });
+  });
+
+  it("runs the reminders with the settings defaults and no actor", async () => {
+    await make().process({ name: REMINDERS_DAILY_JOB, data: {} } as never);
+    expect(modules.isEnabled).toHaveBeenCalledWith("email_reminders");
+    expect(reminders.run).toHaveBeenCalledWith({}, {});
+  });
+
+  it("does nothing with the email_reminders module off", async () => {
+    modules.isEnabled.mockResolvedValue(false);
+    await make().process({ name: REMINDERS_DAILY_JOB, data: {} } as never);
+    expect(reminders.run).not.toHaveBeenCalled();
+  });
+
+  it("is a no-op without the service and never sends an email itself", async () => {
+    await make(false).process({ name: REMINDERS_DAILY_JOB, data: {} } as never);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });

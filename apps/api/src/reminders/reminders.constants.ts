@@ -2,6 +2,12 @@ import { ReminderType } from "@vh/database";
 
 export const EMAIL_REMINDERS_QUEUE = "email-reminders";
 
+/** Daily run of the payment reminders (same work as «Enviar lembretes» in the back office). */
+export const REMINDERS_DAILY_JOB = "reminders-daily";
+export const REMINDERS_SCHEDULER_ID = "reminders-daily-cron";
+export const REMINDERS_CRON = "0 9 * * *";
+export const REMINDERS_TZ = "Europe/Lisbon";
+
 export type ReminderJobData = {
   type: ReminderType;
   chargeId: string;

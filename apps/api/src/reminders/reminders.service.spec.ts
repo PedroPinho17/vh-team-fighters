@@ -215,4 +215,53 @@ describe("RemindersService.run", () => {
     expect(res.enqueued).toBe(0);
     expect(charges.createQueryBuilder).not.toHaveBeenCalled();
   });
+
+  it("the daily run (no options, no actor) uses the days from the billing settings", async () => {
+    billing.getSettings.mockResolvedValueOnce({
+      daysBeforeDueReminder: 5,
+      graceDaysBeforeOverdue: 2,
+      daysAfterOverdueReminder: 3,
+      paymentInstructions: null,
+    });
+    charges.createQueryBuilder.mockReturnValue(
+      mockQb({
+        getMany: [
+          { id: "c-in5", dueDate: dueIn(5), member: member("a@x.pt") },
+          { id: "c-in6", dueDate: dueIn(6), member: member("b@x.pt") },
+          { id: "c-late4", dueDate: dueIn(-4), member: member("c@x.pt") },
+          { id: "c-late5", dueDate: dueIn(-5), member: member("d@x.pt") },
+        ],
+      }),
+    );
+    const res = await service.run({}, {});
+    expect(res).toMatchObject({ daysBeforeDue: 5, beforeDue: 1, overdue: 1, enqueued: 2 });
+    expect(queue.add).toHaveBeenCalledWith(
+      "before-due",
+      { type: ReminderType.BEFORE_DUE, chargeId: "c-in5" },
+      expect.objectContaining({ jobId: "BEFORE_DUE-c-in5" }),
+    );
+    expect(queue.add).toHaveBeenCalledWith(
+      "overdue",
+      { type: ReminderType.OVERDUE, chargeId: "c-late5" },
+      expect.objectContaining({ jobId: "OVERDUE-c-late5" }),
+    );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "REMINDERS_RUN", actorUserId: null, actorRole: null }),
+    );
+  });
+
+  it("running again after the emails were sent queues nothing (each reminder at most once)", async () => {
+    const rows = [
+      { id: "c-soon", dueDate: dueIn(1), member: member("a@x.pt") },
+      { id: "c-over", dueDate: dueIn(-2), member: member("b@x.pt") },
+    ];
+    charges.createQueryBuilder.mockReturnValue(mockQb({ getMany: rows }));
+    logs.find.mockResolvedValue([
+      { chargeId: "c-soon", type: ReminderType.BEFORE_DUE, status: ReminderSendStatus.SENT },
+      { chargeId: "c-over", type: ReminderType.OVERDUE, status: ReminderSendStatus.SENT },
+    ]);
+    const res = await service.run({}, {});
+    expect(res).toMatchObject({ enqueued: 0, skippedAlreadySent: 2 });
+    expect(queue.add).not.toHaveBeenCalled();
+  });
 });

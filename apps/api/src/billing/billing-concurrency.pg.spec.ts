@@ -82,6 +82,7 @@ describe("billing concurrency against Postgres", () => {
   let ds: DataSource;
   let charges: ChargesService;
   let automation: BillingAutomationService;
+  let audit: AuditService;
   let available = false;
   const actor = { id: "actor-concurrency", role: "ADMIN" };
 
@@ -114,7 +115,7 @@ describe("billing concurrency against Postgres", () => {
     }
 
     const modules = { isEnabled: async () => true } as unknown as ModulesService;
-    const audit = new AuditService(ds.getRepository(AuditLog));
+    audit = new AuditService(ds.getRepository(AuditLog));
     automation = new BillingAutomationService(
       ds,
       ds.getRepository(BillingSettings),
@@ -238,5 +239,34 @@ describe("billing concurrency against Postgres", () => {
     const row = await paidAndStatus(charge.id);
     expect(row.paid).toBeLessThanOrEqual(row.amount);
     expect(row.status).toBe(chargeStatusFromPaid(row.amount, row.paid));
+  }, 60_000);
+
+  it("monthly generation run twice for the same period never duplicates a charge", async () => {
+    if (!available) return;
+    const member = await seedMember("Mensalidade já gerada");
+    await seedCharge(member.id, 3000, "2031-07");
+    const count = () =>
+      ds.getRepository(Charge).count({ where: { kind: ChargeKind.MONTHLY, period: "2031-07" } });
+    const first = await automation.ensureAllMonthlyCharges("2031-07", {});
+    const afterFirst = await count();
+    const second = await automation.ensureAllMonthlyCharges("2031-07", {});
+    expect(second.created).toBe(0);
+    expect(second.failed).toBe(0);
+    expect(await count()).toBe(afterFirst);
+    expect(first.failed).toBe(0);
+    expect(await ds.getRepository(Charge).count({ where: { memberId: member.id, period: "2031-07" } })).toBe(1);
+  }, 60_000);
+
+  it("monthlyGenerationDone only counts a monthly generation of that period without failures", async () => {
+    if (!available) return;
+    const generated = (metadata: Record<string, unknown>) =>
+      audit.record({ action: "CHARGES_GENERATED", entityType: "Charge", metadata });
+    await generated({ period: "2032-01", kind: ChargeKind.MONTHLY, created: 1, skipped: 0, failed: 2 });
+    await generated({ period: "2032-02", kind: ChargeKind.MEMBERSHIP, created: 1, skipped: 0, failed: 0 });
+    expect(await audit.monthlyGenerationDone("2032-01")).toBe(false);
+    expect(await audit.monthlyGenerationDone("2032-02")).toBe(false);
+    expect(await audit.monthlyGenerationDone("2032-03")).toBe(false);
+    await generated({ period: "2032-01", kind: ChargeKind.MONTHLY, created: 0, skipped: 3, failed: 0 });
+    expect(await audit.monthlyGenerationDone("2032-01")).toBe(true);
   }, 60_000);
 });

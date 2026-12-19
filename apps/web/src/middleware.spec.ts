@@ -64,3 +64,61 @@ describe("middleware: nonce CSP", () => {
     }
   });
 });
+
+const visit = (path: string, headers: Record<string, string>) =>
+  new NextRequest(new URL(path, "http://127.0.0.1:3000"), { headers });
+const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
+const forwardedCookie = (res: Response) => res.headers.get("x-middleware-request-cookie") ?? "";
+
+describe("middleware: public language", () => {
+  it("first visit: Accept-Language picks the language, already applied to this render, and is remembered", () => {
+    const res = middleware(visit("/", { "accept-language": "en-US,en;q=0.9", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")?.value).toBe("en");
+    expect(forwardedCookie(res)).toContain("vh_locale=en");
+    expect(res.headers.get("vary")).toContain("Accept-Language");
+  });
+
+  it("an unsupported browser language falls back to Portuguese", () => {
+    const res = middleware(visit("/historia", { "accept-language": "de-DE,de;q=0.9", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")?.value).toBe("pt");
+    expect(forwardedCookie(res)).toContain("vh_locale=pt");
+  });
+
+  it("the visitor's own choice (vh_locale) beats Accept-Language", () => {
+    const res = middleware(visit("/", { "accept-language": "en", cookie: "vh_locale=es; other=1", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")).toBeUndefined();
+    expect(forwardedCookie(res)).toBe("vh_locale=es; other=1");
+    expect(res.headers.get("vary")).toContain("Accept-Language");
+  });
+
+  it("an invalid vh_locale is treated as a first visit", () => {
+    const res = middleware(visit("/", { "accept-language": "fr", cookie: "vh_locale=xx", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")?.value).toBe("fr");
+  });
+
+  it("?lang beats both the cookie and Accept-Language", () => {
+    const res = middleware(visit("/?lang=fr", { "accept-language": "en", cookie: "vh_locale=es", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")?.value).toBe("fr");
+    expect(forwardedCookie(res)).toContain("vh_locale=fr");
+  });
+
+  it("crawlers stay on the default Portuguese page and get no cookie", () => {
+    const res = middleware(
+      visit("/", {
+        "accept-language": "en-US,en;q=0.9",
+        "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      }),
+    );
+    expect(res.cookies.get("vh_locale")).toBeUndefined();
+    expect(forwardedCookie(res)).toBe("");
+  });
+
+  it("/admin is not affected by Accept-Language", () => {
+    const res = middleware(
+      visit("/admin/pagamentos", { "accept-language": "en", cookie: "better-auth.session_token=x", "user-agent": CHROME }),
+    );
+    expect(res.cookies.get("vh_locale")).toBeUndefined();
+    expect(forwardedCookie(res)).toBe("better-auth.session_token=x");
+    expect(res.headers.get("vary") ?? "").not.toContain("Accept-Language");
+  });
+});
