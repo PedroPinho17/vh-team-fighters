@@ -16,9 +16,10 @@ export class AdminAssistantController {
 
   @Post("query")
   query(@Body() dto: AssistantQueryDto, @CurrentUser() user: SessionUser) {
-    return this.assistant.query(dto.question, {
-      id: user.id,
-      role: user.role ?? "NONE",
-    });
+    return this.assistant.query(
+      dto.question,
+      { id: user.id, role: user.role ?? "NONE" },
+      dto.views,
+    );
   }
 }

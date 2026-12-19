@@ -1,5 +1,6 @@
 import { RELATIVE_DATES_RULE, todayLine } from "../common/today-line";
 import {
+  BadRequestException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -23,6 +24,7 @@ import {
   type SqlAuditEntry,
 } from "../assistant-sql/assistant-sql.service";
 import { ungroundedNumbers } from "../assistant-sql/number-guard";
+import type { SqlAccess } from "../assistant-sql/sql-catalog";
 import { AssistantDocumentsService } from "../assistant-documents/assistant-documents.service";
 import { ASSISTANT_DOC_SEARCHES_PER_QUESTION } from "../assistant-documents/assistant-documents.constants";
 import {
@@ -38,6 +40,35 @@ import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable
 
 export const ASSISTANT_RATE_LIMITED =
   "Demasiados pedidos ao assistente. Espera alguns minutos e tenta novamente.";
+
+/** None of the tables chosen for the question is one the caller may read. */
+export const ASSISTANT_VIEWS_NOT_ALLOWED =
+  "Nenhuma das tabelas escolhidas está disponível para o teu perfil. Escolhe outras ou pergunta sem escolher tabelas.";
+
+/**
+ * The caller's SQL access narrowed to the tables chosen for one question. Strictly an
+ * intersection: a name outside `access.views` (another role's view, a switched-off one, a
+ * typo) is ignored and can never add a view. No choice keeps the access as it is; a choice
+ * with nothing allowed left is a 400, never a silent widening to every view.
+ */
+export function narrowSqlAccess(access: SqlAccess | null, views?: readonly string[]): SqlAccess | null {
+  if (!views?.length) return access;
+  const chosen = new Set(views);
+  const narrowed = access ? access.views.filter((view) => chosen.has(view.name)) : [];
+  if (!access || !narrowed.length) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: ASSISTANT_VIEWS_NOT_ALLOWED,
+      code: "VIEWS_NOT_ALLOWED",
+    });
+  }
+  return { ...access, views: narrowed };
+}
+
+/** Reasoning models (gpt-oss) think less on short answers; others get no such field. */
+export function reasoningEffortFor(model: string | undefined): "low" | undefined {
+  return model && /gpt-oss/i.test(model) ? "low" : undefined;
+}
 
 /** Without the list of names the question could reach the model with real names: refuse. */
 export const ASSISTANT_NAMES_UNAVAILABLE =
@@ -116,6 +147,8 @@ export class AdminAssistantService implements OnModuleInit {
   async query(
     question: string,
     actor: { id: string; role: string },
+    /** Tables to focus the question on (only narrows; see {@link narrowSqlAccess}). */
+    views?: readonly string[],
   ): Promise<AssistantQueryResult> {
     if (!(await this.limiter.allow(actor.id))) {
       throw new HttpException(
@@ -130,7 +163,8 @@ export class AdminAssistantService implements OnModuleInit {
 
     this.llm.assertConfigured();
 
-    const sqlAccess = await this.sql.accessForRole(actor.role);
+    // The same narrowed access goes to the tool description (prompt size) and to every query.
+    const sqlAccess = narrowSqlAccess(await this.sql.accessForRole(actor.role), views);
     const withDocs = await this.documents.hasDocuments("internal");
     const toolDefs = [
       ...(await this.tools.listToolDefinitions(actor.role)),
@@ -164,6 +198,8 @@ export class AdminAssistantService implements OnModuleInit {
       system: systemPromptFor(actor.role, Boolean(sqlAccess), withDocs),
       user: questionForLlm,
       tools: toolDefs,
+      // Same model the call will use (LLM_MODEL_ADMIN or the default), as in the public chat.
+      reasoningEffort: reasoningEffortFor(this.llm.model),
       executeTool: async (name, args) => {
         if (name === SQL_TOOL_NAME) {
           // Checked again here: the model may name a tool it was never offered.
@@ -212,6 +248,7 @@ export class AdminAssistantService implements OnModuleInit {
           toolsUsed,
           rowCount,
           ...(usedSql ? { sql: sqlAudit, sqlScope: sqlAccess?.dbRole } : {}),
+          ...(views?.length ? { viewsChosen: sqlAccess?.views.map((view) => view.name) ?? [] } : {}),
           ...(numbersUnverified.length ? { numbersUnverified } : {}),
           ...(docSearches ? { documentSearches: docSearches, documentsCited: docSources.length } : {}),
         },

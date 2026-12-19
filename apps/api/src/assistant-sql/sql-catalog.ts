@@ -741,14 +741,32 @@ export function publicSqlAccess(modules: ModuleState): SqlAccess {
   };
 }
 
-/** Compact pt-PT schema description for the model. */
+/** Two or more codes (`ACTIVE, PAUSED ou LEFT`): the only copy of the values a filter needs. */
+const VALUE_LIST = /\b[A-Z][A-Z0-9_]{2,}\b.*\b[A-Z][A-Z0-9_]{2,}\b/;
+/** The view a `*_id` column joins to (`planos.id`). */
+const JOIN_TARGET = /\b[a-z_]+\.id\b/;
+
+/** `estado[ACTIVE, PAUSED ou LEFT]`, `plano_socio_id[planos.id]`, or just the name. */
+function compactColumn(name: string, description: string): string {
+  if (VALUE_LIST.test(description)) return `${name}[${description}]`;
+  const join = JOIN_TARGET.exec(description);
+  return join ? `${name}[${join[0]}]` : name;
+}
+
+/**
+ * One line per view, `name(col1, col2, …): description`, built only from what the access
+ * offers (after the allowlist: switched-off and hidden columns are not in `columns`). Column
+ * descriptions are dropped, except the ones that hold the only copy of the allowed values
+ * (`ACTIVE, PAUSED ou LEFT`) or of the view a `*_id` joins to: without them the model would
+ * guess the values of a WHERE clause.
+ */
 export function describeSqlViews(views: readonly SqlViewDef[]): string {
   return views
     .map((v) => {
       const cols = Object.entries(v.columns)
-        .map(([name, desc]) => `${name} (${desc})`)
+        .map(([name, desc]) => compactColumn(name, desc))
         .join(", ");
-      return `- ${v.name}: ${v.description} Colunas: ${cols}.`;
+      return `${v.name}(${cols}): ${v.description}`;
     })
     .join("\n");
 }

@@ -74,7 +74,7 @@ function kindProperty(kinds: Array<"TRAINING" | "MEMBERSHIP">) {
     type: "string",
     enum: kinds,
     description:
-      "TRAINING = mensalidades de atletas; MEMBERSHIP = quotas de sócios. Só valores de módulos ativos.",
+      "TRAINING = mensalidades de atletas; MEMBERSHIP = quotas de sócios.",
   };
 }
 
@@ -100,13 +100,13 @@ export function buildAssistantTools(
         function: {
           name: "getPaymentSummary",
           description:
-            "Resumo de cobranças: total previsto, pago, pendente e em atraso (contagens e euros).",
+            "Resumo das cobranças: previsto, pago, pendente e em atraso (contagens e euros).",
           parameters: {
             type: "object",
             properties: {
               period: {
                 type: "string",
-                description: "Período YYYY-MM (mensal) ou YYYY (anual). Opcional.",
+                description: "YYYY-MM (mês) ou YYYY (ano).",
               },
               kind,
             },
@@ -119,11 +119,11 @@ export function buildAssistantTools(
         function: {
           name: "listUnpaidMembers",
           description:
-            "Lista até 50 cobranças por pagar (PENDING/PARTIAL) com nome, tipo (inscrição, mensalidade ou quota), período e valores.",
+            "Até 50 cobranças por pagar (PENDING/PARTIAL): nome, tipo, período e valores.",
           parameters: {
             type: "object",
             properties: {
-              period: { type: "string", description: "YYYY-MM ou YYYY. Opcional." },
+              period: { type: "string", description: "YYYY-MM ou YYYY." },
               kind,
             },
             additionalProperties: false,
@@ -135,7 +135,7 @@ export function buildAssistantTools(
         function: {
           name: "listOverdueMembers",
           description:
-            "Lista até 50 cobranças em atraso (vencimento UTC já passou e ainda por pagar).",
+            "Até 50 cobranças em atraso (vencimento UTC passado, por pagar).",
           parameters: {
             type: "object",
             properties: { kind },
@@ -148,11 +148,11 @@ export function buildAssistantTools(
         function: {
           name: "getMemberStatus",
           description:
-            "Procura membros pelo nome (correspondência aproximada). Devolve estado, modalidades, estado da inscrição, plano de quota e cobranças recentes (máx. 10 nomes).",
+            "Procura membros por nome aproximado (máx. 10): estado, modalidades, inscrição, plano de quota e cobranças recentes.",
           parameters: {
             type: "object",
             properties: {
-              name: { type: "string", description: "Nome ou parte do nome a procurar." },
+              name: { type: "string", description: "Nome ou parte do nome." },
             },
             required: ["name"],
             additionalProperties: false,
@@ -163,7 +163,7 @@ export function buildAssistantTools(
         type: "function",
         function: {
           name: "countActiveMembers",
-          description: "Conta atletas ativos e/ou sócios ativos (status ACTIVE) conforme módulos ativos.",
+          description: "Conta atletas e/ou sócios ativos (ACTIVE).",
           parameters: {
             type: "object",
             properties: { kind },
@@ -176,12 +176,12 @@ export function buildAssistantTools(
         function: {
           name: "getRevenueByMonth",
           description:
-            "Receitas mensais agregadas (pagamentos recebidos) entre from e to (YYYY-MM), máx. 24 meses.",
+            "Receitas recebidas por mês entre from e to (máx. 24 meses).",
           parameters: {
             type: "object",
             properties: {
-              from: { type: "string", description: "Mês inicial YYYY-MM." },
-              to: { type: "string", description: "Mês final YYYY-MM." },
+              from: { type: "string", description: "YYYY-MM." },
+              to: { type: "string", description: "YYYY-MM." },
               kind,
             },
             required: ["from", "to"],
@@ -198,11 +198,11 @@ export function buildAssistantTools(
       function: {
         name: "listRecentEnrollments",
         description:
-          "Últimas inscrições públicas (máx. 25): nome, estado, data, se já foi convertida em atleta.",
+          "Últimas inscrições do site (máx. 25): nome, estado, data e se já é atleta.",
         parameters: {
           type: "object",
           properties: {
-            limit: { type: "integer", description: "1 a 25. Predefinição 10." },
+            limit: { type: "integer", description: "1 a 25 (10 por omissão)." },
           },
           additionalProperties: false,
         },
@@ -216,15 +216,15 @@ export function buildAssistantTools(
       function: {
         name: "listAthletesByPaymentStatus",
         description:
-          "Atletas ou sócios pagantes vs em falta num período YYYY-MM. Máximo 100 linhas, sem dados pessoais (sem email, telefone, NIF, morada ou cartão de cidadão).",
+          "Atletas ou sócios que pagaram ou estão em falta num mês (máx. 100), sem dados pessoais.",
         parameters: {
           type: "object",
           properties: {
-            period: { type: "string", description: "YYYY-MM. Opcional: mês atual em Lisboa." },
+            period: { type: "string", description: "YYYY-MM (por omissão o mês atual em Lisboa)." },
             paymentStatus: {
               type: "string",
               enum: ["all", "paid", "unpaid"],
-              description: "all, paid (pagaram) ou unpaid (em falta / parcial).",
+              description: "paid = pagaram; unpaid = em falta ou parcial; all = todos.",
             },
           },
           additionalProperties: false,
@@ -240,11 +240,11 @@ export function buildAssistantTools(
       function: {
         name: "listRecentNotifications",
         description:
-          "Últimas notificações enviadas (email, WhatsApp, grupo): data, canal, público, modelo e totais. Só consulta: o assistente nunca envia mensagens.",
+          "Últimas notificações enviadas (email, WhatsApp, grupo): data, canal, público, modelo e totais. Só leitura.",
         parameters: {
           type: "object",
           properties: {
-            limit: { type: "integer", minimum: 1, maximum: 20, description: "Quantas (1–20, por omissão 10)." },
+            limit: { type: "integer", minimum: 1, maximum: 20, description: "1 a 20 (10 por omissão)." },
           },
           additionalProperties: false,
         },
@@ -257,7 +257,7 @@ export function buildAssistantTools(
     function: {
       name: "listModalityPrices",
       description:
-        "Preços: cada modalidade com o grupo de preço, a mensalidade, o valor como modalidade adicional e a taxa de inscrição. Explica como se calcula a mensalidade de um atleta.",
+        "Preço de cada modalidade (grupo, mensalidade, valor como adicional, taxa de inscrição) e como se calcula a mensalidade.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   });
@@ -269,7 +269,7 @@ export function buildAssistantTools(
         function: {
           name: "getRegistrationSummary",
           description:
-            "Inscrições dos atletas por estado: pagas, por pagar (com o total em falta), anteriores à app, isentas e sem registo. Usa para «quantos atletas têm a inscrição por pagar?».",
+            "Inscrições dos atletas por estado: pagas, por pagar (com o total em falta), anteriores à app, isentas e sem registo.",
           parameters: { type: "object", properties: {}, additionalProperties: false },
         },
       },
@@ -278,7 +278,7 @@ export function buildAssistantTools(
         function: {
           name: "listAthletesByRegistrationStatus",
           description:
-            "Lista até 50 atletas por estado da inscrição (nome, estado do atleta, modalidades, valor em falta). Usa para «quem é anterior à app?» (legacy) ou «quem tem a inscrição por pagar?» (owed).",
+            "Até 50 atletas por estado da inscrição: nome, estado, modalidades e valor em falta.",
           parameters: {
             type: "object",
             properties: {
@@ -286,7 +286,7 @@ export function buildAssistantTools(
                 type: "string",
                 enum: [...REGISTRATION_FILTERS],
                 description:
-                  "paid = paga; owed = por pagar; legacy = anterior à app; exempt = isenta; none = sem registo; all = todas. Predefinição owed.",
+                  "paid = paga; owed = por pagar (por omissão); legacy = anterior à app; exempt = isenta; none = sem registo; all = todas.",
               },
             },
             additionalProperties: false,
@@ -302,7 +302,7 @@ export function buildAssistantTools(
     function: {
       name: "listEmailTemplates",
       description:
-        "Emails que a app envia (pagamentos, inscrições, conta, avisos): quando são enviados, se foram personalizados ou estão no original e se estão ativos. Só consulta: o assistente não edita nem envia emails.",
+        "Emails automáticos da app: quando são enviados, se foram personalizados e se estão ativos. Só leitura.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   });
@@ -315,7 +315,7 @@ export function buildAssistantTools(
       function: {
         name: "listSponsorsSummary",
         description:
-          "Patrocinadores do clube para a direção: nome, escalão, ativo, valor (cêntimos), início e fim. Sem notas internas.",
+          "Patrocinadores (direção): nome, escalão, ativo, valor em cêntimos, início e fim; sem notas.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -335,7 +335,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       function: {
         name: "listModalitiesWithAthleteCounts",
         description:
-          "Modalidades do clube com o número de atletas ativos inscritos. Só nomes e totais, sem nomes de pessoas.",
+          "Modalidades com o número de atletas ativos (só totais, sem nomes de pessoas).",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -344,7 +344,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       function: {
         name: "getClubContentOverview",
         description:
-          "Resumo de conteúdos: contagens e títulos recentes de eventos, notícias, galeria, FAQ e horários.",
+          "Contagens e títulos recentes de eventos, notícias, galeria, FAQ e horários.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -352,7 +352,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       type: "function",
       function: {
         name: "listTrainingSchedule",
-        description: "Horários de treino por dia da semana, modalidade e nível.",
+        description: "Horários de treino por dia, modalidade e nível.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },
@@ -361,7 +361,7 @@ function editorToolDefinitions(): LlmToolDefinition[] {
       function: {
         name: "listPublicSponsors",
         description:
-          "Patrocinadores visíveis: apenas nome, escalão, ativo e website. Nunca valores, datas de contrato ou notas.",
+          "Patrocinadores visíveis: nome, escalão, ativo e site (sem valores, contratos nem notas).",
         parameters: { type: "object", properties: {}, additionalProperties: false },
       },
     },

@@ -1,5 +1,7 @@
 /** «Acessos do assistente»: shapes returned by GET /api/admin/assistant/access and draft helpers. */
 
+import { adminFetch } from "@/lib/admin-api";
+
 export const ASSISTANT_ACCESS_ENDPOINT = "/api/admin/assistant/access";
 
 export type AccessColumn = {
@@ -116,4 +118,127 @@ export function regularColumnsState(view: AccessView, draft: DraftView | undefin
     allSelected: regular.length > 0 && regular.every((c) => on.has(c.name)),
     noneSelected: (draft?.columns.length ?? 0) === 0,
   };
+}
+
+/** «Todas», «Ativas», «Desativadas», «Com dados sensíveis» on «O que pode ler». */
+export type AccessViewFilter = "all" | "on" | "off" | "sensitive";
+
+export const ACCESS_VIEW_FILTERS: readonly AccessViewFilter[] = ["all", "on", "off", "sensitive"];
+
+/** Lower case, no accents, single spaces: «Inscrições» matches «inscricoes». */
+export function normalizeAccessSearch(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function hasSensitiveColumns(view: AccessView): boolean {
+  return view.columns.some((c) => c.sensitive);
+}
+
+/** Does the view pass the quick filter, judged on the draft (what is on screen, saved or not)? */
+export function matchesAccessFilter(view: AccessView, draft: DraftView | undefined, filter: AccessViewFilter): boolean {
+  const on = draft?.enabled ?? false;
+  if (filter === "on") return on;
+  if (filter === "off") return !on;
+  if (filter === "sensitive") return hasSensitiveColumns(view);
+  return true;
+}
+
+/** Search over the friendly title, the technical name and every column (name and meaning). */
+export function matchesAccessSearch(view: AccessView, query: string): boolean {
+  const q = normalizeAccessSearch(query);
+  if (!q) return true;
+  const haystack = [view.description, view.name, ...view.columns.flatMap((c) => [c.name, c.description])];
+  return haystack.some((text) => normalizeAccessSearch(text).includes(q));
+}
+
+export function filterAccessViews(
+  views: readonly AccessView[],
+  draft: readonly DraftView[],
+  query: string,
+  filter: AccessViewFilter,
+): AccessView[] {
+  const byName = new Map(draft.map((d) => [d.name, d]));
+  return views.filter((v) => matchesAccessFilter(v, byName.get(v.name), filter) && matchesAccessSearch(v, query));
+}
+
+/** How many views each quick filter would show (search applied, so the counts match the list). */
+export function accessFilterCounts(
+  views: readonly AccessView[],
+  draft: readonly DraftView[],
+  query: string,
+): Record<AccessViewFilter, number> {
+  const counts = { all: 0, on: 0, off: 0, sensitive: 0 } satisfies Record<AccessViewFilter, number>;
+  for (const filter of ACCESS_VIEW_FILTERS) counts[filter] = filterAccessViews(views, draft, query, filter).length;
+  return counts;
+}
+
+export type AccessSummary = { viewsOn: number; views: number; columnsOn: number };
+
+/** «X de Y tabelas ativas · Z colunas ativas»: only columns of views that are on count. */
+export function accessSummary(views: readonly AccessView[], draft: readonly DraftView[]): AccessSummary {
+  const byName = new Map(draft.map((d) => [d.name, d]));
+  let viewsOn = 0;
+  let columnsOn = 0;
+  for (const view of views) {
+    const d = byName.get(view.name);
+    if (!d?.enabled) continue;
+    viewsOn += 1;
+    columnsOn += d.columns.length;
+  }
+  return { viewsOn, views: views.length, columnsOn };
+}
+
+/** Columns on in the draft, out of all, and whether a personal data column is among them. */
+export function viewColumnsBadge(view: AccessView, draft: DraftView | undefined) {
+  const on = new Set(draft?.columns ?? []);
+  return {
+    on: view.columns.filter((c) => on.has(c.name)).length,
+    total: view.columns.length,
+    sensitiveOn: view.columns.some((c) => c.sensitive && on.has(c.name)),
+  };
+}
+
+export type ChatView = { name: string; description: string };
+
+/**
+ * Tables the caller's own assistant can read right now, for «Tabelas» in the chat. Same rule as
+ * the API: switched on, offered now (role and modules), at least one column on, and a personal
+ * data view (the only ones with sensitive columns) only with one of its sensitive columns on.
+ * The API checks again: this list only decides what can be chosen, never what is allowed.
+ */
+export function chatSelectableViews(map: AssistantAccessMap | null | undefined, role: string | null | undefined): ChatView[] {
+  const scope = map?.scopes.find((s) => s.key === role);
+  if (!scope?.hasAccess) return [];
+  return scope.views
+    .filter((view) => {
+      if (!view.enabled || !view.activeNow) return false;
+      const on = view.columns.filter((c) => c.enabled);
+      if (!on.length) return false;
+      return !hasSensitiveColumns(view) || on.some((c) => c.sensitive);
+    })
+    .map((view) => ({ name: view.name, description: view.description.replace(/\.$/, "") }));
+}
+
+/**
+ * The caller's own tables for the chat. Any failure (no permission, offline, old API) is an
+ * empty list: the chooser stays hidden and the chat works as before, over every allowed view.
+ */
+export async function fetchChatViews(role: string | null | undefined): Promise<ChatView[]> {
+  try {
+    return chatSelectableViews(await adminFetch<AssistantAccessMap>(ASSISTANT_ACCESS_ENDPOINT), role);
+  } catch {
+    return [];
+  }
+}
+
+/** Chat views matching the quick search (title or technical name). */
+export function searchChatViews(views: readonly ChatView[], query: string): ChatView[] {
+  const q = normalizeAccessSearch(query);
+  if (!q) return [...views];
+  return views.filter((v) => normalizeAccessSearch(`${v.description} ${v.name}`).includes(q));
 }

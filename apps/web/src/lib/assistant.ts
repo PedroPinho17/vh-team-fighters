@@ -67,8 +67,15 @@ export function assistantSuggestions(modules: PublicModules, role?: unknown): st
 
 export const ASSISTANT_NOT_CONFIGURED_MSG =
   "IA não configurada. Pede a quem gere o servidor para ligar a chave do assistente.";
+/** Our own per-user limit (`RATE_LIMITED`). */
 export const ASSISTANT_RATE_LIMITED_MSG =
   "Demasiados pedidos. Espera alguns minutos e tenta novamente.";
+/** The AI provider's limit (`LLM_RATE_LIMITED`, e.g. tokens per minute on the free tier). */
+export const ASSISTANT_LLM_RATE_LIMITED_MSG =
+  "O serviço de IA atingiu o limite de utilização. Espera cerca de um minuto e tenta outra vez.";
+/** The prompt was over the provider's size limit (`LLM_PAYLOAD_TOO_LARGE` / 413). */
+export const ASSISTANT_PAYLOAD_TOO_LARGE_MSG =
+  "A pergunta gerou um pedido demasiado grande. Experimenta escolher menos tabelas ou fazer uma pergunta mais direta.";
 export const ASSISTANT_FORBIDDEN_MSG =
   "Não tens permissão para usar o assistente, ou o módulo está desativado.";
 export const ASSISTANT_GENERIC_ERROR_MSG =
@@ -79,11 +86,16 @@ export type AssistantErrorInfo = { text: string; retryable: boolean };
 /**
  * Plain pt-PT message for a failed question. Provider wording (502/504) is never shown;
  * validation messages from the API (400/422) are, because they say what to fix.
- * `status` 0 means the request never got an answer (offline, connection dropped).
+ * `status` 0 means the request never got an answer (offline, connection dropped). `code` is the
+ * API's machine-readable cause (`body.code`), which tells our limit from the provider's.
  */
-export function describeAssistantError(status: number, message?: string): AssistantErrorInfo {
+export function describeAssistantError(status: number, message?: string, code?: string): AssistantErrorInfo {
+  if (code === "LLM_PAYLOAD_TOO_LARGE" || status === 413) {
+    return { text: ASSISTANT_PAYLOAD_TOO_LARGE_MSG, retryable: false };
+  }
+  if (code === "LLM_RATE_LIMITED") return { text: ASSISTANT_LLM_RATE_LIMITED_MSG, retryable: true };
   if (status === 503) return { text: ASSISTANT_NOT_CONFIGURED_MSG, retryable: false };
-  if (status === 429) return { text: ASSISTANT_RATE_LIMITED_MSG, retryable: true };
+  if (code === "RATE_LIMITED" || status === 429) return { text: ASSISTANT_RATE_LIMITED_MSG, retryable: true };
   if (status === 403) return { text: ASSISTANT_FORBIDDEN_MSG, retryable: false };
   if (status === 400 || status === 422) {
     return { text: message?.trim() || ASSISTANT_GENERIC_ERROR_MSG, retryable: false };

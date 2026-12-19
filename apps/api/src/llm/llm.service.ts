@@ -24,9 +24,11 @@ export const LLM_MSG_TIMEOUT = "O pedido ao assistente demorou demasiado tempo."
 export const LLM_MSG_NETWORK = "Não foi possível contactar o assistente de IA.";
 export const LLM_MSG_BAD_RESPONSE = "O fornecedor de IA devolveu uma resposta inválida.";
 export const LLM_MSG_EMPTY = "O assistente não devolveu uma resposta útil.";
+export const LLM_MSG_PAYLOAD_TOO_LARGE =
+  "A pergunta gerou um pedido demasiado grande para o serviço de IA.";
 
 const MAX_TOOL_ROUNDS = 3;
-/** One retry (so at most two attempts) for 429 / 5xx / network errors. */
+/** One retry (so at most two attempts) for 5xx / network errors, and a 429 with a short Retry-After. */
 const DEFAULT_MAX_RETRIES = 1;
 const DEFAULT_RETRY_BASE_MS = 500;
 /** A provider asking us to wait longer than this is not worth holding the request for. */
@@ -39,7 +41,8 @@ export type LlmErrorCode =
   | "LLM_UPSTREAM"
   | "LLM_NETWORK"
   | "LLM_BAD_RESPONSE"
-  | "LLM_EMPTY";
+  | "LLM_EMPTY"
+  | "LLM_PAYLOAD_TOO_LARGE";
 
 /**
  * Typed provider failure. The body carries `{ statusCode, message, code }` and never the
@@ -119,6 +122,11 @@ export class LlmService {
 
   constructor(private readonly config: LlmConfig = resolveLlmConfig()) {}
 
+  /** Model used when a call names none (`LLM_MODEL_ADMIN`, else the default). */
+  get model(): string {
+    return this.config.model;
+  }
+
   isConfigured(): boolean {
     return Boolean(this.config.apiKey);
   }
@@ -130,8 +138,8 @@ export class LlmService {
   }
 
   /**
-   * Chat completion with a timeout and one retry (exponential backoff, honouring a short
-   * `Retry-After`) for 429 / 5xx / network failures only. Never puts API keys, provider
+   * Chat completion with a timeout and one retry (exponential backoff) for 5xx / network
+   * failures, and for a 429 only when the provider sends a short `Retry-After`. Never puts API keys, provider
    * payloads or user text in errors or logs.
    */
   async chatCompletion(
@@ -209,13 +217,21 @@ export class LlmService {
         const tag = safeProviderTag(json);
         this.logger.warn(`LLM upstream status=${res.status} type=${tag}`);
         if (res.status === 429) {
+          // Each attempt spends the free tier's requests and tokens: retry only when the
+          // provider says when, and soon. Without Retry-After the limit is likely per minute
+          // or per day, and a blind retry would only burn more of it.
+          const retryAfterMs = parseRetryAfterMs(res.headers?.get?.("retry-after"));
           throw new LlmError(
             "LLM_RATE_LIMITED",
             LLM_MSG_RATE_LIMITED,
             HttpStatus.TOO_MANY_REQUESTS,
-            true,
-            parseRetryAfterMs(res.headers?.get?.("retry-after")),
+            retryAfterMs !== undefined && retryAfterMs <= MAX_RETRY_AFTER_MS,
+            retryAfterMs,
           );
+        }
+        if (res.status === 413) {
+          // The prompt (tools + rows) is over the model's limit: the same request fails again.
+          throw new LlmError("LLM_PAYLOAD_TOO_LARGE", LLM_MSG_PAYLOAD_TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE);
         }
         // 5xx: transient. Other 4xx (bad key, bad model, too large) are our problem: no retry.
         throw new LlmError("LLM_UPSTREAM", LLM_MSG_UPSTREAM, HttpStatus.BAD_GATEWAY, res.status >= 500);
