@@ -37,6 +37,23 @@ export class AuditService {
     );
   }
 
+  /**
+   * Has the monthly generation for this period already run without failures (daily job or
+   * «Gerar mensalidades»)? The daily job then leaves the month alone, so a monthly charge an
+   * admin deleted on purpose is not created again the next morning.
+   */
+  async monthlyGenerationDone(period: string): Promise<boolean> {
+    const row = await this.logs
+      .createQueryBuilder("a")
+      .select("a.id")
+      .where("a.action = :action", { action: "CHARGES_GENERATED" })
+      .andWhere("a.metadata ->> 'period' = :period", { period })
+      .andWhere("a.metadata ->> 'kind' = :kind", { kind: "MONTHLY" })
+      .andWhere("COALESCE(a.metadata ->> 'failed', '0') = '0'")
+      .getOne();
+    return row !== null;
+  }
+
   async list(opts: {
     page: number;
     limit: number;

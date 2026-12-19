@@ -15,6 +15,38 @@ export function parseLocale(value: string | null | undefined): PublicLocale {
   return "pt";
 }
 
+/**
+ * Language for a first visit, from the browser's Accept-Language: the supported language with the
+ * highest q-value (primary subtag only, so en-GB, pt-BR and es-MX count as en, pt and es); ties
+ * keep the header order. Unsupported, malformed or missing headers fall back to Portuguese.
+ */
+export function detectLocaleFromAcceptLanguage(header: string | null | undefined): PublicLocale {
+  let best: { locale: PublicLocale; q: number } | null = null;
+  for (const part of (header ?? "").split(",")) {
+    const [range, ...params] = part.trim().split(";");
+    const primary = (range ?? "").trim().toLowerCase().split("-")[0] ?? "";
+    if (!isPublicLocale(primary)) continue;
+    let q = 1;
+    for (const param of params) {
+      const [key, value] = param.trim().split("=");
+      if (key?.trim().toLowerCase() !== "q") continue;
+      q = Number(value);
+      if (!Number.isFinite(q)) q = 0;
+    }
+    if (q <= 0 || q > 1) continue;
+    if (!best || q > best.q) best = { locale: primary, q };
+  }
+  return best?.locale ?? "pt";
+}
+
+/** Search engines and link previews: they always get the default (Portuguese) page. */
+const CRAWLER_USER_AGENT =
+  /bot\b|crawler|spider|crawling|slurp|googlebot|bingbot|duckduckbot|baiduspider|yandex|facebookexternalhit|facebot|ia_archiver|applebot|linkedinbot|twitterbot|whatsapp|telegrambot|slackbot|discordbot|embedly|pinterest|semrush|ahrefs|mj12bot|petalbot|bytespider|gptbot|lighthouse|chrome-lighthouse|pagespeed/i;
+
+export function isCrawlerUserAgent(userAgent: string | null | undefined): boolean {
+  return CRAWLER_USER_AGENT.test(userAgent ?? "");
+}
+
 export function readLocaleFromCookieHeader(header: string | null | undefined): PublicLocale {
   const match = /(?:^|; )vh_locale=([^;]*)/.exec(header ?? "");
   return parseLocale(match?.[1]);
