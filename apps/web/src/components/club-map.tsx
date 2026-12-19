@@ -40,10 +40,16 @@ type Props = {
   /** Optional override; defaults to coords → address search. */
   directionsUrl?: string | null;
   logoUrl?: string | null;
-  /** Tailwind height class for the live/consent map shell. */
+  /**
+   * Tailwind height class for the live map. In consent mode it becomes a minimum height,
+   * so the hint, the button and the address card never get clipped on narrow screens.
+   */
   heightClass?: string;
   copy: ClubMapCopy;
 };
+
+const CARD_LAYOUT = "flex flex-wrap items-center justify-between gap-3";
+const CARD_SURFACE = "rounded-xl border border-line bg-ink/95 px-4 py-3 shadow-xl";
 
 function FloatingCard({
   title,
@@ -56,14 +62,17 @@ function FloatingCard({
   address?: string | null;
   directionsHref: string;
   howToGet: string;
-  floating?: boolean;
+  /** overlay: floats over the live map; surface: dark card in normal flow; none: bare row. */
+  floating?: "overlay" | "surface";
 }) {
   return (
     <div
       className={
-        floating
-          ? "pointer-events-auto absolute inset-x-4 bottom-4 z-[1100] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-ink/95 px-4 py-3 shadow-xl backdrop-blur-md"
-          : "flex flex-wrap items-center justify-between gap-3"
+        floating === "overlay"
+          ? `pointer-events-auto absolute inset-x-4 bottom-4 z-[1100] ${CARD_LAYOUT} ${CARD_SURFACE} backdrop-blur-md`
+          : floating === "surface"
+            ? `${CARD_LAYOUT} ${CARD_SURFACE}`
+            : CARD_LAYOUT
       }
       data-testid="club-map-card"
     >
@@ -163,26 +172,39 @@ export function ClubMap({
     );
   }
 
-  return (
-    <div
-      className={`relative isolate overflow-hidden rounded-[14px] border border-line bg-panel-2 ${heightClass}`}
-      data-testid="club-map"
-      data-mode={accepted ? "live" : "consent"}
-      data-lat={String(resolvedLat)}
-      data-lng={String(resolvedLng)}
-    >
-      {accepted ? (
-        <ClubMapLeaflet
-          latitude={resolvedLat!}
-          longitude={resolvedLng!}
-          logoUrl={pinLogo}
-          clubName={resolvedTitle}
-          zoomInLabel={copy.zoomInLabel}
-          zoomOutLabel={copy.zoomOutLabel}
+  const card = (
+    <FloatingCard
+      title={resolvedTitle}
+      address={address}
+      directionsHref={directionsHref}
+      howToGet={copy.howToGet}
+      floating={accepted ? "overlay" : "surface"}
+    />
+  );
+
+  if (!accepted) {
+    // Normal flow: on narrow screens the card wraps onto two lines and, when it floated,
+    // it covered the «Carregar mapa» button. The hidden sizer shares the grid cell with the
+    // content, so the caller's height acts as a minimum (Tailwind only emits literal
+    // classes, so `h-*` cannot be rewritten to `min-h-*` at runtime).
+    return (
+      <div
+        className="relative isolate grid rounded-[14px] border border-line bg-gradient-to-b from-panel to-ink p-4"
+        data-testid="club-map"
+        data-mode="consent"
+        data-lat={String(resolvedLat)}
+        data-lng={String(resolvedLng)}
+      >
+        <div
+          aria-hidden
+          className={`col-start-1 row-start-1 -my-4 ${heightClass}`}
+          data-testid="club-map-sizer"
         />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-b from-panel to-ink">
-          <div className="absolute inset-0 z-[600] flex flex-col items-center justify-center gap-3 px-6 pb-24 text-center">
+        <div className="col-start-1 row-start-1 flex flex-col justify-between gap-4">
+          <div
+            className="flex flex-1 flex-col items-center justify-center gap-3 px-2 py-4 text-center"
+            data-testid="club-map-consent"
+          >
             <StaticPin logoUrl={pinLogo} />
             <p className="max-w-sm text-sm text-muted">{copy.privacyHint}</p>
             <button
@@ -194,15 +216,29 @@ export function ClubMap({
               {copy.loadLabel}
             </button>
           </div>
+          {card}
         </div>
-      )}
-      <FloatingCard
-        title={resolvedTitle}
-        address={address}
-        directionsHref={directionsHref}
-        howToGet={copy.howToGet}
-        floating
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`relative isolate overflow-hidden rounded-[14px] border border-line bg-panel-2 ${heightClass}`}
+      data-testid="club-map"
+      data-mode="live"
+      data-lat={String(resolvedLat)}
+      data-lng={String(resolvedLng)}
+    >
+      <ClubMapLeaflet
+        latitude={resolvedLat!}
+        longitude={resolvedLng!}
+        logoUrl={pinLogo}
+        clubName={resolvedTitle}
+        zoomInLabel={copy.zoomInLabel}
+        zoomOutLabel={copy.zoomOutLabel}
       />
+      {card}
     </div>
   );
 }
