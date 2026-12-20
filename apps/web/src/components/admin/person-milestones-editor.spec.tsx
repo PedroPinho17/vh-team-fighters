@@ -117,3 +117,93 @@ describe("PersonMilestonesEditor: ordem manual", () => {
     await waitFor(() => expect(titles()).toEqual(["Campeão", "Novo"]));
   });
 });
+describe("PersonMilestonesEditor: variante de atleta", () => {
+  function AthleteHarness({ initial }: { initial: PersonMilestone[] }) {
+    const [items, setItems] = useState(initial);
+    return (
+      <PersonMilestonesEditor
+        personId="f1"
+        items={items}
+        onItemsChange={setItems}
+        saving={false}
+        run={run as never}
+        variant="athlete"
+      />
+    );
+  }
+
+  it("shows the athlete heading, the optional badge, the hint and the dashed empty state", () => {
+    render(<AthleteHarness initial={[]} />);
+    expect(screen.getByRole("heading", { name: /Percurso \/ Linha temporal/ }).textContent).toContain(
+      "Opcional",
+    );
+    expect(screen.getByTestId("people-percurso-hint").textContent).toBe(
+      "Mostrado no perfil público do atleta, em /lutadores, por ordem cronológica.",
+    );
+    const empty = screen.getByTestId("people-percurso-empty");
+    expect(empty.className).toContain("border-dashed");
+    expect(within(empty).getByText("Ainda sem marcos registados")).toBeTruthy();
+    expect(
+      within(empty).getByText(/Se ficar vazio, o perfil público não mostra esta secção\./),
+    ).toBeTruthy();
+    // A single way to start: the empty-state button (no second one in the header).
+    expect(screen.getAllByRole("button", { name: "Adicionar marco" })).toHaveLength(1);
+  });
+
+  it("uses the athlete labels, limits and a live counter in the form", () => {
+    render(<AthleteHarness initial={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar marco" }));
+    const title = screen.getByLabelText(/Marco \/ Competição/) as HTMLInputElement;
+    expect(title.maxLength).toBe(120);
+    expect(screen.getByTestId("people-ms-title-count").textContent).toBe("0 / 120");
+    fireEvent.change(title, { target: { value: "Campeonato Nacional" } });
+    expect(screen.getByTestId("people-ms-title-count").textContent).toBe("19 / 120");
+    const detail = screen.getByLabelText("Resultado ou nota (opcional)") as HTMLInputElement;
+    expect(detail.tagName).toBe("INPUT");
+    expect(detail.maxLength).toBe(200);
+    expect(screen.getByLabelText("Destacar no perfil")).toBeTruthy();
+    expect(screen.queryByLabelText("Título")).toBeNull();
+    expect(screen.queryByLabelText("Detalhe")).toBeNull();
+  });
+
+  it("saves a new athlete milestone through the same routes", async () => {
+    const saved = { ...ms("n1", 2024, "Campeã nacional", 0), detail: "−57 kg", highlight: true };
+    adminFetch.mockResolvedValueOnce(saved).mockResolvedValueOnce([saved]);
+    render(<AthleteHarness initial={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar marco" }));
+    fireEvent.change(screen.getByLabelText(/Ano/), { target: { value: "2024" } });
+    fireEvent.change(screen.getByLabelText(/Marco \/ Competição/), {
+      target: { value: "Campeã nacional" },
+    });
+    fireEvent.change(screen.getByLabelText("Resultado ou nota (opcional)"), {
+      target: { value: "−57 kg" },
+    });
+    fireEvent.click(screen.getByLabelText("Destacar no perfil"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Adicionar marco" }).at(-1)!);
+    await waitFor(() => expect(screen.getByText(/Campeã nacional/)).toBeTruthy());
+    expect(adminFetch).toHaveBeenNthCalledWith(1, "/api/admin/people/f1/milestones", {
+      method: "POST",
+      body: JSON.stringify({ year: 2024, title: "Campeã nacional", detail: "−57 kg", highlight: true }),
+    });
+  });
+
+  it("asks for the marco when the title is empty", async () => {
+    render(<AthleteHarness initial={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar marco" }));
+    fireEvent.change(screen.getByLabelText(/Ano/), { target: { value: "2024" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Adicionar marco" }).at(-1)!);
+    expect(await screen.findByText("Indica o marco ou a competição.")).toBeTruthy();
+    expect(adminFetch).not.toHaveBeenCalled();
+  });
+
+  it("coach variant keeps its labels", () => {
+    render(<Harness initial={[]} />);
+    expect(screen.getByRole("heading", { name: "Percurso" })).toBeTruthy();
+    expect(screen.getByText("Ainda não há marcos no percurso.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar marco" }));
+    expect(screen.getByLabelText(/Título/)).toBeTruthy();
+    expect(screen.getByLabelText("Detalhe").tagName).toBe("TEXTAREA");
+    expect(screen.getByLabelText("Destaque")).toBeTruthy();
+    expect(screen.queryByTestId("people-ms-title-count")).toBeNull();
+  });
+});
