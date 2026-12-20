@@ -6,10 +6,13 @@ import { PeopleCareerGate } from "@/components/admin/people-career-gate";
 import { PersonMilestonesEditor } from "@/components/admin/person-milestones-editor";
 import { PersonCredentialsEditor } from "@/components/admin/person-credentials-editor";
 import { PersonCvEditor } from "@/components/admin/person-cv-editor";
-import { maxCareerYear } from "@/lib/people-form";
+import { isPeopleAthleteRole, maxCareerYear } from "@/lib/people-form";
 import type { PeopleState } from "./use-people";
 
-/** Career data, milestones, credentials and CV (coaches). */
+/**
+ * Coaches: career data, milestones, credentials and CV.
+ * Athletes: milestones only (Percurso on /lutadores), with the athlete copy.
+ */
 export function PersonCareerFields({ screen }: { screen: PeopleState }) {
   const {
     saving,
@@ -28,6 +31,25 @@ export function PersonCareerFields({ screen }: { screen: PeopleState }) {
     setFieldErrors,
     syncCareerLists,
   } = screen;
+  if (isPeopleAthleteRole(form.role)) {
+    return editingId ? (
+      <PersonMilestonesEditor
+        personId={editingId}
+        items={milestones}
+        onItemsChange={(next) => {
+          setMilestones(next);
+          syncCareerLists(editingId, { milestones: next });
+        }}
+        saving={saving}
+        run={run}
+        variant="athlete"
+      />
+    ) : (
+      <p className="mt-6 border-t border-line pt-6 text-sm text-muted">
+        Guarda o perfil primeiro para adicionar o percurso.
+      </p>
+    );
+  }
   return (
     <PeopleCareerGate role={form.role}>
         <section

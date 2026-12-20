@@ -16,7 +16,11 @@ import {
 } from "@vh/database";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
 import { MediaService } from "../media/media.service";
-import { isCvKeyForPerson, PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
+import {
+  isCvKeyForPerson,
+  PERSON_CAREER_COACH_ONLY,
+  PERSON_MILESTONES_ROLE_ONLY,
+} from "../media/media-folders";
 import { RedisService } from "../redis/redis.service";
 import { nextSortOrder } from "../common/next-sort-order";
 import { stripUndefined } from "../common/strip-undefined";
@@ -80,6 +84,24 @@ export function cvDownloadFilename(name: string): string {
  * only break ties, so rows that all share one sortOrder keep today's newest-first display.
  */
 export const MILESTONE_ORDER = { sortOrder: "ASC", year: "DESC", createdAt: "ASC" } as const;
+
+/** Roles that may have a Percurso (milestones). Credentials / CV / career scalars stay coach-only. */
+const MILESTONE_ROLES: ReadonlySet<PersonRole> = new Set([PersonRole.COACH, PersonRole.FIGHTER]);
+
+export type PublicFighterMilestone = Pick<
+  PersonMilestone,
+  "id" | "year" | "title" | "detail" | "highlight"
+>;
+
+/**
+ * Athlete profile on /lutadores: oldest year first; within one year the backoffice manual
+ * order (the input already comes in MILESTONE_ORDER) is kept, because Array#sort is stable.
+ */
+export function publicFighterMilestones(rows: PersonMilestone[]): PublicFighterMilestone[] {
+  return [...rows]
+    .sort((a, b) => a.year - b.year)
+    .map(({ id, year, title, detail, highlight }) => ({ id, year, title, detail, highlight }));
+}
 
 @Injectable()
 export class PeopleService {
@@ -150,7 +172,8 @@ export class PeopleService {
     const rows = await qb.getMany();
     const enriched = await this.enrich(rows);
     // Public payload: expose hasCv only — never the storage key.
-    // Career (scalars, milestones, credentials, CV) is coach-only on the public site.
+    // Career scalars, credentials and CV are coach-only on the public site; athletes keep
+    // their Percurso (milestones) for the profile modal on /lutadores.
     const publicRows = enriched.map((person) => {
       const { cvPdfKey, ...rest } = person;
       if (person.role !== PersonRole.COACH) {
@@ -160,7 +183,7 @@ export class PeopleService {
           rank: null,
           foundedYear: null,
           championsSinceYear: null,
-          milestones: [],
+          milestones: publicFighterMilestones(person.milestones),
           credentials: [],
           hasCv: false,
         };
@@ -294,7 +317,7 @@ export class PeopleService {
   // ---------------------------------------------------------------- milestones
 
   async listMilestones(personId: string) {
-    await this.requireCoachPerson(personId);
+    await this.requireMilestonePerson(personId);
     return this.milestones.find({
       where: { personId },
       order: MILESTONE_ORDER,
@@ -324,7 +347,7 @@ export class PeopleService {
   }
 
   async createMilestone(personId: string, dto: UpsertPersonMilestoneDto) {
-    await this.requireCoachPerson(personId);
+    await this.requireMilestonePerson(personId);
     const sortOrder =
       dto.sortOrder ?? (await this.defaultMilestoneSortOrder(personId, dto.year));
     const saved = await this.milestones.save(
@@ -343,7 +366,7 @@ export class PeopleService {
   }
 
   async updateMilestone(personId: string, id: string, dto: UpsertPersonMilestoneDto) {
-    await this.requireCoachPerson(personId);
+    await this.requireMilestonePerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     Object.assign(
       existing,
@@ -362,7 +385,7 @@ export class PeopleService {
   }
 
   async removeMilestone(personId: string, id: string) {
-    await this.requireCoachPerson(personId);
+    await this.requireMilestonePerson(personId);
     const existing = await this.requireOwnedMilestone(personId, id);
     await this.milestones.remove(existing);
     await this.translations.deleteForEntity("person_milestone", id);
@@ -371,7 +394,7 @@ export class PeopleService {
   }
 
   async reorderMilestones(personId: string, dto: ReorderPersonItemsDto) {
-    await this.requireCoachPerson(personId);
+    await this.requireMilestonePerson(personId);
     const ids = dto.items.map((i) => i.id);
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException("IDs duplicados");
@@ -522,6 +545,15 @@ export class PeopleService {
     const person = await this.requirePerson(id);
     if (person.role !== PersonRole.COACH) {
       throw new BadRequestException(PERSON_CAREER_COACH_ONLY);
+    }
+    return person;
+  }
+
+  /** Percurso nested routes — COACH and FIGHTER. Any other role gets 400. */
+  private async requireMilestonePerson(id: string): Promise<Person> {
+    const person = await this.requirePerson(id);
+    if (!MILESTONE_ROLES.has(person.role)) {
+      throw new BadRequestException(PERSON_MILESTONES_ROLE_ONLY);
     }
     return person;
   }

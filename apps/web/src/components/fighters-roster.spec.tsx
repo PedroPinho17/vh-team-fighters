@@ -56,6 +56,13 @@ const copy = {
   previous: "Anterior",
   next: "Seguinte",
   of: "{n} de {m}",
+  bioMore: "Ler biografia completa",
+  bioLess: "Mostrar menos",
+  percursoHeading: "Percurso",
+  percursoCount: "{n} marcos",
+  percursoRecent: "Os {k} mais recentes de {n}",
+  percursoEarlier: "Ver {n} marcos anteriores · desde {year}",
+  percursoShowRecent: "Mostrar só os mais recentes",
 };
 
 const person = (id: string, name: string, extras: Partial<PublicPerson> = {}): PublicPerson => ({

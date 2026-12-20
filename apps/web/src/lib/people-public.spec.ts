@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   credentialMetaLine,
+  fighterTimeline,
+  fighterTimelineView,
+  fillCopy,
+  isLongFighterBio,
+  showTimelineYear,
   displayPersonModalities,
   firstBioSentence,
   hasCoachCareer,
@@ -263,5 +268,60 @@ describe("coach career helpers", () => {
     expect(publicPersonCvUrl("abc", "http://api.test/")).toBe(
       "http://api.test/api/public/people/abc/cv",
     );
+  });
+});
+
+describe("athlete Percurso helpers", () => {
+  const m = (id: string, year: number) => ({ id, year, title: id });
+
+  it("fighterTimeline: oldest year first, manual order kept inside one year", () => {
+    const rows = [m("c", 2024), m("b2", 2021), m("b1", 2021), m("a", 2019)];
+    expect(fighterTimeline(rows).map((r) => r.id)).toEqual(["a", "b2", "b1", "c"]);
+    expect(rows.map((r) => r.id)).toEqual(["c", "b2", "b1", "a"]);
+    expect(fighterTimeline(undefined)).toEqual([]);
+    expect(fighterTimeline(null)).toEqual([]);
+  });
+
+  it("fighterTimelineView: up to 5 milestones are never collapsed", () => {
+    const five = [2016, 2017, 2018, 2019, 2020].map((y) => m(String(y), y));
+    expect(fighterTimelineView(five, false)).toMatchObject({
+      collapsible: false,
+      hiddenCount: 0,
+      firstYear: 2016,
+      total: 5,
+    });
+    expect(fighterTimelineView(five, false).shown).toHaveLength(5);
+    expect(fighterTimelineView([], false)).toMatchObject({ firstYear: null, total: 0, shown: [] });
+  });
+
+  it("fighterTimelineView: 9 milestones collapse to the 4 most recent", () => {
+    const nine = [2016, 2017, 2018, 2019, 2021, 2023, 2024, 2025, 2025].map((y, i) =>
+      m(`m${i}`, y),
+    );
+    const collapsed = fighterTimelineView(nine, false);
+    expect(collapsed).toMatchObject({ collapsible: true, hiddenCount: 5, firstYear: 2016, total: 9 });
+    expect(collapsed.shown.map((r) => r.id)).toEqual(["m5", "m6", "m7", "m8"]);
+    const expanded = fighterTimelineView(nine, true);
+    expect(expanded).toMatchObject({ collapsible: true, hiddenCount: 0 });
+    expect(expanded.shown).toHaveLength(9);
+  });
+
+  it("showTimelineYear hides the label of a consecutive milestone in the same year", () => {
+    const shown = [m("a", 2024), m("b", 2025), m("c", 2025), m("d", 2026)];
+    expect(shown.map((_, i) => showTimelineYear(shown, i))).toEqual([true, true, false, true]);
+  });
+
+  it("isLongFighterBio: more than 320 characters", () => {
+    expect(isLongFighterBio("a".repeat(320))).toBe(false);
+    expect(isLongFighterBio("a".repeat(321))).toBe(true);
+    expect(isLongFighterBio(`  ${"a".repeat(320)}  `)).toBe(false);
+    expect(isLongFighterBio(null)).toBe(false);
+  });
+
+  it("fillCopy replaces known placeholders and keeps unknown ones", () => {
+    expect(fillCopy("Ver {n} marcos anteriores · desde {year}", { n: 5, year: 2016 })).toBe(
+      "Ver 5 marcos anteriores · desde 2016",
+    );
+    expect(fillCopy("Os {k} mais recentes de {n}", { k: 4 })).toBe("Os 4 mais recentes de {n}");
   });
 });
