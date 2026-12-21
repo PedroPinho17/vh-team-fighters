@@ -34,21 +34,24 @@ async function expectEnglishMenu(page: Page, isMobile: boolean) {
 }
 
 test.describe("visitante", () => {
-  // Reloads because of the app bug in the next test.
-  test("na homepage, escolhe EN e, ao recarregar, o menu está em inglês", async ({ page, isMobile }) => {
+  test("na homepage, a língua escolhida mantém-se ao recarregar", async ({ page, isMobile }) => {
     await page.goto("/");
     await chooseEnglish(page, isMobile);
     await page.reload();
     await expectEnglishMenu(page, isMobile);
   });
 
-  // Known app bug: on the homepage, some language changes (13 of 32 on Windows, 1 of 32 in CI) do not show until the
-  // page is reloaded. The cookie is set and the server answers router.refresh() in English,
-  // but the client never applies it. Turn into a normal test when the app is fixed.
-  test.fixme("na homepage, muda a língua para EN sem recarregar", async ({ page, isMobile }) => {
+  test("na homepage, muda a língua para EN sem recarregar", async ({ page, isMobile }) => {
     await page.goto("/");
     await chooseEnglish(page, isMobile);
     await expectEnglishMenu(page, isMobile);
+  });
+
+  test("com ?lang= no endereço, muda a língua para EN sem recarregar", async ({ page, isMobile }) => {
+    await page.goto("/?lang=pt");
+    await chooseEnglish(page, isMobile);
+    await expectEnglishMenu(page, isMobile);
+    await expect(page).toHaveURL(/\/$/);
   });
 
   test("nos Horários, muda a língua para EN e o menu muda logo", async ({ page, isMobile }) => {

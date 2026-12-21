@@ -61,8 +61,27 @@ export function languageMenuKey(
   }
 }
 
+/** How often a pending language change is retried (see retryWhilePending). */
+export const LANGUAGE_RETRY_MS = 100;
+
+/**
+ * Calls `retry` until the returned function is called. React can miss the signal that the new
+ * page arrived: the transition then stays suspended with nothing scheduled, and the old language
+ * stays on screen (seen on the homepage, whose <Suspense> is already revealed). Any state update
+ * makes React try the pending transition again, so the selector keeps making a small one.
+ */
+export function retryWhilePending(
+  retry: () => void,
+  timers: Pick<typeof globalThis, "setInterval" | "clearInterval"> = globalThis,
+): () => void {
+  const id = timers.setInterval(retry, LANGUAGE_RETRY_MS);
+  return () => timers.clearInterval(id);
+}
+
 export type LanguageChangeDeps = {
   setCookie: (value: string) => void;
+  /** Runs the router call, so the caller can follow it until the new page is on screen. */
+  transition: (run: () => void) => void;
   refresh: () => void;
   replace: (href: string) => void;
   pathname: string;
@@ -71,8 +90,9 @@ export type LanguageChangeDeps = {
 
 /**
  * Remembers the language in vh_locale and re-renders the current page.
- * A `?lang=` in the URL would pin the old language, so it is dropped (replace)
- * instead of a plain refresh. Returns false when nothing changed.
+ * A `?lang=` in the URL would pin the old language, so it is dropped first (replace). The
+ * refresh is still needed after it: replace keeps the layouts (menu, footer, `<html lang>`)
+ * already in the browser and only fetches the page. Returns false when nothing changed.
  */
 export function changeLanguage(
   next: PublicLocale,
@@ -85,9 +105,13 @@ export function changeLanguage(
   if (params.has(LANG_QUERY)) {
     params.delete(LANG_QUERY);
     const query = params.toString();
-    deps.replace(query ? `${deps.pathname}?${query}` : deps.pathname);
+    const href = query ? `${deps.pathname}?${query}` : deps.pathname;
+    deps.transition(() => {
+      deps.replace(href);
+      deps.refresh();
+    });
   } else {
-    deps.refresh();
+    deps.transition(() => deps.refresh());
   }
   return true;
 }
