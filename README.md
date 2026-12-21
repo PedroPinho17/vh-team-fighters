@@ -17,7 +17,7 @@
 
 **Full-stack club platform for the VH Team Fighters kickboxing club: public multilingual site, association hub and admin backoffice.**
 
-**[View demo](https://vh-web.onrender.com)** · free server: the first visit can take about 1 minute while it wakes up. Demo access to the backoffice available on request.
+**[View demo](https://vhteam-demo-site.onrender.com/)** · free server: the first visit can take about 1 minute while it wakes up. Demo access to the backoffice available on request.
 
 | Home | Schedule on the phone | Admin dashboard |
 | :---: | :---: | :---: |

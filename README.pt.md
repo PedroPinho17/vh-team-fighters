@@ -17,7 +17,7 @@ Português (PT) | [English](./README.md)
 
 **Plataforma completa para o clube de kickboxing VH Team Fighters: site público multilingue, espaço da associação e backoffice de administração.**
 
-**[Ver demo](https://vh-web.onrender.com)** · servidor grátis: a primeira visita pode demorar cerca de 1 minuto, enquanto acorda. Acesso de demonstração disponível a pedido.
+**[Ver demo](https://vhteam-demo-site.onrender.com/)** · servidor grátis: a primeira visita pode demorar cerca de 1 minuto, enquanto acorda. Acesso de demonstração disponível a pedido.
 
 | Página inicial | Horários no telemóvel | Painel de administração |
 | :---: | :---: | :---: |
