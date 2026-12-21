@@ -1,0 +1,5 @@
+playwright-report/
+test-results/
+playwright/.auth/
+blob-report/
+server-logs/

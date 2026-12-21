@@ -10,6 +10,7 @@ Este projeto usa **Vitest** (não Jest) na API e na web. Os conceitos são os me
 | --- | --- | --- | --- |
 | **Unitário** | Serviços e funções com repositórios / Redis / filas **mocked** | `apps/api/src/**/*.spec.ts` (maioria) | Não |
 | **HTTP / integração leve** | Controllers Nest com `TestingModule` + stubs | `*.http.spec.ts`, guards | Não (serviços *stub*) |
+| **E2E no browser** | Fluxos completos com Playwright (site, backoffice, email, acessibilidade) | `apps/e2e/tests/*.spec.ts` | Sim (base própria `vh_e2e`) |
 | **Smoke / e2e de stack** | Health, inscrição, media, billing contra compose | CI `compose-smoke`, `scripts/smoke-*.sh` | Sim (Postgres/Redis/S3) |
 
 **Regra deste trabalho de engenharia:** testes unitários de billing **não** abrem PostgreSQL — mockam `Repository`, `DataSource.transaction` e `ModulesService`.
@@ -67,6 +68,37 @@ pnpm exec turbo run test:cov --filter=@vh/api
 
 Web e database: `pnpm --filter web test`, `pnpm --filter @vh/database test` (Vitest; a web não aplica o mesmo limiar de linhas da API).
 
+### Testes E2E (Playwright)
+
+Os testes estão em `apps/e2e` e correm no Chromium: em desktop (1280x800) todos os fluxos, em telemóvel (iPhone 13) os do visitante e da aula grátis.
+
+```bash
+# 1. Uma vez: instalar o Chromium do Playwright
+pnpm --filter @vh/e2e exec playwright install chromium
+
+# 2. Serviços do compose de desenvolvimento
+docker compose --profile local up -d postgres redis garage mailpit
+
+# 3. Correr (pára antes o pnpm dev: as portas 3000 e 3001 têm de estar livres)
+pnpm e2e
+
+# Só um ficheiro
+pnpm e2e tests/login.spec.ts
+
+# Repetir sem voltar a fazer o build (só se o código da app não mudou)
+E2E_SKIP_BUILD=1 pnpm e2e
+```
+
+No PowerShell: `$env:E2E_SKIP_BUILD = "1"; pnpm e2e`.
+
+- O Playwright faz o build da API e da web e corre-as em modo produção. O build usa a pasta `apps/web/.next`, a mesma do `pnpm dev`.
+- **Os teus dados não são tocados:** cada execução apaga e recria a base `vh_e2e` e o Redis lógico 5. Aplica as migrações e o seed e cria um admin de teste com 2FA; o segredo TOTP só existe em `apps/e2e/src/totp.ts`.
+- Não há repetições automáticas: um teste que falha de vez em quando é um teste (ou um bug) a corrigir.
+
+**Ver o relatório:** `pnpm e2e:report` abre o relatório HTML da última execução. Cada teste falhado traz a captura do ecrã e o *trace*, com todos os passos. O output da API e da web fica em `apps/e2e/server-logs/`.
+
+Na CI, quando o job `e2e` falha, descarrega o artefacto `e2e-report` na página da execução, extrai-o e corre `pnpm --filter @vh/e2e exec playwright show-report <pasta>/playwright-report`.
+
 ---
 
 ## 5. Ler o relatório de cobertura
@@ -98,6 +130,8 @@ pnpm --filter @vh/api test:cov
 ```
 
 Se a cobertura ficar **abaixo** dos `thresholds` do `vitest.config.ts`, o Vitest termina com código ≠ 0 e o CI falha.
+
+O job `e2e` corre depois do `test` e executa os testes Playwright (secção 4).
 
 Smoke e2e (`compose-smoke`) continua a validar billing contra BD real — complementar, não substituto dos unitários.
 
