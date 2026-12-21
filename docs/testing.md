@@ -95,6 +95,8 @@ No PowerShell: `$env:E2E_SKIP_BUILD = "1"; pnpm e2e`.
 - **Os teus dados não são tocados:** cada execução apaga e recria a base `vh_e2e` e o Redis lógico 5. Aplica as migrações e o seed e cria um admin de teste com 2FA; o segredo TOTP só existe em `apps/e2e/src/totp.ts`.
 - Não há repetições automáticas: um teste que falha de vez em quando é um teste (ou um bug) a corrigir.
 
+**Capturas do README:** `pnpm screenshots` usa os mesmos serviços e o seed para voltar a gerar `docs/screenshots/`.
+
 **Ver o relatório:** `pnpm e2e:report` abre o relatório HTML da última execução. Cada teste falhado traz a captura do ecrã e o *trace*, com todos os passos. O output da API e da web fica em `apps/e2e/server-logs/`.
 
 Na CI, quando o job `e2e` falha, descarrega o artefacto `e2e-report` na página da execução, extrai-o e corre `pnpm --filter @vh/e2e exec playwright show-report <pasta>/playwright-report`.
