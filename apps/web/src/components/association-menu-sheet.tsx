@@ -21,7 +21,7 @@ import { cn, mediaUrl } from "@/lib/utils";
 const THEME_VARS: Record<MenuTheme, CSSProperties> = {
   dark: {
     "--menu-desc": "rgba(243, 239, 230, 0.66)",
-    "--menu-dim": "rgba(243, 239, 230, 0.38)",
+    "--menu-dim": "rgba(243, 239, 230, 0.52)",
     colorScheme: "dark",
   } as CSSProperties,
   light: {
@@ -34,7 +34,7 @@ const THEME_VARS: Record<MenuTheme, CSSProperties> = {
     "--accent": "#c8102e",
     "--accent-bright": "#c8102e",
     "--menu-desc": "rgba(22, 24, 29, 0.70)",
-    "--menu-dim": "rgba(22, 24, 29, 0.40)",
+    "--menu-dim": "rgba(22, 24, 29, 0.62)",
     colorScheme: "light",
   } as CSSProperties,
 };
