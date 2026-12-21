@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  useTransition,
+  type KeyboardEvent,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
 import { LanguageFlag } from "@/components/language-flags";
@@ -10,6 +19,7 @@ import {
   LANGUAGE_NAMES,
   languageMenuKey,
   localeIndex,
+  retryWhilePending,
   type LanguageMenuState,
 } from "@/lib/language-select";
 import { cn } from "@/lib/utils";
@@ -112,6 +122,9 @@ export function LanguageSelect({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [menu, setMenu] = useState<LanguageMenuState>({ open: false, activeIndex: localeIndex(locale) });
+  // Pending from the choice until the page in the new language is on screen.
+  const [changing, startChange] = useTransition();
+  const [, retry] = useReducer((n: number) => n + 1, 0);
 
   const close = useCallback((returnFocus: boolean) => {
     setMenu((m) => ({ ...m, open: false }));
@@ -125,6 +138,7 @@ export function LanguageSelect({
         setCookie: (value) => {
           document.cookie = value;
         },
+        transition: startChange,
         refresh: () => router.refresh(),
         replace: (href) => router.replace(href, { scroll: false }),
         pathname,
@@ -133,6 +147,8 @@ export function LanguageSelect({
     },
     [close, locale, pathname, router],
   );
+
+  useEffect(() => (changing ? retryWhilePending(retry) : undefined), [changing]);
 
   // Focus moves into the list when it opens, so the arrow keys work straight away.
   useEffect(() => {

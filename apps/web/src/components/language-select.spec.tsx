@@ -1,16 +1,21 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeLanguage,
   LANGUAGE_NAMES,
   languageMenuKey,
+  LANGUAGE_RETRY_MS,
+  retryWhilePending,
   type LanguageChangeDeps,
 } from "@/lib/language-select";
 import { LanguageListbox, LanguageSelect } from "./language-select";
 
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/eventos",
-  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
 }));
 
 const closed = { open: false, activeIndex: 0 };
@@ -51,6 +56,10 @@ describe("changing language", () => {
       pathname: "/noticias/abertura",
       search,
       setCookie: (value) => calls.push(`cookie:${value}`),
+      transition: (run) => {
+        calls.push("transition");
+        run();
+      },
       refresh: () => calls.push("refresh"),
       replace: (href) => calls.push(`replace:${href}`),
     };
@@ -59,7 +68,7 @@ describe("changing language", () => {
   it("stores vh_locale and refreshes the current page", () => {
     const d = deps();
     expect(changeLanguage("fr", "pt", d)).toBe(true);
-    expect(d.calls).toEqual(["cookie:vh_locale=fr; Path=/; Max-Age=31536000; SameSite=Lax", "refresh"]);
+    expect(d.calls).toEqual(["cookie:vh_locale=fr; Path=/; Max-Age=31536000; SameSite=Lax", "transition", "refresh"]);
   });
 
   it("drops a ?lang= that would pin the old language, keeping the other parameters", () => {
@@ -67,17 +76,70 @@ describe("changing language", () => {
     changeLanguage("es", "en", d);
     expect(d.calls).toEqual([
       "cookie:vh_locale=es; Path=/; Max-Age=31536000; SameSite=Lax",
+      "transition",
       "replace:/noticias/abertura?page=2",
+      // After replace: the layouts (menu, <html lang>) only change with a refresh.
+      "refresh",
     ]);
     const only = deps("?lang=en");
     changeLanguage("pt", "en", only);
-    expect(only.calls.at(-1)).toBe("replace:/noticias/abertura");
+    expect(only.calls.slice(-2)).toEqual(["replace:/noticias/abertura", "refresh"]);
   });
 
   it("does nothing when the current language is chosen again", () => {
     const d = deps();
     expect(changeLanguage("pt", "pt", d)).toBe(false);
     expect(d.calls).toEqual([]);
+  });
+});
+
+describe("pending language change", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("retries until it is stopped", () => {
+    const retry = vi.fn();
+    const stop = retryWhilePending(retry);
+    vi.advanceTimersByTime(LANGUAGE_RETRY_MS * 3);
+    expect(retry).toHaveBeenCalledTimes(3);
+    stop();
+    vi.advanceTimersByTime(LANGUAGE_RETRY_MS * 3);
+    expect(retry).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("choosing a language in the selector", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    window.history.replaceState(null, "", "/");
+    document.cookie = "vh_locale=; Path=/; Max-Age=0";
+  });
+
+  function chooseEnglish() {
+    render(<LanguageSelect locale="pt" label="Idioma" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Idioma: PT/ }));
+    fireEvent.click(screen.getByRole("option", { name: /English/ }));
+  }
+
+  it("stores the cookie, refreshes once and closes the list", () => {
+    chooseEnglish();
+    expect(document.cookie).toContain("vh_locale=en");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("drops ?lang= from the URL keeping the scroll position, then refreshes", () => {
+    window.history.replaceState(null, "", "/eventos?lang=pt&page=2");
+    chooseEnglish();
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/eventos?page=2", { scroll: false });
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(router.replace.mock.invocationCallOrder[0]).toBeLessThan(router.refresh.mock.invocationCallOrder[0]!);
   });
 });
 
