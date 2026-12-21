@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
+    "screenshots": "playwright test -c playwright.screenshots.config.ts",
     "e2e:report": "playwright show-report",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json"

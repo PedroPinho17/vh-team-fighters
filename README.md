@@ -4,8 +4,6 @@
 
 # VH Team Fighters
 
-**Full-stack club platform for the VH Team Fighters kickboxing club: public multilingual site, association hub and admin backoffice.**
-
 [Português (PT)](./README.pt.md) | English
 
 [![CI](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml)
@@ -16,6 +14,19 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-TypeORM-4169E1?logo=postgresql&logoColor=white)
 
 </div>
+
+**Full-stack club platform for the VH Team Fighters kickboxing club: public multilingual site, association hub and admin backoffice.**
+
+**[View demo](https://vh-web.onrender.com)** · free server: the first visit can take about 1 minute while it wakes up. Demo access to the backoffice available on request.
+
+| Home | Schedule on the phone | Admin dashboard |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home-desktop.png" alt="Home page on the desktop" width="380" /> | <img src="docs/screenshots/horarios-mobile.png" alt="Class schedule on a phone" width="150" /> | <img src="docs/screenshots/admin-painel-desktop.png" alt="Admin dashboard on the desktop" width="380" /> |
+
+- **CI with E2E tests:** every pull request runs the main flows in a real browser.
+- **2FA and role-based permissions** in the backoffice.
+- **Site in 4 languages** with automatic translations.
+- **AI assistant** that only reads database views.
 
 ---
 
@@ -146,7 +157,8 @@ The full archive of design mockups is indexed in [`docs/mockups/README.md`](docs
 vh-team-fighters/
 ├── apps/
 │   ├── web/              # Next.js: public site + backoffice
-│   └── api/              # NestJS: REST API, auth, queues, media, PDF
+│   ├── api/              # NestJS: REST API, auth, queues, media, PDF
+│   └── e2e/              # Playwright: browser tests and README screenshots
 ├── packages/
 │   ├── database/         # TypeORM: entities, migrations and seed
 │   └── shared/           # Shared types and utilities
@@ -246,6 +258,8 @@ Infrastructure services bind to `127.0.0.1` only.
 | `pnpm lint` | Lint the whole monorepo |
 | `pnpm typecheck` | Type checking (API + web) |
 | `pnpm test` | API, web and database tests |
+| `pnpm e2e` | Browser tests with Playwright ([how to run](docs/testing.md)) |
+| `pnpm screenshots` | Regenerates `docs/screenshots/` from the seed data |
 | `pnpm test:cov` | API tests **with coverage thresholds** (used in CI) |
 | `pnpm smoke` | Smoke test against a running API |
 | `pnpm docker:up` / `docker:down` | Start or stop local services |
@@ -264,6 +278,7 @@ The CI pipeline (`.github/workflows/ci.yml`) runs on every push and pull request
 | `audit` | Dependency vulnerability scan (Trivy, HIGH/CRITICAL) |
 | `test` | Migrations + seed against PostgreSQL, typecheck, lint, API tests with coverage thresholds, web and database tests, build and backup/restore test |
 | `docker` | Docker image builds for the API and the web app |
+| `e2e` | Runs the main flows in a browser (site, backoffice, email, accessibility) |
 | `compose-smoke` | Starts the full stack and tests the API, media upload and the site |
 
 `main` is protected: changes are merged only when every check passes. Testing strategy and

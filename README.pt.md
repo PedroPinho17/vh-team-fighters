@@ -4,8 +4,6 @@
 
 # VH Team Fighters
 
-**Plataforma completa para o clube de kickboxing VH Team Fighters: site público multilingue, espaço da associação e backoffice de administração.**
-
 Português (PT) | [English](./README.md)
 
 [![CI](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroPinho17/vh-team-fighters/actions/workflows/ci.yml)
@@ -16,6 +14,19 @@ Português (PT) | [English](./README.md)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-TypeORM-4169E1?logo=postgresql&logoColor=white)
 
 </div>
+
+**Plataforma completa para o clube de kickboxing VH Team Fighters: site público multilingue, espaço da associação e backoffice de administração.**
+
+**[Ver demo](https://vh-web.onrender.com)** · servidor grátis: a primeira visita pode demorar cerca de 1 minuto, enquanto acorda. Acesso de demonstração disponível a pedido.
+
+| Página inicial | Horários no telemóvel | Painel de administração |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home-desktop.png" alt="Página inicial em desktop" width="380" /> | <img src="docs/screenshots/horarios-mobile.png" alt="Horários no telemóvel" width="150" /> | <img src="docs/screenshots/admin-painel-desktop.png" alt="Painel de administração em desktop" width="380" /> |
+
+- **CI com testes E2E:** cada pull request testa os fluxos principais num browser real.
+- **2FA e permissões por cargo** no backoffice.
+- **Site em 4 línguas** com traduções automáticas.
+- **Assistente com IA** que só lê views da base de dados.
 
 ---
 
@@ -153,7 +164,8 @@ O arquivo completo das maquetas está indexado em [`docs/mockups/README.md`](doc
 vh-team-fighters/
 ├── apps/
 │   ├── web/              # Next.js: site público + backoffice
-│   └── api/              # NestJS: API REST, autenticação, filas, media, PDF
+│   ├── api/              # NestJS: API REST, autenticação, filas, media, PDF
+│   └── e2e/              # Playwright: testes no browser e capturas do README
 ├── packages/
 │   ├── database/         # TypeORM: entidades, migrações e seed
 │   └── shared/           # Tipos e utilitários partilhados
@@ -254,6 +266,8 @@ Os serviços de infraestrutura ficam ligados só a `127.0.0.1`.
 | `pnpm lint` | Lint de todo o monorepo |
 | `pnpm typecheck` | Verificação de tipos (API + web) |
 | `pnpm test` | Testes da API, da web e da base de dados |
+| `pnpm e2e` | Testes no browser com Playwright ([como correr](docs/testing.md)) |
+| `pnpm screenshots` | Volta a gerar `docs/screenshots/` com os dados do seed |
 | `pnpm test:cov` | Testes da API **com limiares de cobertura** (usado no CI) |
 | `pnpm smoke` | Smoke test contra a API em execução |
 | `pnpm docker:up` / `docker:down` | Liga ou desliga os serviços locais |
@@ -272,6 +286,7 @@ O pipeline de CI (`.github/workflows/ci.yml`) corre em cada *push* e *pull reque
 | `audit` | Análise de vulnerabilidades nas dependências (Trivy, HIGH/CRITICAL) |
 | `test` | Migrações + seed em PostgreSQL, typecheck, lint, testes da API com limiares de cobertura, testes da web e da base de dados, build e teste de cópia de segurança e reposição |
 | `docker` | Build das imagens Docker da API e da web |
+| `e2e` | Corre os fluxos principais num browser (site, backoffice, email, acessibilidade) |
 | `compose-smoke` | Levanta a stack completa e testa a API, o envio de media e o site |
 
 O ramo `main` está protegido: só aceita alterações com todos os *checks* aprovados. A estratégia
