@@ -45,7 +45,7 @@ test.describe("visitante", () => {
   // Known app bug: on the homepage only, about 4 in 10 language changes do not show until the
   // page is reloaded. The cookie is set and the server answers router.refresh() in English,
   // but the client never applies it. Turn into a normal test when the app is fixed.
-  test.fixme("na homepage, muda a língua para EN sem recarregar", async ({ page, isMobile }) => {
+  (process.env.E2E_FIXME ? test : test.fixme)("na homepage, muda a língua para EN sem recarregar", async ({ page, isMobile }) => {
     await page.goto("/");
     await chooseEnglish(page, isMobile);
     await expectEnglishMenu(page, isMobile);

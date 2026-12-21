@@ -2,6 +2,14 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 /**
+ * Node 25+ ships its own Web Storage, switched on by default: the global `localStorage` it puts in
+ * place (broken without --localstorage-file) shadows the jsdom one and the specs that use it fail.
+ * Switch it off in the test workers there; Node 22 (CI) does not need it.
+ */
+const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
+const WORKER_EXEC_ARGV = NODE_MAJOR >= 25 ? ["--no-experimental-webstorage"] : [];
+
+/**
  * Web tests. `pnpm --filter web test:cov` (CI) enforces the coverage floor below,
  * so CI fails if coverage drops. Raise the numbers when coverage grows; do not lower
  * them without an explicit decision.
@@ -11,6 +19,7 @@ export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
     environment: "node",
+    execArgv: WORKER_EXEC_ARGV,
     include: ["src/**/*.spec.ts", "src/**/*.spec.tsx"],
     coverage: {
       provider: "v8",

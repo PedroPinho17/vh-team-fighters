@@ -33,12 +33,23 @@ export function conversationTitle(question: string): string {
   return clean.length > TITLE_MAX ? `${clean.slice(0, TITLE_MAX - 1)}…` : clean;
 }
 
-/** Puts the conversation first (new or updated), keeping at most RECENT_CONVERSATIONS_MAX. */
+/** Same question for the list: trimmed, case-insensitive, whitespace collapsed. */
+export function sameConversationTitle(a: string, b: string): boolean {
+  const norm = (text: string) => text.replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-PT");
+  return norm(a) === norm(b);
+}
+
+/**
+ * Puts the conversation first (new or updated), keeping at most RECENT_CONVERSATIONS_MAX. An
+ * entry with the same id or the same question replaces the old one, so asking again or
+ * reopening a conversation moves it to the top instead of listing it twice.
+ */
 export function rememberConversation(
   list: readonly RecentConversation[],
   entry: RecentConversation,
 ): RecentConversation[] {
-  return [entry, ...list.filter((c) => c.id !== entry.id)].slice(0, RECENT_CONVERSATIONS_MAX);
+  const rest = list.filter((c) => c.id !== entry.id && !sameConversationTitle(c.title, entry.title));
+  return [entry, ...rest].slice(0, RECENT_CONVERSATIONS_MAX);
 }
 
 export function writeRecentConversations(userId: string | null | undefined, list: readonly RecentConversation[]): void {

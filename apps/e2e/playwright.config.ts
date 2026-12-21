@@ -20,11 +20,12 @@ export default defineConfig({
   forbidOnly: isCI,
   // No retries: a test that only passes on a second try is a flaky test to fix.
   retries: 0,
-  // One worker locally: on Windows, several headless browsers at once left requests to
-  // 127.0.0.1 pending for ~10 s or more (cause not found). The Linux CI runs two.
+  // On Windows, a network filter (antivirus, firewall or VPN) can hold the servers for ~10 s
+  // inside a socket call, more often with several browsers at once. So locally there is one
+  // worker, and the timeouts are long enough for one such pause. The Linux CI needs neither.
   workers: isCI ? 2 : 1,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: isCI ? 45_000 : 90_000,
+  expect: { timeout: isCI ? 10_000 : 25_000 },
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   use: {
     baseURL: WEB_URL,

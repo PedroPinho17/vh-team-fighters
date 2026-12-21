@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Plus, Route } from "lucide-react";
 import { adminFetch } from "@/lib/admin-api";
 import { confirmDanger } from "@/lib/admin-dialog";
 import { buildDeleteConfirm } from "@/lib/admin-delete";
@@ -31,6 +31,16 @@ type MilestoneForm = {
   highlight: boolean;
 };
 
+/**
+ * coach: the original Percurso editor (labels and limits unchanged).
+ * athlete: same data and routes, with copy for the athlete profile on /lutadores.
+ */
+export type MilestonesEditorVariant = "coach" | "athlete";
+
+/** Limits for the athlete variant: short lines that fit the compact public timeline. */
+export const ATHLETE_MILESTONE_TITLE_MAX = 120;
+export const ATHLETE_MILESTONE_DETAIL_MAX = 200;
+
 const emptyForm = (): MilestoneForm => ({
   year: "",
   title: "",
@@ -53,13 +63,16 @@ export function PersonMilestonesEditor({
   onItemsChange,
   saving,
   run,
+  variant = "coach",
 }: {
   personId: string;
   items: PersonMilestone[];
   onItemsChange: (next: PersonMilestone[]) => void;
   saving: boolean;
   run: RunFn;
+  variant?: MilestonesEditorVariant;
 }) {
+  const athlete = variant === "athlete";
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MilestoneForm>(emptyForm);
@@ -98,7 +111,9 @@ export function PersonMilestonesEditor({
     }
     const title = normalizeTextInput(form.title);
     if (!title) {
-      setFieldErrors({ title: "O título é obrigatório." });
+      setFieldErrors({
+        title: athlete ? "Indica o marco ou a competição." : "O título é obrigatório.",
+      });
       if (root) requestAnimationFrame(() => focusFirstInvalidField(root));
       return null;
     }
@@ -203,15 +218,46 @@ export function PersonMilestonesEditor({
     <section className="mt-6 space-y-3 border-t border-line pt-6" aria-labelledby="people-percurso-title">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h3 id="people-percurso-title" className="font-semibold text-cream">
-          Percurso
+          {athlete ? "Percurso / Linha temporal" : "Percurso"}
+          {athlete ? (
+            <span className="ml-2 text-xs font-medium text-muted">Opcional</span>
+          ) : null}
         </h3>
-        <Button type="button" size="sm" variant="outline" onClick={openNew} disabled={saving}>
-          Adicionar marco
-        </Button>
+        {athlete && items.length === 0 ? null : (
+          <Button type="button" size="sm" variant="outline" onClick={openNew} disabled={saving}>
+            {athlete ? <Plus className="h-4 w-4" aria-hidden="true" /> : null}
+            Adicionar marco
+          </Button>
+        )}
       </div>
+      {athlete ? (
+        <p className="text-xs text-muted" data-testid="people-percurso-hint">
+          Mostrado no perfil público do atleta, em /lutadores, por ordem cronológica.
+        </p>
+      ) : null}
 
       {items.length === 0 && !editorOpen ? (
-        <p className="text-sm text-muted">Ainda não há marcos no percurso.</p>
+        athlete ? (
+          <div
+            className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-5 py-6 text-center"
+            data-testid="people-percurso-empty"
+          >
+            <span className="mb-1 flex h-11 w-11 items-center justify-center rounded-full border border-line-strong text-muted">
+              <Route className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <p className="font-semibold text-cream">Ainda sem marcos registados</p>
+            <p className="max-w-sm text-sm text-muted">
+              Estreias, títulos, graduações e combates relevantes. Se ficar vazio, o perfil
+              público não mostra esta secção.
+            </p>
+            <Button type="button" className="mt-2" onClick={openNew} disabled={saving}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Adicionar marco
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Ainda não há marcos no percurso.</p>
+        )
       ) : (
         <ul className="space-y-2">
           {items.map((item, index) => (
@@ -323,7 +369,7 @@ export function PersonMilestonesEditor({
           />
           <FieldError id="people-ms-year-err">{fieldErrors.year}</FieldError>
           <FieldLabel htmlFor="people-ms-title" required>
-            Título
+            {athlete ? "Marco / Competição" : "Título"}
           </FieldLabel>
           <Input
             id="people-ms-title"
@@ -332,26 +378,60 @@ export function PersonMilestonesEditor({
               setFieldErrors((prev) => ({ ...prev, title: "" }));
               setForm((f) => ({ ...f, title: e.target.value }));
             }}
-            maxLength={200}
+            maxLength={athlete ? ATHLETE_MILESTONE_TITLE_MAX : 200}
+            placeholder={athlete ? "ex.: Campeonato Nacional de K-1" : undefined}
             aria-invalid={fieldErrors.title ? true : undefined}
-            aria-describedby={fieldErrors.title ? "people-ms-title-err" : undefined}
+            aria-describedby={
+              [fieldErrors.title ? "people-ms-title-err" : "", athlete ? "people-ms-title-count" : ""]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
           />
+          {athlete ? (
+            <p
+              id="people-ms-title-count"
+              className="text-right text-xs text-muted"
+              aria-live="polite"
+              data-testid="people-ms-title-count"
+            >
+              {form.title.length} / {ATHLETE_MILESTONE_TITLE_MAX}
+            </p>
+          ) : null}
           <FieldError id="people-ms-title-err">{fieldErrors.title}</FieldError>
-          <FieldLabel htmlFor="people-ms-detail">Detalhe</FieldLabel>
-          <Textarea
-            id="people-ms-detail"
-            rows={3}
-            value={form.detail}
-            onChange={(e) => setForm((f) => ({ ...f, detail: e.target.value }))}
-            maxLength={2000}
-          />
+          {athlete ? (
+            <>
+              <FieldLabel htmlFor="people-ms-detail">Resultado ou nota (opcional)</FieldLabel>
+              <Input
+                id="people-ms-detail"
+                value={form.detail}
+                onChange={(e) => setForm((f) => ({ ...f, detail: e.target.value }))}
+                maxLength={ATHLETE_MILESTONE_DETAIL_MAX}
+                placeholder="ex.: 1.º lugar, −57 kg · 3 combates, 3 vitórias"
+                aria-describedby="people-ms-detail-hint"
+              />
+              <p id="people-ms-detail-hint" className="text-xs text-muted">
+                Uma linha curta. Aparece por baixo do marco no perfil público.
+              </p>
+            </>
+          ) : (
+            <>
+              <FieldLabel htmlFor="people-ms-detail">Detalhe</FieldLabel>
+              <Textarea
+                id="people-ms-detail"
+                rows={3}
+                value={form.detail}
+                onChange={(e) => setForm((f) => ({ ...f, detail: e.target.value }))}
+                maxLength={2000}
+              />
+            </>
+          )}
           <label className="flex min-h-11 items-center gap-2 text-sm sm:pointer-fine:min-h-0">
             <input
               type="checkbox"
               checked={form.highlight}
               onChange={(e) => setForm((f) => ({ ...f, highlight: e.target.checked }))}
             />
-            Destaque
+            {athlete ? "Destacar no perfil" : "Destaque"}
           </label>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={closeEditor} disabled={saving}>

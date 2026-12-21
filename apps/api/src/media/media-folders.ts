@@ -128,9 +128,12 @@ export function isCvKeyForPerson(key: string, personId: string): boolean {
 export const CV_OWNER_REQUIRED_MESSAGE =
   "Para carregar um CV, indica o identificador da pessoa (ownerId).";
 export const CV_OWNER_INVALID_MESSAGE = "Identificador da pessoa inválido para o CV.";
-/** CV / Percurso / Graduações — coach profiles only (admin nested routes + cvs presign). */
+/** CV / Graduações / dados de carreira — coach profiles only (admin nested routes + cvs presign). */
 export const PERSON_CAREER_COACH_ONLY =
-  "O percurso, as graduações e o CV só estão disponíveis para treinadores.";
+  "As graduações, o CV e os dados de carreira só estão disponíveis para treinadores.";
+/** Percurso (milestones) — coaches and athletes. Separate from the coach-only career rule. */
+export const PERSON_MILESTONES_ROLE_ONLY =
+  "O percurso só está disponível para treinadores e atletas.";
 export const CV_PERSON_NOT_FOUND_MESSAGE = "Pessoa não encontrada.";
 
 /**

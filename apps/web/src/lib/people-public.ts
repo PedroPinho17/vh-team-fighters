@@ -71,6 +71,69 @@ export function sortCareerMilestones(
   });
 }
 
+/** Athlete Percurso: above this many milestones the list starts collapsed. */
+export const FIGHTER_TIMELINE_COLLAPSE_ABOVE = 5;
+/** How many of the most recent milestones stay visible while collapsed. */
+export const FIGHTER_TIMELINE_VISIBLE = 4;
+/** Biographies longer than this (characters) start clamped to 4 lines. */
+export const FIGHTER_BIO_CLAMP_CHARS = 320;
+
+/**
+ * Athlete Percurso order: oldest year first. Inside one year the array order (the
+ * backoffice manual order sent by the API) is kept: Array#sort is stable.
+ */
+export function fighterTimeline(
+  milestones: PublicPersonMilestone[] | null | undefined,
+): PublicPersonMilestone[] {
+  return [...(milestones ?? [])].sort((a, b) => a.year - b.year);
+}
+
+export type FighterTimelineView = {
+  /** Milestones to render, oldest first. */
+  shown: PublicPersonMilestone[];
+  /** Whether the list is long enough to offer the expand / collapse toggle. */
+  collapsible: boolean;
+  /** Milestones hidden while collapsed (0 when expanded or short). */
+  hiddenCount: number;
+  /** Year of the oldest milestone (for «desde AAAA»), or null when empty. */
+  firstYear: number | null;
+  total: number;
+};
+
+/** More than 5 milestones: collapsed shows the 4 most recent; expanded shows all. */
+export function fighterTimelineView(
+  timeline: PublicPersonMilestone[],
+  expanded: boolean,
+): FighterTimelineView {
+  const total = timeline.length;
+  const collapsible = total > FIGHTER_TIMELINE_COLLAPSE_ABOVE;
+  const shown = collapsible && !expanded ? timeline.slice(-FIGHTER_TIMELINE_VISIBLE) : timeline;
+  return {
+    shown,
+    collapsible,
+    hiddenCount: total - shown.length,
+    firstYear: total ? timeline[0].year : null,
+    total,
+  };
+}
+
+/** Consecutive milestones in the same year show the year label only once. */
+export function showTimelineYear(shown: PublicPersonMilestone[], index: number): boolean {
+  return index === 0 || shown[index - 1].year !== shown[index].year;
+}
+
+/** True when the biography should start clamped with «Ler biografia completa». */
+export function isLongFighterBio(bio: string | null | undefined): boolean {
+  return (bio ?? "").trim().length > FIGHTER_BIO_CLAMP_CHARS;
+}
+
+/** Fills `{n}`, `{k}` and `{year}` placeholders in a UI copy template. */
+export function fillCopy(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}
+
 /** Credentials in admin display order (sortOrder ASC). */
 export function sortCareerCredentials(
   credentials: PublicPersonCredential[],

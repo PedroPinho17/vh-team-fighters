@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpException, Logger, ServiceUnavailableException } from "@nestjs/common";
 import {
+  LLM_MSG_PAYLOAD_TOO_LARGE,
   LLM_NOT_CONFIGURED,
   LlmError,
   LlmService,
@@ -151,10 +152,24 @@ describe("LlmService retries and typed errors", () => {
     vi.restoreAllMocks();
   });
 
-  it("retries once after a 429 and returns the second answer", async () => {
+  it("does not retry a 429 without Retry-After (a blind retry only burns the free quota)", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse({ error: { message: "slow down" } }, 429))
+      .mockResolvedValueOnce(jsonResponse(OK));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(LlmError);
+    expect(error.getStatus()).toBe(429);
+    expect(error.getResponse()).toMatchObject({ statusCode: 429, code: "LLM_RATE_LIMITED" });
+    expect(error.retryable).toBe(false);
+  });
+
+  it("retries a 429 once when Retry-After is short (up to 3 s), and returns the second answer", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({}, 429, { "retry-after": "0" }))
       .mockResolvedValueOnce(jsonResponse(OK));
     vi.stubGlobal("fetch", fetchMock);
     await expect(new LlmService(config).chatCompletion(req)).resolves.toEqual(OK);
@@ -180,7 +195,7 @@ describe("LlmService retries and typed errors", () => {
   });
 
   it("gives up after one retry with a typed 429 (LLM_RATE_LIMITED)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { type: "tokens" } }, 429));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { type: "tokens" } }, 429, { "retry-after": "0" }));
     vi.stubGlobal("fetch", fetchMock);
     const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
     expect(error).toBeInstanceOf(LlmError);
@@ -201,7 +216,31 @@ describe("LlmService retries and typed errors", () => {
     expect(network.getResponse()).toMatchObject({ code: "LLM_NETWORK" });
   });
 
-  it.each([400, 401, 403, 404, 413])("does not retry a %i (our request is wrong)", async (status) => {
+  it("maps a 413 to LLM_PAYLOAD_TOO_LARGE (413) and never retries it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { message: "Request too large" } }, 413));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await new LlmService(config).chatCompletion(req).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(LlmError);
+    expect(error.getStatus()).toBe(413);
+    expect(error.retryable).toBe(false);
+    expect(error.getResponse()).toEqual({
+      statusCode: 413,
+      message: LLM_MSG_PAYLOAD_TOO_LARGE,
+      code: "LLM_PAYLOAD_TOO_LARGE",
+    });
+    // Never the provider's text.
+    expect(JSON.stringify(error.getResponse())).not.toContain("Request too large");
+  });
+
+  it("exposes the model a call uses when it names none", () => {
+    expect(new LlmService(resolveLlmConfig({ LLM_MODEL_ADMIN: "llama-3.3-70b-versatile" })).model).toBe(
+      "llama-3.3-70b-versatile",
+    );
+    expect(new LlmService(resolveLlmConfig({})).model).toBe("openai/gpt-oss-120b");
+  });
+
+  it.each([400, 401, 403, 404])("does not retry a %i (our request is wrong)", async (status) => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { message: "nope" } }, status));
     vi.stubGlobal("fetch", fetchMock);
     const error = await new LlmService(config).chatCompletion(req).catch((e) => e);

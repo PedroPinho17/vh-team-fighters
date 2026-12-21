@@ -20,6 +20,8 @@ import {
   type PublicModules,
 } from "@/lib/modules";
 import { AssistantTableCard } from "@/components/admin/assistant-table-card";
+import { AssistantTablePicker } from "@/components/admin/assistant-table-picker";
+import { fetchChatViews, type ChatView } from "@/lib/assistant-access";
 import { AssistantSources } from "@/components/assistant-sources";
 import { safeSources } from "@/lib/assistant-sources";
 import { BACKOFFICE_COPY } from "@/lib/i18n/backoffice";
@@ -105,6 +107,10 @@ export default function AdminAssistentePage() {
   const userId = session?.user?.id ?? null;
   const [conversationId, setConversationId] = useState(() => newId());
   const [recents, setRecents] = useState<RecentConversation[]>([]);
+  /** Tables this profile's assistant may read now (empty: no «Tabelas» chooser). */
+  const [chatViews, setChatViews] = useState<ChatView[]>([]);
+  /** Tables chosen for the next questions; none = every allowed table. */
+  const [selectedViews, setSelectedViews] = useState<string[]>([]);
   const empty = turns.length === 0;
 
   useEffect(() => {
@@ -133,6 +139,21 @@ export default function AdminAssistentePage() {
   useEffect(() => {
     setRecents(readRecentConversations(userId));
   }, [userId]);
+
+  // Members (EDITOR) have no SQL tables. Anyone else: their own tables, or no chooser on failure.
+  useEffect(() => {
+    if (!allowed || editor || !role) return;
+    let cancelled = false;
+    void fetchChatViews(role).then((views) => {
+      if (cancelled) return;
+      setChatViews(views);
+      const names = new Set(views.map((v) => v.name));
+      setSelectedViews((prev) => prev.filter((n) => names.has(n)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowed, editor, role]);
 
   // The open conversation goes to the top of «Conversas recentes» (its first question only).
   useEffect(() => {
@@ -206,7 +227,8 @@ export default function AdminAssistentePage() {
     try {
       const reply = await adminFetch<AssistantReply>("/api/admin/assistant/query", {
         method: "POST",
-        body: JSON.stringify({ question: trimmed }),
+        // No choice: `views` is left out and every allowed table is used.
+        body: JSON.stringify({ question: trimmed, ...(selectedViews.length ? { views: selectedViews } : {}) }),
       });
       setTurns((prev) => [
         ...prev,
@@ -224,7 +246,9 @@ export default function AdminAssistentePage() {
       // Not an ApiError = the request never got an answer (offline / dropped): status 0.
       const status = err instanceof ApiError ? err.status : 0;
       const message = err instanceof Error ? err.message : "";
-      const info = describeAssistantError(status, message);
+      const body = err instanceof ApiError ? (err.body as { code?: unknown } | null) : null;
+      const code = typeof body?.code === "string" ? body.code : undefined;
+      const info = describeAssistantError(status, message, code);
       setTurns((prev) => [
         ...prev,
         {
@@ -264,12 +288,15 @@ export default function AdminAssistentePage() {
     composerRef.current?.focus();
   }
 
-  /** A recent conversation is asked again as a new one (answers are never stored). */
-  function reopenRecent(title: string) {
+  /**
+   * A recent conversation is asked again (answers are never stored). It keeps its id, so it
+   * moves to the top of «Conversas recentes» instead of being listed twice.
+   */
+  function reopenRecent(entry: RecentConversation) {
     if (busy) return;
     clearConversation();
-    setConversationId(newId());
-    void submit(title);
+    setConversationId(entry.id);
+    void submit(entry.title);
   }
 
   function clearConversation() {
@@ -450,6 +477,7 @@ export default function AdminAssistentePage() {
           noValidate
           className="sticky bottom-3 z-10 rounded-xl border border-line-strong bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur"
         >
+          <AssistantTablePicker views={chatViews} selected={selectedViews} onChange={setSelectedViews} />
           <div className="flex items-end gap-3">
             <textarea
               ref={composerRef}
@@ -533,7 +561,7 @@ export default function AdminAssistentePage() {
                     type="button"
                     disabled={busy || c.id === conversationId}
                     aria-current={c.id === conversationId ? "true" : undefined}
-                    onClick={() => reopenRecent(c.title)}
+                    onClick={() => reopenRecent(c)}
                     title={c.id === conversationId ? "Conversa atual" : "Perguntar outra vez"}
                     className="w-full truncate rounded-md px-2 py-1.5 text-left text-sm text-cream/80 transition hover:bg-white/5 hover:text-cream disabled:cursor-default disabled:text-cream disabled:hover:bg-transparent"
                   >

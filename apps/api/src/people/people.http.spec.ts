@@ -20,7 +20,13 @@ import { MediaService } from "../media/media.service";
 import { RedisService } from "../redis/redis.service";
 import { BodyValidationPipe } from "../testing/body-validation.pipe";
 import { PeopleController } from "./people.controller";
-import { SetPersonHomeFeaturedDto, UpsertPersonDto } from "./people.dto";
+import {
+  SetPersonHomeFeaturedDto,
+  UpsertPersonCredentialDto,
+  UpsertPersonDto,
+  UpsertPersonMilestoneDto,
+} from "./people.dto";
+import { PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
 import {
   PERSON_CONSENT_REQUIRED,
   PERSON_PRIMARY_NOT_IN_SELECTION,
@@ -135,6 +141,8 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
   let upsertApp: INestApplication;
   let toggleApp: INestApplication;
   let publicApp: INestApplication;
+  let milestoneApp: INestApplication;
+  let credentialApp: INestApplication;
 
   async function makeApp(dto?: new () => unknown) {
     const moduleRef = await Test.createTestingModule({
@@ -166,6 +174,8 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     upsertApp = await makeApp(UpsertPersonDto);
     toggleApp = await makeApp(SetPersonHomeFeaturedDto);
     publicApp = await makeApp();
+    milestoneApp = await makeApp(UpsertPersonMilestoneDto);
+    credentialApp = await makeApp(UpsertPersonCredentialDto);
   });
 
   afterAll(async () => {
@@ -339,6 +349,93 @@ describe("people HTTP (consent + modalidades + «Mostrar na página inicial»)",
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(PERSON_CONSENT_REQUIRED);
     expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  describe("athlete Percurso (FIGHTER milestones)", () => {
+    const fighter = { ...row, id: "f1", role: "FIGHTER" };
+
+    it("FIGHTER: POST milestone → 201 and the public people caches are cleared", async () => {
+      asRole(UserRole.ADMIN);
+      repo.findOneBy.mockResolvedValue({ ...fighter });
+      redis.client.keys.mockResolvedValue(["public:people:all", "public:people:FIGHTER"]);
+      milestones.save.mockImplementation(async (x) => ({ id: "m1", ...x }));
+      const res = await request(milestoneApp.getHttpServer())
+        .post("/api/admin/people/f1/milestones")
+        .send({ year: 2024, title: "Campeã nacional", detail: "−57 kg", highlight: true });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ id: "m1", personId: "f1", year: 2024, highlight: true });
+      expect(redis.del).toHaveBeenCalledWith(
+        "public:people:all",
+        "public:people:FIGHTER",
+        "public:history",
+        "public:site-content",
+      );
+    });
+
+    it("FIGHTER: GET, PUT, reorder and DELETE milestones work", async () => {
+      asRole(UserRole.ADMIN);
+      repo.findOneBy.mockResolvedValue({ ...fighter });
+      milestones.find.mockResolvedValue([{ id: "m1", personId: "f1", year: 2024, title: "A" }]);
+      const list = await request(milestoneApp.getHttpServer()).get("/api/admin/people/f1/milestones");
+      expect(list.status).toBe(200);
+      expect(list.body).toHaveLength(1);
+
+      milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "f1", year: 2024, title: "A" });
+      milestones.save.mockImplementation(async (x) => x);
+      const put = await request(milestoneApp.getHttpServer())
+        .put("/api/admin/people/f1/milestones/m1")
+        .send({ year: 2025, title: "B" });
+      expect(put.status).toBe(200);
+      expect(put.body).toMatchObject({ year: 2025, title: "B" });
+
+      milestones.findBy.mockResolvedValue([{ id: "m1", personId: "f1", sortOrder: 0 }]);
+      const reorder = await request(publicApp.getHttpServer())
+        .put("/api/admin/people/f1/milestones/reorder")
+        .send({ items: [{ id: "m1", sortOrder: 0 }] });
+      expect(reorder.status).toBe(200);
+
+      const del = await request(publicApp.getHttpServer()).delete("/api/admin/people/f1/milestones/m1");
+      expect(del.status).toBe(200);
+      expect(milestones.remove).toHaveBeenCalled();
+    });
+
+    it("FIGHTER: credentials and CV stay coach-only → 400", async () => {
+      asRole(UserRole.ADMIN);
+      repo.findOneBy.mockResolvedValue({ ...fighter });
+      const cred = await request(credentialApp.getHttpServer())
+        .post("/api/admin/people/f1/credentials")
+        .send({ title: "Cinto negro" });
+      expect(cred.status).toBe(400);
+      expect(cred.body.message).toBe(PERSON_CAREER_COACH_ONLY);
+      const cv = await request(publicApp.getHttpServer()).delete("/api/admin/people/f1/cv");
+      expect(cv.status).toBe(400);
+      expect(cv.body.message).toBe(PERSON_CAREER_COACH_ONLY);
+      expect(credentials.save).not.toHaveBeenCalled();
+    });
+
+    it("public list: FIGHTER carries milestones, oldest year first, without career data", async () => {
+      repo.createQueryBuilder.mockImplementation((alias?: string) =>
+        alias === "p"
+          ? makeListPublicQb([
+              { ...fighter, cvPdfKey: "cvs/f1_x.pdf", yearsExperience: 5, rank: "dan" },
+            ])
+          : { select: vi.fn() },
+      );
+      milestones.find.mockResolvedValue([
+        { id: "m2", personId: "f1", year: 2024, title: "Nacional", detail: "Ouro", highlight: true, sortOrder: 0 },
+        { id: "m1", personId: "f1", year: 2019, title: "Estreia", detail: null, highlight: false, sortOrder: 1 },
+      ]);
+      credentials.find.mockResolvedValue([{ id: "c1", personId: "f1", title: "Cert", sortOrder: 0 }]);
+      const res = await request(publicApp.getHttpServer()).get("/api/public/people?role=FIGHTER");
+      expect(res.status).toBe(200);
+      const [person] = res.body;
+      expect(person.milestones).toEqual([
+        { id: "m1", year: 2019, title: "Estreia", detail: null, highlight: false },
+        { id: "m2", year: 2024, title: "Nacional", detail: "Ouro", highlight: true },
+      ]);
+      expect(person).toMatchObject({ credentials: [], hasCv: false, yearsExperience: null, rank: null });
+      expect(person).not.toHaveProperty("cvPdfKey");
+    });
   });
 
   it("a non-boolean featuredOnHome body → 400", async () => {

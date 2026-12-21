@@ -17,6 +17,7 @@ import {
   describeSqlViews,
   publicSqlAccess,
 } from "./sql-catalog";
+import { applyAllowlist, ceilingColumns } from "./sql-allowlist";
 
 const ALL_ON = { payments: true, membership: true, enrollments: true, events: true, news: true, gallery: true, faq: true, sponsors: true, history: true, association: true, plans: true };
 
@@ -142,9 +143,66 @@ describe("publicSqlAccess", () => {
 });
 
 describe("describeSqlViews", () => {
-  it("lists views with their switched-on columns only", () => {
-    const text = describeSqlViews([{ name: "x", description: "Vista X.", columns: { a: "coluna a" }, sensitive: { nif: "NIF" } }]);
-    expect(text).toBe("- x: Vista X. Colunas: a (coluna a).");
+  it("one line per view, name(columns): description, with switched-on columns only", () => {
+    const text = describeSqlViews([
+      { name: "x", description: "Vista X.", columns: { a: "coluna a", b: "coluna b" }, sensitive: { nif: "NIF" } },
+      { name: "y", description: "Vista Y.", columns: { c: "coluna c" } },
+    ]);
+    expect(text).toBe("x(a, b): Vista X.\ny(c): Vista Y.");
+  });
+
+  it("keeps a column's description only when it lists the values or names the join", () => {
+    const text = describeSqlViews([
+      {
+        name: "cobrancas",
+        description: "Cobranças.",
+        columns: {
+          id: "identificador interno",
+          estado: "PENDING, PARTIAL, PAID ou WAIVED (isenta)",
+          plano_id: "plano de treino (planos.id)",
+          nif: "NIF",
+        },
+      },
+    ]);
+    expect(text).toBe("cobrancas(id, estado[PENDING, PARTIAL, PAID ou WAIVED (isenta)], plano_id[planos.id], nif): Cobranças.");
+  });
+
+  it("built after the allowlist: switched-off views, hidden and sensitive columns never appear", () => {
+    const ceiling = adminSqlAccess("SUPER_ADMIN", ALL_ON)!;
+    const access = applyAllowlist(ceiling, [
+      { viewName: "atletas", enabled: true, columns: ["id", "nome", "estado"] },
+      { viewName: "atletas_identificacao", enabled: true, columns: [] },
+      { viewName: "cobrancas", enabled: false, columns: ["id", "estado"] },
+    ]);
+    const text = describeSqlViews(access.views);
+    expect(text).toBe(
+      "atletas(id, nome, estado[ACTIVE, PAUSED ou LEFT]): Atletas e sócios do clube (sem contactos nem dados pessoais sensíveis).",
+    );
+    for (const absent of ["numero_socio", "nif", "data_nascimento", "cobrancas", "atletas_identificacao"]) {
+      expect(text).not.toContain(absent);
+    }
+  });
+
+  it("a sensitive column appears only after it was switched on, with its view", () => {
+    const ceiling = adminSqlAccess("SUPER_ADMIN", ALL_ON)!;
+    const access = applyAllowlist(ceiling, [{ viewName: "atletas_identificacao", enabled: true, columns: ["nif"] }]);
+    expect(describeSqlViews(access.views)).toMatch(/^atletas_identificacao\(id\[atletas\.id\], nif\): /);
+  });
+
+  it("every view and every column switched on still fits a small budget", () => {
+    const ceiling = adminSqlAccess("SUPER_ADMIN", ALL_ON)!;
+    const access = applyAllowlist(
+      ceiling,
+      ceiling.views.map((v) => ({ viewName: v.name, enabled: true, columns: Object.keys(ceilingColumns(v)) })),
+    );
+    const text = describeSqlViews(access.views);
+    expect(access.views.length).toBe(ceiling.views.length);
+    expect(text.split("\n")).toHaveLength(access.views.length);
+    // Was ~10 000 characters with a description per column.
+    expect(text.length).toBeLessThan(6_500);
+    for (const view of access.views) {
+      for (const column of Object.keys(view.columns)) expect(text).toMatch(new RegExp(`\\b${column}\\b`));
+    }
   });
 });
 

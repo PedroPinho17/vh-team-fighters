@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
+  detectLocaleFromAcceptLanguage,
   isAdminPath,
+  isCrawlerUserAgent,
   isPublicLocale,
   LANG_QUERY,
   LOCALE_COOKIE,
   LOCALE_MAX_AGE,
   PATHNAME_HEADER,
   withLocaleCookie,
+  type PublicLocale,
 } from "@/lib/locale";
 import { ADMIN_MANIFEST_PATH } from "@/lib/pwa/manifest";
 import {
@@ -47,7 +50,9 @@ function hasSessionCookie(request: NextRequest): boolean {
 
 /**
  * Public pages: `?lang=xx` picks the language for this request and is remembered
- * in vh_locale; the pathname is forwarded so the root layout can set `<html lang>`
+ * in vh_locale. Without it, a valid vh_locale (the visitor's own choice) is kept; on a first
+ * visit the browser's Accept-Language picks it (crawlers stay on Portuguese) and is remembered
+ * the same way, already applied to this first render. The pathname is forwarded so the root layout can set `<html lang>`
  * and hreflang alternates.
  * /admin/* (except login): session cookie presence check. Full role/session
  * validation still runs in the panel layout + API guards.
@@ -92,13 +97,33 @@ function route(request: NextRequest, headers: Headers) {
   }
 
   const lang = request.nextUrl.searchParams.get(LANG_QUERY);
-  if (!isPublicLocale(lang)) return NextResponse.next({ request: { headers } });
+  if (isPublicLocale(lang)) return withLocale(request, headers, lang);
 
-  headers.set("cookie", withLocaleCookie(request.headers.get("cookie"), lang));
-  const response = NextResponse.next({ request: { headers } });
-  if (request.cookies.get(LOCALE_COOKIE)?.value !== lang) {
-    response.cookies.set(LOCALE_COOKIE, lang, { path: "/", maxAge: LOCALE_MAX_AGE, sameSite: "lax" });
+  // Without ?lang the page language depends on the cookie or, on a first visit, on
+  // Accept-Language: caches must not hand one visitor's language to another.
+  if (isPublicLocale(request.cookies.get(LOCALE_COOKIE)?.value)) {
+    return varyOnLanguage(NextResponse.next({ request: { headers } }));
   }
+  if (isCrawlerUserAgent(request.headers.get("user-agent"))) {
+    return varyOnLanguage(NextResponse.next({ request: { headers } }));
+  }
+  const detected = detectLocaleFromAcceptLanguage(request.headers.get("accept-language"));
+  return varyOnLanguage(withLocale(request, headers, detected));
+}
+
+/** Applies the language to this render (request cookie) and remembers it (response cookie). */
+function withLocale(request: NextRequest, headers: Headers, locale: PublicLocale) {
+  headers.set("cookie", withLocaleCookie(request.headers.get("cookie"), locale));
+  const response = NextResponse.next({ request: { headers } });
+  if (request.cookies.get(LOCALE_COOKIE)?.value !== locale) {
+    response.cookies.set(LOCALE_COOKIE, locale, { path: "/", maxAge: LOCALE_MAX_AGE, sameSite: "lax" });
+  }
+  return response;
+}
+
+function varyOnLanguage(response: NextResponse) {
+  response.headers.append("Vary", "Accept-Language");
+  response.headers.append("Vary", "Cookie");
   return response;
 }
 

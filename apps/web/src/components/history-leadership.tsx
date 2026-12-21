@@ -43,7 +43,7 @@ function text(value: string | null | undefined): string | null {
 }
 
 /**
- * Section between the timeline and «Escreve o próximo capítulo». The president card shows
+ * Section after the club story and before the timeline. The president card shows
  * only with a name; the founder card only when switched on with a public coach. Without
  * any card the section is not rendered. One card takes the full width; on mobile the
  * cards stack with the president first.

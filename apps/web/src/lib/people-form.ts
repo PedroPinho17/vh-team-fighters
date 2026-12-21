@@ -31,6 +31,11 @@ export function isPeopleCoachRole(role: string | null | undefined): boolean {
   return role === "COACH";
 }
 
+/** Athletes (Função = Lutador): Percurso only — no career data, credentials or CV. */
+export function isPeopleAthleteRole(role: string | null | undefined): boolean {
+  return role === "FIGHTER";
+}
+
 /** Empty string → null; otherwise a finite number or null if invalid. */
 export function parseOptionalNumber(raw: string): number | null {
   const trimmed = raw.trim();

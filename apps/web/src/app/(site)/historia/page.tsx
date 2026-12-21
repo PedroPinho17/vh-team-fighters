@@ -156,6 +156,15 @@ export default async function HistoriaPage() {
           </div>
         )}
 
+        {/* Who leads the club comes before the timeline. Both sections keep mt-16. */}
+        <HistoryLeadership
+          leadership={data?.leadership}
+          founder={founder}
+          foundedYear={data?.foundedYear}
+          clubName={clubName}
+          copy={historyCopy}
+        />
+
         {timelineItems.length === 0 ? (
           <section className="mt-16">
             <h2 className="font-display text-4xl tracking-wide">{historyCopy.timeline}</h2>
@@ -171,14 +180,6 @@ export default async function HistoriaPage() {
             clubName={clubName}
           />
         )}
-
-        <HistoryLeadership
-          leadership={data?.leadership}
-          founder={founder}
-          foundedYear={data?.foundedYear}
-          clubName={clubName}
-          copy={historyCopy}
-        />
       </div>
 
       <section className="border-t border-line bg-panel" data-testid="history-cta">

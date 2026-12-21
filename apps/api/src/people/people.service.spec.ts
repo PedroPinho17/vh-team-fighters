@@ -9,7 +9,7 @@ import {
   PeopleService,
   cvDownloadFilename,
 } from "./people.service";
-import { PERSON_CAREER_COACH_ONLY } from "../media/media-folders";
+import { PERSON_CAREER_COACH_ONLY, PERSON_MILESTONES_ROLE_ONLY } from "../media/media-folders";
 import { PUBLIC_PERSON_WHERE } from "./people.public";
 
 const ALL_PEOPLE_KEYS = ["public:people:all", "public:people:FIGHTER", "public:people:COACH"];
@@ -213,8 +213,13 @@ describe("PeopleService", () => {
           },
         ]),
       );
+      // API order (MILESTONE_ORDER): manual sortOrder first. Public athlete order is the
+      // year, oldest first, keeping the manual order inside one year.
       milestones.find.mockResolvedValue([
-        { id: "m1", personId: "p1", year: 2020, title: "Título", highlight: false, sortOrder: 0 },
+        { id: "m3", personId: "p1", year: 2024, title: "Nacional", detail: "1.º lugar", highlight: true, sortOrder: 0, createdAt: new Date() },
+        { id: "m2b", personId: "p1", year: 2021, title: "Segundo", detail: null, highlight: false, sortOrder: 1 },
+        { id: "m2a", personId: "p1", year: 2021, title: "Primeiro", detail: null, highlight: false, sortOrder: 2 },
+        { id: "m1", personId: "p1", year: 2019, title: "Estreia", detail: null, highlight: false, sortOrder: 3 },
       ]);
       credentials.find.mockResolvedValue([
         { id: "c1", personId: "p1", title: "Cert", sortOrder: 0 },
@@ -227,11 +232,16 @@ describe("PeopleService", () => {
         rank: null,
         foundedYear: null,
         championsSinceYear: null,
-        milestones: [],
         credentials: [],
         hasCv: false,
       });
       expect(row).not.toHaveProperty("cvPdfKey");
+      expect(row.milestones).toEqual([
+        { id: "m1", year: 2019, title: "Estreia", detail: null, highlight: false },
+        { id: "m2b", year: 2021, title: "Segundo", detail: null, highlight: false },
+        { id: "m2a", year: 2021, title: "Primeiro", detail: null, highlight: false },
+        { id: "m3", year: 2024, title: "Nacional", detail: "1.º lugar", highlight: true },
+      ]);
     });
 
     it("keeps career data for COACH in the public payload", async () => {
@@ -565,13 +575,8 @@ describe("PeopleService", () => {
   });
 
   describe("career milestones and credentials", () => {
-    it("rejects career mutations when the person is a FIGHTER", async () => {
+    it("rejects credentials and CV when the person is a FIGHTER", async () => {
       people.findOneBy.mockResolvedValue({ id: "p1", role: "FIGHTER" });
-      await expect(
-        service.createMilestone("p1", { year: 2020, title: "X" } as never),
-      ).rejects.toMatchObject({
-        response: { message: PERSON_CAREER_COACH_ONLY },
-      });
       await expect(
         service.createCredential("p1", { title: "Cert" } as never),
       ).rejects.toMatchObject({
@@ -583,9 +588,51 @@ describe("PeopleService", () => {
       await expect(service.removeCv("p1")).rejects.toMatchObject({
         response: { message: PERSON_CAREER_COACH_ONLY },
       });
-      expect(milestones.save).not.toHaveBeenCalled();
       expect(credentials.save).not.toHaveBeenCalled();
       expect(people.save).not.toHaveBeenCalled();
+    });
+
+    it("lets a FIGHTER list, create, update, reorder and delete milestones", async () => {
+      people.findOneBy.mockResolvedValue({ id: "f1", role: "FIGHTER" });
+      milestones.find.mockResolvedValue([]);
+      milestones.save.mockImplementation(async (x) => (Array.isArray(x) ? x : { id: "m1", ...x }));
+      await expect(service.listMilestones("f1")).resolves.toEqual([]);
+
+      const created = await service.createMilestone("f1", {
+        year: 2024,
+        title: "Campeã nacional",
+        detail: "−57 kg",
+        highlight: true,
+      } as never);
+      expect(created).toMatchObject({ id: "m1", personId: "f1", title: "Campeã nacional" });
+      expect(translations.enqueueStaleDeeplRefresh).toHaveBeenCalledWith("person_milestone", "m1");
+
+      milestones.findOneBy.mockResolvedValue({ id: "m1", personId: "f1", year: 2024, title: "A" });
+      await service.updateMilestone("f1", "m1", { year: 2025, title: "B" } as never);
+      expect(milestones.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: "m1", year: 2025, title: "B" }),
+      );
+
+      milestones.findBy.mockResolvedValue([{ id: "m1", personId: "f1", sortOrder: 0 }]);
+      await service.reorderMilestones("f1", { items: [{ id: "m1", sortOrder: 3 }] });
+      expect(milestones.save).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "m1", sortOrder: 3 }),
+      ]);
+
+      await expect(service.removeMilestone("f1", "m1")).resolves.toEqual({ ok: true });
+      expect(milestones.remove).toHaveBeenCalled();
+      expect(translations.deleteForEntity).toHaveBeenCalledWith("person_milestone", "m1");
+      // Every mutation clears the public people caches, the athletes list included.
+      expect(redis.del).toHaveBeenCalledWith(...INVALIDATED_PUBLIC_KEYS);
+      expect(redis.del).toHaveBeenCalledTimes(4);
+    });
+
+    it("rejects milestones for a role outside COACH and FIGHTER", async () => {
+      people.findOneBy.mockResolvedValue({ id: "x1", role: "MEMBER" });
+      await expect(service.listMilestones("x1")).rejects.toMatchObject({
+        response: { message: PERSON_MILESTONES_ROLE_ONLY },
+      });
+      expect(milestones.find).not.toHaveBeenCalled();
     });
 
     it("updateMilestone returns 404 when the item belongs to another person", async () => {

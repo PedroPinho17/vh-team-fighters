@@ -115,3 +115,26 @@ describe("numbersUnverifiedNotice", () => {
     );
   });
 });
+
+describe("describeAssistantError with the API error code", () => {
+  it("tells the AI service limit apart from the app limit", () => {
+    expect(describeAssistantError(429, "", "LLM_RATE_LIMITED")).toEqual({
+      text: "O serviço de IA atingiu o limite de utilização. Espera cerca de um minuto e tenta outra vez.",
+      retryable: true,
+    });
+    for (const info of [describeAssistantError(429, "", "RATE_LIMITED"), describeAssistantError(429)]) {
+      expect(info).toEqual({ text: "Demasiados pedidos. Espera alguns minutos e tenta novamente.", retryable: true });
+    }
+  });
+
+  it("explains a request too large, by code or by 413, without a retry", () => {
+    const text =
+      "A pergunta gerou um pedido demasiado grande. Experimenta escolher menos tabelas ou fazer uma pergunta mais direta.";
+    expect(describeAssistantError(413)).toEqual({ text, retryable: false });
+    expect(describeAssistantError(502, "x", "LLM_PAYLOAD_TOO_LARGE")).toEqual({ text, retryable: false });
+  });
+
+  it("ignores an unknown code and falls back to the status", () => {
+    expect(describeAssistantError(403, "", "OTHER").retryable).toBe(false);
+  });
+});

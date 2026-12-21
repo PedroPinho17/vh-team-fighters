@@ -71,6 +71,71 @@ describe("ClubMap", () => {
     expect(screen.getByTestId("club-map").className).toMatch(/\bisolate\b/);
   });
 
+  // On a 375px screen the card wraps to ~150px. When it floated over the consent overlay it
+  // covered «Carregar mapa»; in consent mode both now stack in normal flow.
+  it("stacks the consent area and the card in normal flow before consent", () => {
+    render(
+      <ClubMap
+        latitude={41.0}
+        longitude={-8.5}
+        address="Rua Principal n.º 104, 4535-000 Lobão, Santa Maria da Feira"
+        clubName="VH Team Fighters"
+        logoUrl="/logo.png"
+        heightClass="h-[400px]"
+        copy={copy}
+      />,
+    );
+    const map = screen.getByTestId("club-map");
+    expect(map.getAttribute("data-mode")).toBe("consent");
+    const consent = screen.getByTestId("club-map-consent");
+    const card = screen.getByTestId("club-map-card");
+    for (const el of [consent, card]) {
+      expect(el.className).not.toMatch(/\babsolute\b/);
+      expect(el.className).not.toMatch(/\binset-/);
+    }
+    expect(consent.className).not.toMatch(/\bpb-24\b/);
+    expect(consent.contains(screen.getByTestId("club-map-load"))).toBe(true);
+    // Consent area first, card after it, in document order.
+    expect(consent.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The shell grows with its content: no fixed height and nothing clipped.
+    expect(map.className).not.toMatch(/(^|\s)h-\[/);
+    expect(map.className).not.toMatch(/\boverflow-hidden\b/);
+    // The caller's height survives as a minimum through the hidden sizer.
+    const sizer = screen.getByTestId("club-map-sizer");
+    expect(sizer.className).toMatch(/\bh-\[400px\]/);
+    expect(sizer.getAttribute("aria-hidden")).toBe("true");
+    expect(card.className).toMatch(/\brounded-xl\b/);
+    expect(card.className).toMatch(/\bbg-ink\/95\b/);
+  });
+
+  it("floats the card over the live map after «Carregar mapa»", () => {
+    render(
+      <ClubMap
+        latitude={41.0}
+        longitude={-8.5}
+        address="R. Principal n.º 104"
+        clubName="VH Team Fighters"
+        logoUrl="/logo.png"
+        heightClass="h-[400px]"
+        copy={copy}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("club-map-load"));
+    const map = screen.getByTestId("club-map");
+    expect(map.getAttribute("data-mode")).toBe("live");
+    expect(map.className).toMatch(/\bh-\[400px\]/);
+    expect(map.className).toMatch(/\boverflow-hidden\b/);
+    expect(screen.getByTestId("club-map-card").className).toMatch(/\babsolute\b/);
+    expect(screen.getByTestId("club-map-card").className).toMatch(/\bbottom-4\b/);
+    expect(screen.queryByTestId("club-map-consent")).toBeNull();
+    expect(screen.queryByTestId("club-map-sizer")).toBeNull();
+  });
+
+  it("uses the default height as the consent minimum", () => {
+    render(<ClubMap latitude={41.0} longitude={-8.5} clubName="VH" copy={copy} />);
+    expect(screen.getByTestId("club-map-sizer").className).toMatch(/\bh-\[360px\]/);
+  });
+
   it("uses the club logo on the static pin and after load", () => {
     render(
       <ClubMap

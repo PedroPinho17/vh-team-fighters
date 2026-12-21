@@ -6,9 +6,12 @@ import { UserRole } from "@vh/database";
 import {
   ASSISTANT_NAMES_UNAVAILABLE,
   ASSISTANT_RATE_LIMITED,
+  ASSISTANT_VIEWS_NOT_ALLOWED,
   AdminAssistantService,
   DOCS_LIMIT_REACHED,
   SYSTEM_PROMPT,
+  narrowSqlAccess,
+  reasoningEffortFor,
   systemPromptFor,
 } from "./admin-assistant.service";
 
@@ -18,10 +21,12 @@ describe("AdminAssistantService", () => {
     tools?: Record<string, unknown>;
     sql?: Record<string, unknown>;
     documents?: Record<string, unknown>;
+    llmModel?: string;
   }) {
     const llm = {
       assertConfigured: vi.fn(),
       chatWithTools: vi.fn(),
+      model: overrides?.llmModel,
     };
     const tools = {
       listToolDefinitions: vi.fn().mockResolvedValue([{ type: "function", function: { name: "x" } }]),
@@ -184,6 +189,21 @@ describe("AdminAssistantService", () => {
     expect(editor).toMatch(/2 ou mais itens/);
   });
 
+  it("asks gpt-oss models for low reasoning effort, like the public chat; other models get none", async () => {
+    expect(reasoningEffortFor("openai/gpt-oss-120b")).toBe("low");
+    expect(reasoningEffortFor("OpenAI/GPT-OSS-20b")).toBe("low");
+    expect(reasoningEffortFor("llama-3.3-70b-versatile")).toBeUndefined();
+    expect(reasoningEffortFor(undefined)).toBeUndefined();
+
+    const gptOss = buildService({ llmModel: "openai/gpt-oss-120b" });
+    await gptOss.service.query("x?", { id: "a1", role: UserRole.ADMIN });
+    expect(gptOss.llm.chatWithTools.mock.calls[0]![0].reasoningEffort).toBe("low");
+
+    const llama = buildService({ llmModel: "llama-3.3-70b-versatile" });
+    await llama.service.query("x?", { id: "a1", role: UserRole.ADMIN });
+    expect(llama.llm.chatWithTools.mock.calls[0]![0].reasoningEffort).toBeUndefined();
+  });
+
   it("soft-fails AuditLog errors without breaking the response", async () => {
     const auditRecord = vi.fn().mockRejectedValue(new Error("db down"));
     const { service } = buildService({ auditRecord });
@@ -291,6 +311,69 @@ describe("AdminAssistantService", () => {
         },
       );
       await expect(service.query("x?", { id: "a1", role: UserRole.ADMIN })).rejects.toThrow();
+    });
+
+    describe("tables chosen for the question", () => {
+      const view = (name: string) => ({ name, description: name, columns: { id: "id" } });
+      const WIDE = { ...ACCESS, views: [view("atletas"), view("cobrancas"), view("pagamentos")] };
+
+      it("narrowSqlAccess keeps only allowed views that were chosen, never adds one", () => {
+        const narrowed = narrowSqlAccess(WIDE as never, ["cobrancas", "utilizadores", "atletas"]);
+        expect(narrowed!.views.map((v) => v.name)).toEqual(["atletas", "cobrancas"]);
+        expect(narrowed).toMatchObject({ scope: "admin", schema: "assistant_admin", dbRole: "vh_assistant_admin" });
+        expect(narrowSqlAccess(WIDE as never, undefined)).toBe(WIDE);
+        expect(narrowSqlAccess(WIDE as never, [])).toBe(WIDE);
+        expect(narrowSqlAccess(null, undefined)).toBeNull();
+      });
+
+      it.each([
+        ["only names the role cannot read", WIDE, ["utilizadores", "atletas_contactos"]],
+        ["a role with no SQL access at all", null, ["atletas"]],
+      ])("answers 400 in pt-PT for %s (never widens to every view)", (_label, access, views) => {
+        const error = (() => {
+          try {
+            narrowSqlAccess(access as never, views);
+          } catch (e) {
+            return e as HttpException;
+          }
+        })();
+        expect(error).toBeInstanceOf(HttpException);
+        expect(error!.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+        expect(error!.getResponse()).toEqual({ statusCode: 400, message: ASSISTANT_VIEWS_NOT_ALLOWED, code: "VIEWS_NOT_ALLOWED" });
+      });
+
+      it("describes and runs SQL over the chosen tables only, and audits the choice", async () => {
+        const execute = vi.fn().mockResolvedValue({ forLlm: { linhas: [] }, audit: { sql: "x", ok: true, rows: 0 } });
+        const sql = { ...sqlMock(execute), accessForRole: vi.fn().mockResolvedValue(WIDE) };
+        const { service, llm, audit } = buildService({ sql });
+        llm.chatWithTools.mockImplementation(async (opts: { executeTool: (n: string, a: Record<string, unknown>) => Promise<unknown> }) => {
+          await opts.executeTool("consultar_dados", { sql: "SELECT id FROM cobrancas" });
+          return { answer: "Feito.", toolsUsed: ["consultar_dados"], rounds: 1 };
+        });
+        await service.query("quanto falta?", { id: "a1", role: UserRole.ADMIN }, ["cobrancas", "eventos"]);
+        const described = sql.toolDefinition.mock.calls[0]![0];
+        expect(described.views.map((v: { name: string }) => v.name)).toEqual(["cobrancas"]);
+        expect(execute.mock.calls[0]![1]).toBe(described);
+        expect(audit.record.mock.calls[0][0].metadata.viewsChosen).toEqual(["cobrancas"]);
+      });
+
+      it("refuses before calling the model when nothing chosen is allowed", async () => {
+        const sql = { ...sqlMock(), accessForRole: vi.fn().mockResolvedValue(WIDE) };
+        const { service, llm } = buildService({ sql });
+        await expect(service.query("x?", { id: "a1", role: UserRole.ADMIN }, ["nao_existe"])).rejects.toMatchObject({
+          response: { code: "VIEWS_NOT_ALLOWED", message: ASSISTANT_VIEWS_NOT_ALLOWED },
+        });
+        expect(llm.chatWithTools).not.toHaveBeenCalled();
+        expect(sql.toolDefinition).not.toHaveBeenCalled();
+      });
+
+      it("without a choice every allowed view is offered and nothing is audited about it", async () => {
+        const sql = { ...sqlMock(), accessForRole: vi.fn().mockResolvedValue(WIDE) };
+        const { service, audit } = buildService({ sql });
+        await service.query("x?", { id: "a1", role: UserRole.ADMIN });
+        expect(sql.toolDefinition.mock.calls[0]![0]).toBe(WIDE);
+        expect(audit.record.mock.calls[0][0].metadata.viewsChosen).toBeUndefined();
+      });
     });
 
     it("systemPromptFor gives today's date and filters relative dates in SQL", () => {
