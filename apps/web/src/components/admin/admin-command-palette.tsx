@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { cn } from "@/lib/utils";
 import { ADMIN_NAV_ICONS, type SidebarGroup } from "@/components/admin/admin-sidebar";
+import { adminNavTitle } from "@/lib/admin-nav";
 
 export type PaletteItem = { href: string; label: string; group: string; icon: keyof typeof ADMIN_NAV_ICONS };
 
@@ -16,7 +17,7 @@ function fold(text: string): string {
 /** Every visible backoffice page (the same list the sidebar shows), plus the profile. */
 export function paletteItems(groups: readonly SidebarGroup[], profileHref: string): PaletteItem[] {
   const items: PaletteItem[] = groups.flatMap((g) =>
-    g.items.map((s) => ({ href: s.href, label: s.label, group: g.label, icon: s.icon })),
+    g.items.map((s) => ({ href: s.href, label: adminNavTitle(s), group: g.label, icon: s.icon })),
   );
   items.push({ href: profileHref, label: "Perfil", group: "Conta", icon: "users" });
   return items;

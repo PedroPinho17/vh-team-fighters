@@ -36,10 +36,18 @@ import {
   SlidersHorizontal,
   UserCog,
   Users,
+  UtensilsCrossed,
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isAdminNavActive, type AdminNavGroup, type AdminNavIcon, type AdminNavSection } from "@/lib/admin-nav";
+import {
+  adminNavBlocks,
+  adminNavTitle,
+  isAdminNavActive,
+  type AdminNavGroup,
+  type AdminNavIcon,
+  type AdminNavSection,
+} from "@/lib/admin-nav";
 
 export const ADMIN_NAV_ICONS: Record<AdminNavIcon, typeof Home> = {
   dashboard: LayoutDashboard,
@@ -62,6 +70,7 @@ export const ADMIN_NAV_ICONS: Record<AdminNavIcon, typeof Home> = {
   gallery: Images,
   faq: CircleHelp,
   association: Building2,
+  associationMenu: UtensilsCrossed,
   sponsors: Handshake,
   history: ScrollText,
   contact: Contact,
@@ -143,7 +152,7 @@ export function CollapsedNav({ groups, pathname, pendingEnrollments, onNavigate 
             {group.items.map((s) => {
               const active = isAdminNavActive(s, pathname);
               const Icon = ADMIN_NAV_ICONS[s.icon];
-              const label = navItemLabel(s, pendingEnrollments);
+              const label = navItemLabel({ href: s.href, label: adminNavTitle(s) }, pendingEnrollments);
               const dot = s.href === ENROLLMENTS_HREF && pendingEnrollments > 0;
               return (
                 <li key={s.href}>
@@ -153,7 +162,7 @@ export function CollapsedNav({ groups, pathname, pendingEnrollments, onNavigate 
                     aria-label={label}
                     aria-current={active ? "page" : undefined}
                     className={cn(ITEM_BASE, "h-10 w-11 justify-center", active ? ITEM_ACTIVE : ITEM_IDLE)}
-                    {...bind(s.label)}
+                    {...bind(adminNavTitle(s))}
                   >
                     <span className="relative">
                       <Icon className={cn("h-[18px] w-[18px]", active ? "text-accent-bright" : "text-muted")} aria-hidden />
@@ -205,30 +214,45 @@ export function ExpandedNav({
             </button>
             {open ? (
               <ul id={listId} className="mb-3 mt-1 space-y-0.5">
-                {group.items.map((s) => {
-                  const active = isAdminNavActive(s, pathname);
-                  const Icon = ADMIN_NAV_ICONS[s.icon];
-                  const count = s.href === ENROLLMENTS_HREF ? pendingEnrollments : 0;
+                {adminNavBlocks(group.items).map((block) => {
+                  if (block.kind === "item") {
+                    return (
+                      <ExpandedNavItem
+                        key={block.item.href}
+                        section={block.item}
+                        pathname={pathname}
+                        pendingEnrollments={pendingEnrollments}
+                        onNavigate={onNavigate}
+                      />
+                    );
+                  }
+                  const ParentIcon = ADMIN_NAV_ICONS[block.items[0].icon];
+                  const parentActive = block.items.some((s) => isAdminNavActive(s, pathname));
+                  const subId = `${listId}-${block.label}`;
                   return (
-                    <li key={s.href}>
-                      <Link
-                        href={s.href}
-                        onClick={onNavigate}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(ITEM_BASE, "min-h-11 gap-3 px-3 lg:pointer-fine:min-h-9", active ? ITEM_ACTIVE : ITEM_IDLE)}
+                    <li key={`parent-${block.label}`}>
+                      <span
+                        id={subId}
+                        className={cn(
+                          "flex min-h-11 items-center gap-3 px-3 text-sm lg:pointer-fine:min-h-9",
+                          parentActive ? "font-semibold text-cream" : "text-cream/75",
+                        )}
                       >
-                        <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent-bright" : "text-muted")} aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                        {count > 0 ? (
-                          <span
-                            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white"
-                            aria-label={`${count} por tratar`}
-                            data-testid="nav-count"
-                          >
-                            {count}
-                          </span>
-                        ) : null}
-                      </Link>
+                        <ParentIcon className={cn("h-4 w-4 shrink-0", parentActive ? "text-accent-bright" : "text-muted")} aria-hidden />
+                        {block.label}
+                      </span>
+                      <ul aria-labelledby={subId} className="ml-5 space-y-0.5 border-l border-line-strong pl-2">
+                        {block.items.map((s) => (
+                          <ExpandedNavItem
+                            key={s.href}
+                            section={s}
+                            pathname={pathname}
+                            pendingEnrollments={pendingEnrollments}
+                            onNavigate={onNavigate}
+                            nested
+                          />
+                        ))}
+                      </ul>
                     </li>
                   );
                 })}
@@ -238,6 +262,49 @@ export function ExpandedNav({
         );
       })}
     </div>
+  );
+}
+
+/** One link of the full sidebar; `nested` = inside a sub-menu (no icon, indented). */
+function ExpandedNavItem({
+  section: s,
+  pathname,
+  pendingEnrollments,
+  onNavigate,
+  nested = false,
+}: {
+  section: Section;
+  pathname: string;
+  pendingEnrollments: number;
+  onNavigate?: () => void;
+  nested?: boolean;
+}) {
+  const active = isAdminNavActive(s, pathname);
+  const Icon = ADMIN_NAV_ICONS[s.icon];
+  const count = s.href === ENROLLMENTS_HREF ? pendingEnrollments : 0;
+  return (
+    <li>
+      <Link
+        href={s.href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        className={cn(ITEM_BASE, "min-h-11 gap-3 px-3 lg:pointer-fine:min-h-9", active ? ITEM_ACTIVE : ITEM_IDLE)}
+      >
+        {nested ? null : (
+          <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent-bright" : "text-muted")} aria-hidden />
+        )}
+        <span className="min-w-0 flex-1 truncate">{s.label}</span>
+        {count > 0 ? (
+          <span
+            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white"
+            aria-label={`${count} por tratar`}
+            data-testid="nav-count"
+          >
+            {count}
+          </span>
+        ) : null}
+      </Link>
+    </li>
   );
 }
 

@@ -8,6 +8,7 @@ export type PublicModuleKey =
   | "gallery"
   | "faq"
   | "association"
+  | "association_menu"
   | "sponsors"
   | "history"
   | "payments"
@@ -31,6 +32,7 @@ export const PUBLIC_MODULE_DEFAULTS: PublicModules = {
   gallery: true,
   faq: false,
   association: false,
+  association_menu: false,
   sponsors: false,
   history: true,
   payments: false,
@@ -77,6 +79,7 @@ export const MODULE_PATHS: Record<string, PublicModuleKey> = {
   "/noticias": "news",
   "/galeria": "gallery",
   "/associacao": "association",
+  "/associacao/ementa": "association_menu",
   "/patrocinadores": "sponsors",
   "/historia": "history",
 };

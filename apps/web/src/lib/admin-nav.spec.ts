@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_SECTIONS,
+  adminNavBlocks,
+  adminNavTitle,
   canSeeBillingNav,
   filterAdminSections,
   groupAdminSections,
@@ -177,7 +179,7 @@ describe("grouped admin sidebar", () => {
   it("keeps every route exactly once", () => {
     const hrefs = ADMIN_SECTIONS.map((s) => s.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(30);
+    expect(hrefs).toHaveLength(31);
   });
 
   it("«Inscritos» is for ADMIN with payments on; the requests page is «Pedidos de inscrição»", () => {
@@ -212,5 +214,47 @@ describe("grouped admin sidebar", () => {
     expect(isAdminNavActive({ href: "/admin/atletas" }, "/admin/atletas")).toBe(true);
     expect(isAdminNavActive({ href: "/admin/posts" }, "/admin/posts/novo")).toBe(true);
     expect(isAdminNavActive({ href: "/admin/faq" }, "/admin/faqx")).toBe(false);
+  });
+});
+describe("Associação sub-menu", () => {
+  const allOn = Object.fromEntries(
+    Object.keys(PUBLIC_MODULE_DEFAULTS).map((k) => [k, true]),
+  ) as PublicModules;
+
+  it("groups Eventos and Ementa under Associação, each behind its own module", () => {
+    const events = ADMIN_SECTIONS.find((s) => s.href === "/admin/associacao");
+    const menu = ADMIN_SECTIONS.find((s) => s.href === "/admin/associacao/ementa");
+    expect(events).toMatchObject({ label: "Eventos", parentLabel: "Associação", moduleKey: "association", permission: "site.associacao" });
+    expect(menu).toMatchObject({ label: "Ementa", parentLabel: "Associação", moduleKey: "association_menu", permission: "site.associacao" });
+    const site = groupAdminSections(filterAdminSections(ADMIN_SECTIONS, "EDITOR", allOn))[0];
+    const parent = adminNavBlocks(site.items).find((b) => b.kind === "parent");
+    expect(parent).toMatchObject({ kind: "parent", label: "Associação" });
+    expect(parent?.kind === "parent" ? parent.items.map((s) => s.label) : []).toEqual(["Eventos", "Ementa"]);
+  });
+
+  it("shows only the sub-module that is on", () => {
+    const hrefs = filterAdminSections(ADMIN_SECTIONS, "EDITOR", { ...allOn, association: false }).map((s) => s.href);
+    expect(hrefs).toContain("/admin/associacao/ementa");
+    expect(hrefs).not.toContain("/admin/associacao");
+  });
+
+  it("marks only the current sub-page active", () => {
+    const events = ADMIN_SECTIONS.find((s) => s.href === "/admin/associacao")!;
+    const menu = ADMIN_SECTIONS.find((s) => s.href === "/admin/associacao/ementa")!;
+    expect(isAdminNavActive(events, "/admin/associacao/ementa")).toBe(false);
+    expect(isAdminNavActive(menu, "/admin/associacao/ementa")).toBe(true);
+    expect(isAdminNavActive(events, "/admin/associacao")).toBe(true);
+  });
+
+  it("titles a sub-page with its parent and keeps plain items as they are", () => {
+    expect(adminNavTitle({ label: "Ementa", parentLabel: "Associação" })).toBe("Associação · Ementa");
+    expect(adminNavTitle({ label: "Galeria" })).toBe("Galeria");
+    const blocks = adminNavBlocks([
+      { href: "/a", label: "A", permission: "site.home" },
+      { href: "/b", label: "B", parentLabel: "P", permission: "site.home" },
+      { href: "/c", label: "C", parentLabel: "P", permission: "site.home" },
+      { href: "/d", label: "D", parentLabel: "Q", permission: "site.home" },
+    ]);
+    expect(blocks.map((b) => (b.kind === "item" ? b.item.label : `${b.label}:${b.items.length}`))).toEqual(["A", "P:2", "Q:1"]);
   });
 });

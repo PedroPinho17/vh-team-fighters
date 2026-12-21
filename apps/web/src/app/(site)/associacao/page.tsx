@@ -236,6 +236,14 @@ export default async function AssociacaoPage() {
               >
                 {copy.becomeMember}
               </Link>
+              {modules.association_menu ? (
+                <Link
+                  href="/associacao/ementa"
+                  className="inline-flex min-h-12 items-center rounded-md border border-line-strong px-6 font-semibold text-cream hover:border-accent"
+                >
+                  {copy.seeDigitalMenu}
+                </Link>
+              ) : null}
             </div>
           </div>
           {nextEvent ? (

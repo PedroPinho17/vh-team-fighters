@@ -62,6 +62,7 @@ export const ASSOCIATION_COPY = {
       "Voir les prochains événements",
     ),
     becomeMember: pack("Ser sócio", "Become a member", "Hazte socio", "Devenir membre"),
+    seeDigitalMenu: pack("Ver ementa digital", "See the digital menu", "Ver la carta digital", "Voir le menu numérique"),
     becomeMemberTitle: pack("Torna-te sócio", "Become a member", "Hazte socio", "Deviens membre"),
     becomeMemberBody: pack(
       "Apoia a equipa e faz parte da associação.",

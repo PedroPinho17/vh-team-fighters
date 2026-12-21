@@ -35,6 +35,7 @@ export { Notifications1766700000000 } from "./migrations/1766700000000-Notificat
 export { SlugRedirects1766800000000 } from "./migrations/1766800000000-SlugRedirects";
 export { PlansModuleFlag1766900000000 } from "./migrations/1766900000000-PlansModuleFlag";
 export { PaymentReceiptsModuleFlag1768400000000 } from "./migrations/1768400000000-PaymentReceiptsModuleFlag";
+export { AssociationMenu1771000000000 } from "./migrations/1771000000000-AssociationMenu";
 export { HeaderBrandWordmark1768500000000 } from "./migrations/1768500000000-HeaderBrandWordmark";
 export { AssociationCoordinates1768600000000 } from "./migrations/1768600000000-AssociationCoordinates";
 export { HomeClubPillars1768700000000 } from "./migrations/1768700000000-HomeClubPillars";

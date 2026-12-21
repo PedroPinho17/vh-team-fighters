@@ -189,7 +189,11 @@ describe("/api/admin/site-limits", () => {
     expect(settings.save).toHaveBeenCalledWith(
       expect.objectContaining({ homeEventsCount: 6, footerSponsorsMax: 0 }),
     );
-    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+    expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
   });
 
   it("PUT rejects out-of-range values and other settings fields", async () => {
@@ -247,7 +251,11 @@ describe("PUT /api/admin/site-settings", () => {
         associationWhatsapp: "https://wa.me/351912345678",
       });
     expect(res.status).toBe(200);
-    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+    expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
   });
 
   it("rejects ADMIN changing the header brand wordmark with 403", async () => {

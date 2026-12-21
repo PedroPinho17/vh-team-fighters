@@ -72,6 +72,11 @@ const MODULE_COPY: Record<string, { title: string; description: string }> = {
     title: "Associação",
     description: "Página pública /associacao — noites, ementas e actividades.",
   },
+  association_menu: {
+    title: "Ementa da Associação",
+    description:
+      "Ementa digital do bar em /associacao/ementa, com pratos do dia, preços, esgotados e um código QR para imprimir e pôr nas mesas.",
+  },
   sponsors: {
     title: "Patrocinadores",
     description: "Logótipos e página /patrocinadores.",

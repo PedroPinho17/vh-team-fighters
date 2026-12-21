@@ -1,0 +1,385 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Moon, Sun, X } from "lucide-react";
+import {
+  formatMenuPrice,
+  formatMenuUpdated,
+  MENU_THEME_STORAGE_KEY,
+  parseMenuTheme,
+  type MenuTheme,
+  type PublicMenu,
+  type PublicMenuItem,
+} from "@/lib/association-menu";
+import { cn, mediaUrl } from "@/lib/utils";
+
+/**
+ * Colours of the two «papers». Overriding the design tokens on the wrapper re-themes every
+ * Tailwind colour below it (the theme is declared `inline` in globals.css).
+ */
+const THEME_VARS: Record<MenuTheme, CSSProperties> = {
+  dark: {
+    "--menu-desc": "rgba(243, 239, 230, 0.66)",
+    "--menu-dim": "rgba(243, 239, 230, 0.38)",
+    colorScheme: "dark",
+  } as CSSProperties,
+  light: {
+    "--ink": "#f7f5ef",
+    "--panel": "#efece4",
+    "--cream": "#16181d",
+    "--muted": "#5f6570",
+    "--line": "rgba(22, 24, 29, 0.10)",
+    "--line-strong": "rgba(22, 24, 29, 0.20)",
+    "--accent": "#c8102e",
+    "--accent-bright": "#c8102e",
+    "--menu-desc": "rgba(22, 24, 29, 0.70)",
+    "--menu-dim": "rgba(22, 24, 29, 0.40)",
+    colorScheme: "light",
+  } as CSSProperties,
+};
+
+/** Height of the sticky category bar plus a little air, for the jump target and the spy. */
+const TABS_OFFSET = 56;
+
+type Props = {
+  menu: PublicMenu;
+  logoUrl: string;
+  /** «Associação» when that page is on, else the home page. */
+  backHref: string;
+  backLabel: string;
+};
+
+function MenuRow({
+  item,
+  compact,
+  onPhoto,
+}: {
+  item: PublicMenuItem;
+  compact: boolean;
+  onPhoto: (item: PublicMenuItem, trigger: HTMLButtonElement) => void;
+}) {
+  const [photoBroken, setPhotoBroken] = useState(false);
+  const photo = !photoBroken ? mediaUrl(item.imageUrl) : null;
+  const out = !item.available;
+  return (
+    <li className={cn("flex gap-4 border-b border-line last:border-b-0", compact ? "py-3" : "py-4")} data-menu-item={item.id}>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-4">
+          <h3
+            className={cn(
+              "m-0 leading-snug",
+              compact ? "text-[15px] font-medium" : "text-base font-semibold",
+              out && "text-[color:var(--menu-dim)]",
+            )}
+          >
+            {item.name}
+          </h3>
+          {out ? (
+            <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-muted">Esgotado</span>
+          ) : (
+            <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">
+              {formatMenuPrice(item.priceCents)}
+            </span>
+          )}
+        </div>
+        {item.description ? (
+          <p
+            className={cn(
+              "m-0 leading-relaxed",
+              compact ? "mt-0.5 text-[12.5px]" : "mt-1.5 text-[13.5px]",
+              out ? "text-[color:var(--menu-dim)]" : "text-[color:var(--menu-desc)]",
+            )}
+          >
+            {item.description}
+          </p>
+        ) : null}
+      </div>
+      {photo ? (
+        <button
+          type="button"
+          onClick={(e) => onPhoto(item, e.currentTarget)}
+          aria-label={`Ver fotografia: ${item.name}`}
+          className="h-[76px] w-[76px] shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-line sm:h-[92px] sm:w-[92px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- media keys come from S3, sized by CSS */}
+          <img
+            src={photo}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setPhotoBroken(true)}
+            className={cn("block h-full w-full object-cover", out && "opacity-45 grayscale")}
+          />
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+function PhotoLightbox({ item, onClose }: { item: PublicMenuItem; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const photo = mediaUrl(item.imageUrl);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      // One focusable element: keep Tab on it.
+      if (e.key === "Tab") {
+        e.preventDefault();
+        closeRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-6"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.name}
+        className="relative w-full max-w-[520px] overflow-hidden rounded-t-2xl bg-ink pb-[env(safe-area-inset-bottom)] text-cream sm:rounded-xl sm:pb-0"
+      >
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- same media as the row thumbnail
+          <img src={photo} alt={item.name} className="block aspect-square w-full object-cover" />
+        ) : null}
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar fotografia"
+          className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <X className="h-[18px] w-[18px]" aria-hidden />
+        </button>
+        <div className="px-5 pb-6 pt-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="m-0 text-lg font-semibold">{item.name}</h3>
+            <span className="shrink-0 font-semibold tabular-nums">
+              {item.available ? formatMenuPrice(item.priceCents) : "Esgotado"}
+            </span>
+          </div>
+          {item.description ? (
+            <p className="mt-1.5 text-sm leading-relaxed text-[color:var(--menu-desc)]">{item.description}</p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The table menu (/associacao/ementa): a centred «sheet» framed by two lines from top to
+ * bottom, the logo at both ends, sticky category tabs, optional photos with a zoom view and a
+ * dark / light paper switch remembered on the device.
+ */
+export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Props) {
+  const [theme, setTheme] = useState<MenuTheme>("dark");
+  const [updated, setUpdated] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(menu.categories[0]?.slug ?? null);
+  const [photo, setPhoto] = useState<PublicMenuItem | null>(null);
+  const photoTrigger = useRef<HTMLButtonElement | null>(null);
+  const tabsRef = useRef<HTMLElement>(null);
+
+  // Saved choice, else the device preference. Read after mount so server and client agree.
+  useEffect(() => {
+    let saved: MenuTheme | null = null;
+    try {
+      saved = parseMenuTheme(window.localStorage.getItem(MENU_THEME_STORAGE_KEY));
+    } catch {
+      saved = null;
+    }
+    const prefersLight =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches;
+    setTheme(saved ?? (prefersLight ? "light" : "dark"));
+  }, []);
+
+  // «hoje» / «ontem» depend on the visitor's clock, not on when the page was cached.
+  useEffect(() => {
+    setUpdated(formatMenuUpdated(menu.updatedAt));
+  }, [menu.updatedAt]);
+
+  // Highlights the tab of the section under the bar while scrolling.
+  useEffect(() => {
+    if (menu.categories.length < 2) return;
+    const onScroll = () => {
+      let current = menu.categories[0].slug;
+      for (const category of menu.categories) {
+        const el = document.getElementById(`ementa-${category.slug}`);
+        if (el && el.getBoundingClientRect().top <= TABS_OFFSET + 16) current = category.slug;
+      }
+      setActive((prev) => (prev === current ? prev : current));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [menu.categories]);
+
+  // Keeps the active tab visible in the horizontal bar.
+  useEffect(() => {
+    if (!active) return;
+    const tab = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${active}"]`);
+    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
+
+  function toggleTheme() {
+    const next: MenuTheme = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try {
+      window.localStorage.setItem(MENU_THEME_STORAGE_KEY, next);
+    } catch {
+      /* private mode: the choice lasts for this visit only */
+    }
+  }
+
+  function jumpTo(slug: string) {
+    const el = document.getElementById(`ementa-${slug}`);
+    if (!el) return;
+    setActive(slug);
+    const reduce =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+
+  const openPhoto = useCallback((item: PublicMenuItem, trigger: HTMLButtonElement) => {
+    photoTrigger.current = trigger;
+    setPhoto(item);
+  }, []);
+
+  const closePhoto = useCallback(() => {
+    setPhoto(null);
+    photoTrigger.current?.focus();
+  }, []);
+
+  const toLight = theme === "dark";
+  const empty = menu.categories.length === 0;
+
+  return (
+    <div
+      data-theme={theme}
+      data-testid="menu-sheet"
+      style={THEME_VARS[theme]}
+      className="min-h-dvh bg-ink font-sans text-cream transition-colors duration-200"
+    >
+      <div className="relative mx-auto min-h-dvh max-w-[640px] px-[30px] pt-9 sm:px-10 sm:pt-11">
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 w-px bg-line-strong" />
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 w-px bg-line-strong" />
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={toLight ? "Mudar para modo claro" : "Mudar para modo escuro"}
+          title={toLight ? "Modo claro" : "Modo escuro"}
+          className="absolute right-[22px] top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-line-strong text-cream transition hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:right-[26px] sm:top-3.5"
+        >
+          {toLight ? <Sun className="h-[18px] w-[18px]" aria-hidden /> : <Moon className="h-[18px] w-[18px]" aria-hidden />}
+        </button>
+
+        <header className="text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png */}
+          <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="mx-auto mb-4 block h-auto w-14" />
+          <p className="m-0 text-[10.5px] font-semibold uppercase tracking-[0.24em] text-muted">
+            Associação VH Team Fighters
+          </p>
+          <h1 className="mt-2 font-display text-[64px] font-normal leading-[0.9] tracking-[0.06em] sm:text-[84px]">Ementa</h1>
+          <div aria-hidden className="mx-auto mb-3 mt-4 h-0.5 w-8 bg-accent" />
+          <p className="m-0 min-h-[1.25rem] text-[12.5px] text-muted" aria-live="polite">
+            {updated ?? ""}
+          </p>
+        </header>
+
+        {empty ? (
+          <div className="mt-12 border-t border-line pt-10 text-center">
+            <p className="m-0 text-base font-semibold">A ementa ainda está a ser preparada.</p>
+            <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">
+              Volta daqui a pouco ou pergunta ao balcão o que há hoje.
+            </p>
+          </div>
+        ) : (
+          <>
+            <nav
+              ref={tabsRef}
+              aria-label="Categorias da ementa"
+              className="sticky top-0 z-10 -mx-4 mt-7 flex gap-[22px] overflow-x-auto border-b border-line bg-ink px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {menu.categories.map((category) => {
+                const current = active === category.slug;
+                return (
+                  <a
+                    key={category.id}
+                    href={`#ementa-${category.slug}`}
+                    data-tab={category.slug}
+                    aria-current={current ? "true" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      jumpTo(category.slug);
+                    }}
+                    className={cn(
+                      "-mb-px flex h-[46px] shrink-0 items-center whitespace-nowrap border-b-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      current ? "border-accent text-cream" : "border-transparent text-muted hover:text-cream",
+                    )}
+                  >
+                    {category.name}
+                  </a>
+                );
+              })}
+            </nav>
+
+            {menu.categories.map((category) => (
+              <section
+                key={category.id}
+                id={`ementa-${category.slug}`}
+                aria-labelledby={`ementa-${category.slug}-titulo`}
+                className="pt-[34px]"
+                style={{ scrollMarginTop: TABS_OFFSET }}
+              >
+                <h2
+                  id={`ementa-${category.slug}-titulo`}
+                  className="m-0 text-[11px] font-bold uppercase tracking-[0.22em] text-accent-bright"
+                >
+                  {category.name}
+                </h2>
+                {category.subtitle ? <p className="mb-0 mt-1 text-[12.5px] text-muted">{category.subtitle}</p> : null}
+                <ul className="m-0 mt-2.5 list-none p-0">
+                  {category.items.map((item) => (
+                    <MenuRow key={item.id} item={item} compact={category.compact} onPhoto={openPhoto} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </>
+        )}
+
+        <footer className="mt-10 border-t border-line pb-[max(2.25rem,env(safe-area-inset-bottom))] pt-7 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- same logo as the header */}
+          <img src={logoUrl} alt="" width={32} height={32} className="mx-auto mb-3 block h-auto w-8 opacity-90" />
+          <p className="m-0 text-xs leading-relaxed text-muted">Associação VH Team Fighters · IVA incluído à taxa legal em vigor</p>
+          <p className="m-0 text-xs leading-relaxed text-muted">Alergias ou intolerâncias? Informe-nos antes de pedir.</p>
+          <Link
+            href={backHref}
+            className="mt-3 inline-flex min-h-11 items-center text-xs font-semibold text-cream underline decoration-line-strong underline-offset-[3px] hover:decoration-accent"
+          >
+            {backLabel}
+          </Link>
+        </footer>
+      </div>
+
+      {photo ? <PhotoLightbox item={photo} onClose={closePhoto} /> : null}
+    </div>
+  );
+}
