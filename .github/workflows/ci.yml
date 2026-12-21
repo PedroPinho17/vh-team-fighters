@@ -251,12 +251,6 @@ jobs:
         run: pnpm --filter @vh/e2e typecheck
       - name: E2E tests
         run: pnpm e2e
-      - name: TEMP homepage language check
-        continue-on-error: true
-        env:
-          E2E_FIXME: "1"
-          E2E_SKIP_BUILD: "1"
-        run: pnpm e2e visitante -g "sem recarregar" --repeat-each=16 --trace=off
 
       - name: Upload report, traces and server logs
         if: failure()
