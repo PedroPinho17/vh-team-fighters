@@ -64,6 +64,7 @@ import { GalleryAlbumCover1770600000000 } from "./migrations/1770600000000-Galle
 import { GalleryAlbumCategory1770700000000 } from "./migrations/1770700000000-GalleryAlbumCategory";
 import { ModalityCategory1770800000000 } from "./migrations/1770800000000-ModalityCategory";
 import { HistoryLeadership1770900000000 } from "./migrations/1770900000000-HistoryLeadership";
+import { AssociationMenu1771000000000 } from "./migrations/1771000000000-AssociationMenu";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -161,6 +162,7 @@ export function createTypeOrmOptions(
       GalleryAlbumCategory1770700000000,
       ModalityCategory1770800000000,
       HistoryLeadership1770900000000,
+      AssociationMenu1771000000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

@@ -41,6 +41,7 @@ import { isUniqueViolation } from "../common/db-errors";
 import { cacheDel, cacheGet, cacheSet } from "../common/redis-cache";
 import {
   PUBLIC_ASSOCIACAO_CACHE_KEY,
+  PUBLIC_ASSOCIACAO_EMENTA_CACHE_KEY,
   PUBLIC_SITE_CONTENT_CACHE_KEY,
 } from "../common/cache-keys";
 import {
@@ -313,8 +314,15 @@ export class SiteContentService {
       });
     }
 
-    // The association page also shows hours / address / Instagram / WhatsApp from these settings.
-    await cacheDel(this.redis, this.logger, CACHE_KEY, PUBLIC_ASSOCIACAO_CACHE_KEY);
+    // The association page shows hours / address / Instagram / WhatsApp from these settings,
+    // and the digital menu its club name and logo.
+    await cacheDel(
+      this.redis,
+      this.logger,
+      CACHE_KEY,
+      PUBLIC_ASSOCIACAO_CACHE_KEY,
+      PUBLIC_ASSOCIACAO_EMENTA_CACHE_KEY,
+    );
     await this.translations.enqueueStaleDeeplRefresh("site_settings", saved.id);
     if (!isSuperAdmin(actorRole)) return omitEnrollmentNotify(saved);
     const enrollmentNotifyReady = await this.enrollmentNotifyReady(saved.enrollmentNotifyEmail);

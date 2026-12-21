@@ -56,7 +56,7 @@ erDiagram
 
 ## 2. Diagrama ER — CMS e site
 
-Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **PersonMilestone**, **PersonCredential**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **GalleryAlbum**, **FaqItem**, **AssociationPost**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
+Entidades: **SiteHome**, **SiteSettings**, **PageContent**, **NavItem**, **ContactSettings**, **Person**, **PersonMilestone**, **PersonCredential**, **TrainingSlot**, **ScheduleException**, **Modality**, **Event**, **Post**, **GalleryItem**, **GalleryAlbum**, **FaqItem**, **AssociationPost**, **AssociationMenuCategory**, **AssociationMenuItem**, **Sponsor**, **HistoryMilestone**, **ModuleFlag**.
 
 ```mermaid
 erDiagram
@@ -68,6 +68,7 @@ erDiagram
   Person ||--o{ PersonModality : personId
   PersonModality }o--|| Modality : modalityId
   GalleryItem }o--o| GalleryAlbum : albumId
+  AssociationMenuItem }o--|| AssociationMenuCategory : categoryId
   Person ||--o{ PersonMilestone : personId
   Person ||--o{ PersonCredential : personId
   NavItem }o--o| NavItem : parentId
@@ -131,6 +132,15 @@ erDiagram
   AssociationPost {
     text id PK
     enum category
+  }
+  AssociationMenuCategory {
+    text id PK
+    varchar slug UK
+  }
+  AssociationMenuItem {
+    text id PK
+    text categoryId FK
+    int priceCents
   }
   Sponsor {
     text id PK
@@ -364,6 +374,14 @@ CMS clássico; Post.slug único; índices published/order. `GalleryItem.albumId`
 ### AssociationPost (`AssociationPost`)
 
 `AssociationPostCategory`; WhatsApp reserva; ordem.
+
+### AssociationMenuCategory (`AssociationMenuCategory`)
+
+Secções da ementa digital do bar da associação (`/associacao/ementa`, módulo `association_menu`): `name` VARCHAR(80), `subtitle` VARCHAR(160) opcional, `slug` único (âncora estável dos separadores; não muda ao renomear), `compact` (linhas só com texto e preço, para bebidas e sobremesas), `sortOrder`. A API recusa apagar uma categoria que ainda tem pratos.
+
+### AssociationMenuItem (`AssociationMenuItem`)
+
+Pratos da ementa: `categoryId` → AssociationMenuCategory (CASCADE), `name` VARCHAR(140), `description` opcional, `priceCents` INTEGER com CHECK `>= 0`, `imageUrl` opcional (chave `associacao/…`), `available` (falso = «Esgotado»; o prato continua na lista), `featured`, `sortOrder`. Índices em (`categoryId`, `sortOrder`) e em `available`.
 
 ### Sponsor (`Sponsor`)
 
@@ -612,6 +630,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770700000000-GalleryAlbumCategory.ts` | 1770700000000 | Categoria do álbum: coluna `GalleryAlbum.category` TEXT NULL com CHECK (`TRAINING`, `COMPETITION`, `GRADUATION`, `EVENT`, `OTHER`); nula = sem etiqueta. Só acrescenta a coluna e o CHECK; o `down` remove-os |
 | `1770800000000-ModalityCategory.ts` | 1770800000000 | Categoria da modalidade: coluna `Modality.category` TEXT NULL com CHECK (`MARTIAL_ARTS`, `FITNESS`, `OTHER`); nula = sem categoria. Só acrescenta a coluna e o CHECK; o `down` remove-os |
 | `1770900000000-HistoryLeadership.ts` | 1770900000000 | «Quem lidera o clube» em `/historia`: colunas novas em `SiteSettings` (`leadershipEnabled` default false, `leadershipShowFounder` default true; `leadershipTitle`, `leadershipIntro`, `presidentName`, `presidentRoleLabel`, `presidentQuote`, `presidentPhotoKey`, `founderBlurb` TEXT NULL). Só acrescenta colunas; o `down` remove-as |
+| `1771000000000-AssociationMenu.ts` | 1771000000000 | Ementa digital da associação: tabelas `AssociationMenuCategory` (`slug` único, `compact`, `sortOrder`) e `AssociationMenuItem` (FK CASCADE para a categoria, `priceCents` com CHECK `>= 0`, índices em (`categoryId`, `sortOrder`) e `available`) e a linha `association_menu` desligada em `ModuleFlag`. Só acrescenta; o `down` remove a linha do módulo e as duas tabelas |
 
 ---
 

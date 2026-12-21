@@ -19,7 +19,33 @@ export type AdminNavSection = {
   permission: PermissionArea;
   moduleKey?: keyof PublicModules;
   moduleAny?: (keyof PublicModules)[];
+  /**
+   * Heading of a sub-menu (e.g. «Associação»): consecutive items with the same parent are shown
+   * indented under it in the sidebar, and as «Associação · Ementa» in titles and search.
+   */
+  parentLabel?: string;
 };
+
+/** Full name of a section: «Associação · Ementa» for sub-menu items, else the label. */
+export function adminNavTitle(section: Pick<AdminNavSection, "label" | "parentLabel">): string {
+  return section.parentLabel ? `${section.parentLabel} · ${section.label}` : section.label;
+}
+
+export type AdminNavBlock<T extends AdminNavSection> =
+  | { kind: "item"; item: T }
+  | { kind: "parent"; label: string; items: T[] };
+
+/** Splits a group's items into plain items and sub-menus (consecutive items sharing a parent). */
+export function adminNavBlocks<T extends AdminNavSection>(items: readonly T[]): Array<AdminNavBlock<T>> {
+  const blocks: Array<AdminNavBlock<T>> = [];
+  for (const item of items) {
+    const last = blocks.at(-1);
+    if (!item.parentLabel) blocks.push({ kind: "item", item });
+    else if (last?.kind === "parent" && last.label === item.parentLabel) last.items.push(item);
+    else blocks.push({ kind: "parent", label: item.parentLabel, items: [item] });
+  }
+  return blocks;
+}
 
 /** Shared nav visibility rules for sidebar + unit tests. */
 export function filterAdminSections<T extends AdminNavSection>(
@@ -82,6 +108,7 @@ export type AdminNavIcon =
   | "gallery"
   | "faq"
   | "association"
+  | "associationMenu"
   | "sponsors"
   | "history"
   | "contact"
@@ -191,11 +218,23 @@ export const ADMIN_SECTIONS: Array<AdminNavSection & { icon: AdminNavIcon }> = [
   },
   {
     href: "/admin/associacao",
-    label: "Associação",
+    label: "Eventos",
+    parentLabel: "Associação",
     icon: "association",
     group: "site",
+    // /admin/associacao/ementa is its sibling, not a page inside it.
+    exact: true,
     permission: "site.associacao",
     moduleKey: "association",
+  },
+  {
+    href: "/admin/associacao/ementa",
+    label: "Ementa",
+    parentLabel: "Associação",
+    icon: "associationMenu",
+    group: "site",
+    permission: "site.associacao",
+    moduleKey: "association_menu",
   },
   {
     href: "/admin/patrocinadores",

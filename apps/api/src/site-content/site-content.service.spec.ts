@@ -200,7 +200,11 @@ describe("SiteContentService", () => {
         }),
       );
       expect(JSON.stringify(audit.record.mock.calls)).not.toContain("@clube.pt");
-      expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+      expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
     });
 
     it("does not audit when the address is unchanged or omitted", async () => {
@@ -304,7 +308,11 @@ describe("SiteContentService", () => {
       associationAddress: "Rua São Roque 214, 4525-099 Várzea/Canedo",
     });
     // Settings feed both the site bundle and the association page.
-    expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+    expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
   });
 
   describe("upsertPage", () => {
@@ -439,7 +447,11 @@ describe("SiteContentService", () => {
       } as never);
       expect(media.assertObjectExists).toHaveBeenCalledWith("branding/assoc.png");
       expect(saved).toMatchObject({ associationLogoKey: "branding/assoc.png" });
-      expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+      expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
       expect(media.tryDeleteBrandingIfUnreferenced).not.toHaveBeenCalled();
     });
 
@@ -572,7 +584,11 @@ describe("SiteContentService", () => {
         fightersWorldTitlesCount: 12,
         fightersWorldTitlesLabel: "títulos mundiais",
       });
-      expect(redis.del).toHaveBeenCalledWith("public:site-content", "public:associacao");
+      expect(redis.del).toHaveBeenCalledWith(
+      "public:site-content",
+      "public:associacao",
+      "public:associacao:ementa",
+    );
     });
 
     it("clears count and label with null", async () => {

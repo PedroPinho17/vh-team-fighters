@@ -17,6 +17,9 @@ import { CREDENTIAL_PROVIDER_ID, credentialAccountFields } from "./credential-ac
 import { AppDataSource } from "./data-source";
 import { Account } from "./entities/account.entity";
 import { AssociationPost } from "./entities/association-post.entity";
+import { AssociationMenuCategory } from "./entities/association-menu-category.entity";
+import { AssociationMenuItem } from "./entities/association-menu-item.entity";
+import { ASSOCIATION_MENU_SEED } from "./association-menu-seed";
 import { ContactSettings } from "./entities/contact-settings.entity";
 import { Event } from "./entities/event.entity";
 import { FaqItem } from "./entities/faq-item.entity";
@@ -83,6 +86,8 @@ async function main() {
   const modalities = ds.getRepository(Modality);
   const faqItems = ds.getRepository(FaqItem);
   const associationPosts = ds.getRepository(AssociationPost);
+  const menuCategories = ds.getRepository(AssociationMenuCategory);
+  const menuItems = ds.getRepository(AssociationMenuItem);
   const plans = ds.getRepository(Plan);
   try {
     const passwordHash = await hashPassword(password);
@@ -576,6 +581,34 @@ async function main() {
           order: 3,
         }),
       ]);
+    }
+
+    if ((await menuCategories.count()) === 0) {
+      for (const [categoryIndex, seedCategory] of ASSOCIATION_MENU_SEED.entries()) {
+        const category = await menuCategories.save(
+          menuCategories.create({
+            name: seedCategory.name,
+            slug: seedCategory.slug,
+            subtitle: seedCategory.subtitle ?? null,
+            compact: seedCategory.compact ?? false,
+            sortOrder: categoryIndex + 1,
+          }),
+        );
+        await menuItems.save(
+          seedCategory.items.map((item, itemIndex) =>
+            menuItems.create({
+              categoryId: category.id,
+              name: item.name,
+              description: item.description ?? null,
+              priceCents: item.priceCents,
+              imageUrl: null,
+              available: item.available ?? true,
+              featured: item.featured ?? false,
+              sortOrder: itemIndex + 1,
+            }),
+          ),
+        );
+      }
     }
 
     if ((await plans.count()) === 0) {

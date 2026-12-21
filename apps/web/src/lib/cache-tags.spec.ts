@@ -16,6 +16,7 @@ const PUBLIC_PATHS = [
   "/api/public/plans",
   "/api/public/sponsors",
   "/api/public/associacao",
+  "/api/public/associacao/ementa",
   "/api/public/gallery",
   "/api/public/schedule",
   "/api/public/schedule-exceptions",
@@ -68,5 +69,13 @@ describe("cache tags", () => {
 
   it("module flags revalidate every tag", () => {
     expect([...ADMIN_AREA_TAGS.modules].sort()).toEqual([...SITE_TAGS].sort());
+  });
+});
+
+describe("association digital menu", () => {
+  it("is refreshed by association saves and by settings (club name, logo)", () => {
+    const tags = publicTagsForPath("/api/public/associacao/ementa?lang=pt");
+    expect(tags).toEqual(expect.arrayContaining(["associacao", "site-settings"]));
+    expect(tags).toEqual(expect.arrayContaining([...ADMIN_AREA_TAGS.associacao]));
   });
 });

@@ -2,6 +2,8 @@
 export const PUBLIC_HOME_CACHE_KEY = "public:home";
 export const PUBLIC_SITE_CONTENT_CACHE_KEY = "public:site-content";
 export const PUBLIC_ASSOCIACAO_CACHE_KEY = "public:associacao";
+/** Digital menu of the association bar (/associacao/ementa). */
+export const PUBLIC_ASSOCIACAO_EMENTA_CACHE_KEY = "public:associacao:ementa";
 export const PUBLIC_HISTORY_CACHE_KEY = "public:history";
 export const PUBLIC_NAV_CACHE_KEY = "public:nav";
 export const PUBLIC_CUSTOM_PAGES_CACHE_KEY = "public:custom-pages";

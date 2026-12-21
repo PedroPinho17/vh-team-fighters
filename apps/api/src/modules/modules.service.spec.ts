@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundException } from "@nestjs/common";
 import {
+  AssociationMenu1771000000000,
   ClubHistory1765400000000,
   MODULE_FLAG_DEFAULTS,
   MODULE_FLAG_KEYS,
@@ -160,6 +161,7 @@ describe("RolesAndModuleFlags migration", () => {
     await new ClubHistory1765400000000().up(runner);
     await new PlansModuleFlag1766900000000().up(runner);
     await new PaymentReceiptsModuleFlag1768400000000().up(runner);
+    await new AssociationMenu1771000000000().up(runner);
     const inserts = sql.filter((q) => q.includes('INSERT INTO "ModuleFlag"'));
     expect(inserts.length).toBeGreaterThan(0);
     for (const insert of inserts) {

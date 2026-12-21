@@ -165,6 +165,7 @@ export const MODULE_FLAG_KEYS = [
   "gallery",
   "faq",
   "association",
+  "association_menu",
   "sponsors",
   "history",
 ] as const;
@@ -192,6 +193,8 @@ export const MODULE_FLAG_DEFAULTS: Record<ModuleFlagKey, boolean> = {
   gallery: true,
   faq: false,
   association: false,
+  /** Digital menu of the association bar (/associacao/ementa), independent of «association». */
+  association_menu: false,
   sponsors: false,
   history: true,
 };

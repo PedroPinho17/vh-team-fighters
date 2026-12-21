@@ -59,6 +59,7 @@ import { GalleryAlbumCover1770600000000 } from "./1770600000000-GalleryAlbumCove
 import { GalleryAlbumCategory1770700000000 } from "./1770700000000-GalleryAlbumCategory";
 import { ModalityCategory1770800000000 } from "./1770800000000-ModalityCategory";
 import { HistoryLeadership1770900000000 } from "./1770900000000-HistoryLeadership";
+import { AssociationMenu1771000000000 } from "./1771000000000-AssociationMenu";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2309,11 +2310,50 @@ describe("HistoryLeadership1770900000000", () => {
     expect(joined).not.toMatch(/DROP TABLE|historyFounder/);
   });
 
-  it("is registered last, after ModalityCategory", async () => {
+  it("is registered after ModalityCategory", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("HistoryLeadership1770900000000")).toBe(names.indexOf("ModalityCategory1770800000000") + 1);
-    expect(names.at(-1)).toBe("HistoryLeadership1770900000000");
+  });
+});
+
+describe("AssociationMenu1771000000000", () => {
+  const migration = new AssociationMenu1771000000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("AssociationMenu1771000000000");
+  });
+
+  it("up creates both tables, their indexes, the cascade FK and the off module flag", async () => {
+    const sql = await run(migration, "up");
+    const joined = sql.join("\n");
+    expect(joined).toContain('CREATE TABLE IF NOT EXISTS "AssociationMenuCategory"');
+    expect(joined).toContain('CREATE TABLE IF NOT EXISTS "AssociationMenuItem"');
+    expect(joined).toContain('"AssociationMenuCategory_slug_key" ON "AssociationMenuCategory" ("slug")');
+    expect(joined).toContain('CHECK ("priceCents" >= 0)');
+    expect(joined).toContain('REFERENCES "AssociationMenuCategory"("id") ON DELETE CASCADE');
+    expect(joined).toContain('"AssociationMenuItem_categoryId_sortOrder_idx" ON "AssociationMenuItem" ("categoryId", "sortOrder")');
+    expect(joined).toContain('"AssociationMenuItem_available_idx" ON "AssociationMenuItem" ("available")');
+    expect(joined).toContain("VALUES ('association_menu', false, CURRENT_TIMESTAMP) ON CONFLICT (\"key\") DO NOTHING");
+    expect(find(sql, '"AssociationMenuCategory" (')).toBeLessThan(find(sql, '"AssociationMenuItem" ('));
+    for (const statement of sql) expect(statement).not.toMatch(/DROP |DELETE FROM|^UPDATE|RENAME/);
+  });
+
+  it("down removes the flag row and drops the item table before the category table", async () => {
+    const sql = await run(migration, "down");
+    expect(sql).toEqual([
+      `DELETE FROM "ModuleFlag" WHERE "key" = 'association_menu'`,
+      'DROP TABLE IF EXISTS "AssociationMenuItem"',
+      'DROP TABLE IF EXISTS "AssociationMenuCategory"',
+    ]);
+  });
+
+  it("is registered last, after HistoryLeadership", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("AssociationMenu1771000000000")).toBe(names.indexOf("HistoryLeadership1770900000000") + 1);
+    expect(names.at(-1)).toBe("AssociationMenu1771000000000");
   });
 });

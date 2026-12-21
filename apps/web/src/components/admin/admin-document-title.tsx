@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ADMIN_SECTIONS } from "@/lib/admin-nav";
+import { ADMIN_SECTIONS, adminNavTitle } from "@/lib/admin-nav";
 import { PROFILE_PATH } from "@/lib/admin-profile";
 
 const EXTRA_TITLES: Record<string, string> = {
@@ -18,11 +18,11 @@ const EXTRA_TITLES: Record<string, string> = {
 function titleForPath(pathname: string): string {
   if (EXTRA_TITLES[pathname]) return EXTRA_TITLES[pathname];
   const exact = ADMIN_SECTIONS.find((s) => s.href === pathname);
-  if (exact) return exact.label;
+  if (exact) return adminNavTitle(exact);
   const prefix = ADMIN_SECTIONS.filter((s) => pathname.startsWith(`${s.href}/`)).sort(
     (a, b) => b.href.length - a.href.length,
   )[0];
-  if (prefix) return prefix.label;
+  if (prefix) return adminNavTitle(prefix);
   if (pathname === "/admin" || pathname === "/admin/") return "Painel";
   return "Admin";
 }

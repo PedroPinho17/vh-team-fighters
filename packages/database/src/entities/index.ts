@@ -32,6 +32,8 @@ export { PageContent } from "./page-content.entity";
 export { Modality } from "./modality.entity";
 export { FaqItem } from "./faq-item.entity";
 export { AssociationPost } from "./association-post.entity";
+export { AssociationMenuCategory } from "./association-menu-category.entity";
+export { AssociationMenuItem } from "./association-menu-item.entity";
 export { Sponsor } from "./sponsor.entity";
 export { Plan } from "./plan.entity";
 export { Member } from "./member.entity";
@@ -91,6 +93,8 @@ import { PageContent } from "./page-content.entity";
 import { Modality } from "./modality.entity";
 import { FaqItem } from "./faq-item.entity";
 import { AssociationPost } from "./association-post.entity";
+import { AssociationMenuCategory } from "./association-menu-category.entity";
+import { AssociationMenuItem } from "./association-menu-item.entity";
 import { Sponsor } from "./sponsor.entity";
 import { Plan } from "./plan.entity";
 import { Member } from "./member.entity";
@@ -151,6 +155,8 @@ export const entities = [
   Modality,
   FaqItem,
   AssociationPost,
+  AssociationMenuCategory,
+  AssociationMenuItem,
   Sponsor,
   Plan,
   Member,
