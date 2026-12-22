@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import type { HelmetOptions } from "helmet";
+import helmet, { type HelmetOptions } from "helmet";
 
 /**
  * Helmet options for the API. It only serves JSON / file downloads, never HTML, so the
@@ -45,4 +45,17 @@ export function resolveCorsOrigins(env: NodeJS.ProcessEnv = process.env): string
   return [...new Set([appUrl, "http://localhost:3000", "http://localhost:3001"])].filter(
     (o) => !o.includes("*"),
   );
+}
+
+/**
+ * Disables X-Powered-By and mounts Helmet plus Permissions-Policy on the Express app.
+ * Call it before any other middleware (Better Auth included) so every response gets them.
+ */
+export function applyApiSecurityHeaders(app: {
+  disable: (setting: string) => unknown;
+  use: (fn: (req: Request, res: Response, next: NextFunction) => void) => unknown;
+}): void {
+  app.disable("x-powered-by");
+  app.use(helmet(API_HELMET_OPTIONS));
+  app.use(permissionsPolicy);
 }

@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { CLIENT_IP_HEADER } from "../common/rate-limit";
+import { applyApiSecurityHeaders } from "../common/security";
 import { mountAuthIpMiddleware } from "./auth-ip.middleware";
 
 function listen(app: express.Express): Promise<{ server: http.Server; port: number }> {
@@ -20,7 +21,7 @@ function request(
   method: "GET" | "POST",
   path: string,
   headers: Record<string, string>,
-): Promise<{ status: number; body: string; header?: string }> {
+): Promise<{ status: number; body: string; header?: string; headers: http.IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const req = http.request(
       { hostname: "127.0.0.1", port, path, method, headers },
@@ -31,6 +32,7 @@ function request(
           resolve({
             status: res.statusCode ?? 0,
             body,
+            headers: res.headers,
             header:
               typeof res.headers["x-test-seen-ip"] === "string"
                 ? res.headers["x-test-seen-ip"]
@@ -76,6 +78,31 @@ describe("mountAuthIpMiddleware", () => {
     expect(res.body).toBe("auth");
     expect(res.header).toBe("2.2.2.2");
     expect(res.header).not.toBe("9.9.9.9");
+  });
+
+  it("sends API security headers and no X-Powered-By on /api/auth responses", async () => {
+    const app = express();
+    app.set("trust proxy", 1);
+    applyApiSecurityHeaders(app);
+    mountAuthIpMiddleware(app, (req, res) => {
+      res.setHeader("x-test-seen-ip", String(req.headers[CLIENT_IP_HEADER] ?? ""));
+      res.status(200).json({ ok: true });
+    });
+    const { server, port } = await listen(app);
+    servers.push(server);
+
+    const res = await request(port, "GET", "/api/auth/get-session", {
+      "x-forwarded-for": "1.1.1.1, 2.2.2.2",
+    });
+    expect(res.status).toBe(200);
+    expect(res.header).toBe("2.2.2.2");
+    expect(res.headers["x-powered-by"]).toBeUndefined();
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["x-frame-options"]).toBe("DENY");
+    expect(res.headers["strict-transport-security"]).toContain("max-age=31536000");
+    expect(res.headers["referrer-policy"]).toBe("no-referrer");
+    expect(res.headers["permissions-policy"]).toContain("camera=()");
+    expect(res.headers["content-security-policy"]).toContain("default-src 'none'");
   });
 
   it("stamps IP on non-auth paths and does not call the auth handler", async () => {

@@ -116,7 +116,12 @@ function withLocale(request: NextRequest, headers: Headers, locale: PublicLocale
   headers.set("cookie", withLocaleCookie(request.headers.get("cookie"), locale));
   const response = NextResponse.next({ request: { headers } });
   if (request.cookies.get(LOCALE_COOKIE)?.value !== locale) {
-    response.cookies.set(LOCALE_COOKIE, locale, { path: "/", maxAge: LOCALE_MAX_AGE, sameSite: "lax" });
+    response.cookies.set(LOCALE_COOKIE, locale, {
+      path: "/",
+      maxAge: LOCALE_MAX_AGE,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
   }
   return response;
 }
