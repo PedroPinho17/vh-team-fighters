@@ -82,7 +82,10 @@ describe("Definições de pagamentos", () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminBillingSettingsPage />);
     const time = (await screen.findByLabelText("Hora de envio automático")) as HTMLInputElement;
-    await waitFor(() => expect(time.value).toBe("09:00"));
+    // 09:00 is also the default before loading: wait for a loaded value that differs (5).
+    const grace = screen.getByLabelText("Tolerância após vencimento (dias)") as HTMLInputElement;
+    await waitFor(() => expect(grace.value).toBe("5"));
+    expect(time.value).toBe("09:00");
     expect(time.getAttribute("aria-describedby")).toBe("reminder-send-time-hint");
     expect(screen.getByText("Hora de Lisboa (Europe/Lisbon).")).toBeTruthy();
     // Due 8, 3 days before, 5 of tolerance, overdue notice 2 days in.
@@ -108,7 +111,10 @@ describe("Definições de pagamentos", () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminBillingSettingsPage />);
     const time = (await screen.findByLabelText("Hora de envio automático")) as HTMLInputElement;
-    await waitFor(() => expect(time.value).toBe("09:00"));
+    // 09:00 is also the default before loading: wait for a loaded value that differs (5).
+    const grace = screen.getByLabelText("Tolerância após vencimento (dias)") as HTMLInputElement;
+    await waitFor(() => expect(grace.value).toBe("5"));
+    expect(time.value).toBe("09:00");
     await user.clear(time);
     await user.click(screen.getByRole("button", { name: "Guardar avisos" }));
     expect(time.getAttribute("aria-invalid")).toBe("true");
