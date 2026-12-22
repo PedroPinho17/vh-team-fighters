@@ -29,6 +29,7 @@ import {
   resolveSiteLimit,
   SITE_LIMIT_DEFAULTS,
   type SiteLimitKey,
+  getBrandConfig,
 } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import { ContentTranslationsService } from "../content-translations/content-translations.service";
@@ -281,7 +282,7 @@ export class SiteContentService {
       ? await this.settings.save(Object.assign(existing, patch))
       : await this.settings.save(
           this.settings.create({
-            clubName: dto.clubName ?? "VH Team Fighters",
+            clubName: dto.clubName ?? getBrandConfig().clubName,
             headerBrandLine1: HEADER_BRAND_LINE1_DEFAULT,
             headerBrandLine2: HEADER_BRAND_LINE2_DEFAULT,
             ...patch,

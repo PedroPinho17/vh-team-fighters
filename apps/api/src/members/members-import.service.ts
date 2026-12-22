@@ -34,6 +34,7 @@ import {
 import { normalizeEmailKey, normalizePhoneKey } from "./duplicates";
 import { MembersService } from "./members.service";
 import type { RegistrationMode, UpsertMemberDto } from "./members.dto";
+import { getBrandConfig } from "@vh/shared";
 
 export type ImportBatchOptions = {
   mapping?: Partial<Record<CanonicalImportField, string | null>>;
@@ -109,7 +110,7 @@ export class MembersImportService {
     const lookup = await this.loadLookup();
     const modalityName = lookup.modalities[0]?.name ?? "Muay Thai";
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "VH Team Fighters";
+    workbook.creator = getBrandConfig().clubName;
     const sheet = workbook.addWorksheet("Atletas");
     sheet.addRow([...TEMPLATE_HEADERS]);
     sheet.getRow(1).font = { bold: true };

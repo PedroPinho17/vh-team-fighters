@@ -10,7 +10,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { SMTP_SETTINGS_ID, SmtpSettings, UserRole } from "@vh/database";
-import { isSuperAdmin } from "@vh/shared";
+import { escapeHtml, getBrandConfig, isSuperAdmin } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import {
   decryptSecret,
@@ -378,12 +378,13 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
 
     try {
       const transport = await createMailTransportFromConfig(config);
+      const clubName = getBrandConfig().clubName;
       await transport.sendMail({
         from: formatMailFrom(config.fromName, config.fromAddress),
         to: mailRecipient(to, actor.name),
-        subject: "Email de teste — VH Team Fighters",
-        text: "Este é um email de teste das definições de envio do backoffice da VH Team Fighters.",
-        html: "<p>Este é um email de teste das definições de envio do backoffice da VH Team Fighters.</p>",
+        subject: `Email de teste — ${clubName}`,
+        text: `Este é um email de teste das definições de envio do backoffice da ${clubName}.`,
+        html: `<p>Este é um email de teste das definições de envio do backoffice da ${escapeHtml(clubName)}.</p>`,
       });
       return { ok: true, message: "Email de teste enviado. Verifica a tua caixa de entrada." };
     } catch (error) {

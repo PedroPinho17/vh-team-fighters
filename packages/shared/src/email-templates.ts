@@ -7,6 +7,7 @@
  * Marcadores simples no textarea (sem TipTap). The API
  * renders it to email HTML with every value escaped.
  */
+import { getBrandConfig } from "./brand";
 
 export const EMAIL_TEMPLATE_KEYS = [
   "payment_receipt",
@@ -86,14 +87,17 @@ export type EmailTemplateDefinition = {
   defaults: EmailTemplateContent;
 };
 
-export const DEFAULT_EMAIL_SIGNATURE = "Cumprimentos,\nVH Team Fighters";
-export const DEFAULT_CLUB_NAME = "VH Team Fighters";
+const BRAND = getBrandConfig();
+const SITE_URL = BRAND.siteUrlExample;
+
+export const DEFAULT_EMAIL_SIGNATURE = `Cumprimentos,\n${BRAND.clubName}`;
+export const DEFAULT_CLUB_NAME = BRAND.clubName;
 
 const CLUB: EmailVariable = { key: "clube", label: "Nome do clube", sample: DEFAULT_CLUB_NAME };
 const SITE: EmailVariable = {
   key: "link_site",
   label: "Endereço do site",
-  sample: "https://vhteamfighters.pt",
+  sample: SITE_URL,
   link: true,
 };
 
@@ -242,7 +246,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       {
         key: "link_inscricoes",
         label: "Endereço da página Inscrições",
-        sample: "https://vhteamfighters.pt/admin/enrollments",
+        sample: `${SITE_URL}/admin/enrollments`,
         link: true,
       },
       CLUB,
@@ -276,7 +280,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
     optional: false,
     variables: [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
-      { key: "link", label: "Ligação para repor a palavra-passe", sample: "https://vhteamfighters.pt/admin/reset-password?token=exemplo", link: true },
+      { key: "link", label: "Ligação para repor a palavra-passe", sample: `${SITE_URL}/admin/reset-password?token=exemplo`, link: true },
       CLUB,
       SITE,
     ],
@@ -304,7 +308,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
       { key: "email", label: "Email da conta", sample: "marta@exemplo.pt" },
       { key: "palavra_passe", label: "Palavra-passe temporária", sample: "Exemplo-Temporaria-42" },
-      { key: "link", label: "Ligação de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
+      { key: "link", label: "Ligação de entrada no backoffice", sample: `${SITE_URL}/admin/login`, link: true },
       CLUB,
       SITE,
     ],
@@ -362,7 +366,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       { key: "nome", label: "Nome", sample: "Marta Sousa" },
       { key: "email", label: "Email da conta", sample: "marta@exemplo.pt" },
       { key: "palavra_passe", label: "Palavra-passe temporária", sample: "Exemplo-Temporaria-42" },
-      { key: "link", label: "Ligação de entrada no backoffice", sample: "https://vhteamfighters.pt/admin/login", link: true },
+      { key: "link", label: "Ligação de entrada no backoffice", sample: `${SITE_URL}/admin/login`, link: true },
       CLUB,
       SITE,
     ],
@@ -420,7 +424,7 @@ export const EMAIL_TEMPLATE_DEFINITIONS: readonly EmailTemplateDefinition[] = [
       {
         key: "mensagem",
         label: "Mensagem escrita no envio",
-        sample: "Olá Vitor Hugo,\n\nO treino de sábado foi cancelado.\n\nObrigado,\nVH Team Fighters",
+        sample: `Olá Vitor Hugo,\n\nO treino de sábado foi cancelado.\n\nObrigado,\n${BRAND.clubName}`,
       },
       CLUB,
       SITE,

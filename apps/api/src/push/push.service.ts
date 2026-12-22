@@ -23,6 +23,7 @@ import {
 } from "./push.constants";
 import { PushSender } from "./push-sender";
 import type { PushSubscribeDto } from "./push.dto";
+import { getBrandConfig } from "@vh/shared";
 
 export const PUSH_DISABLED_MESSAGE =
   "As notificações no dispositivo não estão configuradas neste servidor.";
@@ -182,7 +183,7 @@ export class PushService implements OnModuleInit {
     return this.deliver(
       rows,
       {
-        title: "VH Team Fighters",
+        title: getBrandConfig().clubName,
         body: "Notificação de teste: este dispositivo vai receber os avisos da app.",
         url: "/admin/perfil",
         tag: "vh-push-test",

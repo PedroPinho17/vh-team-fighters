@@ -10,6 +10,7 @@ import {
 } from "@vh/database";
 import { PUSH_QUEUE, type PushNotificationJobData } from "./push.constants";
 import { PushService } from "./push.service";
+import { getBrandConfig } from "@vh/shared";
 
 const NO_DEVICE = "Sem dispositivo com notificações ativas.";
 
@@ -49,7 +50,7 @@ export class PushNotificationsProcessor extends WorkerHost {
     }
 
     const result = await this.push.sendToUsers(users, {
-      title: row.renderedSubject?.trim() || "VH Team Fighters",
+      title: row.renderedSubject?.trim() || getBrandConfig().clubName,
       body: row.renderedBody,
       url: "/admin",
       tag: `vh-notification-${row.notificationId}`,

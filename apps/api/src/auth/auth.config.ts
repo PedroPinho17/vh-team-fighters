@@ -1,4 +1,4 @@
-import { TWO_FACTOR_EMAIL_CODE_MINUTES } from "@vh/shared";
+import { TWO_FACTOR_EMAIL_CODE_MINUTES, getBrandConfig } from "@vh/shared";
 
 /** Config estático do Better Auth — testável sem DataSource / Pool. */
 export const authEmailPassword = {
@@ -88,7 +88,7 @@ export function authCookieAttributes(env: {
  * with no TOTP set up, verifying an email code also turns the second factor on.
  */
 export const authTwoFactorOptions = {
-  issuer: "VH Team Fighters",
+  issuer: getBrandConfig().clubName,
   totpOptions: { digits: 6, period: 30 },
   backupCodeOptions: { amount: 10, length: 10 },
   otpOptions: { digits: 6, period: TWO_FACTOR_EMAIL_CODE_MINUTES, storeOTP: "hashed", allowedAttempts: 5 },

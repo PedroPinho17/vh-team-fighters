@@ -1,3 +1,4 @@
+import { getBrandConfig } from "./brand";
 import { formatCurrency, formatDate } from "./format";
 import { periodLabelPt } from "./notifications";
 
@@ -96,7 +97,7 @@ export function buildCombinedPaymentReminderMessage(input: {
   clubName?: string;
   paymentInstructions?: string | null;
 }): string {
-  const club = input.clubName?.trim() || "VH Team Fighters";
+  const club = input.clubName?.trim() || getBrandConfig().clubName;
   const lines = input.lines.filter((l) => l.amountCents > 0);
   if (lines.length === 0) {
     return buildPaymentReminderMessage({
@@ -157,7 +158,7 @@ function appendPaymentInstructions(body: string, instructions: string | null | u
 }
 
 export function buildPaymentReminderMessage(input: ReminderMessageInput): string {
-  const club = input.clubName?.trim() || "VH Team Fighters";
+  const club = input.clubName?.trim() || getBrandConfig().clubName;
   const label = kindLabelPt(input.kind);
   const amount = formatCurrency(input.amountCents);
   const due = formatDate(input.dueDate);

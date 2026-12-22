@@ -28,9 +28,9 @@ import {
   toPublicFounder,
   type ResolvedHistoryFounder,
 } from "./history-founder";
+import { getBrandConfig } from "@vh/shared";
 
 const PAGE_KEY = "historia";
-const DEFAULT_CLUB_NAME = "VH Team Fighters";
 
 /**
  * «Quem lidera o clube» as the site needs it. Field names follow SiteSettings so the
@@ -261,7 +261,7 @@ export class HistoryService {
       // First save on a fresh database: SiteSettings only requires clubName.
       const created = await settingsRepo.save(
         settingsRepo.create({
-          clubName: DEFAULT_CLUB_NAME,
+          clubName: getBrandConfig().clubName,
           historyFoundedYear: null,
           historyFounderName: null,
           historyFounderPersonId: null,

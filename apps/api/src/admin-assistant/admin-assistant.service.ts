@@ -37,6 +37,7 @@ import {
   type DocumentHit,
 } from "../assistant-documents/document-search";
 import { EDITOR_FINANCIAL_DENIAL, type AssistantQueryResult, type AssistantTable } from "./assistant.types";
+import { getBrandConfig } from "@vh/shared";
 
 export const ASSISTANT_RATE_LIMITED =
   "Demasiados pedidos ao assistente. Espera alguns minutos e tenta novamente.";
@@ -74,7 +75,7 @@ export function reasoningEffortFor(model: string | undefined): "low" | undefined
 export const ASSISTANT_NAMES_UNAVAILABLE =
   "O assistente não está disponível agora. Tenta novamente daqui a pouco.";
 
-const SYSTEM_PROMPT_BASE = `És o assistente de dados do backoffice VH Team Fighters.
+const SYSTEM_PROMPT_BASE = `És o assistente de dados do backoffice ${getBrandConfig().clubName}.
 Responde sempre em português europeu (pt-PT), de forma concisa e clara.
 Nunca uses emojis.
 Só podes responder com base nos resultados das ferramentas de leitura fornecidas.

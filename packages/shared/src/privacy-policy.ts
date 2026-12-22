@@ -3,16 +3,20 @@
  * and the public /privacidade fallback when the CMS page is empty — so production
  * always shows the full policy that the enrollment form asks people to accept.
  */
+import { getBrandConfig } from "./brand";
+
+const BRAND = getBrandConfig();
+
 export const PRIVACY_POLICY_TITLE = "Política de privacidade";
 export const PRIVACY_POLICY_INTRO = "Última atualização: outubro de 2026";
-export const PRIVACY_POLICY_SEO_TITLE = "Política de privacidade — VH Team Fighters";
+export const PRIVACY_POLICY_SEO_TITLE = `Política de privacidade — ${BRAND.clubName}`;
 export const PRIVACY_POLICY_SEO_DESCRIPTION =
-  "Informação sobre o tratamento de dados pessoais no site VH Team Fighters.";
+  `Informação sobre o tratamento de dados pessoais no site ${BRAND.clubName}.`;
 
 export const PRIVACY_POLICY_MARKDOWN = [
   "## 1. Responsável pelo tratamento",
   "",
-  "VH Team Fighters (Lobão) é responsável pelo tratamento dos dados pessoais recolhidos através deste site, em especial pelo formulário de inscrição / contacto.",
+  `${BRAND.clubName} (${BRAND.location}) é responsável pelo tratamento dos dados pessoais recolhidos através deste site, em especial pelo formulário de inscrição / contacto.`,
   "",
   "## 2. Dados tratados",
   "",

@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import { toPdfText } from "./pdf-text";
+import { getBrandConfig } from "@vh/shared";
 
 type PDFDocumentType = InstanceType<typeof PDFDocument>;
 
@@ -16,7 +17,7 @@ export const PDF_BRAND = {
   footer: "#64748B",
 } as const;
 
-export const DEFAULT_CLUB_NAME = "VH Team Fighters";
+export const DEFAULT_CLUB_NAME = getBrandConfig().clubName;
 
 export type PdfClubBrand = {
   name?: string | null;
