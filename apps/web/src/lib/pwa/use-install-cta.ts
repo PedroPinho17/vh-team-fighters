@@ -14,7 +14,7 @@ function readStandalone(): boolean {
   return isStandaloneDisplay({ displayModeStandalone, navigatorStandalone });
 }
 
-/** Visibility of «Instalar aplicação» in the admin sidebar: only once beforeinstallprompt fired. */
+/** Visibility of «Instalar aplicação» in the back office: hidden only in the installed app. */
 export function useInstallCtaVisible(): boolean {
   const [visible, setVisible] = useState(false);
 

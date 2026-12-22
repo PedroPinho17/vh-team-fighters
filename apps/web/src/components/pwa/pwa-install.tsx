@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import {
   PWA_INSTALL_EVENT,
-  isIosSafari,
+  installPlatform,
   isStandaloneDisplay,
+  type InstallPlatform,
 } from "@/lib/pwa/install-visibility";
 
 type BeforeInstallPromptEventLike = Event & {
@@ -31,11 +32,88 @@ function readStandalone(): boolean {
   return isStandaloneDisplay({ displayModeStandalone, navigatorStandalone });
 }
 
-function PwaInstallDialog({
-  ios,
+const STRONG = "font-semibold text-cream";
+
+/** Steps for each browser, when it cannot install with one click. */
+function InstallSteps({ platform }: { platform: Exclude<InstallPlatform, "prompt"> }) {
+  const list = "mt-4 list-decimal space-y-2 pl-5 text-sm text-cream/85";
+  switch (platform) {
+    case "ios-safari":
+      return (
+        <ol className={list} data-install-steps="ios-safari">
+          <li>
+            Toca em <strong className={STRONG}>Partilhar</strong> (o quadrado com uma seta para cima, na barra do
+            Safari).
+          </li>
+          <li>
+            Escolhe <strong className={STRONG}>Adicionar ao ecrã principal</strong>.
+          </li>
+          <li>
+            Confirma com <strong className={STRONG}>Adicionar</strong>.
+          </li>
+        </ol>
+      );
+    case "ios-other":
+      return (
+        <ol className={list} data-install-steps="ios-other">
+          <li>
+            No iPhone e no iPad só o <strong className={STRONG}>Safari</strong> instala aplicações: abre este
+            endereço (<strong className={STRONG}>/admin</strong>) no Safari.
+          </li>
+          <li>
+            Toca em <strong className={STRONG}>Partilhar</strong> e escolhe{" "}
+            <strong className={STRONG}>Adicionar ao ecrã principal</strong>.
+          </li>
+        </ol>
+      );
+    case "chromium":
+      return (
+        <ol className={list} data-install-steps="chromium">
+          <li>
+            Clica no <strong className={STRONG}>ícone de instalação</strong> à direita da barra de endereços.
+          </li>
+          <li>
+            Se não aparecer, abre o menu do browser (os três pontos) e escolhe{" "}
+            <strong className={STRONG}>Instalar aplicação</strong> ou{" "}
+            <strong className={STRONG}>Transmitir, guardar e partilhar → Instalar página como aplicação</strong>.
+          </li>
+        </ol>
+      );
+    case "mac-safari":
+      return (
+        <ol className={list} data-install-steps="mac-safari">
+          <li>
+            No menu <strong className={STRONG}>Ficheiro</strong>, escolhe{" "}
+            <strong className={STRONG}>Adicionar à Dock</strong>.
+          </li>
+          <li>
+            Confirma com <strong className={STRONG}>Adicionar</strong>.
+          </li>
+        </ol>
+      );
+    case "firefox":
+      return (
+        <p className="mt-4 text-sm text-cream/85" data-install-steps="firefox">
+          O Firefox no computador não instala aplicações. Abre este endereço no Chrome, no Edge ou no Safari e
+          instala a partir daí; no Android, usa o menu do Firefox e escolhe{" "}
+          <strong className={STRONG}>Instalar</strong>.
+        </p>
+      );
+    default:
+      return (
+        <p className="mt-4 text-sm text-cream/85" data-install-steps="other">
+          Abre o menu do browser e escolhe <strong className={STRONG}>Instalar aplicação</strong> ou{" "}
+          <strong className={STRONG}>Adicionar ao ecrã principal</strong>, se existir.
+        </p>
+      );
+  }
+}
+
+export function PwaInstallDialog({
+  platform,
   onClose,
 }: {
-  ios: boolean;
+  platform: InstallPlatform;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -44,6 +122,8 @@ function PwaInstallDialog({
   useDialogFocus(dialogRef, onClose);
 
   const canPrompt = Boolean(typeof window !== "undefined" && window.__vhDeferredPwaPrompt);
+  // One click only where the browser offered it (never on iOS, which has no such prompt).
+  const oneClick = canPrompt && platform !== "ios-safari" && platform !== "ios-other";
 
   async function runChromiumInstall() {
     const deferred = window.__vhDeferredPwaPrompt ?? null;
@@ -96,34 +176,19 @@ function PwaInstallDialog({
             Instala a área de administração no teu dispositivo para abrires atletas, pagamentos e notificações com um toque.
           </p>
 
-          {ios ? (
-            <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-cream/85">
-              <li>
-                Toca em <strong className="font-semibold text-cream">Partilhar</strong> (ícone de
-                quadrado com seta para cima no Safari).
-              </li>
-              <li>
-                Escolhe{" "}
-                <strong className="font-semibold text-cream">Adicionar ao ecrã principal</strong>.
-              </li>
-              <li>Confirma com «Adicionar».</li>
-            </ol>
-          ) : canPrompt ? (
-            <p className="mt-4 text-sm text-muted">
-              O browser vai pedir confirmação para instalar a VH Team Fighters.
+          {oneClick ? (
+            <p className="mt-4 text-sm text-cream/85" data-install-steps="prompt">
+              Carrega em <strong className={STRONG}>Instalar</strong> e confirma no browser.
             </p>
           ) : (
-            <p className="mt-4 text-sm text-muted">
-              Neste browser a instalação automática não está disponível. Usa o menu do browser para
-              «Instalar aplicação» ou «Adicionar ao ecrã principal», se existir.
-            </p>
+            <InstallSteps platform={platform === "prompt" ? "other" : platform} />
           )}
 
           <div className="mt-6 flex flex-wrap-reverse gap-2 sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose}>
               Fechar
             </Button>
-            {!ios && canPrompt ? (
+            {oneClick ? (
               <Button type="button" disabled={busy} onClick={() => void runChromiumInstall()}>
                 {busy ? "A instalar…" : "Instalar"}
               </Button>
@@ -136,18 +201,18 @@ function PwaInstallDialog({
 }
 
 /**
- * Custom pt-PT install dialog: Chromium via beforeinstallprompt, iOS Safari via
- * Share → Adicionar ao ecrã principal. No floating CTA, no auto-open.
+ * Custom pt-PT install dialog: one click where beforeinstallprompt fired (Chrome, Edge,
+ * Android), else steps for the browser in use (iOS Safari, iOS in another browser, desktop
+ * Chrome / Edge, Safari on the Mac, Firefox). No floating CTA, no auto-open.
  */
 export function PwaInstall() {
   const [open, setOpen] = useState(false);
   const [standalone, setStandalone] = useState(false);
-  const [ios, setIos] = useState(false);
+  const [platform, setPlatform] = useState<InstallPlatform>("other");
   const onClose = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     setStandalone(readStandalone());
-    setIos(isIosSafari(navigator.userAgent, navigator.maxTouchPoints || 0));
     const onInstalled = () => {
       setStandalone(true);
       setOpen(false);
@@ -159,7 +224,9 @@ export function PwaInstall() {
   useEffect(() => {
     const onExternalOpen = () => {
       if (readStandalone()) return;
-      setIos(isIosSafari(navigator.userAgent, navigator.maxTouchPoints || 0));
+      setPlatform(
+        installPlatform(navigator.userAgent, navigator.maxTouchPoints || 0, Boolean(window.__vhDeferredPwaPrompt)),
+      );
       setOpen(true);
     };
     window.addEventListener(PWA_INSTALL_EVENT, onExternalOpen);
@@ -167,7 +234,7 @@ export function PwaInstall() {
   }, []);
 
   if (standalone || !open) return null;
-  return <PwaInstallDialog ios={ios} onClose={onClose} />;
+  return <PwaInstallDialog platform={platform} onClose={onClose} />;
 }
 
 export { requestPwaInstall } from "@/lib/pwa/install-visibility";

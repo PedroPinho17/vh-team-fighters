@@ -26,6 +26,7 @@ import {
   LayoutDashboard,
   ListTree,
   Lock,
+  Download,
   LogOut,
   Mail,
   Medal,
@@ -40,6 +41,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { requestPwaInstall } from "@/lib/pwa/install-visibility";
+import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 import {
   adminNavBlocks,
   adminNavTitle,
@@ -348,7 +351,7 @@ export function SidebarSearchButton({ collapsed, onOpen }: { collapsed: boolean;
 /** «Sair» in red: ends the session, apart from the navigation. */
 const SIGN_OUT_ITEM = "text-accent-bright hover:bg-accent-soft hover:text-accent-bright";
 
-/** Footer: «Ver site», «Perfil» and, below them, «Sair» in red. */
+/** Footer: «Ver site», «Perfil», «Instalar aplicação» (not in the installed app) and «Sair» in red. */
 export function SidebarFooter({
   collapsed,
   profileHref,
@@ -363,6 +366,11 @@ export function SidebarFooter({
   onNavigate?: () => void;
 }) {
   const { bind, node } = useNavTooltip();
+  const installVisible = useInstallCtaVisible();
+  const install = () => {
+    onNavigate?.();
+    requestPwaInstall();
+  };
   if (collapsed) {
     return (
       <div className="flex flex-col items-center gap-0.5 border-t border-line py-3">
@@ -378,6 +386,18 @@ export function SidebarFooter({
         >
           <UserCog className="h-[18px] w-[18px] text-muted" aria-hidden />
         </Link>
+        {installVisible ? (
+          <button
+            type="button"
+            onClick={install}
+            aria-label="Instalar aplicação"
+            title="Instalar aplicação"
+            className={cn(ITEM_BASE, ITEM_IDLE, "h-10 w-11 justify-center")}
+            {...bind("Instalar aplicação")}
+          >
+            <Download className="h-[18px] w-[18px] text-muted" aria-hidden />
+          </button>
+        ) : null}
         <button type="button" onClick={onSignOut} aria-label="Sair" className={cn(ITEM_BASE, SIGN_OUT_ITEM, "h-10 w-11 justify-center")} {...bind("Sair")}>
           <LogOut className="h-[18px] w-[18px]" aria-hidden />
         </button>
@@ -400,6 +420,16 @@ export function SidebarFooter({
         <UserCog className="h-4 w-4 text-muted" aria-hidden />
         Perfil
       </Link>
+      {installVisible ? (
+        <button
+          type="button"
+          onClick={install}
+          className={cn(FOOTER_ITEM, "w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent")}
+        >
+          <Download className="h-4 w-4 text-muted" aria-hidden />
+          Instalar aplicação
+        </button>
+      ) : null}
       <button type="button" onClick={onSignOut} className={cn(FOOTER_ITEM, "w-full", SIGN_OUT_ITEM)}>
         <LogOut className="h-4 w-4" aria-hidden />
         Sair
