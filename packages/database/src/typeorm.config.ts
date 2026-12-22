@@ -65,6 +65,7 @@ import { GalleryAlbumCategory1770700000000 } from "./migrations/1770700000000-Ga
 import { ModalityCategory1770800000000 } from "./migrations/1770800000000-ModalityCategory";
 import { HistoryLeadership1770900000000 } from "./migrations/1770900000000-HistoryLeadership";
 import { AssociationMenu1771000000000 } from "./migrations/1771000000000-AssociationMenu";
+import { BillingReminderSendTime1771100000000 } from "./migrations/1771100000000-BillingReminderSendTime";
 import { PrismaCompatibleNamingStrategy } from "./naming-strategy";
 import { normalizeDatabaseUrl } from "./utils";
 
@@ -163,6 +164,7 @@ export function createTypeOrmOptions(
       ModalityCategory1770800000000,
       HistoryLeadership1770900000000,
       AssociationMenu1771000000000,
+      BillingReminderSendTime1771100000000,
     ],
     synchronize: false,
     namingStrategy: new PrismaCompatibleNamingStrategy(),

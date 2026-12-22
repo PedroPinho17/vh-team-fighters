@@ -11,6 +11,8 @@ export type BillingSettings = {
   graceDaysBeforeOverdue: number;
   daysBeforeDueReminder: number;
   daysAfterOverdueReminder: number;
+  /** «Hora de envio automático» (HH:MM, Europe/Lisbon). Older APIs omit it: 09:00. */
+  reminderSendTime?: string;
   paymentInstructions?: string | null;
   updatedAt: string;
 };
@@ -51,5 +53,6 @@ export type BillingPatch = Partial<{
   graceDaysBeforeOverdue: number;
   daysBeforeDueReminder: number;
   daysAfterOverdueReminder: number;
+  reminderSendTime: string;
   paymentInstructions: string | null;
 }>;

@@ -49,6 +49,10 @@ export class BillingSettings {
   @Column({ type: "smallint", default: 1 })
   daysAfterOverdueReminder!: number;
 
+  /** Daily time (HH:MM, Europe/Lisbon) when the automatic payment emails go out. Default 09:00. */
+  @Column({ type: "varchar", length: 5, default: "09:00" })
+  reminderSendTime!: string;
+
   /** Optional IBAN / MB WAY / notes appended to payment reminder emails. */
   @Column({ type: "text", nullable: true })
   paymentInstructions!: string | null;

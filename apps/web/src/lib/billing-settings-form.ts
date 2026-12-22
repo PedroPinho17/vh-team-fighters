@@ -34,8 +34,13 @@ export function noticesErrors(input: {
   graceDays: number;
   daysBeforeDue: number;
   daysAfterOverdue: number;
+  /** HH:MM, 24 h (Europe/Lisbon). Left out by older callers: not checked. */
+  sendTime?: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
+  if (input.sendTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.sendTime.trim())) {
+    errors.sendTime = "Indica uma hora válida no formato HH:MM (ex.: 09:00).";
+  }
   if (!wholeInRange(input.graceDays, 0, 15)) errors.graceDays = rangeMessage(0, 15);
   if (!wholeInRange(input.daysBeforeDue, 0, 15)) errors.daysBeforeDue = rangeMessage(0, 15);
   if (!wholeInRange(input.daysAfterOverdue, 0, 30)) errors.daysAfterOverdue = rangeMessage(0, 30);

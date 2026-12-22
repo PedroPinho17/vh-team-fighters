@@ -7,6 +7,7 @@ import {
   IsString,
   Max,
   MaxLength,
+  Matches,
   Min,
   ValidateIf,
 } from "class-validator";
@@ -57,6 +58,13 @@ export class PutBillingSettingsDto {
   @Min(0)
   @Max(30)
   daysAfterOverdueReminder!: number;
+
+  /** «Hora de envio automático» dos emails de pagamento (HH:MM, Lisboa). Omitted = unchanged. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "Indica uma hora válida no formato HH:MM (ex.: 09:00)." })
+  reminderSendTime?: string;
 
   /** IBAN / MB WAY / notas nos emails de lembrete. Omitted = unchanged; empty = cleared. */
   @IsOptional()

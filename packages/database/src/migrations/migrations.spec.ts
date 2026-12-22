@@ -60,6 +60,7 @@ import { GalleryAlbumCategory1770700000000 } from "./1770700000000-GalleryAlbumC
 import { ModalityCategory1770800000000 } from "./1770800000000-ModalityCategory";
 import { HistoryLeadership1770900000000 } from "./1770900000000-HistoryLeadership";
 import { AssociationMenu1771000000000 } from "./1771000000000-AssociationMenu";
+import { BillingReminderSendTime1771100000000 } from "./1771100000000-BillingReminderSendTime";
 import { BillingRules1768300000000 } from "./1768300000000-BillingRules";
 
 /** Same as apps/api hashSourceText — used to assert the migration stores a matching hash. */
@@ -2349,11 +2350,36 @@ describe("AssociationMenu1771000000000", () => {
     ]);
   });
 
-  it("is registered last, after HistoryLeadership", async () => {
+  it("is registered after HistoryLeadership", async () => {
     const { createTypeOrmOptions } = await import("../typeorm.config");
     const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
     const names = list.map((m) => m.name);
     expect(names.indexOf("AssociationMenu1771000000000")).toBe(names.indexOf("HistoryLeadership1770900000000") + 1);
-    expect(names.at(-1)).toBe("AssociationMenu1771000000000");
+  });
+});
+
+describe("BillingReminderSendTime1771100000000", () => {
+  const migration = new BillingReminderSendTime1771100000000();
+
+  it("has a name matching its timestamp", () => {
+    expect(migration.name).toBe("BillingReminderSendTime1771100000000");
+  });
+
+  it("up adds the send time with the 09:00 default, additively", async () => {
+    expect(await run(migration, "up")).toEqual([
+      `ALTER TABLE "BillingSettings" ADD COLUMN IF NOT EXISTS "reminderSendTime" varchar(5) NOT NULL DEFAULT '09:00'`,
+    ]);
+  });
+
+  it("down drops the column", async () => {
+    expect(await run(migration, "down")).toEqual([`ALTER TABLE "BillingSettings" DROP COLUMN IF EXISTS "reminderSendTime"`]);
+  });
+
+  it("is registered last, after AssociationMenu", async () => {
+    const { createTypeOrmOptions } = await import("../typeorm.config");
+    const list = (createTypeOrmOptions().migrations ?? []) as Array<{ name: string }>;
+    const names = list.map((m) => m.name);
+    expect(names.indexOf("BillingReminderSendTime1771100000000")).toBe(names.indexOf("AssociationMenu1771000000000") + 1);
+    expect(names.at(-1)).toBe("BillingReminderSendTime1771100000000");
   });
 });

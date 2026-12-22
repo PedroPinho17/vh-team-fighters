@@ -30,7 +30,7 @@ const FORMS: Array<[label: string, file: string, fields: string[]]> = [
   [
     "Definições de pagamentos",
     "app/admin/(panel)/definicoes/pagamentos/page.tsx",
-    ["registrationFee", "monthlyDueDay", "monthlyGenerateDay", "graceDays", "groupName", "groupMonthly"],
+    ["registrationFee", "monthlyDueDay", "monthlyGenerateDay", "graceDays", "sendTime", "groupName", "groupMonthly"],
   ],
   ["Planos", "app/admin/(panel)/planos/page.tsx", ["name", "description", "priceEuros", "dueDay", "sortOrder"]],
   ["Pedidos de inscrição", "app/admin/(panel)/enrollments/page.tsx", ["name", "email", "phone", "message"]],

@@ -631,6 +631,7 @@ Preço mensal não está copiado no `Member`: deriva de modalidades ativas → `
 | `1770800000000-ModalityCategory.ts` | 1770800000000 | Categoria da modalidade: coluna `Modality.category` TEXT NULL com CHECK (`MARTIAL_ARTS`, `FITNESS`, `OTHER`); nula = sem categoria. Só acrescenta a coluna e o CHECK; o `down` remove-os |
 | `1770900000000-HistoryLeadership.ts` | 1770900000000 | «Quem lidera o clube» em `/historia`: colunas novas em `SiteSettings` (`leadershipEnabled` default false, `leadershipShowFounder` default true; `leadershipTitle`, `leadershipIntro`, `presidentName`, `presidentRoleLabel`, `presidentQuote`, `presidentPhotoKey`, `founderBlurb` TEXT NULL). Só acrescenta colunas; o `down` remove-as |
 | `1771000000000-AssociationMenu.ts` | 1771000000000 | Ementa digital da associação: tabelas `AssociationMenuCategory` (`slug` único, `compact`, `sortOrder`) e `AssociationMenuItem` (FK CASCADE para a categoria, `priceCents` com CHECK `>= 0`, índices em (`categoryId`, `sortOrder`) e `available`) e a linha `association_menu` desligada em `ModuleFlag`. Só acrescenta; o `down` remove a linha do módulo e as duas tabelas |
+| `1771100000000-BillingReminderSendTime.ts` | 1771100000000 | Coluna `reminderSendTime` VARCHAR(5) em `BillingSettings` (hora de envio automático dos emails de pagamento, HH:MM em Europe/Lisbon, predefinição `09:00`). Só acrescenta; o `down` remove a coluna |
 
 ---
 

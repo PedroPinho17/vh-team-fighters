@@ -6,7 +6,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { confirm } from "@/lib/admin-dialog";
 import { billingRulesErrors, noticesErrors, registrationFeeErrors } from "@/lib/billing-settings-form";
 import type { BillingSettings } from "./types";
-import { billingPutBody, billingExampleText } from "./utils";
+import { billingPutBody, billingExampleText, DEFAULT_REMINDER_SEND_TIME, remindersExampleText } from "./utils";
 import type { BillingSettingsData } from "./use-billing-settings-data";
 
 /** Registration, billing rules and notices forms, and the monthly check. */
@@ -27,6 +27,8 @@ export function useBillingRules(base: BillingSettingsData) {
     graceDays,
     daysBeforeDue,
     daysAfterOverdue,
+    sendTime,
+    setSendTime,
     paymentInstructions,
     setPaymentInstructions,
     setBusy,
@@ -36,11 +38,12 @@ export function useBillingRules(base: BillingSettingsData) {
   async function saveNotices(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!settings) return;
-    if (settingsErrors.show(noticesErrors({ graceDays, daysBeforeDue, daysAfterOverdue }), e.currentTarget)) return;
+    if (settingsErrors.show(noticesErrors({ graceDays, daysBeforeDue, daysAfterOverdue, sendTime }), e.currentTarget)) return;
     const body = billingPutBody(settings, {
       graceDaysBeforeOverdue: graceDays,
       daysBeforeDueReminder: daysBeforeDue,
       daysAfterOverdueReminder: daysAfterOverdue,
+      reminderSendTime: sendTime.trim(),
       whatsappGroupName: groupName.trim(),
       paymentInstructions: paymentInstructions.trim() || null,
     });
@@ -54,6 +57,7 @@ export function useBillingRules(base: BillingSettingsData) {
       });
       setSettings(saved);
       setGroupName(saved.whatsappGroupName ?? "");
+      setSendTime(saved.reminderSendTime ?? DEFAULT_REMINDER_SEND_TIME);
       setPaymentInstructions(saved.paymentInstructions ?? "");
       setMsg("Avisos e lembretes guardados.");
     } catch (err) {
@@ -123,6 +127,18 @@ export function useBillingRules(base: BillingSettingsData) {
     [monthlyDueDay, monthlyGenerateDay, graceDays],
   );
 
+  const remindersExample = useMemo(
+    () =>
+      remindersExampleText({
+        monthlyDueDay: settings?.monthlyDueDay ?? monthlyDueDay,
+        daysBeforeDue,
+        graceDays,
+        daysAfterOverdue,
+        sendTime,
+      }),
+    [settings?.monthlyDueDay, monthlyDueDay, daysBeforeDue, graceDays, daysAfterOverdue, sendTime],
+  );
+
   async function runEnsureMonthly() {
     if (
       !(await confirm({
@@ -154,6 +170,7 @@ export function useBillingRules(base: BillingSettingsData) {
     saveBillingRules,
     saveSettings,
     billingExample,
+    remindersExample,
     runEnsureMonthly,
   };
 }

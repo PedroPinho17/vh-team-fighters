@@ -6,7 +6,7 @@ import { adminFetch } from "@/lib/admin-api";
 import { useBillingAccess } from "@/components/admin/billing-access";
 import { useFieldErrors } from "@/hooks/use-field-errors";
 import type { BillingSettings, PriceGroup, AdminModality, PriceGroupForm } from "./types";
-import { emptyGroupForm } from "./utils";
+import { DEFAULT_REMINDER_SEND_TIME, emptyGroupForm } from "./utils";
 
 /** Billing settings, price groups and modalities, loaded together, and the page messages. */
 export function useBillingSettingsData() {
@@ -22,6 +22,7 @@ export function useBillingSettingsData() {
   const [graceDays, setGraceDays] = useState(0);
   const [daysBeforeDue, setDaysBeforeDue] = useState(3);
   const [daysAfterOverdue, setDaysAfterOverdue] = useState(1);
+  const [sendTime, setSendTime] = useState(DEFAULT_REMINDER_SEND_TIME);
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [modalitiesLoadError, setModalitiesLoadError] = useState("");
   const [simGroupA, setSimGroupA] = useState("");
@@ -75,6 +76,7 @@ export function useBillingSettingsData() {
     setGraceDays(billing.graceDaysBeforeOverdue);
     setDaysBeforeDue(billing.daysBeforeDueReminder);
     setDaysAfterOverdue(billing.daysAfterOverdueReminder);
+    setSendTime(billing.reminderSendTime ?? DEFAULT_REMINDER_SEND_TIME);
     setPaymentInstructions(billing.paymentInstructions ?? "");
     setGroups(priceGroups.items ?? []);
     if (modsResult.ok) {
@@ -114,6 +116,8 @@ export function useBillingSettingsData() {
     setDaysBeforeDue,
     daysAfterOverdue,
     setDaysAfterOverdue,
+    sendTime,
+    setSendTime,
     paymentInstructions,
     setPaymentInstructions,
     modalitiesLoadError,
