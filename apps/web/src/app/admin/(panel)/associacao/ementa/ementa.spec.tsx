@@ -247,6 +247,11 @@ describe("Ementa (backoffice)", () => {
     const root = await screen.findByTestId("menu-print-root");
     expect(root.parentElement).toBe(document.body);
     expect(root.querySelector("[data-menu-card=\"light\"]")).toBeTruthy();
+    // White logo lettering prints inside a dark seal on light paper, colours kept.
+    const seal = root.querySelector<HTMLElement>('[data-logo-medallion="card"]')!;
+    expect(seal.className).toContain("bg-[#121216]");
+    expect(seal.style.getPropertyValue("print-color-adjust") || seal.getAttribute("style")).toContain("exact");
+    expect(modal.querySelectorAll('[data-menu-card="dark"] [data-logo-medallion]')).toHaveLength(0);
     expect(root.textContent).toContain("Ementa digital");
     await waitFor(() => expect(print).toHaveBeenCalled());
     window.dispatchEvent(new Event("afterprint"));

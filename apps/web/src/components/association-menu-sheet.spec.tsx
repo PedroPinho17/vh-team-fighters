@@ -95,6 +95,22 @@ describe("AssociationMenuSheet", () => {
     expect(localStorage.getItem(MENU_THEME_STORAGE_KEY)).toBe("dark");
   });
 
+  it("puts both logos in a dark seal on light paper only", () => {
+    renderSheet();
+    expect(document.querySelector("[data-logo-medallion]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mudar para modo claro" }));
+    const header = document.querySelector('[data-logo-medallion="header"]')!;
+    const footer = document.querySelector('[data-logo-medallion="footer"]')!;
+    for (const seal of [header, footer]) {
+      expect(seal.className).toContain("rounded-full");
+      expect(seal.className).toContain("bg-[#121216]");
+      expect(seal.querySelector("img")?.className).toContain("h-auto");
+    }
+    expect(header.className).toContain("p-3");
+    expect(footer.className).toContain("p-2");
+    expect(within(header as HTMLElement).getByRole("img", { name: "VH Team Fighters" })).toBeTruthy();
+  });
+
   it("starts with the saved paper", () => {
     localStorage.setItem(MENU_THEME_STORAGE_KEY, "light");
     renderSheet();

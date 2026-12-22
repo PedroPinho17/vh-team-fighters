@@ -109,8 +109,20 @@ export function MenuTableCard({ variant, svg, url, logoUrl, format = menuPrintFo
     >
       <span aria-hidden className={cn("absolute w-px", line)} style={{ top: mm(4.5, s), bottom: mm(4.5, s), left: mm(4.5, s) }} />
       <span aria-hidden className={cn("absolute w-px", line)} style={{ top: mm(4.5, s), bottom: mm(4.5, s), right: mm(4.5, s) }} />
-      {/* eslint-disable-next-line @next/next/no-img-element -- printed card, plain image */}
-      <img src={logoUrl} alt="VH Team Fighters" className="block h-auto" style={{ width: mm(14, s) }} />
+      {dark ? (
+        // eslint-disable-next-line @next/next/no-img-element -- printed card, plain image
+        <img src={logoUrl} alt="VH Team Fighters" className="block h-auto" style={{ width: mm(14, s) }} />
+      ) : (
+        // White lettering on the logo: on light paper it prints inside a dark seal.
+        <span
+          data-logo-medallion="card"
+          className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#121216] shadow-sm ring-1 ring-black/15"
+          style={{ padding: mm(2.5, s), WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- printed card, plain image */}
+          <img src={logoUrl} alt="VH Team Fighters" className="block h-auto" style={{ width: mm(12, s) }} />
+        </span>
+      )}
       <p
         className={cn("m-0 font-semibold uppercase tracking-[0.24em]", dark ? "text-[#9aa0a8]" : "text-[#5b616d]")}
         style={{ marginTop: mm(3.5, s), fontSize: px(10.5, s) }}

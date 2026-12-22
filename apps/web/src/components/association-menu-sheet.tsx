@@ -327,8 +327,19 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
         </button>
 
         <header className="text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png */}
-          <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="mx-auto mb-4 block h-auto w-14" />
+          {theme === "light" ? (
+            // White lettering on the logo: on light paper it sits in a dark seal.
+            <span
+              data-logo-medallion="header"
+              className="mx-auto mb-4 inline-flex items-center justify-center rounded-full bg-[#121216] p-3 shadow-sm ring-1 ring-black/15"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png */}
+              <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="block h-auto w-14" />
+            </span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png
+            <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="mx-auto mb-4 block h-auto w-14" />
+          )}
           <p className="m-0 text-[10.5px] font-semibold uppercase tracking-[0.24em] text-muted">
             Associação VH Team Fighters
           </p>
@@ -444,8 +455,18 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
         )}
 
         <footer className="mt-10 border-t border-line pb-[max(2.25rem,env(safe-area-inset-bottom))] pt-7 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element -- same logo as the header */}
-          <img src={logoUrl} alt="" width={32} height={32} className="mx-auto mb-3 block h-auto w-8 opacity-90" />
+          {theme === "light" ? (
+            <span
+              data-logo-medallion="footer"
+              className="mx-auto mb-3 inline-flex items-center justify-center rounded-full bg-[#121216] p-2 shadow-sm ring-1 ring-black/15"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- same logo as the header */}
+              <img src={logoUrl} alt="" width={32} height={32} className="block h-auto w-8" />
+            </span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- same logo as the header
+            <img src={logoUrl} alt="" width={32} height={32} className="mx-auto mb-3 block h-auto w-8 opacity-90" />
+          )}
           <p className="m-0 text-xs leading-relaxed text-muted">Associação VH Team Fighters · IVA incluído à taxa legal em vigor</p>
           <p className="m-0 text-xs leading-relaxed text-muted">Alergias ou intolerâncias? Informe-nos antes de pedir.</p>
           <Link
