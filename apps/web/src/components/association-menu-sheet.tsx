@@ -53,6 +53,16 @@ type Props = {
   initialCategorySlug?: string;
 };
 
+/** scrollLeft that centres `tab` in `bar`, kept inside the scrollable range. */
+export function centredTabLeft(
+  bar: Pick<HTMLElement, "clientWidth" | "scrollWidth">,
+  tab: Pick<HTMLElement, "offsetLeft" | "clientWidth">,
+): number {
+  const max = Math.max(0, bar.scrollWidth - bar.clientWidth);
+  const left = tab.offsetLeft - (bar.clientWidth - tab.clientWidth) / 2;
+  return Math.min(max, Math.max(0, Math.round(left)));
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -70,7 +80,13 @@ function MenuRow({
   const photo = !photoBroken ? mediaUrl(item.imageUrl) : null;
   const out = !item.available;
   return (
-    <li className={cn("flex gap-4 border-b border-line last:border-b-0", compact ? "py-3" : "py-4")} data-menu-item={item.id}>
+    <li
+      className={cn(
+        "flex gap-4 border-b border-line last:border-b-0",
+        // A photo beside a name with no description: centre the name and price on it.
+        item.description ? "items-start" : "items-center",
+        compact ? "py-3" : "py-4",
+      )} data-menu-item={item.id}>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-4">
           <h3
@@ -236,11 +252,19 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
     return () => window.removeEventListener("popstate", onPop);
   }, [menu.categories]);
 
-  // Keeps the active tab visible in the horizontal bar.
+  // Centres the active tab inside the bar. Only the bar scrolls, and only sideways:
+  // scrollIntoView would also move the page (and the bar itself) vertically on iOS Safari.
+  const firstCentre = useRef(true);
   useEffect(() => {
-    if (!active) return;
-    const tab = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${active}"]`);
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const bar = tabsRef.current;
+    const tab = active ? bar?.querySelector<HTMLElement>(`[data-tab="${active}"]`) : null;
+    if (!bar || !tab) return;
+    const left = centredTabLeft(bar, tab);
+    const instant = firstCentre.current || prefersReducedMotion();
+    firstCentre.current = false;
+    if (Math.abs(bar.scrollLeft - left) < 1) return;
+    if (typeof bar.scrollTo === "function") bar.scrollTo({ left, behavior: instant ? "auto" : "smooth" });
+    else bar.scrollLeft = left;
   }, [active]);
 
   function toggleTheme() {
@@ -329,7 +353,7 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
             <nav
               ref={tabsRef}
               aria-label="Categorias da ementa"
-              className="sticky top-0 z-10 -mx-4 mt-7 flex gap-[22px] overflow-x-auto border-b border-line bg-ink px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="sticky top-0 z-10 -mx-4 mt-7 flex touch-pan-x gap-[22px] overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line bg-ink px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {menu.categories.map((category) => {
                 const isCurrent = current.slug === category.slug;
@@ -345,7 +369,7 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
                       showCategory(category.slug);
                     }}
                     className={cn(
-                      "-mb-px flex h-[46px] shrink-0 items-center whitespace-nowrap border-b-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "flex h-[46px] shrink-0 items-center whitespace-nowrap border-b-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                       isCurrent ? "border-accent text-cream" : "border-transparent text-muted hover:text-cream",
                     )}
                   >

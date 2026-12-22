@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU_THEME_STORAGE_KEY, type PublicMenu } from "@/lib/association-menu";
-import { AssociationMenuSheet } from "./association-menu-sheet";
+import { AssociationMenuSheet, centredTabLeft } from "./association-menu-sheet";
 
 const MENU: PublicMenu = {
   clubName: "VH Team Fighters",
@@ -169,6 +169,41 @@ describe("AssociationMenuSheet", () => {
   it("has no page bar with a single category", () => {
     renderSheet({ ...MENU, categories: [MENU.categories[0]] });
     expect(screen.queryByRole("navigation", { name: "Mudar de categoria" })).toBeNull();
+  });
+
+  it("centres a dish name on its photo only when there is no description", () => {
+    renderSheet();
+    const withText = document.querySelector('[data-menu-item="i1"]')!;
+    const without = document.querySelector('[data-menu-item="i2"]')!;
+    expect(withText.className).toContain("items-start");
+    expect(withText.className).not.toContain("items-center");
+    expect(without.className).toContain("items-center");
+  });
+
+  it("scrolls the tab bar sideways only, centring the active tab", () => {
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo as unknown as HTMLElement["scrollTo"];
+    renderSheet();
+    const nav = screen.getByRole("navigation", { name: "Categorias da ementa" });
+    for (const c of ["overflow-x-auto", "overflow-y-hidden", "touch-pan-x"]) expect(nav.className).toContain(c);
+    for (const tab of within(nav).getAllByRole("link")) {
+      expect(tab.className).toContain("shrink-0");
+      expect(tab.className).toContain("whitespace-nowrap");
+    }
+    Object.defineProperties(nav, { clientWidth: { value: 300 }, scrollWidth: { value: 600 } });
+    const tab = within(nav).getByRole("link", { name: "Bebidas" });
+    Object.defineProperties(tab, { offsetLeft: { value: 400 }, clientWidth: { value: 100 } });
+    fireEvent.click(tab);
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior: "smooth" });
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("clamps the centred position to the bar", () => {
+    const bar = { clientWidth: 300, scrollWidth: 600 };
+    expect(centredTabLeft(bar, { offsetLeft: 20, clientWidth: 80 })).toBe(0);
+    expect(centredTabLeft(bar, { offsetLeft: 250, clientWidth: 100 })).toBe(150);
+    expect(centredTabLeft(bar, { offsetLeft: 560, clientWidth: 40 })).toBe(300);
+    expect(centredTabLeft({ clientWidth: 300, scrollWidth: 200 }, { offsetLeft: 100, clientWidth: 50 })).toBe(0);
   });
 
   it("shows a friendly empty state", () => {
