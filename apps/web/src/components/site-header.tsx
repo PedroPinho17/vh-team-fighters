@@ -296,7 +296,7 @@ export function SiteHeader({
         <div
           ref={drawerRef}
           id="mobile-nav"
-          className="fixed inset-x-0 bottom-0 top-[calc(5rem+env(safe-area-inset-top)+var(--announcement-offset,0px))] z-30 overflow-y-auto overscroll-contain border-t border-line bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] min-[1200px]:hidden"
+          className="fixed inset-x-0 bottom-0 top-[calc(5rem+env(safe-area-inset-top)+var(--announcement-offset,0px))] z-[60] overflow-y-auto overscroll-contain border-t border-line bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] min-[1200px]:hidden"
         >
           <nav
             className="mx-auto flex max-w-[1200px] flex-col px-6 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-4"

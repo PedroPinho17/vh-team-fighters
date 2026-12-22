@@ -37,13 +37,27 @@ export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
 }
 
 /**
- * «Instalar aplicação» in the back office: only after the browser fired beforeinstallprompt
- * (the app is installable here), never in standalone. iOS has no such event: the RUNBOOK and
- * the profile explain Partilhar → Adicionar ao ecrã principal.
+ * «Instalar aplicação» in the back office: shown whenever it is not already running as the
+ * installed app. beforeinstallprompt is not needed: iOS and Safari never fire it, and the
+ * dialog then explains how to install from the browser menu.
+ * `installAvailable` is kept for callers; it no longer hides the button.
  */
-export function shouldShowInstallCta(opts: { standalone: boolean; installAvailable: boolean }): boolean {
-  if (opts.standalone) return false;
-  return opts.installAvailable;
+export function shouldShowInstallCta(opts: { standalone: boolean; installAvailable?: boolean }): boolean {
+  return !opts.standalone;
+}
+
+export type InstallPlatform = "prompt" | "ios-safari" | "ios-other" | "chromium" | "mac-safari" | "firefox" | "other";
+
+/** Which install instructions the dialog shows. `canPrompt` = beforeinstallprompt fired. */
+export function installPlatform(userAgent: string, maxTouchPoints = 0, canPrompt = false): InstallPlatform {
+  const ua = userAgent;
+  const iOSDevice = /iPad|iPhone|iPod/.test(ua) || (ua.includes("Macintosh") && maxTouchPoints > 1);
+  if (iOSDevice) return isIosSafari(ua, maxTouchPoints) ? "ios-safari" : "ios-other";
+  if (canPrompt) return "prompt";
+  if (/Firefox\//.test(ua)) return "firefox";
+  if (/Edg\/|Chrome\/|Chromium\//.test(ua)) return "chromium";
+  if (/Macintosh/.test(ua) && /Safari\//.test(ua)) return "mac-safari";
+  return "other";
 }
 
 /** Register SW in production builds on a real host, or anywhere when NEXT_PUBLIC_ENABLE_SW_DEV=true. */

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { requestPwaInstall } from "@/lib/pwa/install-visibility";
 import { useInstallCtaVisible } from "@/lib/pwa/use-install-cta";
 
-/** «Instalar aplicação» (moved here from the sidebar): only while the browser offers it. */
+/** «Instalar aplicação» in the profile; hidden when already running as the installed app. */
 export function ProfileInstallApp({ className }: { className?: string }) {
   const visible = useInstallCtaVisible();
   if (!visible) return null;

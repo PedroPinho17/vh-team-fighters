@@ -5,6 +5,7 @@ import {
   isStandaloneDisplay,
   shouldRegisterServiceWorker,
   shouldShowInstallCta,
+  installPlatform,
   PWA_DISMISS_TTL_MS,
 } from "./install-visibility";
 
@@ -19,7 +20,7 @@ describe("PWA install visibility", () => {
     expect(shouldShowInstallCta({ standalone: false, installAvailable: true })).toBe(true);
   });
 
-  it("detects iOS Safari, but without beforeinstallprompt there is no CTA", () => {
+  it("detects iOS Safari; the CTA no longer waits for beforeinstallprompt", () => {
     expect(
       isIosSafari(
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
@@ -30,7 +31,30 @@ describe("PWA install visibility", () => {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.0.0 Mobile/15E148 Safari/604.1",
       ),
     ).toBe(false);
-    expect(shouldShowInstallCta({ standalone: false, installAvailable: false })).toBe(false);
+    expect(shouldShowInstallCta({ standalone: false, installAvailable: false })).toBe(true);
+    expect(shouldShowInstallCta({ standalone: false })).toBe(true);
+    expect(shouldShowInstallCta({ standalone: true })).toBe(false);
+  });
+
+  it("picks the install instructions for each platform", () => {
+    const iphoneSafari =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+    const iphoneChrome =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0 Mobile/15E148 Safari/604.1";
+    const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+    const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+    const edge = chrome + " Edg/120.0";
+    const firefox = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0";
+    expect(installPlatform(iphoneSafari)).toBe("ios-safari");
+    expect(installPlatform(iphoneSafari, 5, true)).toBe("ios-safari");
+    expect(installPlatform(iphoneChrome)).toBe("ios-other");
+    expect(installPlatform(ipad, 5)).toBe("ios-safari");
+    expect(installPlatform(ipad, 0)).toBe("mac-safari");
+    expect(installPlatform(chrome, 0, true)).toBe("prompt");
+    expect(installPlatform(chrome)).toBe("chromium");
+    expect(installPlatform(edge)).toBe("chromium");
+    expect(installPlatform(firefox)).toBe("firefox");
+    expect(installPlatform("curl/8")).toBe("other");
   });
 
   it("keeps dismiss helpers for local storage (no auto-open)", () => {

@@ -58,6 +58,15 @@ describe("SiteHeader mobile menu", () => {
     expect(drawer.className).toContain("top-[calc(5rem+env(safe-area-inset-top)+var(--announcement-offset,0px))]");
   });
 
+  it("puts the open drawer above the chat launcher (z-40), outside the header", async () => {
+    const { drawer } = await openMenu();
+    expect(drawer.className).toContain("z-[60]");
+    expect(drawer.className).not.toMatch(/(^|\s)z-(30|40)(\s|$)/);
+    // A sibling of <header>, so the header z-40 stacking context does not cap it.
+    expect(drawer.closest("header")).toBeNull();
+    expect(document.querySelector("header")!.className).toContain("z-40");
+  });
+
   it("traps Tab between the toggle and the drawer", async () => {
     const { user, toggle, drawer } = await openMenu();
     const links = within(drawer).getAllByRole("link");

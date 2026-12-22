@@ -105,16 +105,45 @@ describe("collapsed sidebar", () => {
     expect(within(link).getByTestId("nav-dot")).toBeTruthy();
   });
 
-  it("has only Ver site, Perfil and Sair in the footer", () => {
+  it("has Ver site, Perfil, Instalar aplicação and Sair in the footer", () => {
     const onSignOut = vi.fn();
+    const onInstall = vi.fn();
+    window.addEventListener("vh:pwa-install", onInstall);
     render(<SidebarFooter collapsed profileHref="/admin/perfil" profileActive={false} onSignOut={onSignOut} />);
     expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual([
       "Ver site (abre noutra janela)",
       "Perfil",
     ]);
+    const install = screen.getByRole("button", { name: "Instalar aplicação" });
+    expect(install.getAttribute("title")).toBe("Instalar aplicação");
+    fireEvent.click(install);
+    expect(onInstall).toHaveBeenCalledTimes(1);
+    window.removeEventListener("vh:pwa-install", onInstall);
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(onSignOut).toHaveBeenCalled();
-    expect(screen.queryByText(/Instalar aplicação/)).toBeNull();
+  });
+
+  it("offers the install in the expanded footer and closes the mobile drawer first", () => {
+    const onNavigate = vi.fn();
+    render(
+      <SidebarFooter collapsed={false} profileHref="/admin/perfil" profileActive={false} onSignOut={vi.fn()} onNavigate={onNavigate} />,
+    );
+    const install = screen.getByRole("button", { name: "Instalar aplicação" });
+    expect(install.className).toContain("min-h-11");
+    fireEvent.click(install);
+    expect(onNavigate).toHaveBeenCalled();
+  });
+
+  it("hides the install inside the installed app", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({ matches: query === "(display-mode: standalone)", addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      render(<SidebarFooter collapsed={false} profileHref="/admin/perfil" profileActive={false} onSignOut={vi.fn()} />);
+      expect(screen.queryByText("Instalar aplicação")).toBeNull();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
 
