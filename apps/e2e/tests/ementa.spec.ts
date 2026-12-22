@@ -101,7 +101,8 @@ test("ementa: desligada dá 404; um prato novo aparece na ementa e esgota com um
   await qr.getByLabel("Destino do QR").selectOption("bebidas");
   await expect(qr.getByRole("img", { name: /\/associacao\/ementa\/bebidas$/ }).first()).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await qr.getByRole("button", { name: "Fechar", exact: true }).click();
+  await qr.getByRole("button", { name: "Fechar", exact: true }).last().click();
+  await expect(qr).toBeHidden();
 
   await toggle.click();
   await expect(page.getByRole("switch", { name: `${name}: esgotado`, exact: true })).toHaveAttribute(
