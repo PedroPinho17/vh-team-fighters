@@ -253,6 +253,57 @@ describe("Ementa (backoffice)", () => {
     await waitFor(() => expect(screen.queryByTestId("menu-print-root")).toBeNull());
   });
 
+  it("prints other sizes and cut sheets, and can open one category", async () => {
+    render(<AdminAssociacaoEmentaPage />);
+    await screen.findByText("Bitoque da casa");
+    fireEvent.click(await screen.findByRole("button", { name: "QR Code para imprimir" }));
+    const modal = screen.getByRole("dialog", { name: "Cartão de mesa" });
+    await within(modal).findAllByRole("img", { name: /Código QR/ });
+    const size = within(modal).getByLabelText("Tamanho de impressão") as HTMLSelectElement;
+    expect(size.value).toBe("a6");
+    expect(modal.querySelector('[data-menu-preview="a6"]')).toBeTruthy();
+
+    const print = vi.fn();
+    window.print = print;
+    const printWith = async (key: string, label: string) => {
+      fireEvent.change(size, { target: { value: key } });
+      fireEvent.click(within(modal).getByRole("button", { name: `${label}: Fundo escuro` }));
+      const root = await screen.findByTestId("menu-print-root");
+      const css = root.querySelector("style")?.textContent ?? "";
+      const cards = root.querySelectorAll('[data-menu-card="dark"]');
+      const width = (cards[0] as HTMLElement).style.width;
+      window.dispatchEvent(new Event("afterprint"));
+      await waitFor(() => expect(screen.queryByTestId("menu-print-root")).toBeNull());
+      return { css, count: cards.length, width };
+    };
+
+    expect(await printWith("a5", "Imprimir em A5")).toEqual({
+      css: expect.stringContaining("@page { size: A5; margin: 0; }"),
+      count: 1,
+      width: "148mm",
+    });
+    expect(await printWith("a4", "Imprimir em A4")).toMatchObject({ count: 1, width: "210mm" });
+    expect(await printWith("a7", "Imprimir em A7")).toMatchObject({ count: 1, width: "74mm" });
+    expect(await printWith("a4-4xa6", "Imprimir folha A4 (4× A6)")).toEqual({
+      css: expect.stringContaining("@page { size: A4; margin: 0; }"),
+      count: 4,
+      width: "105mm",
+    });
+    expect(await printWith("a4-8xa7", "Imprimir folha A4 (8× A7)")).toEqual({
+      css: expect.stringContaining("@page { size: A4 landscape; margin: 0; }"),
+      count: 8,
+      width: "74mm",
+    });
+
+    const destination = within(modal).getByLabelText("Destino do QR") as HTMLSelectElement;
+    expect(Array.from(destination.options).map((o) => o.value)).toEqual(["", "pratos-do-dia", "bebidas"]);
+    fireEvent.change(destination, { target: { value: "bebidas" } });
+    expect(
+      await within(modal).findAllByRole("img", { name: "Código QR da ementa: http://localhost:3000/associacao/ementa/bebidas" }),
+    ).toHaveLength(2);
+    expect(modal.querySelector("[data-menu-card-category]")?.textContent).toBe("Bebidas");
+  });
+
   it("explains how to switch it on when the module is off", async () => {
     modules.association_menu = false;
     render(<AdminAssociacaoEmentaPage />);

@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Moon, Sun, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Moon, Sun, X } from "lucide-react";
 import {
   formatMenuPrice,
   formatMenuUpdated,
   MENU_THEME_STORAGE_KEY,
+  menuCategoryPath,
+  menuNeighbours,
+  menuSlugFromPath,
   parseMenuTheme,
+  pickMenuCategory,
   type MenuTheme,
   type PublicMenu,
   type PublicMenuItem,
@@ -39,16 +43,19 @@ const THEME_VARS: Record<MenuTheme, CSSProperties> = {
   } as CSSProperties,
 };
 
-/** Height of the sticky category bar plus a little air, for the jump target and the spy. */
-const TABS_OFFSET = 56;
-
 type Props = {
   menu: PublicMenu;
   logoUrl: string;
   /** «Associação» when that page is on, else the home page. */
   backHref: string;
   backLabel: string;
+  /** Category to open first (from /associacao/ementa/[categoria]); the first one otherwise. */
+  initialCategorySlug?: string;
 };
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function MenuRow({
   item,
@@ -186,15 +193,20 @@ function PhotoLightbox({ item, onClose }: { item: PublicMenuItem; onClose: () =>
 /**
  * The table menu (/associacao/ementa): a centred «sheet» framed by two lines from top to
  * bottom, the logo at both ends, sticky category tabs, optional photos with a zoom view and a
- * dark / light paper switch remembered on the device.
+ * dark / light paper switch remembered on the device. One category is shown at a time, like a
+ * page of a printed menu; the tabs and the previous / next bar turn the page and keep the
+ * address in step (/associacao/ementa/[categoria]) without reloading.
  */
-export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Props) {
+export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initialCategorySlug }: Props) {
   const [theme, setTheme] = useState<MenuTheme>("dark");
   const [updated, setUpdated] = useState<string | null>(null);
-  const [active, setActive] = useState<string | null>(menu.categories[0]?.slug ?? null);
+  const [active, setActive] = useState<string | null>(
+    () => pickMenuCategory(menu.categories, initialCategorySlug)?.slug ?? null,
+  );
   const [photo, setPhoto] = useState<PublicMenuItem | null>(null);
   const photoTrigger = useRef<HTMLButtonElement | null>(null);
   const tabsRef = useRef<HTMLElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
 
   // Saved choice, else the device preference. Read after mount so server and client agree.
   useEffect(() => {
@@ -214,20 +226,14 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
     setUpdated(formatMenuUpdated(menu.updatedAt));
   }, [menu.updatedAt]);
 
-  // Highlights the tab of the section under the bar while scrolling.
+  // Browser back / forward between categories.
   useEffect(() => {
-    if (menu.categories.length < 2) return;
-    const onScroll = () => {
-      let current = menu.categories[0].slug;
-      for (const category of menu.categories) {
-        const el = document.getElementById(`ementa-${category.slug}`);
-        if (el && el.getBoundingClientRect().top <= TABS_OFFSET + 16) current = category.slug;
-      }
-      setActive((prev) => (prev === current ? prev : current));
+    const onPop = () => {
+      const slug = menuSlugFromPath(window.location.pathname);
+      setActive(pickMenuCategory(menu.categories, slug)?.slug ?? null);
     };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, [menu.categories]);
 
   // Keeps the active tab visible in the horizontal bar.
@@ -247,13 +253,18 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
     }
   }
 
-  function jumpTo(slug: string) {
-    const el = document.getElementById(`ementa-${slug}`);
-    if (!el) return;
-    setActive(slug);
-    const reduce =
-      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  /** Shows another category, updates the address and brings the page top back into view. */
+  function showCategory(slug: string) {
+    if (!menu.categories.some((c) => c.slug === slug)) return;
+    if (slug !== active) {
+      setActive(slug);
+      const path = menuCategoryPath(slug);
+      if (window.location.pathname !== path) window.history.pushState(window.history.state, "", path);
+    }
+    const top = topRef.current;
+    if (top && top.getBoundingClientRect().top < 0) {
+      top.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    }
   }
 
   const openPhoto = useCallback((item: PublicMenuItem, trigger: HTMLButtonElement) => {
@@ -267,7 +278,8 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
   }, []);
 
   const toLight = theme === "dark";
-  const empty = menu.categories.length === 0;
+  const current = pickMenuCategory(menu.categories, active);
+  const { previous, next } = current ? menuNeighbours(menu.categories, current.slug) : { previous: null, next: null };
 
   return (
     <div
@@ -303,7 +315,9 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
           </p>
         </header>
 
-        {empty ? (
+        <div ref={topRef} aria-hidden className="h-0" />
+
+        {!current ? (
           <div className="mt-12 border-t border-line pt-10 text-center">
             <p className="m-0 text-base font-semibold">A ementa ainda está a ser preparada.</p>
             <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">
@@ -318,20 +332,21 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
               className="sticky top-0 z-10 -mx-4 mt-7 flex gap-[22px] overflow-x-auto border-b border-line bg-ink px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {menu.categories.map((category) => {
-                const current = active === category.slug;
+                const isCurrent = current.slug === category.slug;
                 return (
                   <a
                     key={category.id}
-                    href={`#ementa-${category.slug}`}
+                    href={menuCategoryPath(category.slug)}
                     data-tab={category.slug}
-                    aria-current={current ? "true" : undefined}
+                    aria-current={isCurrent ? "page" : undefined}
                     onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                       e.preventDefault();
-                      jumpTo(category.slug);
+                      showCategory(category.slug);
                     }}
                     className={cn(
                       "-mb-px flex h-[46px] shrink-0 items-center whitespace-nowrap border-b-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                      current ? "border-accent text-cream" : "border-transparent text-muted hover:text-cream",
+                      isCurrent ? "border-accent text-cream" : "border-transparent text-muted hover:text-cream",
                     )}
                   >
                     {category.name}
@@ -340,28 +355,67 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel }: Pro
               })}
             </nav>
 
-            {menu.categories.map((category) => (
-              <section
-                key={category.id}
-                id={`ementa-${category.slug}`}
-                aria-labelledby={`ementa-${category.slug}-titulo`}
-                className="pt-[34px]"
-                style={{ scrollMarginTop: TABS_OFFSET }}
+            <section
+              key={current.id}
+              id={`ementa-${current.slug}`}
+              data-menu-category={current.slug}
+              aria-labelledby={`ementa-${current.slug}-titulo`}
+              className="pt-[34px]"
+            >
+              <h2
+                id={`ementa-${current.slug}-titulo`}
+                className="m-0 text-[11px] font-bold uppercase tracking-[0.22em] text-accent-bright"
               >
-                <h2
-                  id={`ementa-${category.slug}-titulo`}
-                  className="m-0 text-[11px] font-bold uppercase tracking-[0.22em] text-accent-bright"
-                >
-                  {category.name}
-                </h2>
-                {category.subtitle ? <p className="mb-0 mt-1 text-[12.5px] text-muted">{category.subtitle}</p> : null}
-                <ul className="m-0 mt-2.5 list-none p-0">
-                  {category.items.map((item) => (
-                    <MenuRow key={item.id} item={item} compact={category.compact} onPhoto={openPhoto} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+                {current.name}
+              </h2>
+              {current.subtitle ? <p className="mb-0 mt-1 text-[12.5px] text-muted">{current.subtitle}</p> : null}
+              <ul className="m-0 mt-2.5 list-none p-0">
+                {current.items.map((item) => (
+                  <MenuRow key={item.id} item={item} compact={current.compact} onPhoto={openPhoto} />
+                ))}
+              </ul>
+            </section>
+
+            {previous || next ? (
+              <nav aria-label="Mudar de categoria" className="mt-8 flex items-stretch justify-between gap-3 border-t border-line pt-3">
+                {previous ? (
+                  <a
+                    href={menuCategoryPath(previous.slug)}
+                    rel="prev"
+                    aria-label={`Categoria anterior: ${previous.name}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      showCategory(previous.slug);
+                    }}
+                    className="-ml-2 flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-semibold text-muted transition-colors hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />
+                    <span className="truncate">{previous.name}</span>
+                  </a>
+                ) : (
+                  <span />
+                )}
+                {next ? (
+                  <a
+                    href={menuCategoryPath(next.slug)}
+                    rel="next"
+                    aria-label={`Categoria seguinte: ${next.name}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      showCategory(next.slug);
+                    }}
+                    className="-mr-2 flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-right text-[13px] font-semibold text-cream transition-colors hover:text-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <span className="truncate">{next.name}</span>
+                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                  </a>
+                ) : (
+                  <span />
+                )}
+              </nav>
+            ) : null}
           </>
         )}
 

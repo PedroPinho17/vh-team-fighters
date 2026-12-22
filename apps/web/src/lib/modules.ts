@@ -85,7 +85,15 @@ export const MODULE_PATHS: Record<string, PublicModuleKey> = {
 };
 
 export function isPathEnabled(path: string, modules: PublicModules): boolean {
-  const key = MODULE_PATHS[path];
+  // Longest matching prefix, so «/associacao/ementa/bebidas» follows the menu flag.
+  let key: PublicModuleKey | undefined;
+  let length = 0;
+  for (const [prefix, module] of Object.entries(MODULE_PATHS)) {
+    if ((path === prefix || path.startsWith(`${prefix}/`)) && prefix.length > length) {
+      key = module;
+      length = prefix.length;
+    }
+  }
   return key ? modules[key] : true;
 }
 

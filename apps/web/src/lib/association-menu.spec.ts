@@ -8,9 +8,108 @@ import {
   moveId,
   parseMenuTheme,
   sortMenuItems,
+  isMenuSlug,
+  menuCardCount,
+  menuCardScale,
+  menuCategoryPath,
+  menuNeighbours,
+  menuPrintCss,
+  menuPrintFormat,
+  menuQrFileName,
+  menuSlugFromPath,
+  MENU_PRINT_FORMATS,
+  pickMenuCategory,
+  visibleMenuCategories,
   type AdminMenuCategory,
   type AdminMenuItem,
+  type PublicMenuCategory,
 } from "./association-menu";
+
+const pub = (slug: string, items = 1): PublicMenuCategory => ({
+  id: slug,
+  name: slug.toUpperCase(),
+  subtitle: null,
+  slug,
+  compact: false,
+  items: Array.from({ length: items }, (_, i) => ({
+    id: `${slug}-${i}`,
+    name: "x",
+    description: null,
+    priceCents: 100,
+    imageUrl: null,
+    available: true,
+    featured: false,
+  })),
+});
+
+describe("category routes", () => {
+  it("accepts only clean slugs", () => {
+    expect(isMenuSlug("sextas-feiras")).toBe(true);
+    expect(isMenuSlug("Bebidas")).toBe(false);
+    expect(isMenuSlug("../admin")).toBe(false);
+    expect(isMenuSlug("a--b")).toBe(false);
+    expect(isMenuSlug(42)).toBe(false);
+    expect(isMenuSlug("a".repeat(81))).toBe(false);
+  });
+
+  it("builds paths, addresses and file names", () => {
+    expect(menuCategoryPath("bebidas")).toBe("/associacao/ementa/bebidas");
+    expect(menuCategoryPath("x y")).toBe("/associacao/ementa");
+    expect(menuCategoryPath()).toBe("/associacao/ementa");
+    expect(menuPublicUrl("https://site.pt/", "bebidas")).toBe("https://site.pt/associacao/ementa/bebidas");
+    expect(menuQrFileName("bebidas")).toBe("ementa-qr-bebidas.svg");
+    expect(menuQrFileName(null)).toBe("ementa-qr.svg");
+  });
+
+  it("reads the slug back from the address", () => {
+    expect(menuSlugFromPath("/associacao/ementa/bebidas/")).toBe("bebidas");
+    expect(menuSlugFromPath("/associacao/ementa")).toBeNull();
+    expect(menuSlugFromPath("/associacao/ementa/%E0%A4%A")).toBeNull();
+    expect(menuSlugFromPath("/associacao/ementa/Mau")).toBeNull();
+    expect(menuSlugFromPath("/eventos/x")).toBeNull();
+  });
+
+  it("keeps categories with dishes and finds neighbours", () => {
+    const all = [pub("a"), pub("vazia", 0), pub("b"), pub("c")];
+    const visible = visibleMenuCategories(all);
+    expect(visible.map((c) => c.slug)).toEqual(["a", "b", "c"]);
+    expect(pickMenuCategory(visible, "b")?.slug).toBe("b");
+    expect(pickMenuCategory(visible, "nada")?.slug).toBe("a");
+    expect(pickMenuCategory([], "a")).toBeNull();
+    expect(menuNeighbours(visible, "a")).toEqual({ previous: null, next: visible[1] });
+    expect(menuNeighbours(visible, "b")).toEqual({ previous: visible[0], next: visible[2] });
+    expect(menuNeighbours(visible, "c").next).toBeNull();
+    expect(menuNeighbours(visible, "nada")).toEqual({ previous: null, next: null });
+  });
+});
+
+describe("print formats", () => {
+  it("has the six sizes with A6 as the fallback", () => {
+    expect(MENU_PRINT_FORMATS.map((f) => f.key)).toEqual(["a4", "a5", "a6", "a7", "a4-4xa6", "a4-8xa7"]);
+    expect(menuPrintFormat("nada").key).toBe("a6");
+    expect(menuPrintFormat("a5").card).toEqual({ width: 148, height: 210 });
+  });
+
+  it("scales the A6 design and counts the cards per sheet", () => {
+    expect(menuCardScale(menuPrintFormat("a4"))).toBe(2);
+    expect(menuCardScale(menuPrintFormat("a6"))).toBe(1);
+    expect(menuCardCount(menuPrintFormat("a6"))).toBe(1);
+    expect(menuCardCount(menuPrintFormat("a4-4xa6"))).toBe(4);
+    expect(menuCardCount(menuPrintFormat("a4-8xa7"))).toBe(8);
+  });
+
+  it("fits every sheet of cards on its page", () => {
+    for (const f of MENU_PRINT_FORMATS) {
+      expect(f.grid.cols * f.card.width).toBeLessThanOrEqual(f.page.width);
+      expect(f.grid.rows * f.card.height).toBeLessThanOrEqual(f.page.height);
+    }
+  });
+
+  it("writes the @page rule", () => {
+    expect(menuPrintCss(menuPrintFormat("a7"))).toContain("@page { size: A7; margin: 0; }");
+    expect(menuPrintCss(menuPrintFormat("a4-8xa7"))).toContain("size: A4 landscape;");
+  });
+});
 
 describe("parseMenuTheme", () => {
   it("accepts only dark and light", () => {

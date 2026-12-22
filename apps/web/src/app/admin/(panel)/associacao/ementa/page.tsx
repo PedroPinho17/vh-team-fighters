@@ -429,7 +429,12 @@ export default function AdminAssociacaoEmentaPage() {
       ) : null}
 
       {qrOpen ? (
-        <MenuQrModal url={menuPublicUrl(origin)} logoUrl={logoUrl} onClose={() => setQrOpen(false)} />
+        <MenuQrModal
+          url={menuPublicUrl(origin)}
+          logoUrl={logoUrl}
+          categories={categories.filter((c) => (counts[c.id] ?? 0) > 0).map((c) => ({ slug: c.slug, name: c.name }))}
+          onClose={() => setQrOpen(false)}
+        />
       ) : null}
     </div>
   );
