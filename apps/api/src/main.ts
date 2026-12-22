@@ -16,7 +16,7 @@ import { auth } from "./auth/auth";
 import { assertProductionEnv, resolveTrustProxyHops } from "./env";
 import { SlidingWindowRateLimiter, clientIp } from "./common/rate-limit";
 import { mountAuthIpMiddleware } from "./auth/auth-ip.middleware";
-import { API_HELMET_OPTIONS, permissionsPolicy, resolveCorsOrigins } from "./common/security";
+import { applyApiSecurityHeaders, resolveCorsOrigins } from "./common/security";
 
 async function bootstrap() {
   assertProductionEnv();
@@ -38,10 +38,20 @@ async function bootstrap() {
   const trustProxyHops = resolveTrustProxyHops();
   app.set("trust proxy", trustProxyHops);
 
-  // First Express middleware (root): stamp x-vh-client-ip on every request, then
-  // dispatch /api/auth/* to Better Auth (incl. sign-in limiter). Must run before
-  // helmet/CORS/body parsers and Nest routes such as /api/me/*.
+  // Security headers and CORS run first, so /api/auth/* gets them too (Better Auth is
+  // mounted as plain Express middleware and would otherwise skip them). Then
+  // mountAuthIpMiddleware stamps x-vh-client-ip on every request and dispatches
+  // /api/auth/* to Better Auth (incl. sign-in limiter), before body parsers and Nest
+  // routes such as /api/me/*.
   const expressApp = app.getHttpAdapter().getInstance();
+  applyApiSecurityHeaders(expressApp);
+
+  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
+  app.enableCors({
+    origin: resolveCorsOrigins(),
+    credentials: true,
+  });
+
   const authLimiter = new SlidingWindowRateLimiter(20, 15 * 60 * 1000);
   const authHandler = toNodeHandler(auth);
   mountAuthIpMiddleware(expressApp, (req: Request, res: Response) => {
@@ -56,15 +66,6 @@ async function bootstrap() {
       }
     }
     return authHandler(req, res);
-  });
-
-  app.use(helmet(API_HELMET_OPTIONS));
-  app.use(permissionsPolicy);
-
-  // Explicit allow-list with credentials; never "*" (resolveCorsOrigins throws on it in production).
-  app.enableCors({
-    origin: resolveCorsOrigins(),
-    credentials: true,
   });
 
   configureBodyParsers(expressApp);

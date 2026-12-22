@@ -73,6 +73,7 @@ const forwardedCookie = (res: Response) => res.headers.get("x-middleware-request
 describe("middleware: public language", () => {
   it("first visit: Accept-Language picks the language, already applied to this render, and is remembered", () => {
     const res = middleware(visit("/", { "accept-language": "en-US,en;q=0.9", "user-agent": CHROME }));
+    expect(res.cookies.get("vh_locale")?.secure).toBe(false);
     expect(res.cookies.get("vh_locale")?.value).toBe("en");
     expect(forwardedCookie(res)).toContain("vh_locale=en");
     expect(res.headers.get("vary")).toContain("Accept-Language");
