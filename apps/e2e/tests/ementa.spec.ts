@@ -14,6 +14,18 @@ async function expectAccessible(page: Page) {
   expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([]);
 }
 
+/**
+ * Flips the paper and waits until the new colours have settled: the sheet fades them over
+ * 200 ms, and axe reading the colours mid-fade reports contrast failures that are not real.
+ */
+async function switchPaper(page: Page) {
+  const sheet = page.getByTestId("menu-sheet");
+  const before = await sheet.getAttribute("data-theme");
+  await page.getByRole("button", { name: /^Mudar para modo/ }).click();
+  await expect(sheet).not.toHaveAttribute("data-theme", before ?? "");
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+}
+
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -76,7 +88,7 @@ test("ementa: desligada dá 404; um prato novo aparece na ementa e esgota com um
     for (let i = 0; i < 2; i++) {
       await expectAccessible(page);
       await expectNoSidewaysScroll(page);
-      await page.getByRole("button", { name: /^Mudar para modo/ }).click();
+      await switchPaper(page);
     }
   }
 
