@@ -78,10 +78,49 @@ vi.setConfig({ testTimeout: 15_000 });
 const writes = () => adminFetch.mock.calls.filter(([, init]) => init?.method && init.method !== "GET");
 
 describe("Definições de pagamentos", () => {
+  it("explains when the automatic emails go out and saves the send time", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<AdminBillingSettingsPage />);
+    const time = (await screen.findByLabelText("Hora de envio automático")) as HTMLInputElement;
+    await waitFor(() => expect(time.value).toBe("09:00"));
+    expect(time.getAttribute("aria-describedby")).toBe("reminder-send-time-hint");
+    expect(screen.getByText("Hora de Lisboa (Europe/Lisbon).")).toBeTruthy();
+    // Due 8, 3 days before, 5 of tolerance, overdue notice 2 days in.
+    expect(screen.getByTestId("reminders-example").textContent).toBe(
+      "Envio automático (hora de Lisboa): o email de lembrete («pagar até dia 8») sai a dia 5 às 09h00; o aviso de atraso sai a dia 15 às 09h00.",
+    );
+    // email_reminders is off by default: the notice links to Módulos.
+    expect(screen.getByRole("link", { name: "Ativar em Módulos" }).getAttribute("href")).toBe("/admin/modulos");
+
+    const before = screen.getByLabelText("Lembrete antes de vencer (dias)");
+    await user.clear(before);
+    await user.type(before, "0");
+    await user.clear(time);
+    await user.type(time, "18:30");
+    expect(screen.getByTestId("reminders-example").textContent).toContain("sai no próprio dia 8 às 18h30");
+    await user.click(screen.getByRole("button", { name: "Guardar avisos" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(JSON.parse(String(writes()[0]![1].body))).toMatchObject({ reminderSendTime: "18:30", daysBeforeDueReminder: 0 });
+    expect(await screen.findByText("Avisos e lembretes guardados.")).toBeTruthy();
+  });
+
+  it("refuses an invalid send time under the field", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<AdminBillingSettingsPage />);
+    const time = (await screen.findByLabelText("Hora de envio automático")) as HTMLInputElement;
+    await waitFor(() => expect(time.value).toBe("09:00"));
+    await user.clear(time);
+    await user.click(screen.getByRole("button", { name: "Guardar avisos" }));
+    expect(time.getAttribute("aria-invalid")).toBe("true");
+    expect(time.getAttribute("aria-describedby")).toContain("-sendTime-err");
+    expect(screen.getByText("Indica uma hora válida no formato HH:MM (ex.: 09:00).")).toBeTruthy();
+    expect(writes()).toHaveLength(0);
+  });
+
   it("keeps the due day between 1 and 28, under the field, and saves once fixed", async () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminBillingSettingsPage />);
-    const due = (await screen.findByLabelText(/Dia de vencimento|vencimento/)) as HTMLInputElement;
+    const due = (await screen.findByLabelText(/^Dia de vencimento/)) as HTMLInputElement;
     await waitFor(() => expect(due.value).toBe("8"));
 
     await user.clear(due);

@@ -7,8 +7,7 @@ import {
   emptyGroupForm,
   groupToForm,
   parseGroupPayload,
-  simulateMonthlyFee,
-} from "./utils";
+  simulateMonthlyFee, formatSendTime, remindersExampleText } from "./utils";
 
 const group = (over: Partial<PriceGroup>): PriceGroup => ({
   id: "g1",
@@ -67,7 +66,37 @@ describe("billingPutBody", () => {
       monthlyDueDay: 10,
       whatsappGroupName: null,
       paymentInstructions: null,
+      reminderSendTime: "09:00",
     });
+    expect(billingPutBody({ ...settings, reminderSendTime: "18:30" }, {})?.reminderSendTime).toBe("18:30");
+  });
+});
+
+describe("remindersExampleText", () => {
+  const base = { monthlyDueDay: 8, daysBeforeDue: 3, graceDays: 0, daysAfterOverdue: 1, sendTime: "09:00" };
+
+  it("says the day and hour each email goes out", () => {
+    expect(remindersExampleText(base)).toBe(
+      "Envio automático (hora de Lisboa): o email de lembrete («pagar até dia 8») sai a dia 5 às 09h00; o aviso de atraso sai a dia 9 às 09h00.",
+    );
+    expect(remindersExampleText({ ...base, graceDays: 2, daysAfterOverdue: 3, sendTime: "18:30" })).toContain(
+      "o aviso de atraso sai a dia 13 às 18h30.",
+    );
+  });
+
+  it("handles the same day, the month before and the month after", () => {
+    expect(remindersExampleText({ ...base, daysBeforeDue: 0 })).toContain("sai no próprio dia 8 às 09h00");
+    expect(remindersExampleText({ ...base, daysBeforeDue: 10 })).toContain("sai no fim do mês anterior às 09h00");
+    expect(remindersExampleText({ ...base, daysBeforeDue: 7 })).toContain("sai a dia 1 às");
+    expect(remindersExampleText({ ...base, daysAfterOverdue: 0 })).toContain("o aviso de atraso sai a dia 9");
+    expect(remindersExampleText({ ...base, monthlyDueDay: 25, graceDays: 5, daysAfterOverdue: 2 })).toContain(
+      "o aviso de atraso sai 7 dias depois do dia 25, já no mês seguinte às 09h00.",
+    );
+  });
+
+  it("formats the hour, falling back to 09h00", () => {
+    expect(formatSendTime("07:05")).toBe("07h05");
+    expect(formatSendTime("bad")).toBe("09h00");
   });
 });
 

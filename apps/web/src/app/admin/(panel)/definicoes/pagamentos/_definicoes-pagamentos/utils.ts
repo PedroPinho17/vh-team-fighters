@@ -68,6 +68,7 @@ export function billingPutBody(settings: BillingSettings | null, patch: BillingP
     graceDaysBeforeOverdue: settings.graceDaysBeforeOverdue,
     daysBeforeDueReminder: settings.daysBeforeDueReminder,
     daysAfterOverdueReminder: settings.daysAfterOverdueReminder,
+    reminderSendTime: settings.reminderSendTime ?? DEFAULT_REMINDER_SEND_TIME,
     whatsappGroupName: settings.whatsappGroupName ?? null,
     paymentInstructions: settings.paymentInstructions ?? null,
     ...patch,
@@ -96,6 +97,43 @@ export function simulateMonthlyFee(activeGroups: PriceGroup[], simGroupA: string
     });
   }
   return calculateMonthlyFeeCents(inputs);
+}
+
+export const DEFAULT_REMINDER_SEND_TIME = "09:00";
+
+/** «09:00» → «09h00»; anything else shows the 09:00 default. */
+export function formatSendTime(sendTime: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(sendTime.trim());
+  return match ? `${match[1]}h${match[2]}` : "09h00";
+}
+
+/**
+ * Plain sentence under «Avisos e lembretes»: the day and hour each automatic email goes out.
+ * Mirrors RemindersService.run: the reminder is due-day minus «Lembrete antes»; the overdue
+ * notice needs the charge past the tolerance and «Aviso de atraso» days into it (at least 1).
+ */
+export function remindersExampleText(input: {
+  monthlyDueDay: number;
+  daysBeforeDue: number;
+  graceDays: number;
+  daysAfterOverdue: number;
+  sendTime: string;
+}): string {
+  const due = input.monthlyDueDay;
+  const at = `às ${formatSendTime(input.sendTime)}`;
+  const reminderDay = due - input.daysBeforeDue;
+  const reminder =
+    input.daysBeforeDue === 0
+      ? `no próprio dia ${due}`
+      : reminderDay < 1
+        ? "no fim do mês anterior"
+        : `a dia ${reminderDay}`;
+  const overdueDay = due + input.graceDays + Math.max(1, input.daysAfterOverdue);
+  const overdue =
+    overdueDay <= 28
+      ? `a dia ${overdueDay}`
+      : `${overdueDay - due} dias depois do dia ${due}, já no mês seguinte`;
+  return `Envio automático (hora de Lisboa): o email de lembrete («pagar até dia ${due}») sai ${reminder} ${at}; o aviso de atraso sai ${overdue} ${at}.`;
 }
 
 /** Example sentence under the billing rules (overdue day capped at 28). */

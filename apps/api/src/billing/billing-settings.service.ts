@@ -3,7 +3,9 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { BillingSettings, Modality, PriceGroup } from "@vh/database";
 import { DataSource, EntityManager, Repository } from "typeorm";
@@ -19,6 +21,7 @@ import type {
 } from "./billing-settings.dto";
 import { isUniqueViolation } from "../common/db-errors";
 import { nextSortOrder } from "../common/next-sort-order";
+import { RemindersScheduler } from "../reminders/reminders.scheduler";
 
 export type BillingActor = { id?: string | null; role?: string | null };
 
@@ -33,7 +36,23 @@ export class BillingSettingsService {
     @Inject(ModulesService) private readonly modules: ModulesService,
     @Inject(BillingAutomationService) private readonly automation: BillingAutomationService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @Inject(ModuleRef) private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /**
+   * Moves the daily reminders job to the saved hour. RemindersModule imports BillingModule, so
+   * the scheduler is looked up at run time instead of injected (no module cycle). Best effort:
+   * the next API start registers it anyway.
+   */
+  private async syncReminderSchedule(sendTime: string): Promise<void> {
+    let scheduler: RemindersScheduler | undefined;
+    try {
+      scheduler = this.moduleRef?.get(RemindersScheduler, { strict: false });
+    } catch {
+      return;
+    }
+    await scheduler?.syncSchedule(sendTime);
+  }
 
   private async assertAdminBilling(): Promise<void> {
     await assertBillingEnabled(this.modules);
@@ -53,6 +72,7 @@ export class BillingSettingsService {
       graceDaysBeforeOverdue: row.graceDaysBeforeOverdue,
       daysBeforeDueReminder: row.daysBeforeDueReminder,
       daysAfterOverdueReminder: row.daysAfterOverdueReminder,
+      reminderSendTime: row.reminderSendTime ?? "09:00",
       paymentInstructions: row.paymentInstructions ?? null,
       updatedAt: row.updatedAt,
     };
@@ -60,7 +80,7 @@ export class BillingSettingsService {
 
   async putSettings(dto: PutBillingSettingsDto, actor: BillingActor = {}) {
     await this.assertAdminBilling();
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(BillingSettings);
       const row = await this.automation.getSettings(manager);
       const before = {
@@ -72,6 +92,7 @@ export class BillingSettingsService {
         graceDaysBeforeOverdue: row.graceDaysBeforeOverdue,
         daysBeforeDueReminder: row.daysBeforeDueReminder,
         daysAfterOverdueReminder: row.daysAfterOverdueReminder,
+        reminderSendTime: row.reminderSendTime ?? "09:00",
         paymentInstructions: row.paymentInstructions ?? null,
       };
       row.registrationFeeCents = dto.registrationFeeCents;
@@ -84,6 +105,9 @@ export class BillingSettingsService {
       row.daysAfterOverdueReminder = dto.daysAfterOverdueReminder;
       if (dto.whatsappGroupName !== undefined) {
         row.whatsappGroupName = dto.whatsappGroupName?.trim() || null;
+      }
+      if (dto.reminderSendTime !== undefined) {
+        row.reminderSendTime = dto.reminderSendTime;
       }
       if (dto.paymentInstructions !== undefined) {
         row.paymentInstructions = dto.paymentInstructions?.trim() || null;
@@ -107,6 +131,7 @@ export class BillingSettingsService {
               graceDaysBeforeOverdue: saved.graceDaysBeforeOverdue,
               daysBeforeDueReminder: saved.daysBeforeDueReminder,
               daysAfterOverdueReminder: saved.daysAfterOverdueReminder,
+              reminderSendTime: saved.reminderSendTime ?? "09:00",
               paymentInstructions: saved.paymentInstructions ?? null,
             },
           },
@@ -124,10 +149,14 @@ export class BillingSettingsService {
         graceDaysBeforeOverdue: saved.graceDaysBeforeOverdue,
         daysBeforeDueReminder: saved.daysBeforeDueReminder,
         daysAfterOverdueReminder: saved.daysAfterOverdueReminder,
+        reminderSendTime: saved.reminderSendTime ?? "09:00",
         paymentInstructions: saved.paymentInstructions ?? null,
         updatedAt: saved.updatedAt,
       };
     });
+    // After the commit, so the job never runs on an hour that was rolled back.
+    if (dto.reminderSendTime !== undefined) await this.syncReminderSchedule(result.reminderSendTime);
+    return result;
   }
 
   async listPriceGroups() {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -149,20 +150,41 @@ export function NoticesForm({ screen }: { screen: DefinicoesPagamentosState }) {
     setDaysBeforeDue,
     daysAfterOverdue,
     setDaysAfterOverdue,
+    sendTime,
+    setSendTime,
     paymentInstructions,
     setPaymentInstructions,
     busy,
     saveNotices,
+    remindersExample,
+    access,
   } = screen;
   return (
     <form onSubmit={saveNotices} noValidate className="space-y-4 border border-line bg-panel p-5 text-cream">
-      <h2 className="font-semibold">Avisos e lembretes</h2>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="space-y-1">
+        <h2 className="font-semibold">Avisos e lembretes</h2>
+        <p className="text-sm text-muted">
+          Define quando saem os emails automáticos de pagamento e o texto com os dados do clube.
+        </p>
+      </div>
+      {access.emailReminders ? null : (
+        <p role="status" className="rounded-md border border-line bg-ink/50 p-3 text-xs text-cream/85">
+          Os emails automáticos estão em pausa: só saem com o módulo «Lembretes por email» ligado.{" "}
+          <Link
+            href="/admin/modulos"
+            className="inline-flex min-h-11 items-center font-semibold text-cream underline underline-offset-2 hover:text-accent sm:min-h-0"
+          >
+            Ativar em Módulos
+          </Link>
+        </p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <FieldLabel htmlFor="grace-days">Tolerância (dias)</FieldLabel>
+          <FieldLabel htmlFor="grace-days">Tolerância após vencimento (dias)</FieldLabel>
           <Input
             id="grace-days"
             type="number"
+            inputMode="numeric"
             min={0}
             max={15}
             value={graceDays}
@@ -171,15 +193,17 @@ export function NoticesForm({ screen }: { screen: DefinicoesPagamentosState }) {
               setGraceDays(Number(e.target.value));
             }}
             className="mt-1 border-line-strong bg-ink text-cream"
-            {...settingsErrors.field("graceDays")}
+            {...settingsErrors.field("graceDays", "grace-days-hint")}
           />
+          <FieldHint id="grace-days-hint">Dias extra após o dia de vencimento antes de marcar em atraso.</FieldHint>
           <FieldError id={settingsErrors.errorId("graceDays")}>{settingsErrors.errors.graceDays}</FieldError>
         </div>
         <div>
-          <FieldLabel htmlFor="days-before-due">Lembrete antes (dias)</FieldLabel>
+          <FieldLabel htmlFor="days-before-due">Lembrete antes de vencer (dias)</FieldLabel>
           <Input
             id="days-before-due"
             type="number"
+            inputMode="numeric"
             min={0}
             max={15}
             value={daysBeforeDue}
@@ -188,8 +212,9 @@ export function NoticesForm({ screen }: { screen: DefinicoesPagamentosState }) {
               setDaysBeforeDue(Number(e.target.value));
             }}
             className="mt-1 border-line-strong bg-ink text-cream"
-            {...settingsErrors.field("daysBeforeDue")}
+            {...settingsErrors.field("daysBeforeDue", "days-before-due-hint")}
           />
+          <FieldHint id="days-before-due-hint">Dias antes do vencimento em que sai o email (0 = no próprio dia).</FieldHint>
           <FieldError id={settingsErrors.errorId("daysBeforeDue")}>{settingsErrors.errors.daysBeforeDue}</FieldError>
         </div>
         <div>
@@ -197,6 +222,7 @@ export function NoticesForm({ screen }: { screen: DefinicoesPagamentosState }) {
           <Input
             id="days-after-overdue"
             type="number"
+            inputMode="numeric"
             min={0}
             max={30}
             value={daysAfterOverdue}
@@ -205,13 +231,32 @@ export function NoticesForm({ screen }: { screen: DefinicoesPagamentosState }) {
               setDaysAfterOverdue(Number(e.target.value));
             }}
             className="mt-1 border-line-strong bg-ink text-cream"
-            {...settingsErrors.field("daysAfterOverdue")}
+            {...settingsErrors.field("daysAfterOverdue", "days-after-overdue-hint")}
           />
-          <FieldError id={settingsErrors.errorId("daysAfterOverdue")}>
-            {settingsErrors.errors.daysAfterOverdue}
-          </FieldError>
+          <FieldHint id="days-after-overdue-hint">Dias após entrar em atraso em que sai o aviso automático.</FieldHint>
+          <FieldError id={settingsErrors.errorId("daysAfterOverdue")}>{settingsErrors.errors.daysAfterOverdue}</FieldError>
+        </div>
+        <div>
+          <FieldLabel htmlFor="reminder-send-time">Hora de envio automático</FieldLabel>
+          <Input
+            id="reminder-send-time"
+            type="time"
+            step={60}
+            value={sendTime}
+            onChange={(e) => {
+              settingsErrors.clear("sendTime");
+              setSendTime(e.target.value);
+            }}
+            className="mt-1 border-line-strong bg-ink text-cream"
+            {...settingsErrors.field("sendTime", "reminder-send-time-hint")}
+          />
+          <FieldHint id="reminder-send-time-hint">Hora de Lisboa (Europe/Lisbon).</FieldHint>
+          <FieldError id={settingsErrors.errorId("sendTime")}>{settingsErrors.errors.sendTime}</FieldError>
         </div>
       </div>
+      <p data-testid="reminders-example" aria-live="polite" className="rounded-md border border-line bg-ink/50 p-3 text-xs text-cream/85">
+        {remindersExample}
+      </p>
       <div className="space-y-1">
         <FieldLabel htmlFor="whatsapp-group-name">Nome do grupo do WhatsApp</FieldLabel>
         <Input

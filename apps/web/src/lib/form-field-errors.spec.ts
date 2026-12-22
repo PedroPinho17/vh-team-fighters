@@ -183,6 +183,14 @@ describe("Definições > Pagamentos", () => {
       daysBeforeDue: "Indica um número inteiro entre 0 e 15.",
       daysAfterOverdue: "Indica um número inteiro entre 0 e 30.",
     });
+    const ok = { graceDays: 0, daysBeforeDue: 3, daysAfterOverdue: 1 };
+    expect(noticesErrors({ ...ok, sendTime: "09:00" })).toEqual({});
+    expect(noticesErrors({ ...ok, sendTime: " 23:59 " })).toEqual({});
+    for (const bad of ["", "9:00", "24:00", "12:60"]) {
+      expect(noticesErrors({ ...ok, sendTime: bad })).toEqual({
+        sendTime: "Indica uma hora válida no formato HH:MM (ex.: 09:00).",
+      });
+    }
   });
 
   it("price group: name, monthly value and optional add-on", () => {

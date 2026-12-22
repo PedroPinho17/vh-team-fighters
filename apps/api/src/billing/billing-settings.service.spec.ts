@@ -3,6 +3,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Modality, PriceGroup } from "@vh/database";
 import { QueryFailedError } from "typeorm";
 import { BillingSettingsService } from "./billing-settings.service";
+import { RemindersScheduler } from "../reminders/reminders.scheduler";
 
 function uniqueViolation() {
   return new QueryFailedError("insert", [], { code: "23505" } as never);
@@ -167,6 +168,61 @@ describe("BillingSettingsService", () => {
     expect(kept.whatsappGroupName).toBe("VH Atletas");
     const cleared = await service.putSettings({ ...base, whatsappGroupName: "" }, {});
     expect(cleared.whatsappGroupName).toBeNull();
+  });
+
+  describe("reminder send time", () => {
+    const base = {
+      registrationFeeCents: 2500,
+      chargeRegistrationOnReactivate: false,
+      prorateFirstMonth: false,
+      monthlyDueDay: 8,
+      monthlyGenerateDay: 1,
+      graceDaysBeforeOverdue: 0,
+      daysBeforeDueReminder: 3,
+      daysAfterOverdueReminder: 1,
+    };
+    const syncSchedule = vi.fn(async () => undefined);
+    const moduleRef = { get: vi.fn(() => ({ syncSchedule })) };
+    const withRef = () =>
+      new BillingSettingsService(
+        settings as never,
+        priceGroups as never,
+        modalities as never,
+        dataSource as never,
+        modules as never,
+        automation as never,
+        audit as never,
+        moduleRef as never,
+      );
+
+    it("returns 09:00 when the row has no time yet", async () => {
+      expect((await service.getSettings()).reminderSendTime).toBe("09:00");
+    });
+
+    it("saves the new time, audits it and moves the daily job after the commit", async () => {
+      const out = await withRef().putSettings({ ...base, reminderSendTime: "18:30" }, {});
+      expect(out.reminderSendTime).toBe("18:30");
+      expect(moduleRef.get).toHaveBeenCalledWith(RemindersScheduler, { strict: false });
+      expect(syncSchedule).toHaveBeenCalledWith("18:30");
+      const metadata = (audit.record.mock.calls.at(-1) as unknown as [{ metadata: { before: object; after: object } }])[0].metadata;
+      expect(metadata.before).toMatchObject({ reminderSendTime: "09:00" });
+      expect(metadata.after).toMatchObject({ reminderSendTime: "18:30" });
+    });
+
+    it("leaves the job alone when the time is not sent", async () => {
+      await withRef().putSettings(base, {});
+      expect(syncSchedule).not.toHaveBeenCalled();
+    });
+
+    it("still saves when the scheduler is not in the app", async () => {
+      moduleRef.get.mockImplementationOnce(() => {
+        throw new Error("not found");
+      });
+      const out = await withRef().putSettings({ ...base, reminderSendTime: "07:05" }, {});
+      expect(out.reminderSendTime).toBe("07:05");
+      const plain = await service.putSettings({ ...base, reminderSendTime: "07:10" }, {});
+      expect(plain.reminderSendTime).toBe("07:10");
+    });
   });
 
   it("collects athletes before clearing a modality price group, then recomputes them", async () => {

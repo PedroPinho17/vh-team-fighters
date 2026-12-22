@@ -5,6 +5,8 @@ export const EMAIL_REMINDERS_QUEUE = "email-reminders";
 /** Daily run of the payment reminders (same work as «Enviar lembretes» in the back office). */
 export const REMINDERS_DAILY_JOB = "reminders-daily";
 export const REMINDERS_SCHEDULER_ID = "reminders-daily-cron";
+/** Default «Hora de envio automático» (HH:MM, Lisbon) and its cron; BillingSettings can move it. */
+export const REMINDERS_DEFAULT_SEND_TIME = "09:00";
 export const REMINDERS_CRON = "0 9 * * *";
 export const REMINDERS_TZ = "Europe/Lisbon";
 
