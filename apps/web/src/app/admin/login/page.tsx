@@ -6,6 +6,7 @@ import { getBranding } from "@/lib/branding";
 import { publicGet } from "@/lib/api";
 import { getSiteContent } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
+import { getBrandConfig } from "@vh/shared";
 
 type HomeHero = {
   heroImageKey?: string | null;
@@ -20,7 +21,7 @@ export default async function AdminLoginPage() {
     getSiteContent().catch(() => null),
     publicGet<HomeHero>("/api/public/home").catch(() => null),
   ]);
-  const clubName = content?.settings?.clubName ?? "VH Team Fighters";
+  const clubName = content?.settings?.clubName ?? getBrandConfig().clubName;
   const brandImageKey = home?.loginImageKey || home?.heroImageKey || null;
   const heroImageUrl = brandImageKey ? mediaUrl(brandImageKey, home?.updatedAt) : null;
 

@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import { cn, isConfiguredMediaUrl } from "@/lib/utils";
+import { useBrand } from "@/components/brand-provider";
 
 type Props = {
   /** Club wordmark line(s) shown on the cover. */
@@ -24,14 +27,15 @@ type Props = {
  * Optional `imageSrc` shows a logo instead of the wordmark (same wash).
  */
 export function BrandCover({
-  clubName = "VH Team Fighters",
+  clubName,
   subtitle,
   className,
   aspectClassName = "absolute inset-0",
   imageSrc,
   imageAlt = "",
 }: Props) {
-  const name = clubName?.trim() || "VH Team Fighters";
+  const brand = useBrand();
+  const name = clubName?.trim() || brand.clubName;
   const logo = imageSrc?.trim() || null;
 
   return (

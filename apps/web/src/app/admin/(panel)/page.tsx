@@ -28,6 +28,7 @@ import {
   PUBLIC_MODULE_DEFAULTS,
   type PublicModules,
 } from "@/lib/modules";
+import { useBrand } from "@/components/brand-provider";
 
 const cards = [
   { href: "/admin/home", label: "Página inicial", desc: "Topo, logo e ícone do separador", icon: Home },
@@ -97,6 +98,7 @@ const cards = [
 ];
 
 export default function AdminDashboardPage() {
+  const brand = useBrand();
   const { data: session } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const [modules, setModules] = useState<PublicModules>(PUBLIC_MODULE_DEFAULTS);
@@ -117,7 +119,7 @@ export default function AdminDashboardPage() {
     <div className="mx-auto max-w-5xl">
       <h1 className="font-display text-4xl tracking-wide sm:text-5xl md:text-6xl">Painel</h1>
       <p className="mt-2 max-w-xl text-muted">
-        Gere o conteúdo do site VH Team Fighters sem mexer em código.
+        Gere o conteúdo do site {brand.clubName} sem mexer em código.
         {session?.user.email ? ` · ${session.user.email}` : ""}
       </p>
       <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -109,6 +109,15 @@ services:
       CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      # Marca (opcional, lida em tempo de execução); vazio = VH Team Fighters.
+      CLUB_NAME: ${CLUB_NAME:-}
+      CLUB_SHORT_NAME: ${CLUB_SHORT_NAME:-}
+      CLUB_ASSOCIATION_NAME: ${CLUB_ASSOCIATION_NAME:-}
+      CLUB_LOCATION: ${CLUB_LOCATION:-}
+      CLUB_ACCENT: ${CLUB_ACCENT:-}
+      CLUB_ACCENT_STRONG: ${CLUB_ACCENT_STRONG:-}
+      CLUB_EMAIL_FROM_DEFAULT: ${CLUB_EMAIL_FROM_DEFAULT:-}
+      CLUB_SITE_URL_EXAMPLE: ${CLUB_SITE_URL_EXAMPLE:-}
     expose:
       - "3000"
     # Só o servidor Next (robots.txt não chama a API): uma falha da API não marca a web.

@@ -1,3 +1,4 @@
+import type { BrandConfig } from "@vh/shared";
 import type { PublicLocale } from "./locale";
 import { ASSOCIATION_COPY } from "./i18n/association";
 import { BACKOFFICE_COPY } from "./i18n/backoffice";
@@ -37,8 +38,9 @@ export type Messages = Omit<Localized<typeof UI_COPY>, "nav" | "weekdays" | "wee
   weekdaysShort: Record<string, string>;
 };
 
-export function t(locale: PublicLocale): Messages {
-  return localize(UI_COPY, locale) as Messages;
+/** Public copy in one language; client components pass useBrand() (see localize). */
+export function t(locale: PublicLocale, brand?: BrandConfig): Messages {
+  return localize(UI_COPY, locale, brand) as Messages;
 }
 
 /** Standard nav labels stay in the dictionary. Custom CMS labels are kept as returned. */

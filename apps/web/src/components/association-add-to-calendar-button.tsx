@@ -2,6 +2,7 @@
 
 import { CalendarPlus } from "lucide-react";
 import { buildAssociationEventIcs } from "@/lib/association-public";
+import { useBrand } from "@/components/brand-provider";
 
 type Props = {
   label: string;
@@ -35,6 +36,7 @@ export function AssociationAddToCalendarButton({
   eventDate,
   eventTimeLabel,
 }: Props) {
+  const brand = useBrand();
   return (
     <button
       type="button"
@@ -42,6 +44,7 @@ export function AssociationAddToCalendarButton({
       className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md border border-[#2A303C] px-5 text-sm font-semibold text-cream transition hover:border-accent"
       onClick={() => {
         const ics = buildAssociationEventIcs({
+          clubName: brand.clubName,
           id,
           title,
           description,

@@ -28,6 +28,7 @@ import {
   headerBrandAccessibleName,
   resolveHeaderBrandLines,
 } from "@/lib/header-brand";
+import { useBrand } from "@/components/brand-provider";
 
 type Props = {
   logoUrl?: string | null;
@@ -79,7 +80,8 @@ export function SiteHeader({
   associationSoon = false,
 }: Props) {
   const copy = labels;
-  const brand = clubName?.trim() || "VH Team Fighters";
+  const siteBrand = useBrand();
+  const brand = clubName?.trim() || siteBrand.clubName;
   const wordmark = resolveHeaderBrandLines({
     line1: headerBrandLine1,
     line2: headerBrandLine2,

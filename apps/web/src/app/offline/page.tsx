@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { OfflineRetryButton } from "@/components/offline-retry-button";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t } from "@/lib/i18n";
+import { getBrandConfig } from "@vh/shared";
 
 /**
  * Offline fallback, precached by the service worker (public/sw.js). No API calls
@@ -23,7 +24,7 @@ export default async function OfflinePage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/icons/icon-192.png"
-          alt="VH Team Fighters"
+          alt={getBrandConfig().clubName}
           width={96}
           height={96}
           className="mx-auto h-24 w-24 rounded-lg"

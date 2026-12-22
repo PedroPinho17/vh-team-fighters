@@ -36,6 +36,7 @@ import {
   type AssociationPost,
 } from "@/lib/site-content";
 import { mediaUrl } from "@/lib/utils";
+import { getBrandConfig } from "@vh/shared";
 
 type AssociationCopy = ReturnType<typeof t>["association"];
 
@@ -163,7 +164,8 @@ export default async function AssociacaoPage() {
   const showUpcoming = !nextEvent || listedUpcoming.length > 0;
   const bodyHtml = page?.bodyMarkdown ? markdownToHtml(page.bodyMarkdown) : "";
   const clubName = content.settings?.clubName ?? null;
-  const brand = clubName?.trim() || "VH Team Fighters";
+  const siteBrand = getBrandConfig();
+  const brand = clubName?.trim() || siteBrand.clubName;
   const associationLogoKey =
     content.settings?.associationLogoKey?.trim() || association?.logoKey?.trim() || null;
   const associationLogoUrl = associationLogoKey ? mediaUrl(associationLogoKey) : null;
@@ -285,7 +287,7 @@ export default async function AssociacaoPage() {
           ) : associationLogoUrl ? (
             <HeroCrest
               src={associationLogoUrl}
-              alt="Logótipo da Associação VH Team Fighters"
+              alt={`Logótipo da ${siteBrand.associationName}`}
               crestTestId="association-hero-crest"
               logoTestId="association-hero-logo"
               blendLighten

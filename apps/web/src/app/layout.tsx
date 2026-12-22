@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { getBrandConfig } from "@vh/shared";
 import { fontVariables } from "@/fonts";
 import { faviconMetadata, getBranding } from "@/lib/branding";
 import { getSiteContent } from "@/lib/site-content";
@@ -14,7 +15,9 @@ import {
   type PublicLocale,
 } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { BrandProvider } from "@/components/brand-provider";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { brandAccentStyle } from "@/lib/brand-text";
 import { PWA_THEME_COLOR } from "@/lib/pwa/manifest";
 import "./globals.css";
 
@@ -47,9 +50,11 @@ export async function generateMetadata(): Promise<Metadata> {
     getPageContext(),
   ]);
   const { locale } = page;
-  const copy = t(locale).common;
+  // CLUB_* variables read per request, so one image serves any club.
+  const brand = getBrandConfig();
+  const copy = t(locale, brand).common;
   const settings = content.settings;
-  const clubName = settings?.clubName ?? "VH Team Fighters";
+  const clubName = settings?.clubName ?? brand.clubName;
   const description = settings?.defaultSeoDescription ?? copy.siteDescription;
   const ogDescription = settings?.footerSlogan ?? copy.siteSlogan;
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -85,13 +90,21 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const { locale } = await getPageContext();
+  // Read on the server per request and handed to the client through BrandProvider, so the
+  // server HTML and the hydrated page use the same brand.
+  const brand = getBrandConfig();
+  const accentStyle = brandAccentStyle(brand);
   return (
-    <html lang={HTML_LANG[locale]}>
+    <html
+      lang={HTML_LANG[locale]}
+      // Only a custom CLUB_ACCENT sets these; the defaults stay in globals.css.
+      style={Object.keys(accentStyle).length > 0 ? (accentStyle as React.CSSProperties) : undefined}
+    >
       <body className={`${fontVariables} font-sans antialiased`}>
         <a href="#conteudo" className="skip-link">
-          {t(locale).common.skipToContent}
+          {t(locale, brand).common.skipToContent}
         </a>
-        {children}
+        <BrandProvider brand={brand}>{children}</BrandProvider>
         {/* Site-wide so every page gets the /offline fallback; it never caches /api, auth, /admin or /media. */}
         <ServiceWorkerRegister />
       </body>

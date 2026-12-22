@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AssociationMenuSheet } from "@/components/association-menu-sheet";
 import { isMenuSlug } from "@/lib/association-menu";
 import { loadAssociationMenuPageData } from "../load-menu";
+import { getBrandConfig } from "@vh/shared";
 
 /** One category of the table menu (/associacao/ementa/bebidas), e.g. from a category QR code. */
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category } = await findCategory(categoria);
   return {
     title: `${category.name} · Ementa`,
-    description: category.subtitle ?? `${category.name} na ementa do bar da Associação VH Team Fighters.`,
+    description: category.subtitle ?? `${category.name} na ementa do bar da ${getBrandConfig().associationName}.`,
   };
 }
 

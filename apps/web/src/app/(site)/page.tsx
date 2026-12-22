@@ -15,6 +15,7 @@ import {
   withLocalizedSlotModalities,
   type ScheduleSlot,
 } from "@/lib/schedule-week";
+import { getBrandConfig } from "@vh/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -26,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: title === settings?.clubName ? copy.nav["/"] : title,
     description,
     openGraph: {
-      title: settings?.clubName ?? "VH Team Fighters",
+      title: settings?.clubName ?? getBrandConfig().clubName,
       description: settings?.footerSlogan ?? description,
     },
   };

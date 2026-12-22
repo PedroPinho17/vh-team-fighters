@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { resolveAppShortName } from "@vh/shared";
+import { DEFAULT_BRAND_CONFIG, getBrandConfig, resolveAppShortName, type BrandConfig } from "@vh/shared";
 
 /** Site ink palette — keep in sync with globals.css `--ink` (checked in pwa.spec.ts). */
 export const PWA_THEME_COLOR = "#0d0f12";
@@ -15,14 +15,18 @@ export const ADMIN_MANIFEST_PATH = "/admin/manifest.webmanifest";
  * its scope is invalid, and the browser then drops the scope. "/admin" matches "/admin" and
  * every "/admin/…" page.
  * `id` stays "/" so devices that installed the earlier version keep the same app.
+ *
+ * Name and description come from the brand (CLUB_NAME at runtime). The theme colour stays the
+ * site ink, as in the page viewport, so the default club looks the same.
  */
-export function adminManifest(appShortName?: string | null): MetadataRoute.Manifest {
+export function adminManifest(
+  appShortName?: string | null,
+  brand: BrandConfig = getBrandConfig(),
+): MetadataRoute.Manifest {
   return {
-    name: "VH Team Fighters",
-    // Definições › Geral «Nome curto da app»; empty → "VHTF".
-    short_name: resolveAppShortName(appShortName),
-    description:
-      "Gestão da VH Team Fighters: atletas, pagamentos e notificações, com acesso rápido a partir do ecrã principal.",
+    name: brand.clubName,
+    short_name: manifestShortName(appShortName, brand),
+    description: `Gestão da ${brand.clubName}: atletas, pagamentos e notificações, com acesso rápido a partir do ecrã principal.`,
     lang: "pt-PT",
     dir: "ltr",
     id: "/",
@@ -58,4 +62,15 @@ export function adminManifest(appShortName?: string | null): MetadataRoute.Manif
       },
     ],
   };
+}
+
+/**
+ * Definições › Geral «Nome curto da app» first; then a custom CLUB_SHORT_NAME; then "VHTF".
+ * The default short name («VH Team») is not used, so existing installs keep «VHTF».
+ */
+export function manifestShortName(appShortName: string | null | undefined, brand: BrandConfig): string {
+  if (appShortName?.trim() || brand.shortName === DEFAULT_BRAND_CONFIG.shortName) {
+    return resolveAppShortName(appShortName);
+  }
+  return resolveAppShortName(brand.shortName);
 }

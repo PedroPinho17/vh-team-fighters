@@ -12,6 +12,7 @@ import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayShortLabel } from "@/lib/i18n";
 import { mapsSearchUrl } from "@/lib/maps";
 import { resolveFooterColumns, type NavContentFlags } from "@/lib/public-nav";
+import { getBrandConfig } from "@vh/shared";
 
 /** Lucide dropped brand icons — keep compact SVGs for social buttons. */
 function InstagramIcon({ className }: { className?: string }) {
@@ -108,7 +109,7 @@ export function SiteFooter({
   const footer = copy.footer;
   const scheduleClosed = copy.schedule.closed;
   const src = logoUrl || "/logo.png";
-  const clubName = settings?.clubName ?? "VH Team Fighters";
+  const clubName = settings?.clubName ?? getBrandConfig().clubName;
   const tagline = (settings?.footerSlogan ?? "").trim() || footer.tagline;
   const footerSponsors = sponsors.slice(0, siteLimit(settings, "footerSponsorsMax"));
   const showSponsorsStrip = Boolean(modules?.sponsors) && footerSponsors.length > 0;

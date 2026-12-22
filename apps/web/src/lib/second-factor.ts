@@ -1,4 +1,4 @@
-import { formatDateTime, pendingSecondFactor } from "@vh/shared";
+import { DEFAULT_BRAND_CONFIG, formatDateTime, pendingSecondFactor } from "@vh/shared";
 
 export const SECOND_FACTOR_PATH = "/admin/segundo-fator";
 
@@ -80,7 +80,7 @@ export function manualKeyFrom(totpURI: string): string {
 }
 
 /** Plain-text file with the backup codes, for download. */
-export function backupCodesFile(codes: readonly string[], clubName = "VH Team Fighters"): string {
+export function backupCodesFile(codes: readonly string[], clubName: string = DEFAULT_BRAND_CONFIG.clubName): string {
   return [
     `${clubName}: códigos de recuperação do segundo fator`,
     `Gerados em ${formatDateTime(new Date())}`,

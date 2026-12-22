@@ -12,6 +12,7 @@ import { getSiteContent, pageOf, whatsappDigits } from "@/lib/site-content";
 import { getRequestLocale } from "@/lib/locale-server";
 import { t, weekdayLabel } from "@/lib/i18n";
 import type { Metadata } from "next";
+import { getBrandConfig } from "@vh/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [content, locale] = await Promise.all([getSiteContent(), getRequestLocale()]);
@@ -75,7 +76,7 @@ export default async function ContactosPage() {
     whatsappDigits(content.settings?.associationWhatsapp) || whatsappDigits(phone);
   const associationAddress = content.settings?.associationAddress?.trim() || null;
   const associationInstagram = content.settings?.associationInstagram?.trim() || null;
-  const clubName = content.settings?.clubName?.trim() || "VH Team Fighters";
+  const clubName = content.settings?.clubName?.trim() || getBrandConfig().clubName;
   // Club crest from the backoffice (same as header/footer); getBranding falls back to /logo.png.
   const logoUrl = branding?.logoUrl?.trim() || "/logo.png";
   const gymCoords = resolveGymMapCoordinates({

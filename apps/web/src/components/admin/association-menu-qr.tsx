@@ -22,6 +22,7 @@ import {
   type MenuPrintFormatSpec,
 } from "@/lib/association-menu";
 import { cn } from "@/lib/utils";
+import { useBrand } from "@/components/brand-provider";
 
 export type MenuCardVariant = "dark" | "light";
 
@@ -90,6 +91,7 @@ function px(value: number, scale: number): string {
  * Designed on A6 (105 × 148 mm) and scaled as a whole for the other sizes.
  */
 export function MenuTableCard({ variant, svg, url, logoUrl, format = menuPrintFormat("a6"), categoryName }: CardProps) {
+  const brand = useBrand();
   const dark = variant === "dark";
   const s = menuCardScale(format);
   const qr = dark ? 51 : 45;
@@ -111,7 +113,7 @@ export function MenuTableCard({ variant, svg, url, logoUrl, format = menuPrintFo
       <span aria-hidden className={cn("absolute w-px", line)} style={{ top: mm(4.5, s), bottom: mm(4.5, s), right: mm(4.5, s) }} />
       {dark ? (
         // eslint-disable-next-line @next/next/no-img-element -- printed card, plain image
-        <img src={logoUrl} alt="VH Team Fighters" className="block h-auto" style={{ width: mm(14, s) }} />
+        <img src={logoUrl} alt={brand.clubName} className="block h-auto" style={{ width: mm(14, s) }} />
       ) : (
         // White lettering on the logo: on light paper it prints inside a dark seal.
         <span
@@ -120,14 +122,14 @@ export function MenuTableCard({ variant, svg, url, logoUrl, format = menuPrintFo
           style={{ width: mm(17, s), height: mm(17, s), padding: mm(2.5, s), boxSizing: "border-box", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- printed card, plain image */}
-          <img src={logoUrl} alt="VH Team Fighters" className="block h-full w-full object-contain" />
+          <img src={logoUrl} alt={brand.clubName} className="block h-full w-full object-contain" />
         </span>
       )}
       <p
         className={cn("m-0 font-semibold uppercase tracking-[0.24em]", dark ? "text-[#9aa0a8]" : "text-[#5b616d]")}
         style={{ marginTop: mm(3.5, s), fontSize: px(10.5, s) }}
       >
-        Associação VH Team Fighters
+        {brand.associationName}
       </p>
       <h2
         className="m-0 font-display font-normal leading-none tracking-[0.06em]"
