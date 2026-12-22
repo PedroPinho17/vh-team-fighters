@@ -116,11 +116,11 @@ export function MenuTableCard({ variant, svg, url, logoUrl, format = menuPrintFo
         // White lettering on the logo: on light paper it prints inside a dark seal.
         <span
           data-logo-medallion="card"
-          className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#121216] shadow-sm ring-1 ring-black/15"
-          style={{ padding: mm(2.5, s), WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
+          className="inline-flex aspect-square shrink-0 items-center justify-center rounded-full bg-[#121216] shadow-sm ring-1 ring-black/15"
+          style={{ width: mm(17, s), height: mm(17, s), padding: mm(2.5, s), boxSizing: "border-box", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- printed card, plain image */}
-          <img src={logoUrl} alt="VH Team Fighters" className="block h-auto" style={{ width: mm(12, s) }} />
+          <img src={logoUrl} alt="VH Team Fighters" className="block h-full w-full object-contain" />
         </span>
       )}
       <p

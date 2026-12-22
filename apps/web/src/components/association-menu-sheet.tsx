@@ -331,10 +331,10 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
             // White lettering on the logo: on light paper it sits in a dark seal.
             <span
               data-logo-medallion="header"
-              className="mx-auto mb-4 inline-flex items-center justify-center rounded-full bg-[#121216] p-3 shadow-sm ring-1 ring-black/15"
+              className="mx-auto mb-4 inline-flex aspect-square h-20 w-20 items-center justify-center rounded-full bg-[#121216] p-3 shadow-sm ring-1 ring-black/15"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png */}
-              <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="block h-auto w-14" />
+              <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="block h-full w-full object-contain" />
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png
@@ -458,10 +458,10 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
           {theme === "light" ? (
             <span
               data-logo-medallion="footer"
-              className="mx-auto mb-3 inline-flex items-center justify-center rounded-full bg-[#121216] p-2 shadow-sm ring-1 ring-black/15"
+              className="mx-auto mb-3 inline-flex aspect-square h-12 w-12 items-center justify-center rounded-full bg-[#121216] p-2 ring-1 ring-black/15"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- same logo as the header */}
-              <img src={logoUrl} alt="" width={32} height={32} className="block h-auto w-8" />
+              <img src={logoUrl} alt="" width={32} height={32} className="block h-full w-full object-contain" />
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- same logo as the header

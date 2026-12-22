@@ -104,7 +104,8 @@ describe("AssociationMenuSheet", () => {
     for (const seal of [header, footer]) {
       expect(seal.className).toContain("rounded-full");
       expect(seal.className).toContain("bg-[#121216]");
-      expect(seal.querySelector("img")?.className).toContain("h-auto");
+      expect(seal.className).toContain("aspect-square");
+      expect(seal.querySelector("img")?.className).toContain("object-contain");
     }
     expect(header.className).toContain("p-3");
     expect(footer.className).toContain("p-2");
