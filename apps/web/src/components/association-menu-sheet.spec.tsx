@@ -77,7 +77,6 @@ describe("AssociationMenuSheet", () => {
     const nav = screen.getByRole("navigation", { name: "Categorias da ementa" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Pratos do dia", "Bebidas"]);
     expect(screen.getByText("11,50 €")).toBeTruthy();
-    expect(screen.getByText("1,20 €")).toBeTruthy();
     const soldOut = document.querySelector('[data-menu-item="i2"]')!;
     expect(within(soldOut as HTMLElement).getByText("Esgotado")).toBeTruthy();
     expect(soldOut.textContent).not.toContain("13,00 €");
@@ -114,11 +113,62 @@ describe("AssociationMenuSheet", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("jumps to a category from its tab", () => {
+  it("shows only the active category", () => {
     renderSheet();
-    fireEvent.click(screen.getByRole("link", { name: "Bebidas" }));
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Bebidas" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Pratos do dia"]);
+    expect(screen.queryByText("Imperial")).toBeNull();
+    const tab = screen.getByRole("link", { name: "Pratos do dia" });
+    expect(tab.getAttribute("aria-current")).toBe("page");
+    expect(tab.getAttribute("href")).toBe("/associacao/ementa/pratos-do-dia");
+  });
+
+  it("switches category from its tab and updates the address", () => {
+    window.history.replaceState(null, "", "/associacao/ementa");
+    renderSheet();
+    const nav = screen.getByRole("navigation", { name: "Categorias da ementa" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Bebidas" }));
+    expect(window.location.pathname).toBe("/associacao/ementa/bebidas");
+    expect(screen.getByText("Imperial")).toBeTruthy();
+    expect(screen.queryByText("Bitoque da casa")).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Bebidas" }).getAttribute("aria-current")).toBe("page");
+
+    // Back button.
+    window.history.replaceState(null, "", "/associacao/ementa/pratos-do-dia");
+    fireEvent.popState(window);
+    expect(screen.getByText("Bitoque da casa")).toBeTruthy();
+  });
+
+  it("turns the page with the previous / next bar", () => {
+    renderSheet();
+    const pager = screen.getByRole("navigation", { name: "Mudar de categoria" });
+    expect(within(pager).queryByRole("link", { name: /anterior/ })).toBeNull();
+    fireEvent.click(within(pager).getByRole("link", { name: "Categoria seguinte: Bebidas" }));
+    expect(screen.getByText("Imperial")).toBeTruthy();
+    const back = within(screen.getByRole("navigation", { name: "Mudar de categoria" })).getByRole("link", {
+      name: "Categoria anterior: Pratos do dia",
+    });
+    expect(back.getAttribute("rel")).toBe("prev");
+    fireEvent.click(back);
+    expect(screen.getByText("Bitoque da casa")).toBeTruthy();
+  });
+
+  it("opens on the category from the address", () => {
+    render(
+      <AssociationMenuSheet
+        menu={MENU}
+        logoUrl="/logo.png"
+        backHref="/"
+        backLabel="Visitar o site do clube"
+        initialCategorySlug="bebidas"
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Bebidas" })).toBeTruthy();
+    expect(screen.queryByText("Bitoque da casa")).toBeNull();
+  });
+
+  it("has no page bar with a single category", () => {
+    renderSheet({ ...MENU, categories: [MENU.categories[0]] });
+    expect(screen.queryByRole("navigation", { name: "Mudar de categoria" })).toBeNull();
   });
 
   it("shows a friendly empty state", () => {
