@@ -18,7 +18,7 @@ import {
   Payment,
   REGISTRATION_PERIOD,
 } from "@vh/database";
-import { getFormat } from "@vh/shared";
+import { getFormat, getBrandConfig } from "@vh/shared";
 import { DataSource, type EntityManager } from "typeorm";
 import { AuditService } from "../billing/audit.service";
 import {
@@ -230,7 +230,7 @@ export class RegistrationsService {
       contentType = "text/csv; charset=utf-8";
     } else {
       const filterLine = await this.filtersLabel(status, filters);
-      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: getBrandConfig().clubName };
       buffer = await renderRegistrationsPdf(rows, {
         title: naming.title,
         generatedAt: now,

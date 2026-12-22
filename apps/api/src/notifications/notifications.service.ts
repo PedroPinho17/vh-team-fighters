@@ -31,6 +31,7 @@ import {
   waMeLink,
   waMeShareLink,
   type NotificationVariables,
+  getBrandConfig,
 } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import { assertBillingEnabled, enabledChargeKinds } from "../billing/module-access";
@@ -61,7 +62,6 @@ export const MAX_AUDIENCE = 1000;
 /** Creates per admin per window (BullMQ jobs and audit rows are not free). */
 export const CREATE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1000 } as const;
 export const DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_CLUB = "VH Team Fighters";
 const PAYMENT_AUDIENCES = [NotificationAudience.UNPAID, NotificationAudience.OVERDUE];
 const PAYMENT_TEMPLATES = ["payment_reminder", "payment_overdue"];
 
@@ -623,7 +623,7 @@ export class NotificationsService implements OnModuleInit {
 
   private async clubName(): Promise<string> {
     const [row] = await this.siteSettings.find({ order: { createdAt: "ASC" }, take: 1 });
-    return row?.clubName?.trim() || DEFAULT_CLUB;
+    return row?.clubName?.trim() || getBrandConfig().clubName;
   }
 
   private async whatsappGroupName(): Promise<string | null> {

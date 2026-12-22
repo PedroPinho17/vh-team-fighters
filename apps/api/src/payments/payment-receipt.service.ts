@@ -24,6 +24,7 @@ import {
   type PaymentReceiptFile,
   type PaymentReceiptInput,
 } from "./payment-receipt-pdf";
+import { getBrandConfig } from "@vh/shared";
 
 export const RECEIPTS_MODULE_OFF =
   "Os comprovativos de pagamento em PDF estão desativados. Ativa o módulo em Módulos.";
@@ -210,9 +211,9 @@ export class PaymentReceiptService {
   }
 
   private async loadClub() {
-    const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
+    const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: getBrandConfig().clubName };
     return {
-      name: brand.name || "VH Team Fighters",
+      name: brand.name || getBrandConfig().clubName,
       address: brand.address ?? null,
       whatsapp: brand.whatsapp ?? null,
       instagram: brand.instagram ?? null,

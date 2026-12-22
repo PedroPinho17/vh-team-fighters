@@ -27,6 +27,7 @@ import {
   MAX_CHARGE_AMOUNT_CENTS,
   buildCombinedPaymentReminderMessage,
   buildWhatsAppReminderUrl,
+  getBrandConfig,
 } from "@vh/shared";
 import { AuditService } from "../billing/audit.service";
 import { BillingAutomationService } from "../billing/billing-automation.service";
@@ -626,7 +627,7 @@ export class ChargesService {
         effective.status ? `Estado: ${effective.status}` : null,
         parseBool(effective.overdueOnly) ? "Apenas em atraso" : null,
       ].filter(Boolean);
-      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: getBrandConfig().clubName };
       buffer = await renderChargesPdf(rows, {
         title: "Cobranças",
         subtitle: subtitleParts.join(" | ") || undefined,

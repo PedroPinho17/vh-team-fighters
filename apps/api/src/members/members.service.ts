@@ -94,6 +94,7 @@ import {
   type PaymentListFilter,
   type PeriodPaymentStatus,
 } from "./period-payment";
+import { getBrandConfig } from "@vh/shared";
 
 export type MemberActor = { id?: string | null; role?: string | null };
 
@@ -267,7 +268,7 @@ export class MembersService {
       buffer = Buffer.from(buildMembersCsv(exportRows), "utf8");
       contentType = "text/csv; charset=utf-8";
     } else {
-      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: "VH Team Fighters" };
+      const brand = (await this.pdfBrand?.loadClubBrand()) ?? { name: getBrandConfig().clubName };
       buffer = await renderMembersPdf(exportRows, {
         title: "Atletas e sócios",
         subtitle,

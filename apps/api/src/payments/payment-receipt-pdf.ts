@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import PDFDocument from "pdfkit";
 import { ChargeKind, PaymentMethod } from "@vh/database";
-import { getFormat, periodLabelPt } from "@vh/shared";
+import { getFormat, periodLabelPt, getBrandConfig } from "@vh/shared";
 import { PDF_BRAND, tryDrawLogo } from "../pdf/pdf-brand";
 import { toPdfText } from "../pdf/pdf-text";
 
@@ -117,7 +117,7 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
       compress: false,
       info: {
         Title: "Comprovativo de pagamento",
-        Author: input.club.name || "VH Team Fighters",
+        Author: input.club.name || getBrandConfig().clubName,
       },
     });
     const chunks: Buffer[] = [];
@@ -138,7 +138,7 @@ export function buildPaymentReceiptPdf(input: PaymentReceiptInput): Promise<Paym
       .font("Helvetica-Bold")
       .fontSize(14)
       .fillColor(PDF_BRAND.text)
-      .text(toPdfText(input.club.name || "VH Team Fighters"), textLeft, y, {
+      .text(toPdfText(input.club.name || getBrandConfig().clubName), textLeft, y, {
         width: usable - (textLeft - left),
       });
     doc.font("Helvetica").fontSize(9).fillColor(PDF_BRAND.muted);

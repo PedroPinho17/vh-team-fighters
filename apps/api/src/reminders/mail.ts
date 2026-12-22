@@ -1,5 +1,6 @@
 import * as nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import { getBrandConfig } from "@vh/shared";
 
 /** Resolved SMTP used by every sender (DB when enabled+complete, else env). */
 export type EffectiveSmtpConfig = {
@@ -94,7 +95,7 @@ export function mailRecipient(address: string, name?: string | null): MailRecipi
 export function envSmtpConfig(): EffectiveSmtpConfig {
   const port = Number(process.env.SMTP_PORT ?? 587);
   const host = (process.env.SMTP_HOST ?? "127.0.0.1").trim();
-  const fromRaw = process.env.SMTP_FROM?.trim() || "noreply@vhteamfighters.local";
+  const fromRaw = process.env.SMTP_FROM?.trim() || getBrandConfig().emailFromDefault;
   const { fromName, fromAddress } = parseSmtpFrom(fromRaw);
   const user = process.env.SMTP_USER?.trim() || undefined;
   return {

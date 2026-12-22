@@ -26,6 +26,7 @@ import {
   buildScheduleEntries,
   truncate,
 } from "./public-chat.format";
+import { getBrandConfig } from "@vh/shared";
 
 const CACHE_TTL_SEC = 60;
 
@@ -89,7 +90,7 @@ export class PublicChatContextService {
     const settings = await this.settings.find({ order: { createdAt: "ASC" }, take: 1 });
     const clubRow = settings[0] ?? null;
     const club: Record<string, unknown> = {
-      clubName: clubRow?.clubName ?? "VH Team Fighters",
+      clubName: clubRow?.clubName ?? getBrandConfig().clubName,
       footerSlogan: clubRow?.footerSlogan ?? null,
     };
     if (associationOn && clubRow) {

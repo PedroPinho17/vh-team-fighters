@@ -6,6 +6,7 @@ import {
   type PdfClubBrand,
 } from "./pdf-brand";
 import { toPdfText } from "./pdf-text";
+import { getBrandConfig } from "@vh/shared";
 
 type PDFDocumentType = InstanceType<typeof PDFDocument>;
 
@@ -52,7 +53,7 @@ export function renderBrandedTablePdf<T>(
       layout: meta.layout ?? "portrait",
       bufferPages: true,
       compress: false,
-      info: { Title: toPdfText(meta.title), Author: "VH Team Fighters" },
+      info: { Title: toPdfText(meta.title), Author: toPdfText(getBrandConfig().clubName) },
     });
     const chunks: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));

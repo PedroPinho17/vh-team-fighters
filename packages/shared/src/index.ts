@@ -26,6 +26,12 @@ export interface EnrollmentInput {
 }
 
 export {
+  DEFAULT_BRAND_CONFIG,
+  getBrandConfig,
+  resolveBrandConfig,
+  type BrandConfig,
+} from "./brand";
+export {
   DEFAULT_HOME_SECTION_ORDER,
   DEFAULT_HOME_SECTION_VISIBILITY,
   HOME_FEATURED_MAX,

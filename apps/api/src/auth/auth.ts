@@ -24,6 +24,7 @@ import { stampSessionAuthMethod } from "./session-auth-method";
 import { assertTwoFactorMayBeDisabled } from "./two-factor-disable-guard";
 import { sendResetPasswordEmail } from "./send-reset-password-email";
 import { sendTwoFactorCodeEmail } from "./send-two-factor-code-email";
+import { getBrandConfig } from "@vh/shared";
 
 const logger = new Logger("Auth");
 
@@ -195,7 +196,7 @@ export const auth = betterAuth({
     }),
     passkey({
       rpID,
-      rpName: "VH Team Fighters",
+      rpName: getBrandConfig().clubName,
       origin: appUrl,
     }),
   ],
