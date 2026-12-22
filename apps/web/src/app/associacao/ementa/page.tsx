@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AssociationMenuSheet } from "@/components/association-menu-sheet";
 import { loadAssociationMenuPageData } from "./load-menu";
+import { getBrandConfig } from "@vh/shared";
 
 /**
  * Table menu reached from the QR code. Outside the (site) group on purpose: no club header,
@@ -9,10 +10,12 @@ import { loadAssociationMenuPageData } from "./load-menu";
  */
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Ementa",
-  description: "Pratos do dia, petiscos, bebidas e sobremesas do bar da Associação VH Team Fighters.",
-};
+export function generateMetadata(): Metadata {
+  return {
+    title: "Ementa",
+    description: `Pratos do dia, petiscos, bebidas e sobremesas do bar da ${getBrandConfig().associationName}.`,
+  };
+}
 
 export default async function AssociationMenuPage() {
   const data = await loadAssociationMenuPageData();

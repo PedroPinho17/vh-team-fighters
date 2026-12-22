@@ -177,6 +177,30 @@ A pasta `plugin/` guarda uma cópia local das dependências para instalar e arra
 
 Limites: a store só tem os pacotes do sistema onde o `plugin:sync` correu (Windows x64 neste momento), e os `docker compose build` da API e do site precisam de internet (sem rede, usar `pnpm docker:up` + `pnpm dev`). Detalhes em [plugin/README.md](../plugin/README.md).
 
+## Vários clubes a partir das imagens GHCR
+
+Cada fusão no `main` corre `.github/workflows/publish-images.yml`, que publica duas imagens no GitHub Container Registry:
+
+- `ghcr.io/<dono>/vh-team-fighters-api`
+- `ghcr.io/<dono>/vh-team-fighters-web`
+
+`<dono>` é o dono do repositório em minúsculas. Cada imagem tem as etiquetas `:latest` e `:sha-<commit>`. Também se pode publicar à mão em Actions → Publish images → Run workflow.
+
+Cada clube é uma instalação própria (single-tenant): tem a sua base de dados, Redis, bucket e domínio, e usa as mesmas imagens.
+
+1. No Coolify (ou noutro servidor na OVH), criar um projeto por clube com a API e o site a partir das imagens acima, e não a partir do Dockerfile. Fixar `:sha-<commit>` em produção; `:latest` serve para testes.
+2. Definir as variáveis de cada clube na API e no site:
+   - as habituais: `DATABASE_URL`, `REDIS_URL`, `BETTER_AUTH_*`, `S3_*`, `SMTP_*`, `WEBAUTHN_RP_ID`, etc.;
+   - as da marca: `CLUB_NAME`, `CLUB_SHORT_NAME`, `CLUB_ASSOCIATION_NAME`, `CLUB_LOCATION`, `CLUB_ACCENT`, `CLUB_ACCENT_STRONG`, `CLUB_EMAIL_FROM_DEFAULT` e `CLUB_SITE_URL_EXAMPLE`.
+3. As variáveis `CLUB_*` são lidas em cada pedido, por isso basta reiniciar o serviço para as aplicar, sem novo build. Sem elas, a instalação fica igual ao VH Team Fighters. O nome definido no backoffice (Definições › Geral) continua a ter prioridade sobre `CLUB_NAME` no site.
+4. Para atualizar todos os clubes, fundir no `main`, esperar pelo workflow e mudar a etiqueta `:sha-<commit>` em cada projeto (ou fazer redeploy de `:latest`).
+
+Limite: o Next.js grava as variáveis `NEXT_PUBLIC_*` (`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_S3_PUBLIC_URL`, `NEXT_PUBLIC_S3_BUCKET`) na imagem do site no momento do build. Mudá-las no Coolify não tem efeito.
+
+- A imagem publicada usa as variáveis de repositório `WEB_NEXT_PUBLIC_APP_URL`, `WEB_NEXT_PUBLIC_API_URL`, `WEB_NEXT_PUBLIC_S3_PUBLIC_URL` e `WEB_NEXT_PUBLIC_S3_BUCKET` (Settings → Secrets and variables → Actions → Variables).
+- Sem essas variáveis, usa os valores por omissão do Dockerfile.
+- Um clube com outro domínio ou outro URL público de media precisa, por agora, de uma imagem do site construída com os seus `--build-arg`. A imagem da API serve todos os clubes.
+
 ## Auth e papéis
 
 - Registo público **desativado** (`disableSignUp`).

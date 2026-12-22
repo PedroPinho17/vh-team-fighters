@@ -16,6 +16,7 @@ import { safeAdminNext } from "@/lib/safe-next";
 import { SECOND_FACTOR_PATH, secondFactorPending } from "@/lib/second-factor";
 import { LoginTwoFactorStep } from "@/components/login-two-factor-step";
 import { cn } from "@/lib/utils";
+import { useBrand } from "@/components/brand-provider";
 
 type SessionUserLike =
   | { role?: string; mustChangePassword?: boolean; active?: boolean; twoFactorEnabled?: boolean }
@@ -142,7 +143,9 @@ function LoginAlertBanner({ alert, id }: { alert: LoginAlert; id: string }) {
   );
 }
 
-export function LoginForm({ clubName = "VH Team Fighters", logoUrl = "/logo.png" }: Props) {
+export function LoginForm({ clubName: clubNameProp, logoUrl = "/logo.png" }: Props) {
+  const brand = useBrand();
+  const clubName = clubNameProp?.trim() || brand.clubName;
   const router = useRouter();
   const alertId = useId();
   const [alert, setAlert] = useState<LoginAlert | null>(reasonMessage);

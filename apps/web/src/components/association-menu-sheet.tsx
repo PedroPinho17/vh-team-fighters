@@ -17,6 +17,7 @@ import {
   type PublicMenuItem,
 } from "@/lib/association-menu";
 import { cn, mediaUrl } from "@/lib/utils";
+import { useBrand } from "@/components/brand-provider";
 
 /**
  * Colours of the two «papers». Overriding the design tokens on the wrapper re-themes every
@@ -214,6 +215,7 @@ function PhotoLightbox({ item, onClose }: { item: PublicMenuItem; onClose: () =>
  * address in step (/associacao/ementa/[categoria]) without reloading.
  */
 export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initialCategorySlug }: Props) {
+  const brand = useBrand();
   const [theme, setTheme] = useState<MenuTheme>("dark");
   const [updated, setUpdated] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(
@@ -334,14 +336,14 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
               className="mx-auto mb-4 inline-flex aspect-square h-20 w-20 items-center justify-center rounded-full bg-[#121216] p-3 shadow-sm ring-1 ring-black/15"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png */}
-              <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="block h-full w-full object-contain" />
+              <img src={logoUrl} alt={brand.clubName} width={56} height={56} className="block h-full w-full object-contain" />
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- small logo from media or /logo.png
-            <img src={logoUrl} alt="VH Team Fighters" width={56} height={56} className="mx-auto mb-4 block h-auto w-14" />
+            <img src={logoUrl} alt={brand.clubName} width={56} height={56} className="mx-auto mb-4 block h-auto w-14" />
           )}
           <p className="m-0 text-[10.5px] font-semibold uppercase tracking-[0.24em] text-muted">
-            Associação VH Team Fighters
+            {brand.associationName}
           </p>
           <h1 className="mt-2 font-display text-[64px] font-normal leading-[0.9] tracking-[0.06em] sm:text-[84px]">Ementa</h1>
           <div aria-hidden className="mx-auto mb-3 mt-4 h-0.5 w-8 bg-accent" />
@@ -467,7 +469,7 @@ export function AssociationMenuSheet({ menu, logoUrl, backHref, backLabel, initi
             // eslint-disable-next-line @next/next/no-img-element -- same logo as the header
             <img src={logoUrl} alt="" width={32} height={32} className="mx-auto mb-3 block h-auto w-8 opacity-90" />
           )}
-          <p className="m-0 text-xs leading-relaxed text-muted">Associação VH Team Fighters · IVA incluído à taxa legal em vigor</p>
+          <p className="m-0 text-xs leading-relaxed text-muted">{brand.associationName} · IVA incluído à taxa legal em vigor</p>
           <p className="m-0 text-xs leading-relaxed text-muted">Alergias ou intolerâncias? Informe-nos antes de pedir.</p>
           <Link
             href={backHref}

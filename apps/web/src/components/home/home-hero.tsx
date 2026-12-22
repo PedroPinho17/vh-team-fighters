@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { isSafeHref, normalizeHeroImageMode, normalizeHeroImagePosition } from "@vh/shared";
+import { isSafeHref, normalizeHeroImageMode, normalizeHeroImagePosition, getBrandConfig } from "@vh/shared";
 import { BrandCover } from "@/components/brand-cover";
 import type { PublicLocale } from "@/lib/locale";
 import { t, weekdayLabel, weekdayShortLabel } from "@/lib/i18n";
@@ -47,7 +47,7 @@ type Props = {
 };
 
 function crestAlt(locale: PublicLocale, clubName?: string | null): string {
-  const name = clubName?.trim() || "VH Team Fighters";
+  const name = clubName?.trim() || getBrandConfig().clubName;
   return t(locale).home.heroCrestAlt.replace("{clubName}", name);
 }
 
@@ -204,7 +204,7 @@ export function HomeHero({
   nextSlot,
 }: Props) {
   const copy = t(locale);
-  const brand = clubName?.trim() || "VH Team Fighters";
+  const brand = clubName?.trim() || getBrandConfig().clubName;
   const position = normalizeHeroImagePosition(home?.heroImagePosition);
   const mode = normalizeHeroImageMode(home?.heroImageMode);
   const isFeature = mode === "FEATURE";

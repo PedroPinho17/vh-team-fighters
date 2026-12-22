@@ -3,6 +3,7 @@ import { BrandCover } from "@/components/brand-cover";
 import { HeroCrestFrame } from "@/components/hero-crest";
 import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { getBrandConfig } from "@vh/shared";
 
 type Props = {
   locale: PublicLocale;
@@ -14,7 +15,7 @@ type Props = {
 };
 
 function crestAlt(locale: PublicLocale, clubName?: string | null): string {
-  const name = clubName?.trim() || "VH Team Fighters";
+  const name = clubName?.trim() || getBrandConfig().clubName;
   return t(locale).home.heroCrestAlt.replace("{clubName}", name);
 }
 

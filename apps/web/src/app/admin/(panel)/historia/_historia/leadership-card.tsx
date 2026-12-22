@@ -17,6 +17,8 @@ import { saveAndTranslate } from "@/lib/save-and-translate";
 import { cn } from "@/lib/utils";
 import { useDirtyState } from "@/hooks/use-unsaved-changes";
 import type { useAdminSave } from "@/hooks/use-admin-save";
+import { useBrand } from "@/components/brand-provider";
+import { brandText } from "@/lib/brand-text";
 
 type AdminSave = ReturnType<typeof useAdminSave>;
 
@@ -171,6 +173,7 @@ export function LeadershipCard({
   onSaved,
   onDirtyChange,
 }: Props) {
+  const brand = useBrand();
   const [form, setForm] = useState<LeadershipForm>(() => leadershipFormFrom(data));
   const [translating, setTranslating] = useState(false);
   const [translationDirty, setTranslationDirty] = useState(false);
@@ -280,7 +283,7 @@ export function LeadershipCard({
             value={form.leadershipIntro}
             rows={2}
             maxLength={LEADERSHIP_MAX.leadershipIntro}
-            placeholder={LEADERSHIP_DEFAULT_INTRO}
+            placeholder={brandText(LEADERSHIP_DEFAULT_INTRO, brand)}
             onChange={(e) => setForm((f) => ({ ...f, leadershipIntro: e.target.value }))}
             aria-describedby="hist-leadership-intro-hint"
           />
@@ -319,7 +322,7 @@ export function LeadershipCard({
               id="hist-president-role"
               value={form.presidentRoleLabel}
               maxLength={LEADERSHIP_MAX.presidentRoleLabel}
-              placeholder="Presidente da VH Team Fighters"
+              placeholder={`Presidente da ${brand.clubName}`}
               onChange={(e) => setForm((f) => ({ ...f, presidentRoleLabel: e.target.value }))}
             />
           </div>

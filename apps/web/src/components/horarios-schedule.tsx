@@ -20,6 +20,7 @@ import {
   type WeekDayColumn,
 } from "@/lib/schedule-week";
 import { WeeklySchedule, type WeeklyScheduleCopy } from "@/components/weekly-schedule";
+import { useBrand } from "@/components/brand-provider";
 
 type ModalityBlock = {
   id: string;
@@ -77,6 +78,7 @@ export function HorariosSchedule({
   phone,
   noticeDaysAhead,
 }: Props) {
+  const brand = useBrand();
   const copy = localize(
     {
       howToGet: SITE_SHELL_COPY.howToGet,
@@ -85,6 +87,7 @@ export function HorariosSchedule({
       schedule: SCHEDULE_COPY.schedule,
     },
     locale,
+    brand,
   );
   const scheduleCopy = copy.schedule;
   const { formatList } = getFormat(locale);

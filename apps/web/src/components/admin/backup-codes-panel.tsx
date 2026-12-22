@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Copy, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { backupCodesFile } from "@/lib/second-factor";
+import { useBrand } from "@/components/brand-provider";
 
 type Props = {
   codes: readonly string[];
@@ -11,7 +12,9 @@ type Props = {
 };
 
 /** Backup codes shown once, with copy and download (plain text file). */
-export function BackupCodesPanel({ codes, clubName }: Props) {
+export function BackupCodesPanel({ codes, clubName: clubNameProp }: Props) {
+  const brand = useBrand();
+  const clubName = clubNameProp?.trim() || brand.clubName;
   const [status, setStatus] = useState("");
 
   async function onCopy() {

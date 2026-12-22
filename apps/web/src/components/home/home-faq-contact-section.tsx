@@ -6,6 +6,7 @@ import type { PublicLocale } from "@/lib/locale";
 import { t } from "@/lib/i18n";
 import { resolveGymMapCoordinates } from "@/lib/maps";
 import type { FaqItem } from "@/lib/site-content";
+import { getBrandConfig } from "@vh/shared";
 
 type Props = {
   locale: PublicLocale;
@@ -39,7 +40,7 @@ export function HomeFaqContactSection({
   const copy = t(locale);
   if (!showFaq && !showContact) return null;
 
-  const brand = clubName?.trim() || "VH Team Fighters";
+  const brand = clubName?.trim() || getBrandConfig().clubName;
   const crest = logoUrl?.trim() || "/logo.png";
   const gymCoords = resolveGymMapCoordinates({
     latitude: contact?.latitude,

@@ -15,6 +15,7 @@ import { useAdminSave } from "@/hooks/use-admin-save";
 import { useDirtyState, useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes";
 import { saveButtonState } from "@/lib/admin-feedback";
 import { focusFirstInvalidField } from "@/lib/form-ux";
+import { useBrand } from "@/components/brand-provider";
 
 export type SmtpAdminView = {
   id: string;
@@ -59,6 +60,7 @@ function viewToForm(view: SmtpAdminView): FormState {
 }
 
 export default function AdminEmailEnvioPage() {
+  const brand = useBrand();
   const { data: session, isPending } = authClient.useSession();
   const role = normalizeRole((session?.user as { role?: string } | undefined)?.role);
   const allowed = isSuperAdmin(role);
@@ -328,7 +330,7 @@ export default function AdminEmailEnvioPage() {
             value={form.fromName}
             onChange={(e) => patch("fromName", e.target.value)}
             maxLength={120}
-            placeholder="VH Team Fighters"
+            placeholder={brand.clubName}
           />
 
           <FieldLabel htmlFor="smtp-fromAddress">Email do remetente</FieldLabel>

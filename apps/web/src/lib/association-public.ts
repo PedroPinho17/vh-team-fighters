@@ -1,7 +1,7 @@
 import type { AssociationPost } from "@/lib/site-content";
 import { DATE_LOCALE, type PublicLocale } from "@/lib/locale";
 import { addDaysYmd, lisbonTodayYmd, SCHEDULE_TIMEZONE } from "@/lib/schedule-week";
-import { SITE_LIMIT_DEFAULTS } from "@vh/shared";
+import { DEFAULT_BRAND_CONFIG, SITE_LIMIT_DEFAULTS } from "@vh/shared";
 
 export const ASSOCIATION_CATEGORY_QUICK_PICKS = [
   "Noite temática",
@@ -291,6 +291,8 @@ function icsStamp(date: Date = new Date()): string {
 }
 
 export type AssociationIcsInput = {
+  /** Club in the calendar PRODID (useBrand() on the client); the default club when omitted. */
+  clubName?: string | null;
   id: string;
   title: string;
   description?: string | null;
@@ -304,6 +306,12 @@ export type AssociationIcsInput = {
  * Client-safe RFC 5545 `.ics` for an association event.
  * Timed when `eventTimeLabel` yields an hour; otherwise all-day (`VALUE=DATE`).
  */
+/** PRODID segment: one line, no «//» separators, the default club when empty. */
+function icsProductName(clubName: string | null | undefined): string {
+  const name = (clubName ?? "").replace(/[\r\n/]+/g, " ").replace(/\s+/g, " ").trim();
+  return name || DEFAULT_BRAND_CONFIG.clubName;
+}
+
 export function buildAssociationEventIcs(input: AssociationIcsInput): string {
   const ymd = input.eventDate.trim().replaceAll("-", "");
   const time = parseAssociationEventTime(input.eventTimeLabel);
@@ -315,7 +323,7 @@ export function buildAssociationEventIcs(input: AssociationIcsInput): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//VH Team Fighters//Association//PT",
+    `PRODID:-//${icsProductName(input.clubName)}//Association//PT`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
